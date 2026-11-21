@@ -508,9 +508,17 @@ local function sample_gpu()
           entry.max_mhz = number_at(gt .. "/rps_max_freq_mhz") or number_at(gt .. "/rps_RP0_freq_mhz")
         end
         entry.clock_mhz = entry.clock_mhz or number_at(base .. "/pp_dpm_sclk_mhz")
+        -- Only while a program holds the card open: each nvidia-smi run keeps it
+        -- awake for the driver's idle timeout, so asking it every sample would
+        -- never let a hybrid laptop's card sleep. runtime_usage never wakes it.
         if entry.driver == "nvidia" then
-          ask_nvidia()
-          for key, value in pairs(nvidia.by_slot[slot or ""] or {}) do entry[key] = value end
+          local usage = number_at(base .. "/power/runtime_usage")
+          if usage == nil or usage > 0 then
+            ask_nvidia()
+            for key, value in pairs(nvidia.by_slot[slot or ""] or {}) do entry[key] = value end
+          else
+            entry.busy = 0
+          end
         end
       end
       out.cards[#out.cards + 1] = entry
