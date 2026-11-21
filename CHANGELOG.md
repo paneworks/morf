@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.6] - 2026-11-21
+
+### <!-- 1 -->🐛 Bug Fixes
+
+- Let a sleeping nvidia card sleep
+
 ## [0.6.5] - 2026-11-11
 
 ### <!-- 4 -->⚡ Performance
