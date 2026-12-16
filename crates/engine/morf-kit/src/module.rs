@@ -176,6 +176,7 @@ fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
         "Canvas" => Ok(Box::new(crate::canvas::Canvas::new())),
         "Dock" => Ok(Box::new(crate::dock::Dock::new())),
         "SwipeTracker" => Ok(Box::new(crate::swipe::SwipeTracker::new())),
+        "Breakpoint" => Ok(Box::new(crate::breakpoint::Breakpoints::new())),
         other if ARCHETYPES.contains(&other) => {
             Err(format!("archetype {other} has not arrived yet"))
         }
@@ -375,6 +376,8 @@ fn functions(registry: Rc<RefCell<Registry>>) -> Vec<(&'static str, NativeFuncti
     ));
     functions.extend(crate::style::functions());
     functions.extend(crate::motion::functions());
+    functions.extend(crate::breakpoint::functions());
+    functions.extend(crate::flow::functions());
     functions.push((
         "implicit_size",
         Rc::new(|arguments| {

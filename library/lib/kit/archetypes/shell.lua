@@ -1,6 +1,6 @@
 -- Application shells (the Shell archetype): AdwApplicationWindow, its
--- toolbar view, split views, breakpoint bin, clamp and multi-layout view --
--- a window's header bar, sidebar, content, inspector, bottom bar, banner
+-- toolbar view and split views (the breakpoint bin, clamp and multi-layout
+-- view are lib.kit.archetypes.adaptive's) -- a window's header bar, sidebar, content, inspector, bottom bar, banner
 -- and toasts, arranged for the window's width and rearranged as it
 -- narrows.
 --
@@ -8,7 +8,7 @@
 --       width = function() return win.width end, height = function() return win.height end,
 --       header_bar = header, sidebar = list, content = page, inspector = details,
 --       bottom_bar = tabs, banner = notice, toasts = stack,
---       sidebar_width = 280, inspector_width = 300, breakpoints = { 600, 900 },
+--       sidebar_width = 280, inspector_width = 300, breakpoints = { 600, 900 },   -- or Adw conditions
 --       on_breakpoint = function(layout) end,
 --     })
 --     app.toggle_sidebar()
@@ -125,8 +125,8 @@ function M.make(widget, spec)
   -- (Against the width last sent, not `t.width`: lib.kit.control keeps
   -- that one as the node's laid-out size for skins, so it already equals
   -- the new width and the archetype would never hear of it.)
-  local sent = tonumber(get(W))
-  if sent and sent > 0 then ctl.send("resize", sent) end
+  local sent, sent_h = tonumber(get(W)), tonumber(get(H))
+  if sent and sent > 0 then ctl.send("resize", sent, sent_h) end
   -- Right to left the regions swap sides: a place `x` wide `w` from the
   -- start is that far from the end.
   local function flip(x, w)
@@ -243,8 +243,8 @@ function M.make(widget, spec)
     last_side, last_main = sx, mx
   end, { owner = root })
   morf.effect("kit.shell.width." .. ctl.id, function()
-    local w = root.layout_width or 0
-    if w > 0 and w ~= sent then sent = w ctl.send("resize", w) end
+    local w, h = root.layout_width or 0, root.layout_height or 0
+    if w > 0 and (w ~= sent or h ~= sent_h) then sent, sent_h = w, h ctl.send("resize", w, h) end
   end, { owner = root })
   local handle = { node = root, t = t }
   function handle.toggle_sidebar() ctl.send("toggle_sidebar") end

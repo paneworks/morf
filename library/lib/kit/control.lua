@@ -46,6 +46,7 @@ local SETTINGS = {
     "tool", "port_radius", "selection", "multi_select", "movable", "wheel_zooms", "fit_padding", "hit_tolerance", "resizable", "min_item" },
   -- (`layout` and `floating` are lib.kit.archetypes.dock's to send and keep.)
   Dock = { "fixed", "edge", "min_ratio" },
+  Breakpoint = { "conditions", "width", "height", "text_scale" },
   SwipeTracker = { "snap_points", "progress", "distance", "cancel_progress", "orientation", "reversed", "allow_mouse_drag",
     "allow_long_swipes", "lower_overshoot", "upper_overshoot" },
 }

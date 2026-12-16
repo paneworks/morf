@@ -1,0 +1,314 @@
+-- Adaptive layout by libadwaita's names: AdwBreakpoint on any container or
+-- window, AdwBreakpointBin, AdwClamp with its layout and scrollable form,
+-- AdwWrapBox with its layout, and AdwMultiLayoutView with AdwLayout and
+-- AdwLayoutSlot. morf-kit's breakpoint.rs parses and matches the
+-- conditions; its flow.rs sizes the clamp and the wrap box.
+--
+--     local adaptive = require("lib.kit.archetypes.adaptive")
+--     local node, bin = adaptive.breakpoint_bin {
+--       width = 600, height = 400, child = page,
+--       breakpoints = {
+--         { condition = "max-width: 500sp", set = { { sidebar, "visible", false } },
+--           on_apply = function() end, on_unapply = function() end },
+--       },
+--     }
+--     bin.current()                         -- the breakpoint that applies, or nil
+--     adaptive.breakpoints(owner, { size = function() return w, h end, breakpoints = { ... } })
+--
+--     adaptive.clamp { maximum_size = 600, tightening_threshold = 400, unit = "sp", child = form }
+--     adaptive.clamp_scrollable { width = 400, height = 300, maximum_size = 600, child = form }
+--     adaptive.wrap_box { child_spacing = 6, line_spacing = 6, justify = "fill", a, b, c }
+--     adaptive.multi_layout_view {
+--       layouts = {
+--         adaptive.layout("wide", function(slot) return ui.Row { slot("list"), slot("detail") } end),
+--         adaptive.layout("narrow", function(slot) return ui.Column { slot("list"), slot("detail") } end),
+--       },
+--       children = { list = list, detail = detail }, layout_name = "wide",
+--       breakpoints = { { condition = "max-width: 500px", layout_name = "narrow" } },
+--     }
+--
+-- A setter is `{ target, property, value }`: applied, the value is assigned
+-- (a function is a binding), and unapplied, the value read before goes
+-- back. The last breakpoint whose condition matches applies; none applies
+-- before the container has a size.
+local ui = require("morf.ui")
+local native = require("morf.kit.native")
+local control = require("lib.kit.control")
+
+local M = {}
+
+local function get(v) if type(v) == "function" then return v() end return v end
+
+M.length_units = { "px", "pt", "sp" }
+M.justify_modes = { "none", "fill", "spread" }
+M.pack_directions = { "start_to_end", "end_to_start" }
+M.wrap_policies = { "minimum", "natural" }
+M.condition_length_types = { "min-width", "max-width", "min-height", "max-height" }
+M.condition_ratio_types = { "min-aspect-ratio", "max-aspect-ratio" }
+
+--- AdwLengthUnit's conversions.
+function M.to_px(value, unit, text_scale) return native.length_to_px(value, unit or "px", text_scale or 1) end
+function M.from_px(px, unit, text_scale) return native.length_from_px(px, unit or "px", text_scale or 1) end
+
+--- AdwBreakpointCondition: `source` checked and written back as Adw would.
+function M.condition(source) return native.breakpoint_condition(source) end
+
+--- Breakpoints on `owner`, a node, matched against `spec.size()`
+--- (width, height). Returns `{ t, current }`.
+function M.breakpoints(owner, spec)
+  local list = spec.breakpoints or {}
+  local conditions = {}
+  for i, b in ipairs(list) do conditions[i] = b.condition end
+  local saved = {}
+  local function apply(i)
+    local b = list[i]
+    saved = {}
+    for k, s in ipairs(b.set or {}) do
+      saved[k] = { s[1], s[2], s[1][s[2]] }
+      s[1][s[2]] = s[3]
+    end
+    if b.on_apply then b.on_apply() end
+    if spec.on_apply then spec.on_apply(i, b) end
+  end
+  local function unapply(i)
+    local b = list[i]
+    for k = #saved, 1, -1 do saved[k][1][saved[k][2]] = saved[k][3] end
+    saved = {}
+    if b.on_unapply then b.on_unapply() end
+    if spec.on_unapply then spec.on_unapply(i, b) end
+  end
+  local h = control.headless("Breakpoint", { owner = owner, conditions = conditions,
+    text_scale = spec.text_scale, on_apply = apply, on_unapply = unapply })
+  morf.effect("kit.breakpoints." .. tostring(h), function()
+    local w, height = spec.size()
+    if w and w > 0 then h.send("resize", w, height or 0) end
+  end, { owner = owner })
+  local handle = { t = h.t }
+  function handle.current() local i = h.t.current return i > 0 and list[i] or nil end
+  return handle
+end
+
+local function holder(spec, extra)
+  local props = extra or {}
+  for _, k in ipairs { "id", "x", "y", "anchors", "visible", "z", "width", "height" } do
+    if props[k] == nil then props[k] = spec[k] end
+  end
+  return props
+end
+
+--- AdwBreakpointBin: its child, and breakpoints matched against the bin's
+--- own size. Returns the node and `{ node, t, current }`.
+function M.breakpoint_bin(spec)
+  spec = spec or {}
+  local node = ui.Item(holder(spec, { clip = true }))
+  local child = spec.child or spec.content
+  if child then ui.reparent(child, node) end
+  local handle = M.breakpoints(node, { breakpoints = spec.breakpoints, text_scale = spec.text_scale,
+    on_apply = spec.on_apply, on_unapply = spec.on_unapply,
+    size = function() return node.layout_width, node.layout_height end })
+  handle.node = node
+  return node, handle
+end
+
+--- AdwClampLayout: `measure` and `place` for a `ui.Layout` holding one
+--- child, from `maximum_size` (600), `tightening_threshold` (400), `unit`,
+--- `text_scale` and `orientation`.
+function M.clamp_layout(spec)
+  spec = spec or {}
+  local vertical = spec.orientation == "vertical"
+  local function limits()
+    local unit, scale = spec.unit or "px", spec.text_scale or 1
+    return native.length_to_px(spec.maximum_size or 600, unit, scale),
+      native.length_to_px(spec.tightening_threshold or 400, unit, scale)
+  end
+  local l = {}
+  function l.measure(available, children)
+    local c = children[1] or { width = 0, height = 0 }
+    local max, threshold = limits()
+    local room = vertical and available.height or available.width
+    local along = room < math.huge and room or native.clamp_natural(max, threshold, 0, vertical and c.height or c.width)
+    if vertical then return c.width, along end
+    return along, c.height
+  end
+  function l.place(bounds, children)
+    if not children[1] then return {} end
+    local max, threshold = limits()
+    if vertical then
+      local h = native.clamp_child(max, threshold, 0, bounds.height)
+      return { { x = 0, y = (bounds.height - h) / 2, width = bounds.width, height = h } }
+    end
+    local w = native.clamp_child(max, threshold, 0, bounds.width)
+    return { { x = (bounds.width - w) / 2, y = 0, width = w, height = bounds.height } }
+  end
+  return l
+end
+
+--- AdwClamp: its child no wider than `maximum_size`, easing to it past the
+--- `tightening_threshold`, centred. Returns the node and `{ node }`.
+function M.clamp(spec)
+  spec = spec or {}
+  local l = M.clamp_layout(spec)
+  local node = ui.Layout(holder(spec, { measure = l.measure, place = l.place, spec.child or spec.content }))
+  return node, { node = node }
+end
+
+--- AdwClampScrollable: a clamp that scrolls. Returns the node and `{ node,
+--- clamp }`.
+function M.clamp_scrollable(spec)
+  spec = spec or {}
+  local inner = {}
+  for k, v in pairs(spec) do inner[k] = v end
+  inner.id, inner.x, inner.y, inner.anchors, inner.height = nil, nil, nil, nil, nil
+  local flick
+  inner.width = function() return flick and flick.layout_width or get(spec.width) or 0 end
+  local clamp = M.clamp(inner)
+  flick = ui.Flickable(holder(spec, { clamp }))
+  return flick, { node = flick, clamp = clamp }
+end
+
+--- AdwWrapLayout: `measure` and `place` for a `ui.Layout` (see flow.rs for
+--- the settings), and `options`, the settings they read. `minimum_child_size`
+--- is how far a child may shrink under the minimum policy.
+function M.wrap_layout(spec)
+  spec = spec or {}
+  local options = {}
+  for _, k in ipairs { "child_spacing", "line_spacing", "justify", "justify_last_line", "line_homogeneous",
+    "natural_line_length", "orientation", "pack_direction", "align", "wrap_reverse", "wrap_policy", "mirrored" } do
+    options[k] = spec[k]
+  end
+  local function settings() return options end
+  local function sizes(children)
+    local least = spec.minimum_child_size
+    if not least then return children end
+    local out = {}
+    for i, c in ipairs(children) do
+      out[i] = { width = c.width, height = c.height, min_width = math.min(least, c.width),
+        min_height = math.min(least, c.height) }
+    end
+    return out
+  end
+  local l = { options = options }
+  local function room(v) return v < math.huge and v or -1 end
+  function l.measure(available, children)
+    return native.wrap_measure(settings(), room(available.width), room(available.height), sizes(children))
+  end
+  function l.place(bounds, children)
+    return native.wrap_place(settings(), bounds.width, bounds.height, sizes(children))
+  end
+  return l
+end
+
+--- AdwWrapBox: its children in lines that wrap. Returns the node and
+--- `{ node }`.
+function M.wrap_box(spec)
+  spec = spec or {}
+  local l = M.wrap_layout(spec)
+  local props = holder(spec, { measure = l.measure, place = l.place })
+  for _, child in ipairs(spec) do props[#props + 1] = child end
+  local node = ui.Layout(props)
+  if spec.mirrored == nil then
+    -- Right to left, read outside the layout pass.
+    morf.effect("kit.wrap_box.direction." .. tostring(node), function()
+      l.options.mirrored = node.effective_direction == "rtl"
+    end, { owner = node })
+  end
+  return node, { node = node }
+end
+
+--- AdwLayout: a named arrangement, built with `slot(id, props)`.
+function M.layout(name, build) return { name = name, build = build } end
+
+--- AdwLayoutSlot: where a layout puts the child `id`; sized as `props`
+--- say, else as the child is (`fill = true` stretches the child over it).
+function M.layout_slot(id, props)
+  props = props or {}
+  local item = {}
+  for k, v in pairs(props) do if k ~= "fill" then item[k] = v end end
+  local slot = ui.Item(item)
+  return slot, { id = id, fill = props.fill == true, sized = props.width ~= nil or props.height ~= nil }
+end
+
+--- AdwMultiLayoutView: one layout shown at a time, its slots holding the
+--- children by id. Returns the node and a handle whose `layout_name`
+--- may be read, assigned, or a breakpoint's setter.
+function M.multi_layout_view(spec)
+  spec = spec or {}
+  local root = ui.Item(holder(spec, { clip = true }))
+  local parked = ui.Item { visible = false }
+  ui.reparent(parked, root)
+  local children = {}
+  for id, child in pairs(spec.children or {}) do children[id] = child ui.reparent(child, parked) end
+  local trees, slots, order = {}, {}, {}
+  for _, layout in ipairs(spec.layouts or {}) do
+    local name = layout.name
+    order[#order + 1] = name
+    slots[name] = {}
+    local tree = layout.build(function(id, props)
+      local slot, info = M.layout_slot(id, props)
+      slots[name][id] = { node = slot, info = info }
+      if not info.sized then
+        slot.width = function() local c = children[id] return c and c.layout_width or 0 end
+        slot.height = function() local c = children[id] return c and c.layout_height or 0 end
+      end
+      return slot
+    end)
+    tree.visible = false
+    ui.reparent(tree, root)
+    trees[name] = tree
+  end
+  local current = morf.signal("kit.multi_layout." .. tostring(root), "")
+  local function show(name)
+    if not trees[name] or current:get() == name then return end
+    for n, tree in pairs(trees) do tree.visible = n == name end
+    for id, child in pairs(children) do
+      local slot = slots[name][id]
+      if slot then
+        ui.reparent(child, slot.node)
+        if slot.info.fill then child.anchors = { fill = true } end
+      else
+        ui.reparent(child, parked)
+      end
+    end
+    current:set(name)
+    if spec.on_layout_changed then spec.on_layout_changed(name) end
+  end
+  local handle = { node = root }
+  function handle.layout_names() return order end
+  function handle.get_layout(name) return trees[name] end
+  function handle.get_child(id) return children[id] end
+  function handle.set_child(id, child)
+    if children[id] then ui.reparent(children[id], parked) end
+    children[id] = child
+    local name, slot = current:get(), nil
+    slot = slots[name] and slots[name][id]
+    ui.reparent(child, slot and slot.node or parked)
+  end
+  setmetatable(handle, {
+    __index = function(_, k) if k == "layout_name" then return current:get() end end,
+    __newindex = function(t, k, v)
+      if k == "layout_name" then
+        if type(v) == "function" then
+          morf.effect("kit.multi_layout.name." .. tostring(root), function() show(v()) end, { owner = root })
+        else
+          show(v)
+        end
+      else
+        rawset(t, k, v)
+      end
+    end,
+  })
+  handle.layout_name = spec.layout_name or order[1]
+  if spec.breakpoints then
+    local list = {}
+    for i, b in ipairs(spec.breakpoints) do
+      local set = { { handle, "layout_name", b.layout_name } }
+      for _, s in ipairs(b.set or {}) do set[#set + 1] = s end
+      list[i] = { condition = b.condition, set = set, on_apply = b.on_apply, on_unapply = b.on_unapply }
+    end
+    handle.breakpoints = M.breakpoints(root, { breakpoints = list, text_scale = spec.text_scale,
+      size = function() return root.layout_width, root.layout_height end })
+  end
+  return root, handle
+end
+
+return M

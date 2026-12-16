@@ -37,6 +37,9 @@ local MAKE = {
   end,
   Shell = function(widget, spec)
     if widget == "header_bar" then return archetype("shell").header_bar(spec) end
+    if widget == "breakpoint_bin" or widget == "clamp" or widget == "multi_layout_view" then
+      return archetype("adaptive")[widget](spec)
+    end
     return archetype("shell").make(widget, spec)
   end,
   Canvas = function(widget, spec) return archetype("canvas").make(widget, spec) end,
@@ -62,5 +65,9 @@ end
 
 --- AdwBin: an item holding its child.
 function M.bin(spec) return require("morf.ui").Item(spec or {}) end
+
+--- AdwWrapBox and AdwClampScrollable (lib.kit.archetypes.adaptive).
+function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
+function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end
 
 return M

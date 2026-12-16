@@ -95,26 +95,27 @@ end
 
 function M.multi_layout_view(_, w)
   local W, H = 600, 220
-  return (w.multi_layout_view { width = W, height = H, breakpoints = { 300, 500 }, sidebar_width = 150,
-    inspector_width = 170,
-    sidebar = sidebar(w, 150, { "Photos", "Albums", "People" }, "Library"),
-    content = page(w, 280, "Albums", { "Summer, 214 photos", "Hiking, 88 photos" }),
-    inspector = page(w, 170, "Summer", { "214 photos", "June to August" }) })
+  local adaptive = require("lib.kit.archetypes.adaptive")
+  return (w.multi_layout_view { width = W, height = H,
+    layouts = {
+      adaptive.layout("wide", function(slot) return ui.Row { slot("sidebar"), slot("content"), slot("inspector") } end),
+      adaptive.layout("narrow", function(slot) return ui.Column { slot("content"), slot("sidebar") } end),
+    },
+    children = { sidebar = sidebar(w, 150, { "Photos", "Albums", "People" }, "Library"),
+      content = page(w, 280, "Albums", { "Summer, 214 photos", "Hiking, 88 photos" }),
+      inspector = page(w, 170, "Summer", { "214 photos", "June to August" }) },
+    breakpoints = { { condition = "max-width: 500px", layout_name = "narrow" } } })
 end
 
 function M.breakpoint_bin(_, w)
   local W, H = 600, 220
-  local app
-  local made = morf.signal("gallery.shell.breakpoint_bin", false)
-  local function layout() return made:get() and app.t.layout or "" end
+  local state = w.label { text = ("At %d px this bin is wide"):format(W) }
   local content = ui.Item { width = W, height = H,
     ui.Column { x = 16, y = 16, gap = 10,
-      w.label { text = "Breakpoints 400 and 760", variant = "title_4" },
-      w.label { text = function() return ("At %d px this bin is %s"):format(W, layout()) end } } }
-  local node
-  node, app = w.breakpoint_bin { width = W, height = H, breakpoints = { 400, 760 }, content = content }
-  made:set(true)
-  return node
+      w.label { text = "max-width: 400sp, max-width: 760sp", variant = "title_4" }, state } }
+  return (w.breakpoint_bin { width = W, height = H, child = content, breakpoints = {
+    { condition = "max-width: 760sp", set = { { state, "text", ("At %d px this bin is medium"):format(W) } } },
+    { condition = "max-width: 400sp", set = { { state, "text", ("At %d px this bin is narrow"):format(W) } } } } })
 end
 
 function M.clamp(_, w)
@@ -124,10 +125,9 @@ function M.clamp(_, w)
   for _, label in ipairs { "Appearance", "Notifications", "Privacy" } do
     list[#list + 1] = ui.Item { width = CW, height = 44, w.label { x = 14, anchors = { vertical_center = true }, text = label } }
   end
-  local content = ui.Item { width = W, height = H,
-    ui.Column { x = (W - CW) / 2, y = 18, width = CW, gap = 10,
-      w.label { text = "Settings", variant = "title_4" }, w.box(list) } }
-  return (w.clamp { width = W, height = H, maximum_size = CW, content = content })
+  local content = ui.Column { y = 18, width = CW, gap = 10,
+    w.label { text = "Settings", variant = "title_4" }, w.box(list) }
+  return (w.clamp { width = W, height = H, maximum_size = CW, tightening_threshold = CW, child = content })
 end
 
 return M

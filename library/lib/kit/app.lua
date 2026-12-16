@@ -60,7 +60,8 @@ local EDGES = {
 
 --- A window: `title`, `app_id`, `width`, `height`, `minimum_width`,
 --- `minimum_height`, `decorated` (true: resize edges), `build(win)`
---- returning its content, `on_closed`. The content is laid out at the
+--- returning its content, `on_closed`, `breakpoints` (AdwBreakpoint's, on
+--- the window's size: lib.kit.archetypes.adaptive). The content is laid out at the
 --- window's size as the compositor configures it (`win.width`,
 --- `win.height`). Returns the window.
 function M.window(spec)
@@ -77,6 +78,10 @@ function M.window(spec)
   holder.height = function() return win.height end
   local content = spec.build and spec.build(win)
   if content then ui.reparent(content, holder) end
+  if spec.breakpoints then
+    require("lib.kit.archetypes.adaptive").breakpoints(holder, { breakpoints = spec.breakpoints,
+      text_scale = spec.text_scale, size = function() return win.width, win.height end })
+  end
   if spec.decorated ~= false then
     local GRIP, CORNER = 5, 12
     for _, edge in ipairs(EDGES) do

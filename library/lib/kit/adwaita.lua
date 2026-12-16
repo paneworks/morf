@@ -28,11 +28,9 @@ local function class(...) return row("class", ...) end
 local function enum(...) return row("enum", ...) end
 
 -- Windows and chrome.
-class("Application", "1.0", "application", "partial", { api = "lib.kit.app.application",
-  gaps = { "§5 breakpoints on the window" } })
-class("ApplicationWindow", "1.0", "application_window", "partial", { archetype = "Shell",
-  gaps = { "§5 breakpoints on the window" } })
-class("Window", "1.0", "window", "partial", { api = "lib.kit.app.window", gaps = { "§5 breakpoints on the window" } })
+class("Application", "1.0", "application", "done", { api = "lib.kit.app.application" })
+class("ApplicationWindow", "1.0", "application_window", "done", { archetype = "Shell" })
+class("Window", "1.0", "window", "done", { api = "lib.kit.app.window" })
 class("HeaderBar", "1.0", "header_bar", "partial", { archetype = "Shell",
   gaps = { "§6 centering policy", "§6 start and end title buttons", "§6 decoration layout",
     "§6 back button tied to can_pop" } })
@@ -43,23 +41,17 @@ class("ToolbarView", "1.4", "toolbar_view", "partial", { archetype = "Shell",
 class("Bin", "1.0", "bin", "done", { api = "lib.kit.widgets.bin" })
 
 -- Adaptive layout.
-class("Breakpoint", "1.4", "breakpoint", "partial", { archetype = "Shell",
-  gaps = { "§5 setters applied and reverted on any container" } })
-class("BreakpointBin", "1.4", "breakpoint_bin", "partial", { archetype = "Shell",
-  gaps = { "§5 height and aspect-ratio conditions", "§5 and/or", "§5 px/pt/sp units" } })
-row("struct", "BreakpointCondition", "1.4", "breakpoint_condition", "missing",
-  { gaps = { "§5 conditions parsed in Adw's syntax" } })
-class("Clamp", "1.0", "clamp", "partial", { archetype = "Shell",
-  gaps = { "§5 maximum size and tightening threshold as a layout" } })
-class("ClampLayout", "1.0", "clamp_layout", "missing", { gaps = { "§5 the clamp as a layout" } })
-class("ClampScrollable", "1.0", "clamp_scrollable", "missing", { gaps = { "§5 the scrollable form" } })
-class("MultiLayoutView", "1.6", "multi_layout_view", "partial", { archetype = "Shell",
-  gaps = { "§5 layouts by name", "§5 slots moved between layouts" } })
-class("Layout", "1.6", "layout", "missing", { gaps = { "§5 a named layout" } })
-class("LayoutSlot", "1.6", "layout_slot", "missing", { gaps = { "§5 a slot a layout places a child in" } })
-class("WrapBox", "1.7", "wrap_box", "partial", { gaps = { "§5 child and line spacing", "§5 JustifyMode",
-  "§5 WrapPolicy", "§5 natural line length" } })
-class("WrapLayout", "1.7", "wrap_layout", "partial", { gaps = { "§5 the wrap box as a layout" } })
+class("Breakpoint", "1.4", "breakpoint", "done", { api = "lib.kit.archetypes.adaptive.breakpoints" })
+class("BreakpointBin", "1.4", "breakpoint_bin", "done", { archetype = "Shell" })
+row("struct", "BreakpointCondition", "1.4", "breakpoint_condition", "done", { api = "lib.kit.archetypes.adaptive.condition" })
+class("Clamp", "1.0", "clamp", "done", { archetype = "Shell" })
+class("ClampLayout", "1.0", "clamp_layout", "done", { api = "lib.kit.archetypes.adaptive.clamp_layout" })
+class("ClampScrollable", "1.0", "clamp_scrollable", "done", { api = "lib.kit.widgets.clamp_scrollable" })
+class("MultiLayoutView", "1.6", "multi_layout_view", "done", { archetype = "Shell" })
+class("Layout", "1.6", "layout", "done", { api = "lib.kit.archetypes.adaptive.layout" })
+class("LayoutSlot", "1.6", "layout_slot", "done", { api = "lib.kit.archetypes.adaptive.layout_slot" })
+class("WrapBox", "1.7", "wrap_box", "done", { api = "lib.kit.widgets.wrap_box" })
+class("WrapLayout", "1.7", "wrap_layout", "done", { api = "lib.kit.archetypes.adaptive.wrap_layout" })
 class("NavigationSplitView", "1.4", "navigation_split_view", "partial", { archetype = "Shell",
   gaps = { "§6 sidebar width fraction with min and max", "§6 show_content", "§6 collapsing into navigation pages" } })
 class("OverlaySplitView", "1.4", "overlay_split_view", "partial", { archetype = "Shell",
@@ -168,10 +160,10 @@ row("interface", "Swipeable", "1.0", "swipeable", "done", { api = "lib.kit.swipe
 enum("AccentColor", "1.6", "accent_color", "done", { api = "lib.kit.style.accent_colors" })
 enum("AnimationState", "1.0", "animation_state", "done", { api = "lib.kit.animation.states" })
 enum("BannerButtonStyle", "1.7", "banner_button_style", "missing", { gaps = { "§7 default and suggested" } })
-enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "partial",
-  { gaps = { "§5 min and max height" } })
-enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "missing",
-  { gaps = { "§5 min and max aspect ratio" } })
+enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "done",
+  { api = "lib.kit.archetypes.adaptive.condition_length_types" })
+enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "done",
+  { api = "lib.kit.archetypes.adaptive.condition_ratio_types" })
 enum("CenteringPolicy", "1.0", "centering_policy", "missing", { gaps = { "§6 loose and strict" } })
 enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
 enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
@@ -179,17 +171,17 @@ enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
 enum("Easing", "1.0", "easing", "done", { api = "lib.kit.animation.easings" })
 enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "missing",
   { gaps = { "§6 labels, icons, both" } })
-enum("JustifyMode", "1.7", "justify_mode", "missing", { gaps = { "§5 none, fill, spread" } })
-enum("LengthUnit", "1.4", "length_unit", "partial", { gaps = { "§5 px, pt and sp in breakpoints" } })
+enum("JustifyMode", "1.7", "justify_mode", "done", { api = "lib.kit.archetypes.adaptive.justify_modes" })
+enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.adaptive.length_units" })
 enum("NavigationDirection", "1.0", "navigation_direction", "partial", { gaps = { "§8 back and forward by name" } })
-enum("PackDirection", "1.7", "pack_direction", "missing", { gaps = { "§5 start to end and end to start" } })
+enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
 enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
 enum("SidebarMode", "1.9", "sidebar_mode", "missing", { gaps = { "§6 sidebar and page" } })
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "missing", { gaps = { "§9 the shortcut set" } })
 enum("ToastPriority", "1.0", "toast_priority", "missing", { gaps = { "§7 normal and high" } })
 enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })
 enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "missing", { gaps = { "§6 narrow and wide" } })
-enum("WrapPolicy", "1.7", "wrap_policy", "missing", { gaps = { "§5 minimum and natural" } })
+enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.adaptive.wrap_policies" })
 
 -- Functions.
 row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp" })

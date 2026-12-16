@@ -1930,7 +1930,15 @@ inspector, bottom bar, banner and toasts and adapt at their
 `breakpoints`: under the first the sidebar becomes a drawer (F9 or Ctrl+B
 opens it, Escape or a press outside shuts it), under the last the
 inspector hides; F6 walks the regions, which are landmarks to a screen
-reader. `app.is_app()` says whether `morf app` is running it.
+reader. A breakpoint is a width or a condition in libadwaita's syntax
+(`"max-width: 500sp"`, `"min-aspect-ratio: 4/3"`, joined by `and` and
+`or`); the last that matches applies. `app.window { breakpoints = { {
+condition = "max-width: 600px", set = { { node, "visible", false } } } } }`
+applies setters on the window's size and reverts them when it no longer
+matches; `widgets.breakpoint_bin`, `clamp`, `multi_layout_view`,
+`wrap_box` and `clamp_scrollable` do the same on a container
+(`lib.kit.archetypes.adaptive`). `app.is_app()` says whether `morf app`
+is running it.
 `examples/apps/settings/app.lua` and `examples/apps/editor/app.lua` are
 complete ones.
 
@@ -3027,8 +3035,7 @@ moves the pages; without one the new page slides in from its side.
 | widgets | `application_window`, `header_bar` (flat), `toolbar_view` (raised, flat), `navigation_split_view`, `overlay_split_view`, `breakpoint_bin`, `clamp`, `multi_layout_view` |
 
 Application shells (the Shell archetype): AdwApplicationWindow, its
-toolbar view, split views, breakpoint bin, clamp and multi-layout view --
-a window's header bar, sidebar, content, inspector, bottom bar, banner
+toolbar view and split views -- a window's header bar, sidebar, content, inspector, bottom bar, banner
 and toasts, arranged for the window's width and rearranged as it
 narrows.
 
@@ -3042,6 +3049,12 @@ local node, app = shell.make("application_window", {
 })
 app.toggle_sidebar()
 ```
+
+`breakpoint_bin`, `clamp` and `multi_layout_view` are
+lib.kit.archetypes.adaptive's: a bin applying setters at its
+breakpoints, a clamp easing its child to `maximum_size` past
+`tightening_threshold`, and a view moving `children` between named
+`layouts` by their slots.
 
 Wide, the sidebar stands beside the content and the inspector beside it
 on the other side; under the first breakpoint the sidebar becomes a
