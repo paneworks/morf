@@ -207,6 +207,46 @@ fn a_layout_function_that_writes_to_a_node_is_refused_not_crashed() {
 }
 
 #[test]
+fn a_layout_function_reads_another_nodes_properties() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "layout-read.lua",
+            br#"
+                local ui = require("morf.ui")
+                local gauge = ui.Rect { width = 30, height = 10, visible = true }
+                local box = ui.Rect { width = 10, height = 10 }
+                ui.Layout {
+                    width = 100,
+                    measure = function()
+                        local _ = box.contains_pointer, box.layout_width, box.effective_direction
+                        return 100, gauge.width
+                    end,
+                    place = function() return { { x = gauge.width, y = 0 } } end,
+                    box,
+                }
+            "#,
+        )
+        .unwrap();
+    let root = runtime.scene().roots()[1];
+    let box_ = runtime.scene().children(root).unwrap()[0];
+
+    let layout = runtime
+        .compute_layout(
+            root,
+            morf_layout::Size {
+                width: 100.0,
+                height: 100.0,
+            },
+            &mut super::NoText,
+        )
+        .unwrap();
+
+    assert_eq!(layout.implicit_size(root).unwrap().height, 30.0);
+    assert_eq!(layout.geometry(box_).unwrap().x, 30.0);
+}
+
+#[test]
 fn a_chain_of_layout_bindings_settles_in_as_many_passes_as_it_is_long() {
     // Each link reads the one before it, which the frame has placed only
     // once the previous pass has flushed: three passes, the last a no-op.

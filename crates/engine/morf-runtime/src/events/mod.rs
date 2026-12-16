@@ -233,6 +233,11 @@ pub struct PointerWatch {
 impl PointerWatch {
     /// What is known of `node`: whether the pointer is inside it. The first
     /// read starts watching it (outside until the host says otherwise).
+    /// What `read` would answer, without enrolling a node not yet asked about.
+    pub fn known(&self, node: NodeHandle) -> bool {
+        self.inside.get(&node).copied().unwrap_or(false)
+    }
+
     pub fn read(&mut self, node: NodeHandle) -> bool {
         match self.inside.get(&node) {
             Some(inside) => *inside,

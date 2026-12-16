@@ -64,13 +64,20 @@ pub(crate) fn node_metatable<'gc>(
         // over it. The host answers it for the nodes that have been asked
         // about, each time the pointer moves; asking enrols the node.
         if key == CONTAINS_POINTER {
-            let mut state = read_state.borrow_mut();
-            if let Some(active) = state.tracking_mut().capture() {
-                active
-                    .property_reads
-                    .insert((node.handle, CONTAINS_POINTER.to_owned(), false));
-            }
-            let value = state.events_mut().pointer_watch.read(node.handle);
+            note_read(
+                &read_state,
+                (node.handle, CONTAINS_POINTER.to_owned(), false),
+            );
+            // Inside a layout function the state is lent out: what is known,
+            // without enrolling the node.
+            let value = match read_state.try_borrow_mut() {
+                Ok(mut state) => state.events_mut().pointer_watch.read(node.handle),
+                Err(_) => read_state
+                    .borrow()
+                    .events()
+                    .pointer_watch
+                    .known(node.handle),
+            };
             stack.replace(ctx, LuaValue::Boolean(value));
             return Ok(CallbackReturn::Return);
         }
@@ -103,13 +110,8 @@ pub(crate) fn node_metatable<'gc>(
         // reads it re-runs when the node is laid out, so one made before
         // the node had a parent settles once it has.
         if key == "effective_direction" {
-            let mut state = read_state.borrow_mut();
-            if let Some(active) = state.tracking_mut().capture() {
-                active
-                    .property_reads
-                    .insert((node.handle, LAYOUT_SIZE.to_owned(), false));
-            }
-            let rtl = state.scene().is_rtl(node.handle);
+            note_read(&read_state, (node.handle, LAYOUT_SIZE.to_owned(), false));
+            let rtl = read_state.borrow().scene().is_rtl(node.handle);
             stack.replace(ctx, if rtl { "rtl" } else { "ltr" });
             return Ok(CallbackReturn::Return);
         }
@@ -120,17 +122,13 @@ pub(crate) fn node_metatable<'gc>(
         if let Some(axis) = key.strip_prefix("layout_")
             && matches!(axis, "x" | "y" | "width" | "height")
         {
-            let mut state = read_state.borrow_mut();
-            if let Some(active) = state.tracking_mut().capture() {
-                let which = if matches!(axis, "x" | "y") {
-                    LAYOUT_POSITION
-                } else {
-                    LAYOUT_SIZE
-                };
-                active
-                    .property_reads
-                    .insert((node.handle, which.to_owned(), false));
-            }
+            let which = if matches!(axis, "x" | "y") {
+                LAYOUT_POSITION
+            } else {
+                LAYOUT_SIZE
+            };
+            note_read(&read_state, (node.handle, which.to_owned(), false));
+            let state = read_state.borrow();
             let value =
                 state
                     .transform_tracker()
@@ -150,23 +148,16 @@ pub(crate) fn node_metatable<'gc>(
             .strip_suffix("_target")
             .map_or((key.as_str(), false), |property| (property, true));
         let value = {
-            let mut state = read_state.borrow_mut();
-            if !state
+            if !read_state
+                .borrow()
                 .scene()
                 .has_property(node.handle, property)
                 .map_err(|error| HostError(error.to_string()))?
             {
                 return Err(HostError(format!("unknown node property `{key}`")).into());
             }
-            let property_key = (node.handle, property.to_owned(), target);
-            let signal = state.tracking().property_signal(&property_key);
-            if let Some(active) = state.tracking_mut().capture() {
-                if let Some(signal) = signal {
-                    active.reads.insert(signal);
-                } else {
-                    active.property_reads.insert(property_key);
-                }
-            }
+            note_read(&read_state, (node.handle, property.to_owned(), target));
+            let state = read_state.borrow();
             if target {
                 state.scene().target(node.handle, property)
             } else {
@@ -336,4 +327,24 @@ pub(crate) fn refuse_runtime_owned(
         ));
     }
     Ok(())
+}
+
+/// Tells the binding being run, if any, that it read `key`: through the
+/// property's signal when it has one. Inside a layout function the state is
+/// lent out and no binding runs, so there is nothing to tell.
+fn note_read(state: &StateCell<ReactiveState>, key: (NodeHandle, String, bool)) {
+    let Ok(mut state) = state.try_borrow_mut() else {
+        return;
+    };
+    let signal = state.tracking().property_signal(&key);
+    if let Some(active) = state.tracking_mut().capture() {
+        match signal {
+            Some(signal) => {
+                active.reads.insert(signal);
+            }
+            None => {
+                active.property_reads.insert(key);
+            }
+        }
+    }
 }

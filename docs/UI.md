@@ -194,7 +194,9 @@ height }` per child (width and height optional). `available` and `bounds`
 are `{ width, height }` (`available` may be `math.huge`), `children` a
 list of measured `{ width, height }` in tree order. A child is measured
 once, before either is asked. The functions get numbers and return
-numbers; writing to a node from inside one is refused.
+numbers. A node read from inside one gives what it holds, its `layout_*`
+as the last frame left them; writing to a node from inside one is
+refused.
 
 ```lua
 ui.Layout {
