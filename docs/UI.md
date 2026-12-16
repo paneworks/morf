@@ -1940,7 +1940,10 @@ applies setters on the window's size and reverts them when it no longer
 matches; `widgets.breakpoint_bin`, `clamp`, `multi_layout_view`,
 `wrap_box` and `clamp_scrollable` do the same on a container
 (`lib.kit.archetypes.adaptive`). `app.is_app()` says whether `morf app`
-is running it.
+is running it. `app.init(options)` installs the kit as `app.kit` does
+(adw_init), and `app.is_initialized()` says whether one is installed;
+`lib.kit.adwaita.major_version()`, `minor_version()` and
+`micro_version()` give the libadwaita release the kit follows.
 `examples/apps/settings/app.lua` and `examples/apps/editor/app.lua` are
 complete ones.
 

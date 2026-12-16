@@ -72,6 +72,25 @@ local HOST = [[
 
 local function load() test.load { source = HOST } end
 
+test.it("gives libadwaita's version and installs the kit as adw_init", function()
+  test.load { source = [[
+    local adwaita = require("lib.kit.adwaita")
+    local app = require("lib.kit.app")
+    morf.ipc.version = function() return adwaita.major_version(), adwaita.minor_version(), adwaita.micro_version() end
+    morf.ipc.initialized = function() return app.is_initialized() end
+    morf.ipc.init = function() local kit = app.init() return type(kit.skins), kit == require("kit") end
+  ]] }
+  local major, minor, micro = test.ipc("version")
+  test.eq(major, 1)
+  test.eq(minor, 11)
+  test.eq(micro, 0)
+  test.falsy(test.ipc("initialized"))
+  local skins, installed = test.ipc("init")
+  test.eq(skins, "table")
+  test.truthy(installed)
+  test.truthy(test.ipc("initialized"))
+end)
+
 test.it("keeps one row of the right shape per class", function()
   load()
   test.eq(test.ipc("shapes"), "")

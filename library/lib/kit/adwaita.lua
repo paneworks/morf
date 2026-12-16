@@ -163,6 +163,11 @@ row("function", "_show_about_dialog", "1.5", "show_about_dialog", "done",
   { api = "lib.kit.archetypes.dialog.show_about_dialog" })
 row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "done",
   { api = "lib.kit.archetypes.dialog.show_about_dialog_from_appdata" })
+row("function", "_init", "1.0", "init", "done", { api = "lib.kit.app.init" })
+row("function", "_is_initialized", "1.0", "is_initialized", "done", { api = "lib.kit.app.is_initialized" })
+row("function", "_get_major_version", "1.0", "get_major_version", "done", { api = "lib.kit.adwaita.major_version" })
+row("function", "_get_minor_version", "1.0", "get_minor_version", "done", { api = "lib.kit.adwaita.minor_version" })
+row("function", "_get_micro_version", "1.0", "get_micro_version", "done", { api = "lib.kit.adwaita.micro_version" })
 
 --- What the plan leaves out (§0 rule 6), with why.
 M.excluded = {
@@ -188,16 +193,18 @@ M.excluded = {
   { class = "adw_bind_property_to_css_class", why = "a reactive binding on a variant does this" },
   { class = "adw_bind_property_to_css_class_full", why = "a reactive binding on a variant does this" },
   { class = "adw_bind_property_to_css_class_with_closures", why = "a reactive binding on a variant does this" },
-  { class = "adw_init", why = "GTK and GObject set-up" },
-  { class = "adw_is_initialized", why = "GTK and GObject set-up" },
-  { class = "adw_get_major_version", why = "the library's own version" },
-  { class = "adw_get_minor_version", why = "the library's own version" },
-  { class = "adw_get_micro_version", why = "the library's own version" },
 }
 
 for _, r in ipairs(rows) do
   if r.kind == "function" then r.class = "adw" .. r.class:sub(4) end
 end
+
+--- The libadwaita release the inventory follows, as adw_get_*_version
+--- give it: a pre-release's micro version is 0.
+local major, minor, micro = M.reference.version:match("^(%d+)%.(%d+)%.(%w+)")
+function M.major_version() return tonumber(major) end
+function M.minor_version() return tonumber(minor) end
+function M.micro_version() return tonumber(micro) or 0 end
 
 --- The row of an Adw class (`AdwNavigationView`) or of a morf name.
 function M.find(key)
