@@ -7,9 +7,9 @@
 -- "vertical"; left out, placed by their own `x`, `y` and anchors) with
 -- `spacing` between, and its variants libadwaita's classes -- `card` (the
 -- card ground, 12 px corners, a hairline in light), `view` (the view's
--- ground), `osd` (dark and translucent), `toolbar` (6 px around and
--- between), `linked` (no room between), `boxed_list` (a card whose
--- children are rows with hairlines between).
+-- ground), `osd` (dark and translucent, its labels and icons light),
+-- `toolbar` (6 px around and between), `linked` (no room between),
+-- `boxed_list` (a card whose children are rows with hairlines between).
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -50,9 +50,10 @@ return function(S, theme, draw)
       props.border_color = function() return P().border end
     end,
     view = function(props) props.color = props.color or function() return P().view_bg end end,
-    osd = function(props)
+    osd = function(props, children)
       props.radius = props.radius or R.large
       props.color = props.color or function() return morf.color("#000000"):alpha(P().strong and 0.9 or 0.7) end
+      draw.reink(children, function() return morf.color("#ffffff"):alpha(0.9) end)
     end,
   }
   GROUND.boxed_list = GROUND.card
@@ -66,7 +67,7 @@ return function(S, theme, draw)
     end
     local grounded
     for class, ground in pairs(GROUND) do
-      if press.has(spec, class) then ground(props) grounded = true end
+      if press.has(spec, class) then ground(props, children) grounded = true end
     end
     local toolbar, linked, boxed = press.has(spec, "toolbar"), press.has(spec, "linked"), press.has(spec, "boxed_list")
     local orientation = spec.orientation or ((toolbar and "horizontal") or (boxed and "vertical") or nil)

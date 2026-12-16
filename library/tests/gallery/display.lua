@@ -44,7 +44,7 @@ function M.box(_, w)
   return ui.Flex { direction = "row", wrap = true, gap = 12, width = 560,
     w.box { variant = "card", width = 120, height = 70, word("card") },
     w.box { variant = "view", width = 120, height = 70, word("view") },
-    w.box { variant = "osd", width = 120, height = 70, w.label { text = "osd", color = "#ffffff", anchors = { center_in = true } } },
+    w.box { variant = "osd", width = 120, height = 70, word("osd") },
     w.box { variant = "toolbar", w.button { icon = "undo", variant = "flat", accessible_name = "Undo" },
       w.button { icon = "redo", variant = "flat", accessible_name = "Redo" } },
     w.box { variant = "linked", w.button { label = "Left", width = 70 }, w.button { label = "Right", width = 70 } },

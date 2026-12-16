@@ -92,8 +92,9 @@ return function(S, theme, draw)
       for class, role in pairs(TONE) do
         if color == nil and press.has(spec, class) then color = function() return P()[role] end end
       end
-      return draw.icon(spec.icon, size, color, place(spec, { width = size, height = size,
+      local node = draw.icon(spec.icon, size, color, place(spec, { width = size, height = size,
         accessible_name = spec.alt, fill = spec.fill }))
+      return color == nil and draw.inked(node) or node
     end
     local node = ui.Rect(place(spec, { width = 200, height = 140, clip = true, radius = spec.radius or 0,
       color = function() return P().thumbnail_bg end }))

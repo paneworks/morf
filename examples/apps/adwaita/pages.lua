@@ -305,7 +305,7 @@ local styles = page("styles", "palette", "Styles", "The stylesheet's type, colou
     captioned("Surfaces", flow(w, { card(140, 80, "card"),
       widgets.box { variant = "view", width = 140, height = 80, widgets.label { text = "view", anchors = { center_in = true } } },
       widgets.box { variant = "osd", width = 140, height = 80,
-        widgets.label { text = "osd", color = "#ffffff", anchors = { center_in = true } } } }), w),
+        widgets.label { text = "osd", anchors = { center_in = true } } } }), w),
   }
 end)
 

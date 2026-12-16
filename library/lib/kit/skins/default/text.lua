@@ -4,12 +4,14 @@
 --
 -- A label's variants are libadwaita's type classes (title_1 .. title_4,
 -- heading, body, caption, caption_heading, monospace, numeric) and its
--- colour classes (dim, accent, success, warning, error).
+-- colour classes (dim, accent, success, warning, error). Labels and icons
+-- in the default ink take an osd box's light one (`draw.reink`).
 local ui = require("morf.ui")
 
 local TYPE = { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption", "caption_heading",
   "monospace", "numeric" }
 local TONE = { dim = "dim_fg", accent = "accent", success = "success", warning = "warning", error = "error" }
+local inked = setmetatable({}, { __mode = "k" })
 
 return function(S, theme, draw)
   local P = theme.P
@@ -47,6 +49,16 @@ return function(S, theme, draw)
     return ui.Text(props)
   end
 
+  --- Marks `node`, a label or an icon, as drawn in the default ink.
+  function draw.inked(node) inked[node] = true return node end
+
+  --- Gives `color` to those of `nodes` drawn in the default ink.
+  function draw.reink(nodes, color)
+    for _, node in ipairs(nodes) do
+      if inked[node] then node.color = color end
+    end
+  end
+
   --- GtkLabel: `text` and a `ui.Text`'s props; `variant` its classes.
   function S.label(spec)
     local props = {}
@@ -67,6 +79,7 @@ return function(S, theme, draw)
     for class, role in pairs(TONE) do
       if press.has(spec, class) and props.color == nil then props.color = function() return P()[role] end end
     end
+    if props.color == nil then return draw.inked(draw.text(props)) end
     return draw.text(props)
   end
 end
