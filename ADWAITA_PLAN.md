@@ -475,6 +475,7 @@ work in its own repository.
 | 5 | Adaptive layout | M | Medium | 1 |
 | 6 | Navigation | M–L | Medium | 4, 5 |
 | 7 | `toasts.rs` queue (one at a time, high priority to the head, timeout held while hovered), `toast_overlay` on it with toast records, `dismiss_all`, the button; BannerButtonStyle; the notification stack's toast mode is the overlay | 70 done, 29 partial, 9 missing |
+| 8 | `carousel.rs` (fractional position, scroll_to, wheel step and pause, insert, remove and reorder keeping the shown page, keys by orientation and direction); `archetypes/carousel.lua` on it with a spring and lib.kit.swipe; indicators following the position; clamped spring durations as libadwaita's | 74 done, 25 partial, 9 missing |
 | 7 | Toasts and banners | S–M | Low | 1 |
 | 8 | Carousel | S–M | Low | 4 |
 | 9 | Tabs | M–L | Medium | 4 |

@@ -3027,9 +3027,21 @@ shortcuts); `header_bar { navigation = nav }` shows a back button and the
 page's title. A view stack's pages may carry `title`, `icon_name`,
 `badge_number`, `needs_attention` and `visible`; `view_switcher { stack
 = nav }` lists them, with `policy = "wide"` or `"narrow"`. Ctrl+Tab cycles a
-switcher; a carousel's arrows walk it. A
+switcher. A
 page is built when first shown and kept -- its scroll and focus with it
--- while it is in the stack. The skin's `transition(from, to, direction)`
+-- while it is in the stack.
+
+A `carousel` is lib.kit.archetypes.carousel, over morf-kit's Carousel
+archetype: its pages stand side by side along a strip and a fractional
+position (`car.position()`, 0 the first page) moves across them -- with
+a swipe, a mouse drag (`allow_mouse_drag`), the wheel
+(`allow_scroll_wheel`, a page a step), its arrows and keys -- a spring
+(`scroll_params`) carrying it to rest on a page, which raises
+`on_page_changed`. Its dots or lines follow the position as it moves.
+`car.scroll_to(i, animate)`, `car.append`, `car.insert(page, at)`,
+`car.remove(i)` and `car.reorder(from, to)` keep the shown page in view;
+`spacing`, `allow_long_swipes`, `reveal_duration` and `interactive` are
+libadwaita's. The skin's `transition(from, to, direction)`
 moves the pages; without one the new page slides in from its side.
 
 #### Shell (AdwApplicationWindow)

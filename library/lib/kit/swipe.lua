@@ -22,6 +22,7 @@
 local control = require("lib.kit.control")
 
 local M = {}
+M.navigation_directions = { "back", "forward" }
 
 function M.track(node, spec)
   spec = spec or {}

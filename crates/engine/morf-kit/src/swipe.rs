@@ -59,6 +59,7 @@ pub(crate) struct SwipeTracker {
     upper_overshoot: bool,
     phase: Phase,
     touchpad: bool,
+    mouse: bool,
     origin: (f64, f64),
     scrolled: (f64, f64),
     history: Vec<(f64, f64)>,
@@ -81,6 +82,7 @@ impl SwipeTracker {
             upper_overshoot: false,
             phase: Phase::Idle,
             touchpad: false,
+            mouse: false,
             origin: (0.0, 0.0),
             scrolled: (0.0, 0.0),
             history: Vec::new(),
@@ -273,6 +275,7 @@ impl Archetype for SwipeTracker {
                     return Ok(effects);
                 }
                 self.touchpad = device == "touchpad";
+                self.mouse = false;
                 let along = self.along(dx, dy);
                 self.begin(along, &mut effects);
                 self.update(along, &mut effects);
@@ -299,7 +302,7 @@ impl Archetype for SwipeTracker {
                 }
                 self.phase = Phase::Idle;
             }
-            "pressed" if self.allow_mouse_drag => {
+            "pressed" if self.allow_mouse_drag && self.phase != Phase::Swiping => {
                 self.phase = Phase::Pending { x: n(0), y: n(1) };
                 self.touchpad = false;
                 self.history.clear();
@@ -311,6 +314,7 @@ impl Archetype for SwipeTracker {
                         self.phase = Phase::Idle;
                     } else if self.along(dx, dy).abs() >= DRAG_THRESHOLD {
                         self.origin = (x, y);
+                        self.mouse = true;
                         let along = self.along(dx, dy);
                         self.begin(along, &mut effects);
                         self.remember(n(2), along);
@@ -318,14 +322,15 @@ impl Archetype for SwipeTracker {
                         effects.handled = true;
                     }
                 }
-                Phase::Swiping => {
+                Phase::Swiping if self.mouse => {
                     let along = self.along(n(0) - self.origin.0, n(1) - self.origin.1);
                     self.remember(n(2), along);
                     self.update(along, &mut effects);
                     effects.handled = true;
                 }
-                Phase::Idle => {}
+                Phase::Idle | Phase::Swiping => {}
             },
+            "released" if !self.mouse && self.phase == Phase::Swiping => {}
             "released" | "scroll_end" => {
                 let velocity = self.history_velocity();
                 self.finish(velocity, &mut effects);
@@ -354,7 +359,7 @@ impl Archetype for SwipeTracker {
                 self.progress += delta;
                 effects.set("progress", self.progress);
             }
-            "key" | "clicked" | "pressed" | "shift" => {}
+            "key" | "clicked" | "pressed" | "shift" | "update" => {}
             _ => {
                 return self
                     .base

@@ -66,12 +66,9 @@ class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "done", { archetype
 class("Sidebar", "1.9", "sidebar", "done")
 class("SidebarItem", "1.9", "sidebar_item", "done", { api = "lib.kit.widgets.sidebar_item" })
 class("SidebarSection", "1.9", "sidebar_section", "done", { api = "lib.kit.widgets.sidebar_section" })
-class("Carousel", "1.0", "carousel", "partial", { archetype = "Navigation",
-  gaps = { "§8 fractional position", "§8 spacing", "§8 wheel", "§8 long swipes", "§8 reveal duration" } })
-class("CarouselIndicatorDots", "1.0", "carousel_indicator_dots", "partial", { archetype = "Selection",
-  gaps = { "§8 following the fractional position" } })
-class("CarouselIndicatorLines", "1.0", "carousel_indicator_lines", "partial", { archetype = "Selection",
-  gaps = { "§8 following the fractional position" } })
+class("Carousel", "1.0", "carousel", "done", { archetype = "Carousel" })
+class("CarouselIndicatorDots", "1.0", "carousel_indicator_dots", "done", { archetype = "Selection" })
+class("CarouselIndicatorLines", "1.0", "carousel_indicator_lines", "done", { archetype = "Selection" })
 class("TabView", "1.0", "tab_view", "partial", { archetype = "Navigation",
   gaps = { "§9 pinned pages", "§9 close confirmation", "§9 indicator, loading and attention",
     "§9 TabViewShortcuts", "§9 transfer between views" } })
@@ -161,7 +158,7 @@ enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode"
   { api = "lib.kit.archetypes.selection.inline_display_modes" })
 enum("JustifyMode", "1.7", "justify_mode", "done", { api = "lib.kit.archetypes.adaptive.justify_modes" })
 enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.adaptive.length_units" })
-enum("NavigationDirection", "1.0", "navigation_direction", "partial", { gaps = { "§8 back and forward by name" } })
+enum("NavigationDirection", "1.0", "navigation_direction", "done", { api = "lib.kit.swipe.navigation_directions" })
 enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
 enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
 enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })

@@ -184,7 +184,7 @@ function M.make(widget, spec)
       ui.reparent(area, container)
     end
   end
-  local state = { current_x = 0, current_y = 0, current_width = 0, current_height = 0 }
+  local state = { current_x = 0, current_y = 0, current_width = 0, current_height = 0, following = false }
   local node, t, ctl = control.make("Selection", widget, full, {
     builders = { item = true, place = true, container = true },
     state = state,
@@ -206,14 +206,22 @@ function M.make(widget, spec)
     end
     seen = key
   end, { owner = root })
-  -- The current entry's box, for the indicator.
+  -- The current entry's box, for the indicator; with `spec.position` (a
+  -- carousel's, 0 the first entry) the box between two entries it is
+  -- between, followed as it moves.
   morf.effect("kit.selection.current." .. ctl.id, function()
-    local area = areas[t.current]
-    if not area then return end
-    t.current_x = (area.layout_x or 0) - (root.layout_x or 0)
-    t.current_y = (area.layout_y or 0) - (root.layout_y or 0)
-    t.current_width = area.layout_width or 0
-    t.current_height = area.layout_height or 0
+    local p = spec.position and spec.position()
+    local i, f = t.current, 0
+    if p then i, f = math.floor(p) + 1, p - math.floor(p) end
+    local a = areas[i]
+    if not a then return end
+    local b = areas[i + 1] or a
+    local function at(field) return (a[field] or 0) + ((b[field] or 0) - (a[field] or 0)) * f end
+    t.current_x = at("layout_x") - (root.layout_x or 0)
+    t.current_y = at("layout_y") - (root.layout_y or 0)
+    t.current_width = at("layout_width")
+    t.current_height = at("layout_height")
+    t.following = p ~= nil
   end, { owner = root })
   return node, t, ctl
 end

@@ -31,6 +31,7 @@ mod selection;
 mod shell;
 mod slots;
 mod breakpoint;
+mod carousel;
 mod flow;
 mod sidebar;
 mod style;

@@ -227,13 +227,15 @@ impl Spring {
     }
 
     fn first_zero(&self) -> f64 {
-        let mut ms = 0.0;
-        let start = (self.at(0.0).0 - self.to).signum();
+        let rising = self.to > self.from;
+        let mut ms = 1.0;
         while ms < 60_000.0 {
-            ms += 1.0;
-            if (self.at(ms).0 - self.to).signum() != start {
+            let y = self.at(ms).0;
+            let left = if rising { self.to - y } else { y - self.to };
+            if left <= self.epsilon {
                 return ms;
             }
+            ms += 1.0;
         }
         ms
     }

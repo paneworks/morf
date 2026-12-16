@@ -72,7 +72,7 @@ return function(S, theme, draw)
       local x, y, w, h = t.current_x, t.current_y, t.current_width, t.current_height
       if t.current < 1 or w <= 0 or h <= 0 then return end
       local box = { fit(x, y, w, h) }
-      if not last or theme.reduced then
+      if not last or theme.reduced or t.following then
         track.x, track.y, track.width, track.height = box[1], box[2], box[3], box[4]
       elseif box[1] ~= last[1] or box[2] ~= last[2] or box[3] ~= last[3] or box[4] ~= last[4] then
         if running then running:stop() end
