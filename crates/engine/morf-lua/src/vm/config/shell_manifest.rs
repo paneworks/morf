@@ -1,6 +1,8 @@
 //! What a shell needs of the engine, from `morf.lua` at its root:
 //!
-//!     return { name = "eva", version = "0.1.0", morf = ">=0.3.0", tested = "0.3" }
+//! ```lua
+//! return { name = "eva", version = "0.1.0", morf = ">=0.3.0", tested = "0.3" }
+//! ```
 //!
 //! Read as data, before any of the shell runs, so an engine too old for the
 //! shell still says why it will not run it.
