@@ -16,7 +16,9 @@
 --
 -- A skin's `item(index, value, s)` builds one entry; `s` reads its state:
 -- `s.current()`, `s.selected()`, `s.hovered()`, `s.down()`, and `s.area`
--- (the entry's MouseArea). A skin may also give `place(index, value)`, the
+-- (the entry's MouseArea). After the node it may return `moved(index)`,
+-- called with the entry's new index when a reorder drag moves the entry
+-- in place. A skin may also give `place(index, value)`, the
 -- entry area's own properties (`x`, `width`, `layout`, ...), and
 -- `container()`, the node the entries go in (a Row, a Column or a Grid by
 -- `orientation` otherwise). `spec.item_id(index, value)` names each
@@ -251,8 +253,10 @@ function M.make(widget, spec)
       area = ui.MouseArea(props)
       s.area = area
       if type(value) == "table" and value.tooltip then require("lib.kit.archetypes.popup").tooltip(area, value.tooltip) end
-      local look = make_item and make_item(index, value, s)
+      local look, moved = nil, nil
+      if make_item then look, moved = make_item(index, value, s) end
       if look then ui.reparent(look, area) end
+      if type(moved) == "function" then slot.moved = moved end
       areas[index], slots[index], idents[index] = area, slot, ident(value)
       ui.reparent(area, container)
     end
@@ -287,6 +291,7 @@ function M.make(widget, spec)
       s[i].index = i
       local id = spec.item_id and spec.item_id(i, list[i])
       if id then a[i].id = id end
+      if s[i].moved then s[i].moved(i) end
       ui.reparent(a[i], container)
     end
     areas, slots, idents, waiting = a, s, d, true

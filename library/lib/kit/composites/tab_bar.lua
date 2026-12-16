@@ -80,8 +80,9 @@ return function(spec)
     end
     if pinned then return node end
     local tail = (not inverted and closable) and 32 or 10
+    local ind, close
     if page.indicator_icon then
-      local ind = widgets.button { id = sid("indicator-" .. i), icon = page.indicator_icon, width = 24, height = 24,
+      ind = widgets.button { id = sid("indicator-" .. i), icon = page.indicator_icon, width = 24, height = 24,
         variant = "flat circular", accessible_name = page.indicator_tooltip or "Indicator",
         enabled = page.indicator_activatable == true,
         on_clicked = function() view.activate_indicator(page) end }
@@ -94,13 +95,20 @@ return function(spec)
       elide = "right", text = page.title,
       color = function() return (s.current() and tokens.color("window_fg") or dim)() end }, node)
     if closable then
-      ui.reparent(widgets.button { id = sid("close-" .. i), accessible_name = "Close " .. tostring(page.title),
+      close = widgets.button { id = sid("close-" .. i), accessible_name = "Close " .. tostring(page.title),
         width = 24, height = 24, icon = "close", variant = "flat circular",
         anchors = inverted and { left = true, left_margin = 6, vertical_center = true }
           or { right = true, right_margin = 6, vertical_center = true },
-        on_clicked = function() view.close(i) end }, node)
+        on_clicked = function()
+          local at = view.page_position(page)
+          if at then view.close(at) end
+        end }
+      ui.reparent(close, node)
     end
-    return node
+    return node, id and function(at)
+      if ind then ind.id = sid("indicator-" .. at) end
+      if close then close.id = sid("close-" .. at) end
+    end
   end
 
   -- Off the strip by more than its height, a tab is carried out by a drag;
@@ -155,7 +163,10 @@ return function(spec)
       on_item_dragged = function(i, _, _, _, _, _, ly)
         if ly and math.abs(ly - BAR / 2) > BAR then carry(part(pinned)[i]) end
       end,
-      delegate = function(i, _, s) return look(part(pinned)[i] or {}, i + offset(), s, pinned) end })
+      delegate = function(i, _, s)
+        local node, rename = look(part(pinned)[i] or {}, i + offset(), s, pinned)
+        return node, rename and function(at) rename(at + offset()) end
+      end })
   end
 
   local buttons = ui.Row { x = W - BUTTONS, width = BUTTONS, height = BAR, gap = 0, align = "center" }
