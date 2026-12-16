@@ -76,6 +76,17 @@ function M.make(widget, spec)
     if ctl then ctl.send("focus", on, input and input.visual_focus or false) end
     if spec.on_focus_changed then spec.on_focus_changed(on) end
   end
+  -- Unless the configuration gives them, the text takes the kit's ink and
+  -- the selection its accent.
+  local ok, kit = pcall(require, "kit")
+  local P = ok and type(kit) == "table" and kit.theme and kit.theme.P
+  if P then
+    local ink = widget == "text_view" and "view_fg" or "window_fg"
+    if input_props.color == nil then input_props.color = function() return P()[ink] end end
+    if input_props.selection_color == nil then
+      input_props.selection_color = function() local c = P().accent_bg return c:alpha((c.a or 1) * 0.3) end
+    end
+  end
   input = ui.TextInput(input_props)
   local settings = { widget = widget }
   for k, v in pairs(spec) do if SETTINGS[k] ~= nil and type(k) == "string" then settings[k] = v end end
