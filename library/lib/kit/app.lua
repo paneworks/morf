@@ -46,12 +46,18 @@ function M.kit(options)
   return kit
 end
 
---- adw_init: installs the application's kit (`M.kit(options)`) and
---- returns it.
-function M.init(options) return M.kit(options) end
+local initialized = false
 
---- adw_is_initialized: whether a kit is installed as `require("kit")`.
-function M.is_initialized() return type(package.loaded.kit) == "table" end
+--- adw_init: installs the application's kit (`M.kit(options)`; the kit
+--- already installed, when there is one) and returns it.
+function M.init(options)
+  local kit = M.kit(options)
+  initialized = true
+  return kit
+end
+
+--- adw_is_initialized: whether `M.init` has run.
+function M.is_initialized() return initialized end
 
 -- The edges a decorated window resizes from, and their cursors.
 local EDGES = {

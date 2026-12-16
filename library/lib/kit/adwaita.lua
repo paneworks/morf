@@ -201,10 +201,13 @@ end
 
 --- The libadwaita release the inventory follows, as adw_get_*_version
 --- give it: a pre-release's micro version is 0.
-local major, minor, micro = M.reference.version:match("^(%d+)%.(%d+)%.(%w+)")
-function M.major_version() return tonumber(major) end
-function M.minor_version() return tonumber(minor) end
-function M.micro_version() return tonumber(micro) or 0 end
+local function version()
+  local major, minor, micro = M.reference.version:match("^(%d+)%.(%d+)%.?(%w*)")
+  return tonumber(major), tonumber(minor), tonumber(micro) or 0
+end
+function M.major_version() return (version()) end
+function M.minor_version() return (select(2, version())) end
+function M.micro_version() return (select(3, version())) end
 
 --- The row of an Adw class (`AdwNavigationView`) or of a morf name.
 function M.find(key)

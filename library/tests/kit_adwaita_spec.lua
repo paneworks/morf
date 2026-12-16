@@ -78,6 +78,14 @@ test.it("gives libadwaita's version and installs the kit as adw_init", function(
     local app = require("lib.kit.app")
     morf.ipc.version = function() return adwaita.major_version(), adwaita.minor_version(), adwaita.micro_version() end
     morf.ipc.initialized = function() return app.is_initialized() end
+    morf.ipc.parse = function(text)
+      local saved = adwaita.reference.version
+      adwaita.reference.version = text
+      local v = { adwaita.major_version(), adwaita.minor_version(), adwaita.micro_version() }
+      adwaita.reference.version = saved
+      return table.concat(v, " ")
+    end
+    morf.ipc.kit_first = function() app.kit() return app.is_initialized() end
     morf.ipc.init = function() local kit = app.init() return type(kit.skins), kit == require("kit") end
   ]] }
   local major, minor, micro = test.ipc("version")
@@ -85,6 +93,10 @@ test.it("gives libadwaita's version and installs the kit as adw_init", function(
   test.eq(minor, 11)
   test.eq(micro, 0)
   test.falsy(test.ipc("initialized"))
+  test.eq(test.ipc("parse", "1.10.2"), "1 10 2")
+  test.eq(test.ipc("parse", "1.11.beta"), "1 11 0")
+  test.eq(test.ipc("parse", "1.11"), "1 11 0")
+  test.falsy(test.ipc("kit_first"), "a kit installed without init")
   local skins, installed = test.ipc("init")
   test.eq(skins, "table")
   test.truthy(installed)
