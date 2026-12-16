@@ -66,6 +66,10 @@ end
 --- AdwBin: an item holding its child.
 function M.bin(spec) return require("morf.ui").Item(spec or {}) end
 
+--- AdwTabPage, for a tab view's `tabs` and `append`; AdwTabViewShortcuts' names.
+function M.tab_page(spec) return require("lib.kit.archetypes.tabs").tab_page(spec) end
+M.tab_view_shortcuts = require("lib.kit.archetypes.tabs").shortcuts
+
 --- AdwToast, for a toast overlay's `add_toast`; AdwToastPriority's and
 --- AdwBannerButtonStyle's values.
 function M.toast(spec) return require("lib.kit.composites.toast_overlay").toast(spec) end

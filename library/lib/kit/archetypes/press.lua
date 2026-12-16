@@ -33,7 +33,9 @@ function M.has(spec, name)
 end
 
 --- A press of `widget` (button, toggle_button, check_button, switch,
---- link_button, menu_item, tab_button) built from `spec`.
+--- link_button, menu_item, tab_button) built from `spec`. A tab button
+--- given a tab view (`view`) counts its pages and shows a dot while one
+--- needs attention.
 function M.make(widget, spec)
   local merged = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do merged[k] = v end
@@ -53,6 +55,11 @@ function M.make(widget, spec)
       merged.accessible_role = merged.accessible_role or (merged.kind == "check" and "menu_item_check" or "menu_item_radio")
     end
     if merged.kind == "radio" then merged.exclusive = true end
+  elseif widget == "tab_button" and merged.view then
+    local view = merged.view
+    merged.view = nil
+    merged.count = merged.count or function() return view.count() end
+    merged.needs_attention = merged.needs_attention or function() return view.needs_attention() end
   elseif widget == "button" and M.has(merged, "circular") then
     merged.width, merged.height = merged.width or 34, merged.height or 34
   end

@@ -3041,7 +3041,17 @@ a swipe, a mouse drag (`allow_mouse_drag`), the wheel
 `car.scroll_to(i, animate)`, `car.append`, `car.insert(page, at)`,
 `car.remove(i)` and `car.reorder(from, to)` keep the shown page in view;
 `spacing`, `allow_long_swipes`, `reveal_duration` and `interactive` are
-libadwaita's. The skin's `transition(from, to, direction)`
+libadwaita's.
+
+A `tab_view` is lib.kit.archetypes.tabs, over morf-kit's Tabs archetype:
+pinned pages come first (`view.set_page_pinned`) and a reorder stays
+within its part; `view.close(i)` asks `on_close_page(page)` first (true
+closes, false keeps, nil waits for `view.close_page_finish(page,
+confirm)`); `view.transfer_page(page, other)` and `view.create_window(page)`
+move a page to another view; Ctrl+Tab, Ctrl+Page Up/Down, Ctrl+Home/End,
+their Shift forms and Alt+digits are AdwTabViewShortcuts (`shortcuts`).
+A page's `indicator_icon`, `loading` and `needs_attention` show on its
+tab; `page.set(field, value)` changes them. The skin's `transition(from, to, direction)`
 moves the pages; without one the new page slides in from its side.
 
 #### Shell (AdwApplicationWindow)
@@ -3624,40 +3634,51 @@ binding), `on_toggled(on)`. A press on the row toggles it too.
 
 Built from Selection, Drag, Press.
 
-AdwTabBar: the tabs of a tab view (lib.kit.archetypes.navigation's
-`tab_view`) as a strip, each its icon, title and a close button, and a
-button that adds one (Selection + Drag reorder + Press).
+AdwTabBar: the tabs of a tab view (lib.kit.archetypes.tabs) as a strip
+-- pinned tabs first, narrow, then the rest -- each its icon, title,
+indicator, a spinner while loading, an accent line while it needs
+attention and a close button, and a button that adds one (Selection +
+Drag reorder + Press).
 
 ```lua
 local pages, view = widgets.tab_view { width = 520, height = 300, tabs = { ... }, on_add = new_tab }
-local bar = composites.tab_bar { id = "docs", view = view, width = 520 }
+local bar = composites.tab_bar { id = "docs", view = view, width = 520,
+  autohide = true, expand_tabs = true, inverted = false,
+  start_action_widget = node, end_action_widget = node }
 ```
 
 The strip is a view switcher over the tabs (the arrows walk it; Alt+Left
-and Alt+Right, or a drag along the strip, move the current tab).
-`closable` (true) gives each tab its close button unless the tab says
-otherwise; `addable` (true, when the view adds tabs) the add button;
-`end_widget` a node at the strip's end (a tab overview's button). Ids:
-`<id>-tabs`, `<id>-tab-<i>`, `<id>-close-<i>`, `<id>-add`.
+and Alt+Right, or a drag along the strip, move the current tab within
+its part); the view's shortcuts work from the bar too. `autohide` hides the bar while the view has one tab or none
+and nothing pinned; `expand_tabs` shares the width among the tabs;
+`inverted` puts the close button first. `closable` (true) gives each tab
+its close button unless the tab says otherwise; `addable` (true) the add
+button; `end_widget` a node at the strip's end (a tab overview's
+button). An indicator is pressed when `indicator_activatable`. Ids:
+`<id>-tabs`, `<id>-pinned`, `<id>-tab-<i>`, `<id>-close-<i>`,
+`<id>-indicator-<i>`, `<id>-add`.
 
 #### tab_overview (AdwTabOverview)
 
 Built from Collection, Popup.
 
-AdwTabOverview: the tabs of a tab view (lib.kit.archetypes.navigation's
-`tab_view`) as a grid of cards over it while it is open; a press or
-Return on a card opens that tab and closes the overview (Collection).
+AdwTabOverview: the tabs of a tab view (lib.kit.archetypes.tabs) as a
+grid of cards over it while it is open, a search over their titles and
+keywords, and a new-tab button; a press or Return on a card opens that
+tab and closes the overview (Collection).
 
 ```lua
 local overview_node, overview = composites.tab_overview { id = "docs", view = view,
-  width = 520, height = 300 }
-overview.open() ; overview.close() ; overview.toggle() ; overview.is_open()
+  width = 520, height = 300, enable_search = true, enable_new_tab = true,
+  on_create_tab = function() return view.add { title = "New" } end }
+overview.open() ; overview.close() ; overview.toggle() ; overview.is_open() ; overview.search("mail")
 ```
 
 `button(spec)` makes the button that toggles it (AdwTabButton: the count
-of open tabs), for a tab bar's end or a header bar. Other fields:
-`columns` (3), `card_height` (96), `empty_text`. Ids: `<id>-grid`,
-`<id>-card-<i>`, `<id>-overview` (the button).
+of open tabs, and a dot while one needs attention), for a tab bar's end
+or a header bar. Other fields: `columns` (3), `card_height` (96),
+`empty_text`. Ids: `<id>-grid`, `<id>-card-<i>`, `<id>-search`,
+`<id>-new`, `<id>-overview` (the button).
 
 #### toast_overlay (AdwToastOverlay)
 

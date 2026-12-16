@@ -37,6 +37,7 @@ mod sidebar;
 mod style;
 mod toasts;
 mod swipe;
+mod tabs;
 mod text_field;
 mod value;
 

@@ -69,13 +69,12 @@ class("SidebarSection", "1.9", "sidebar_section", "done", { api = "lib.kit.widge
 class("Carousel", "1.0", "carousel", "done", { archetype = "Carousel" })
 class("CarouselIndicatorDots", "1.0", "carousel_indicator_dots", "done", { archetype = "Selection" })
 class("CarouselIndicatorLines", "1.0", "carousel_indicator_lines", "done", { archetype = "Selection" })
-class("TabView", "1.0", "tab_view", "partial", { archetype = "Navigation",
-  gaps = { "§9 pinned pages", "§9 close confirmation", "§9 indicator, loading and attention",
-    "§9 TabViewShortcuts", "§9 transfer between views" } })
-class("TabPage", "1.0", "tab_page", "missing", { gaps = { "§9 a page record" } })
-class("TabBar", "1.0", "tab_bar", "partial", { gaps = { "§9 autohide, expand tabs, inverted, start and end actions" } })
-class("TabButton", "1.3", "tab_button", "partial", { archetype = "Press", gaps = { "§9 page count and attention" } })
-class("TabOverview", "1.3", "tab_overview", "partial", { gaps = { "§9 search, a new-tab button" } })
+class("TabView", "1.0", "tab_view", "partial", { archetype = "Tabs",
+  gaps = { "§9 a tab dragged out of a bar onto another (transfer_page and create_window by call only)" } })
+class("TabPage", "1.0", "tab_page", "done", { api = "lib.kit.widgets.tab_page" })
+class("TabBar", "1.0", "tab_bar", "done", { archetype = "Tabs" })
+class("TabButton", "1.3", "tab_button", "done", { archetype = "Press" })
+class("TabOverview", "1.3", "tab_overview", "done", { archetype = "Tabs" })
 
 -- Rows and preferences.
 class("PreferencesRow", "1.0", "preferences_row", "missing", { gaps = { "§11 the row base by its name" } })
@@ -162,7 +161,7 @@ enum("NavigationDirection", "1.0", "navigation_direction", "done", { api = "lib.
 enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
 enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
 enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
-row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "missing", { gaps = { "§9 the shortcut set" } })
+row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "done", { api = "lib.kit.widgets.tab_view_shortcuts" })
 enum("ToastPriority", "1.0", "toast_priority", "done", { api = "lib.kit.widgets.toast_priorities" })
 enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })
 enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "done",

@@ -476,6 +476,7 @@ work in its own repository.
 | 6 | Navigation | M–L | Medium | 4, 5 |
 | 7 | `toasts.rs` queue (one at a time, high priority to the head, timeout held while hovered), `toast_overlay` on it with toast records, `dismiss_all`, the button; BannerButtonStyle; the notification stack's toast mode is the overlay | 70 done, 29 partial, 9 missing |
 | 8 | `carousel.rs` (fractional position, scroll_to, wheel step and pause, insert, remove and reorder keeping the shown page, keys by orientation and direction); `archetypes/carousel.lua` on it with a spring and lib.kit.swipe; indicators following the position; clamped spring durations as libadwaita's | 74 done, 25 partial, 9 missing |
+| 9 | `tabs.rs` (pinned part, reorder within it, close_page and close_finish, close other, before and after, parent selection, detach, TabViewShortcuts); `archetypes/tabs.lua` (page records, transfer_page, create_window); tab bar pinned strip, autohide, expand_tabs, inverted, start and end widgets, indicators; overview search and new tab; tab button attention. Dragging a tab between bars is left | 79 done, 22 partial, 7 missing |
 | 7 | Toasts and banners | S–M | Low | 1 |
 | 8 | Carousel | S–M | Low | 4 |
 | 9 | Tabs | M–L | Medium | 4 |

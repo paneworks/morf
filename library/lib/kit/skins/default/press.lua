@@ -213,7 +213,9 @@ return function(S, theme, draw)
       ui.Rect { anchors = { fill = true }, radius = 4, color = "transparent", border_width = 2,
         border_color = function() return P().window_fg end },
       draw.text { anchors = { center_in = true }, font_size = 10, font_weight = 800,
-        text = function() local n = tonumber(get(spec.count)) or 0 return n > 99 and ":)" or tostring(n) end } }
+        text = function() local n = tonumber(get(spec.count)) or 0 return n > 99 and ":)" or tostring(n) end },
+      ui.Rect { x = 14, y = -4, width = 8, height = 8, radius = 4, color = function() return P().accent_bg end,
+        visible = function() return get(spec.needs_attention) == true end } }
     return slots
   end
 

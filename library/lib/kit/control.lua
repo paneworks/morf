@@ -44,6 +44,7 @@ local SETTINGS = {
     "sidebar_width", "sidebar_width_fraction", "min_sidebar_width", "max_sidebar_width", "pin_sidebar", "show_sidebar",
     "show_content" },
   Sidebar = { "items", "mode", "selected" },
+  Tabs = { "shortcuts", "confirm_close" },
   Carousel = { "n_pages", "position", "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel",
     "spacing", "reveal_duration", "scroll_params", "orientation", "wrap" },
   -- (`items` and `ports` are lib.kit.archetypes.canvas's to send: it keeps them by id.)

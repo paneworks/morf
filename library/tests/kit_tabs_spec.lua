@@ -1,0 +1,111 @@
+-- Tabs by libadwaita's rules (morf-kit's tabs.rs): pinned pages first and
+-- narrow in the bar, a reorder kept within its part, closing asked about
+-- and answered, the TabViewShortcuts, pages moved to another view, the bar
+-- hiding itself with one tab, and the overview's search and new-tab button.
+--
+--     morf test --no-dbus library/tests/kit_tabs_spec.lua
+
+local test = morf.test
+
+local HOST = [[
+  local ui = require("morf.ui")
+  local kit = require("lib.kit.skins.default").make {}
+  package.loaded.kit = kit
+  local w = require("lib.kit.widgets")
+  local c = require("lib.kit.composites")
+  local log = {}
+  local asked, other
+  local pages, view = w.tab_view { id = "view", y = 40, width = 520, height = 200,
+    tabs = { { title = "Notes", icon = "description" }, { title = "Todo" }, { title = "Mail", keyword = "inbox" } },
+    on_add = function(n) return { title = "Tab " .. n } end,
+    on_close_page = function(page) if page.title == "Todo" then asked = page return nil end return true end,
+    on_closed = function(page) log[#log + 1] = "closed:" .. page.title end,
+    on_create_window = function() return other end }
+  local bar = c.tab_bar { id = "bar", view = view, width = 520 }
+  local other_pages
+  other_pages, other = w.tab_view { id = "other", y = 300, width = 300, height = 100, tabs = { { title = "Solo" } } }
+  local other_bar = c.tab_bar { id = "obar", y = 260, view = other, width = 300 }
+  local overview, ov = c.tab_overview { id = "ov", view = view, width = 520, height = 200, y = 40, enable_new_tab = true }
+  local button = w.tab_button { id = "tb", view = view, y = 450 }
+  ui.Item { width = 600, height = 520, bar, pages, other_bar, other_pages, overview, button }
+  morf.ipc.titles = function() return view.titles(), view.current(), view.n_pinned_pages() end
+  morf.ipc.other = function() return other.titles(), other.current() end
+  morf.ipc.pin = function(i, on) view.set_page_pinned(view.get_nth_page(i), on) end
+  morf.ipc.close = function(i) view.close(i) end
+  morf.ipc.answer = function(confirm) view.close_page_finish(asked, confirm) end
+  morf.ipc.transfer = function(i) view.transfer_page(view.get_nth_page(i), other) end
+  morf.ipc.window = function(i) view.create_window(view.get_nth_page(i)) end
+  morf.ipc.attention = function(i, on) view.get_nth_page(i).set("needs_attention", on) end
+  morf.ipc.attn = function() return view.needs_attention() end
+  morf.ipc.overview = function() ov.open() end
+  morf.ipc.search = function(q) ov.search(q) end
+  morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+]]
+
+local function load() test.load { source = HOST, size = { 600, 520 } } test.settle(100) end
+
+test.it("a pinned tab moves to the front, narrow, and a reorder stays in its part", function()
+  load()
+  test.ipc("pin", 3, true) test.settle(50)
+  test.eq(test.ipc("titles"), "Mail,Notes,Todo")
+  test.eq(select(3, test.ipc("titles")), 1)
+  local pinned, first = test.get("bar-tab-1"), test.get("bar-tab-2")
+  test.truthy(pinned.width < first.width, "a pinned tab is narrow")
+  test.falsy(test.find("bar-close-1"), "and has no close button")
+  test.click(first.x + 20, first.y + 10) test.settle(50)
+  test.key("Left", { "alt" }) test.settle(50)
+  test.eq(test.ipc("titles"), "Mail,Notes,Todo", "not into the pinned part")
+end)
+
+test.it("closing asks; the answer closes or keeps the page", function()
+  load()
+  test.ipc("close", 2) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes,Todo,Mail", "waiting for the answer")
+  test.ipc("answer", false) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes,Todo,Mail", "kept")
+  test.ipc("close", 2) test.ipc("answer", true) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes,Mail")
+  local close = test.get("bar-close-2")
+  test.click(close.x + close.width / 2, close.y + close.height / 2) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes")
+  test.eq(test.ipc("log"), "closed:Todo closed:Mail")
+  test.falsy(test.get("bar").visible, "one tab left: the bar hides")
+end)
+
+test.it("the shortcuts walk and move the tabs", function()
+  load()
+  local tab = test.get("bar-tab-1")
+  test.click(tab.x + 20, tab.y + 10) test.settle(50)
+  test.key("Tab", { "ctrl" }) test.settle(50)
+  test.eq(select(2, test.ipc("titles")), 2)
+  test.key("3", { "alt" }) test.settle(50)
+  test.eq(select(2, test.ipc("titles")), 3)
+  test.key("Tab", { "ctrl" }) test.settle(50)
+  test.eq(select(2, test.ipc("titles")), 1, "round to the first")
+  test.key("End", { "ctrl", "shift" }) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Mail,Notes")
+end)
+
+test.it("a page moves to another view, and create_window asks for one", function()
+  load()
+  test.ipc("transfer", 2) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes,Mail")
+  local titles, current = test.ipc("other")
+  test.eq(titles, "Solo,Todo") test.eq(current, 2)
+  test.ipc("window", 1) test.settle(50)
+  test.eq(test.ipc("other"), "Solo,Todo,Notes")
+end)
+
+test.it("attention shows on the tab button; the overview searches and adds", function()
+  load()
+  test.falsy(test.ipc("attn"))
+  test.ipc("attention", 2, true) test.settle(50)
+  test.truthy(test.ipc("attn"))
+  test.ipc("overview") test.settle(100)
+  test.ipc("search", "inbox") test.settle(100)
+  test.truthy(test.find("ov-card-3"), "Mail by its keyword")
+  test.falsy(test.find("ov-card-1"))
+  local new = test.get("ov-new")
+  test.click(new.x + new.width / 2, new.y + new.height / 2) test.settle(100)
+  test.eq(test.ipc("titles"), "Notes,Todo,Mail,Tab 4")
+end)
