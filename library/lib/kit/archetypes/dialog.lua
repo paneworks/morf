@@ -1,0 +1,240 @@
+-- AdwAlertDialog, AdwBottomSheet and adw_show_about_dialog. An alert's
+-- responses are morf-kit's AlertResponses (alert.rs): Return gives the
+-- default response, Escape and a close the close response, a disabled one
+-- cannot be chosen. A bottom sheet is the persistent kind: a sheet over its
+-- content that opens and closes by a press, a swipe on its drag handle or
+-- bottom bar, or Escape.
+--
+--     local alert = dialog.alert_dialog { id = "discard", root = surface_root,
+--       heading = "Discard changes?", body = "They cannot be got back.",
+--       responses = { { id = "cancel", label = "Cancel" },
+--         { id = "discard", label = "Discard", appearance = "destructive" } },
+--       default_response = "cancel", close_response = "cancel", extra_child = node,
+--       on_response = function(id) end }
+--     alert.choose(function(id) end) ; alert.set_response_enabled("discard", false)
+--
+--     local node, sheet = dialog.bottom_sheet { width = 400, height = 600, content = page,
+--       sheet = details, bottom_bar = now_playing, open = false, modal = true,
+--       show_drag_handle = true, can_open = true, can_close = true, full_width = true, align = 0.5,
+--       on_open_changed = function(open) end }
+--     sheet.open() sheet.close() sheet.is_open()
+--
+-- Ids: an alert's `<id>-response-<rid>`; a sheet's `<id>-sheet`,
+-- `<id>-handle`, `<id>-bar`, `<id>-scrim`.
+local ui = require("morf.ui")
+local control = require("lib.kit.control")
+
+local M = {}
+M.response_appearances = { "default", "suggested", "destructive" }
+M.presentation_modes = { "auto", "floating", "bottom_sheet" }
+
+local function listed(encoded, id) return tostring(encoded or ""):find("," .. id .. ",", 1, true) ~= nil end
+
+function M.alert_dialog(spec)
+  spec = spec or {}
+  local popup = require("lib.kit.archetypes.popup")
+  local id = spec.id
+  local responses = {}
+  for i, r in ipairs(spec.responses or {}) do
+    responses[i] = { id = r.id, label = r.label, appearance = r.appearance or "default", enabled = r.enabled }
+  end
+  local responded, chooser, dialog
+  local model = control.headless("AlertResponses", { responses = responses,
+    default_response = spec.default_response, close_response = spec.close_response,
+    on_response = function(rid)
+      responded = true
+      if spec.on_response then spec.on_response(rid) end
+      local callback = chooser
+      chooser = nil
+      if callback then callback(rid) end
+    end })
+  local t = model.t
+  local handle = { t = t }
+  local function buttons()
+    local out = {}
+    for i, r in ipairs(responses) do
+      out[i] = { id = id and (id .. "-response-" .. r.id) or nil, label = r.label,
+        destructive = r.appearance == "destructive", suggested = r.appearance == "suggested",
+        enabled = function() return not listed(t.disabled, r.id) end,
+        on_clicked = function() model.send("respond", r.id) end }
+    end
+    return out
+  end
+  local function ensure()
+    if dialog then return dialog end
+    dialog = popup.make("alert_dialog", { id = id, root = spec.root, width = spec.width or 360,
+      title = spec.heading or spec.title, body = spec.body, extra_child = spec.extra_child, buttons = buttons(),
+      can_close = spec.can_close, presentation = spec.presentation,
+      shortcuts = { Return = function()
+        if not model.send("key", "Return").handled then return false end
+        dialog.force_close()
+        return true
+      end },
+      on_opened = function() responded = false if spec.on_opened then spec.on_opened() end end,
+      on_closed = function(reason)
+        if not responded then model.send("closed") end
+        if spec.on_closed then spec.on_closed(reason) end
+      end })
+    handle.popup = dialog
+    return dialog
+  end
+  function handle.open(anchor) ensure().open(anchor) end
+  function handle.close() if dialog then dialog.close("closed") end end
+  function handle.is_open() return dialog ~= nil and dialog.is_open() end
+  --- Opens it and hands the response it gets to `callback`, once.
+  function handle.choose(callback) chooser = callback handle.open() end
+  function handle.add_response(rid, label, appearance)
+    responses[#responses + 1] = { id = rid, label = label, appearance = appearance or "default" }
+    model.send("add", rid, label, appearance or "default")
+  end
+  function handle.set_response_enabled(rid, on) model.send("enable", rid, on ~= false) end
+  function handle.set_response_appearance(rid, look)
+    model.send("appearance", rid, look)
+    for _, r in ipairs(responses) do if r.id == rid then r.appearance = look end end
+  end
+  function handle.respond(rid) if model.send("respond", rid).handled and dialog then dialog.force_close() end end
+  return handle
+end
+
+function M.bottom_sheet(spec)
+  spec = spec or {}
+  local animation = require("lib.kit.animation")
+  local swipe = require("lib.kit.swipe")
+  local tokens = require("lib.kit.tokens")
+  local id = spec.id
+  local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
+  local W, H = spec.width or 400, spec.height or 600
+  local SH = spec.sheet_height or math.floor(H * 0.6)
+  local BAR = spec.bottom_bar and (spec.bottom_bar_height or 56) or 0
+  local p = morf.signal("kit.bottom_sheet." .. tostring(spec), spec.open and 1 or 0)
+  local running
+  local handle = {}
+  local function is_open() return p:get() >= 0.5 end
+  local function animate(to, velocity)
+    if running then running.pause() end
+    running = animation.spring { value_from = p:get(), value_to = to, initial_velocity = velocity or 0,
+      spring_params = animation.spring_params(1, 1, 500),
+      target = animation.callback_target(function(v) p:set(v) end) }
+    running.play()
+  end
+  local state = { open = spec.open == true }
+  local function set(open, velocity)
+    if open == state.open then animate(open and 1 or 0, velocity) return end
+    if open and spec.can_open == false then return end
+    if not open and spec.can_close == false then
+      if spec.on_close_attempt then spec.on_close_attempt() end
+      animate(1, velocity)
+      return
+    end
+    state.open = open
+    animate(open and 1 or 0, velocity)
+    if spec.on_open_changed then spec.on_open_changed(open) end
+  end
+  local full = spec.full_width ~= false
+  local sheet_w = full and W or math.min(W, spec.sheet_width or 360)
+  local align = spec.align or 0.5
+  local handle_node = spec.show_drag_handle ~= false and ui.Item { id = sid("handle"), width = sheet_w, height = 20,
+    ui.Rect { width = 36, height = 4, radius = 2, anchors = { center_in = true },
+      color = tokens.color("window_fg", 0.3) } } or nil
+  local sheet = ui.Rect { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
+    x = math.floor((W - sheet_w) * align),
+    y = function() return H - p:get() * SH end,
+    visible = function() return p:get() > 0.001 end,
+    top_left_radius = 12, top_right_radius = 12, color = tokens.color("dialog_bg"),
+    accessible_role = "dialog", accessible_name = spec.accessible_name or "Sheet",
+    handle_node, ui.Item { y = handle_node and 20 or 0, width = sheet_w, height = SH - (handle_node and 20 or 0),
+      spec.sheet } }
+  local scrim = ui.MouseArea { id = sid("scrim"), width = W, height = H, z = 19,
+    visible = function() return spec.modal ~= false and p:get() > 0.001 end,
+    on_clicked = function() set(false) end,
+    ui.Rect { anchors = { fill = true }, color = "#000000",
+      opacity = function() return 0.32 * p:get() end } }
+  local bar = spec.bottom_bar and ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = H - BAR, z = 18,
+    opacity = function() return 1 - p:get() end, visible = function() return p:get() < 0.999 end,
+    on_clicked = function() set(true) end, spec.bottom_bar } or nil
+  local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, clip = true,
+    shortcuts = { Escape = function() if not is_open() then return false end set(false) return true end },
+    ui.Item { width = W, height = H - BAR, spec.content }, scrim, bar, sheet }
+  local function track(node, opening)
+    swipe.track(node, { snap_points = { 0, 1 }, distance = SH, orientation = "vertical", reversed = true,
+      allow_mouse_drag = true, progress = function() return p:get() end,
+      enabled = function() if opening then return not is_open() and spec.can_open ~= false end return is_open() end,
+      on_begin_swipe = function() if running then running.pause() running = nil end end,
+      on_update_swipe = function(v) p:set(v) end,
+      on_end_swipe = function(velocity, to) set(to >= 0.5, velocity) end })
+  end
+  track(sheet, false)
+  if bar then track(bar, true) end
+  function handle.open() set(true) end
+  function handle.close() set(false) end
+  handle.is_open = is_open
+  handle.node = root
+  return root, handle
+end
+
+-- SPDX ids AdwLicense names.
+local SPDX = { ["GPL-2.0-or-later"] = "gpl_2_0", ["GPL-3.0-or-later"] = "gpl_3_0", ["LGPL-2.1-or-later"] = "lgpl_2_1",
+  ["LGPL-3.0-or-later"] = "lgpl_3_0", ["BSD-2-Clause"] = "bsd", MIT = "mit_x11", ["Artistic-2.0"] = "artistic",
+  ["GPL-2.0-only"] = "gpl_2_0_only", ["GPL-3.0-only"] = "gpl_3_0_only", ["LGPL-2.1-only"] = "lgpl_2_1_only",
+  ["LGPL-3.0-only"] = "lgpl_3_0_only", ["AGPL-3.0-or-later"] = "agpl_3_0", ["AGPL-3.0-only"] = "agpl_3_0_only",
+  ["BSD-3-Clause"] = "bsd_3", ["Apache-2.0"] = "apache_2_0", ["MPL-2.0"] = "mpl_2_0", ["0BSD"] = "0bsd" }
+
+local function unescape(s)
+  return (s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&apos;", "'"):gsub("&amp;", "&"))
+end
+
+--- An AppStream metainfo's about fields, read by pattern (untranslated
+--- elements only): its name, developer, summary, icon (the component id),
+--- licence, links, the newest release's version and the notes of
+--- `release_notes_version`'s release (or the newest).
+function M.appdata(xml, release_notes_version)
+  xml = tostring(xml or "")
+  local out = {}
+  local developer = xml:match("<developer[^>]*>(.-)</developer>")
+  out.developer_name = developer and developer:match("<name>%s*(.-)%s*</name>")
+    or xml:match("<developer_name>%s*(.-)%s*</developer_name>")
+  local bare = xml:gsub("<developer[^>]*>.-</developer>", "")
+  out.application_name = bare:match("<name>%s*(.-)%s*</name>")
+  out.comments = bare:match("<summary>%s*(.-)%s*</summary>")
+  out.application_icon = bare:match("<id>%s*(.-)%s*</id>")
+  local license = bare:match("<project_license>%s*(.-)%s*</project_license>")
+  if license then out.license_type = SPDX[license] or nil out.license = not SPDX[license] and license or nil end
+  for kind, url in bare:gmatch('<url type="([%w%-]+)">%s*(.-)%s*</url>') do
+    if kind == "homepage" then out.website = url
+    elseif kind == "bugtracker" then out.issue_url = url
+    elseif kind == "help" then out.support_url = url end
+  end
+  for attrs, body in bare:gmatch("<release(%s[^>]-)>(.-)</release>") do
+    local version = attrs:match('version="([^"]+)"')
+    out.version = out.version or version
+    local wanted = release_notes_version == nil and out.release_notes == nil or version == release_notes_version
+    local notes = body:match("<description>%s*(.-)%s*</description>")
+    if wanted and notes then out.release_notes, out.release_notes_version = notes, version end
+  end
+  for k, v in pairs(out) do if type(v) == "string" then out[k] = unescape(v) end end
+  return out
+end
+
+--- adw_show_about_dialog_from_appdata: the fields a metainfo file at
+--- `path` gives, then `fields` over them; nil and a message when the file
+--- cannot be read.
+function M.show_about_dialog_from_appdata(root, path, release_notes_version, fields)
+  local xml, err = morf.fs.read(path)
+  if not xml then return nil, err end
+  local spec = M.appdata(xml, release_notes_version)
+  for k, v in pairs(fields or {}) do spec[k] = v end
+  return M.show_about_dialog(root, spec)
+end
+
+--- adw_show_about_dialog: an about dialog over `root` with `fields`,
+--- opened at once.
+function M.show_about_dialog(root, fields)
+  local spec = {}
+  for k, v in pairs(fields or {}) do spec[k] = v end
+  spec.root = root
+  local _, about = require("lib.kit.composites").about_dialog(spec)
+  about.open()
+  return about
+end
+
+return M

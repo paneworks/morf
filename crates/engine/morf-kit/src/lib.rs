@@ -12,12 +12,16 @@
 //! state to the table a skin reads and calls the configuration's handlers.
 
 mod access;
+mod alert;
+mod breakpoint;
 mod canvas;
+mod carousel;
 mod collection;
 mod control;
 mod disclosure;
 mod dock;
 mod drag;
+mod flow;
 mod group;
 mod module;
 mod motion;
@@ -29,16 +33,13 @@ mod range;
 mod scroll;
 mod selection;
 mod shell;
-mod slots;
-mod breakpoint;
-mod carousel;
-mod flow;
 mod sidebar;
+mod slots;
 mod style;
-mod toasts;
 mod swipe;
 mod tabs;
 mod text_field;
+mod toasts;
 mod value;
 
 pub use access::{item_role, role_of, states_of};

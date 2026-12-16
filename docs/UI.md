@@ -3136,8 +3136,9 @@ Shared by every theme, built only from archetypes, in
 
 Built from Popup, Navigation.
 
-AdwAboutDialog: an application's name, version, icon and links, with
-pages for its credits and its legal text (Popup, dialog + Navigation).
+AdwAboutDialog: an application's name, developer, version, icon and
+links, with pages for what is new, its credits and acknowledgements, its
+legal text and troubleshooting (Popup, dialog + Navigation).
 
 ```lua
 local node, about = composites.about_dialog {
@@ -3151,7 +3152,18 @@ local node, about = composites.about_dialog {
   on_link = function(url) end,
 }
 about.open() about.close() about.show("credits") about.page()
+about.add_link("Donate", "https://morf.dev/donate") about.add_credit_section("Sponsors", { "Ada" })
+about.add_acknowledgement_section("Thanks", { "Grace" })
+about.add_legal_section("Fonts", "© 2026 Adwaita", "mit_x11")
 ```
+
+libadwaita's names work too: `application_name`, `application_icon`,
+`developer_name`, `release_notes` and `release_notes_version` (a "What's
+New" page), `support_url` and `issue_url` (links), `debug_info` (a
+"Troubleshooting" page), `documenters`, `translator_credits`,
+`license_type`, `acknowledgements` and `legal_sections` (`{ title,
+copyright, license_type, license }`). Sections added after it first
+opens are not shown.
 
 The pages -- "about", "credits", "legal" -- are a view stack under a
 view switcher: a press on a tab, Ctrl+Tab / Ctrl+Shift+Tab, or
@@ -3473,26 +3485,34 @@ that shows it; the entry row's fields otherwise.
 Built from Popup, Navigation, Selection.
 
 AdwPreferencesDialog: preference pages in a dialog, a view switcher
-across its top when there is more than one (Popup + Navigation +
-Selection).
+across its top when there is more than one, a search over every page's
+rows, subpages pushed over it, and toasts at its foot (Popup + Navigation
++ Selection).
 
 ```lua
 local node, prefs = composites.preferences_dialog {
-  id = "prefs", root = surface_root, title = "Preferences",
+  id = "prefs", root = surface_root, title = "Preferences", search_enabled = true,
   pages = {
     { name = "General", icon = "tune", groups = { { title = "Look", rows = { ... } } } },
     { name = "Sound", icon = "volume_up", groups = { ... } },
   },
 }
 prefs.open() prefs.close() prefs.show("Sound") prefs.page()
+prefs.push_subpage { title = "Advanced", content = node } prefs.pop_subpage()
+prefs.add_toast { title = "Saved" } prefs.search("volume")
 ```
 
 Each page is a preferences page (lib.kit.composites.rows: `groups` of
 rows); the switcher (a press, Ctrl+Tab) changes the page, which
-cross-fades. Escape or the close button closes the dialog and focus goes
-back to what opened it. Other fields: `width` (560), `height` (520),
-`on_closed(reason)`. Ids: `<id>-close`, `<id>-switcher`, `<id>-pages`,
-`<id>-popup`.
+cross-fades. The search finds rows by title and subtitle across the
+pages, and a result shows its page. A subpage (`{ title, content }`,
+content a node or a builder) slides over with a back button; Escape or
+Alt+Left goes back. Escape or the close button closes the dialog and
+focus goes back to what opened it. Other fields: `width` (560),
+`height` (520), `presentation`, `on_closed(reason)`. Ids:
+`<id>-close`, `<id>-switcher`, `<id>-pages`, `<id>-search`,
+`<id>-search-button`, `<id>-result-<n>`, `<id>-back`, `<id>-popup`, a toast's
+`<id>-toasts-toast-<key>`.
 
 #### preferences_group (AdwPreferencesGroup)
 

@@ -1,5 +1,6 @@
--- AdwAboutDialog: an application's name, version, icon and links, with
--- pages for its credits and its legal text (Popup, dialog + Navigation).
+-- AdwAboutDialog: an application's name, developer, version, icon and
+-- links, with pages for what is new, its credits and acknowledgements, its
+-- legal text and troubleshooting (Popup, dialog + Navigation).
 --
 --     local node, about = composites.about_dialog {
 --       id = "about", root = surface_root,
@@ -12,6 +13,17 @@
 --       on_link = function(url) end,
 --     }
 --     about.open() about.close() about.show("credits") about.page()
+--     about.add_link("Donate", "https://morf.dev/donate") about.add_credit_section("Sponsors", { "Ada" })
+--     about.add_acknowledgement_section("Thanks", { "Grace" })
+--     about.add_legal_section("Fonts", "© 2026 Adwaita", "mit_x11")
+--
+-- libadwaita's names work too: `application_name`, `application_icon`,
+-- `developer_name`, `release_notes` and `release_notes_version` (a "What's
+-- New" page), `support_url` and `issue_url` (links), `debug_info` (a
+-- "Troubleshooting" page), `documenters`, `translator_credits`,
+-- `license_type`, `acknowledgements` and `legal_sections` (`{ title,
+-- copyright, license_type, license }`). Sections added after it first
+-- opens are not shown.
 --
 -- The pages -- "about", "credits", "legal" -- are a view stack under a
 -- view switcher: a press on a tab, Ctrl+Tab / Ctrl+Shift+Tab, or
@@ -39,10 +51,27 @@ local function tag(text)
     width = function() return (label.layout_width or 0) + 20 end, label }
 end
 
-local TITLES = { about = "About", credits = "Credits", legal = "Legal" }
+-- AppStream description markup as text: paragraphs, and items as bullets.
+local function notes_text(markup)
+  local s = tostring(markup or "")
+  s = s:gsub("%s*</p>%s*", "\n\n"):gsub("%s*<li>%s*", "• "):gsub("%s*</li>%s*", "\n"):gsub("<[^>]+>", "")
+  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
 
-local function make(spec)
-  spec = spec or {}
+local TITLES = { about = "About", whats_new = "What's New", credits = "Credits", legal = "Legal",
+  troubleshooting = "Troubleshooting" }
+-- AdwLicense by name, as it shows.
+local LICENSES = { gpl_2_0 = "GPL 2.0", gpl_3_0 = "GPL 3.0", lgpl_2_1 = "LGPL 2.1", lgpl_3_0 = "LGPL 3.0",
+  bsd = "BSD", mit_x11 = "MIT", artistic = "Artistic", gpl_2_0_only = "GPL 2.0 only", gpl_3_0_only = "GPL 3.0 only",
+  lgpl_2_1_only = "LGPL 2.1 only", lgpl_3_0_only = "LGPL 3.0 only", agpl_3_0 = "AGPL 3.0",
+  agpl_3_0_only = "AGPL 3.0 only", bsd_3 = "BSD 3", apache_2_0 = "Apache 2.0", mpl_2_0 = "MPL 2.0", ["0bsd"] = "0BSD" }
+
+local function make(given)
+  local spec = {}
+  for k, v in pairs(given or {}) do spec[k] = v end
+  spec.app_name = spec.app_name or spec.application_name
+  spec.icon = spec.icon or spec.application_icon
+  spec.license = spec.license or (spec.license_type and (LICENSES[spec.license_type] or spec.license_type))
   local id = spec.id
   local W, H = spec.width or 420, spec.height or 460
   local PAD = 16
@@ -57,15 +86,32 @@ local function make(spec)
   local credits = {}
   for _, section in ipairs(spec.credits or {}) do credits[#credits + 1] = section end
   for _, role in ipairs { { "developers", "Developers" }, { "designers", "Design" }, { "artists", "Artwork" },
-    { "translators", "Translation" } } do
+    { "documenters", "Documentation" }, { "translators", "Translation" } } do
     if spec[role[1]] and #spec[role[1]] > 0 then credits[#credits + 1] = { title = role[2], names = spec[role[1]] } end
   end
+  if spec.translator_credits then
+    local names = {}
+    for line in tostring(spec.translator_credits):gmatch("[^\n]+") do names[#names + 1] = line end
+    credits[#credits + 1] = { title = "Translated by", names = names }
+  end
+  for _, section in ipairs(spec.acknowledgements or {}) do credits[#credits + 1] = section end
+  local legal_sections = {}
+  for _, section in ipairs(spec.legal_sections or {}) do legal_sections[#legal_sections + 1] = section end
   local links = {}
   if spec.website then links[#links + 1] = { label = "Website", url = spec.website } end
+  if spec.support_url then links[#links + 1] = { label = "Support Questions", url = spec.support_url } end
+  if spec.issue_url then links[#links + 1] = { label = "Report an Issue", url = spec.issue_url, icon = "bug_report" } end
   for _, link in ipairs(spec.links or {}) do links[#links + 1] = link end
-  local order = { "about" }
-  if #credits > 0 then order[#order + 1] = "credits" end
-  if spec.legal or spec.license or spec.copyright then order[#order + 1] = "legal" end
+  local order = {}
+  local function pages_now()
+    for i = #order, 1, -1 do order[i] = nil end
+    order[1] = "about"
+    if spec.release_notes then order[#order + 1] = "whats_new" end
+    if #credits > 0 then order[#order + 1] = "credits" end
+    if spec.legal or spec.license or spec.copyright or #legal_sections > 0 then order[#order + 1] = "legal" end
+    if spec.debug_info then order[#order + 1] = "troubleshooting" end
+  end
+  pages_now()
   local current = morf.signal("kit.composites.about." .. tostring(id) .. "." .. tostring(spec), 1)
 
   local function scrolled(column)
@@ -80,6 +126,10 @@ local function make(spec)
       widgets.label { text = spec.app_name or "Application", width = PW, horizontal_alignment = "center",
         variant = "title_1", elide = "right" },
     }
+    if spec.developer_name then
+      column[#column + 1] = widgets.label { text = spec.developer_name, width = PW, horizontal_alignment = "center",
+        variant = "dim" }
+    end
     if spec.version then column[#column + 1] = tag(spec.version) end
     if spec.comments then
       column[#column + 1] = widgets.label { text = spec.comments, width = PW - 24, wrap = true,
@@ -125,13 +175,42 @@ local function make(spec)
     if spec.legal then
       column[#column + 1] = widgets.label { text = spec.legal, width = PW, wrap = true, variant = "dim" }
     end
+    for _, section in ipairs(legal_sections) do
+      column[#column + 1] = ui.Item { width = 1, height = 8 }
+      column[#column + 1] = widgets.label { text = section.title or "", variant = "heading" }
+      if section.copyright then column[#column + 1] = widgets.label { text = section.copyright, width = PW, wrap = true } end
+      local license = section.license or (section.license_type and (LICENSES[section.license_type] or section.license_type))
+      if license then column[#column + 1] = tag(license) end
+    end
     return scrolled(ui.Column(column))
   end
 
-  local BUILD = { about = about_page, credits = credits_page, legal = legal_page }
+  local function whats_new_page()
+    local column = { width = PW, gap = 8 }
+    if spec.release_notes_version or spec.version then
+      column[#column + 1] = widgets.label { text = "Version " .. tostring(spec.release_notes_version or spec.version),
+        variant = "heading" }
+    end
+    column[#column + 1] = widgets.label { width = PW, wrap = true, text = notes_text(spec.release_notes) }
+    return scrolled(ui.Column(column))
+  end
+
+  local function troubleshooting_page()
+    return scrolled(ui.Column { width = PW, gap = 8,
+      widgets.label { text = "To assist in troubleshooting, please include the following information.", width = PW,
+        wrap = true, variant = "dim" },
+      ui.Rect { width = PW, height = 160, radius = 8, color = tokens.color("window_fg", 0.06), clip = true,
+        widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info, font_family = "monospace" } },
+      widgets.label { text = spec.debug_info_filename or "", variant = "caption dim",
+        visible = spec.debug_info_filename ~= nil } })
+  end
+
+  local BUILD = { about = about_page, whats_new = whats_new_page, credits = credits_page, legal = legal_page,
+    troubleshooting = troubleshooting_page }
 
   local function build()
     if content then return content end
+    pages_now()
     local pages = {}
     for _, name in ipairs(order) do pages[name] = BUILD[name] end
     local pages_node
@@ -192,6 +271,13 @@ local function make(spec)
     handle.is_open = is_open
   end
   handle.node = node
+  function handle.add_link(label, url) links[#links + 1] = { label = label, url = url } end
+  function handle.add_credit_section(title, names) credits[#credits + 1] = { title = title, names = names } end
+  handle.add_acknowledgement_section = handle.add_credit_section
+  function handle.add_legal_section(title, copyright, license_type, license)
+    legal_sections[#legal_sections + 1] = { title = title, copyright = copyright, license_type = license_type,
+      license = license }
+  end
   handle.pages = function() return order end
   handle.page = function() return order[current:get()] end
   handle.show = function(name) build() if nav then nav.go(name) end end

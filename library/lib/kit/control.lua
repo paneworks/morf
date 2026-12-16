@@ -31,7 +31,8 @@ local SETTINGS = {
     "rest_x", "rest_y" },
   Selection = { "count", "labels", "current", "selected", "mode", "wrap", "orientation", "columns", "page",
     "disabled", "follow_focus", "reorderable" },
-  Popup = { "modal", "dim", "close_policy", "placement", "focus_on_open", "restore_focus" },
+  Popup = { "modal", "dim", "close_policy", "placement", "focus_on_open", "restore_focus", "presentation", "can_close" },
+  AlertResponses = { "responses", "default_response", "close_response" },
   TextField = { "text", "placeholder", "echo", "read_only", "max_length", "validator", "minimum", "maximum",
     "required", "revert_on_escape" },
   Scroll = { "scroll_policy_x", "scroll_policy_y", "snap", "item_size", "step" },
@@ -88,7 +89,8 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_cleared = true, on_copy = true, on_cut = true, on_paste = true, on_open = true, on_close = true,
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
-  on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true }
+  on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
+  on_close_attempt = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}

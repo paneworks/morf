@@ -36,11 +36,11 @@ local DEFAULTS = {
   popover = { placement = "bottom", close_policy = "escape+outside" },
   dropdown = { placement = "bottom-start", close_policy = "escape+outside" },
   tooltip = { placement = "top", close_policy = "none", focus_on_open = false },
-  dialog = { placement = "center", close_policy = "escape", modal = true, dim = true },
+  dialog = { placement = "center", close_policy = "escape", modal = true, dim = true, presentation = "auto" },
   alert_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true },
-  about_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true },
-  preferences_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true },
-  shortcuts_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true },
+  about_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true, presentation = "auto" },
+  preferences_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true, presentation = "auto" },
+  shortcuts_dialog = { placement = "center", close_policy = "escape", modal = true, dim = true, presentation = "auto" },
   bottom_sheet = { placement = "center", close_policy = "escape+outside", modal = true, dim = true },
   toast = { placement = "center", close_policy = "none", focus_on_open = false, padding = 12 },
 }
@@ -52,6 +52,10 @@ local function merged(widget, spec)
   for k, v in pairs(DEFAULTS[widget] or {}) do out[k] = v end
   for k, v in pairs(spec or {}) do out[k] = v end
   out.widget = widget
+  -- AdwDialog's content size: given, or the content's own when it follows.
+  out.width = out.width or out.content_width
+  out.height = out.height or out.content_height
+  if out.follows_content_size then out.width, out.height = nil, nil end
   return out
 end
 
@@ -115,6 +119,7 @@ local function build_content(widget, spec, close)
   if spec.text then
     column[#column + 1] = text { text = spec.text, font_size = 13, color = ink_lo,width=inner,wrap=true }
   end
+  if spec.extra_child then column[#column + 1] = spec.extra_child end
   local measures={width=1,height=1,clip=true}
   if spec.buttons then
     local actions={}
@@ -212,20 +217,34 @@ function M.make(widget, spec)
   end
   -- (Out of the layer at once -- focus goes back, what is under it takes
   -- input -- and, with an exit to play, in again as a ghost: `closed`.)
+  -- A close it refuses: one it cannot take (`can_close` false, which
+  -- says so with `on_close_attempt`), or one its spec turns down.
+  local function refuses(reason)
+    if reason ~= "activated" and reason ~= "forced" and reason ~= "gone" and t and t.can_close == false then
+      ctl.send("request_close", reason)
+      return true
+    end
+    return spec.on_about_to_close ~= nil and spec.on_about_to_close(reason) == false
+  end
   local function close(reason)
     if phase ~= "open" then return end
-    if spec.on_about_to_close and spec.on_about_to_close(reason or "closed") == false then return end
+    if refuses(reason or "closed") then return end
     morf.overlay.close(root)
   end
   -- Built when first opened: until then it would hang from nothing.
+  -- Presented as a bottom sheet: hung from the root's bottom edge, as
+  -- wide as the root.
+  local sheet_anchor
+  local function sheet() return t ~= nil and t.presented == "bottom_sheet" and spec.root ~= nil end
   local function build()
     if root then return end
     local content = build_content(widget, spec, close)
     local pad = spec.padding or 0
+    local base_w = spec.width or function() return (content.layout_width or 0) + 2 * pad end
     local props = {
-      width = spec.width or function() return (content.layout_width or 0) + 2 * pad end,
+      width = function() if sheet() then return spec.root.layout_width or get(base_w) end return get(base_w) end,
       height = spec.height or function() return (content.layout_height or 0) + 2 * pad end,
-      focus_policy = "none",
+      focus_policy = "none", shortcuts = spec.shortcuts,
     }
     -- How the theme brings it in (`popup_motion`), asked once shut and once
     -- open: its node's pose in each, which two claims hold, and the
@@ -244,6 +263,20 @@ function M.make(widget, spec)
     end
     root, t, ctl = control.make("Popup", widget, spec, { children = { content }, props = props })
     if motion then ui.claims(root, poses) end
+    if spec.root and (spec.presentation == "auto" or spec.presentation == "bottom_sheet") then
+      root.width = props.width
+      local own_x = content.x or 0
+      content.x = function()
+        if sheet() then return math.max(0, ((root.layout_width or 0) - (content.layout_width or 0)) / 2) end
+        return own_x
+      end
+    end
+    if spec.root and spec.presentation == "auto" then
+      morf.effect("kit.popup.window." .. tostring(handle), function()
+        local w, h = spec.root.layout_width or 0, spec.root.layout_height or 0
+        if w > 0 and h > 0 then ctl.send("resize", w, h, 1) end
+      end, { owner = root })
+    end
     if pad > 0 then content.x, content.y = pad, pad end
     handle.node, handle.t = root, t
   end
@@ -251,7 +284,13 @@ function M.make(widget, spec)
   local function place(ghost, on_close)
     generation = generation + 1
     local mine = generation
-    local options = { anchor = anchor_now, root = spec.root, placement = t.placement, gap = spec.gap,
+    if sheet() and not sheet_anchor then
+      sheet_anchor = ui.Item { width = 1, height = 1, accessible_hidden = true,
+        anchors = { bottom = true, horizontal_center = true } }
+      ui.reparent(sheet_anchor, spec.root)
+    end
+    local options = { anchor = sheet() and sheet_anchor or anchor_now, root = spec.root,
+      placement = sheet() and "top" or t.placement, gap = sheet() and 0 or spec.gap,
       except = spec.except,
       on_close = function(reason) if mine == generation then on_close(reason) end end }
     -- (A ghost takes no input at all: a press goes through it to what is
@@ -276,7 +315,7 @@ function M.make(widget, spec)
     -- Escape or a press outside, which the layer has done already: a
     -- popup that refuses opens again; one that goes leaves as a ghost
     -- while its exit plays. (A close asked for was asked already.)
-    if reason ~= "closed" and spec.on_about_to_close and spec.on_about_to_close(reason) == false then
+    if reason ~= "closed" and refuses(reason) then
       ctl.send("close", reason)
       phase = "shut"
       handle.open(anchor_now)
@@ -308,6 +347,9 @@ function M.make(widget, spec)
     place(false, closed)
   end
   handle.close = close
+  function handle.force_close() close("forced") end
+  function handle.set_can_close(on) spec.can_close = on if ctl then ctl.configure("can_close", on) end end
+  function handle.presented() return t and t.presented or "floating" end
   function handle.toggle(anchor) if phase == "open" then close("closed") else handle.open(anchor) end end
   function handle.is_open() return phase == "open" end
   return handle

@@ -91,6 +91,11 @@ function M.make(widget, spec)
   local function page(name)
     if not built[name] then
       local b = builders[name]
+      -- A page added to the spec's table after it was made.
+      if b == nil and spec.pages and spec.pages[name] ~= nil then
+        local late = spec.pages[name]
+        b = getmetatable(late) == PAGE and late.child or late
+      end
       local node = type(b) == "function" and b() or b
       if not node then return nil end
       -- Outgoing pages still draw during their transition, but must stop

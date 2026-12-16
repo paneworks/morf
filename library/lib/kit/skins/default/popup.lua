@@ -179,9 +179,12 @@ return function(S, theme, draw)
       color = function() local p = P() return p.strong and p.window_fg or shade(0.82) end } }
   end
 
-  -- Dialogs, on the dialog's ground.
-  local function dialog() return { background = ground { corners = R.window, depth = 2,
-    color = function() return P().dialog_bg end } } end
+  -- Dialogs, on the dialog's ground; square at the foot as a bottom sheet.
+  local function dialog(t)
+    local foot = function() return t.presented == "bottom_sheet" and 0 or R.window end
+    return { background = ground { corners = { R.window, R.window, foot, foot }, depth = 2,
+      color = function() return P().dialog_bg end } }
+  end
   LOOK.dialog, LOOK.alert_dialog, LOOK.about_dialog = dialog, dialog, dialog
   LOOK.preferences_dialog, LOOK.shortcuts_dialog = dialog, dialog
 

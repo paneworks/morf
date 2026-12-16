@@ -93,23 +93,18 @@ class("ExpanderRow", "1.0", "expander_row", "partial", { archetype = "Disclosure
 class("ButtonRow", "1.6", "button_row", "partial", { archetype = "Press", gaps = { "§11 start and end icons" } })
 class("PreferencesGroup", "1.0", "preferences_group", "partial",
   { gaps = { "§11 header suffix", "§11 description", "§11 separate rows" } })
-class("PreferencesPage", "1.0", "preferences_page", "partial", { gaps = { "§10 page icon and name for a dialog's switcher" } })
-class("PreferencesDialog", "1.5", "preferences_dialog", "partial",
-  { gaps = { "§10 search over rows", "§10 subpages", "§10 toasts inside it" } })
+class("PreferencesPage", "1.0", "preferences_page", "done")
+class("PreferencesDialog", "1.5", "preferences_dialog", "done")
 
 -- Dialogs and sheets.
-class("Dialog", "1.5", "dialog", "partial", { archetype = "Popup",
-  gaps = { "§10 DialogPresentationMode", "§10 can_close with close_attempt", "§10 content size", "§10 follows_content_size" } })
-class("AlertDialog", "1.5", "alert_dialog", "partial", { archetype = "Popup",
-  gaps = { "§10 responses with appearance and enabled", "§10 default and close response", "§10 choose", "§10 extra child" } })
-class("AboutDialog", "1.5", "about_dialog", "partial",
-  { gaps = { "§10 release notes", "§10 credit and legal sections", "§10 troubleshooting" } })
+class("Dialog", "1.5", "dialog", "done", { archetype = "Popup" })
+class("AlertDialog", "1.5", "alert_dialog", "done", { archetype = "Popup" })
+class("AboutDialog", "1.5", "about_dialog", "done")
 class("ShortcutsDialog", "1.8", "shortcuts_dialog", "done")
 class("ShortcutsSection", "1.8", "shortcuts_section", "done")
 class("ShortcutsItem", "1.8", "shortcuts_item", "done")
 class("ShortcutLabel", "1.8", "shortcut_label", "done")
-class("BottomSheet", "1.6", "bottom_sheet", "partial", { archetype = "Popup",
-  gaps = { "§10 a non-modal sheet", "§10 bottom bar and drag handle", "§10 opening and closing by swipe" } })
+class("BottomSheet", "1.6", "bottom_sheet", "done", { archetype = "Popup" })
 
 -- Feedback.
 class("Toast", "1.0", "toast", "done", { api = "lib.kit.widgets.toast" })
@@ -150,8 +145,8 @@ enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "
   { api = "lib.kit.archetypes.adaptive.condition_ratio_types" })
 enum("CenteringPolicy", "1.0", "centering_policy", "done", { api = "lib.kit.archetypes.shell.centering_policies" })
 enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
-enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
-  { gaps = { "§10 auto, floating and bottom sheet" } })
+enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "done",
+  { api = "lib.kit.archetypes.dialog.presentation_modes" })
 enum("Easing", "1.0", "easing", "done", { api = "lib.kit.animation.easings" })
 enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "done",
   { api = "lib.kit.archetypes.selection.inline_display_modes" })
@@ -159,7 +154,8 @@ enum("JustifyMode", "1.7", "justify_mode", "done", { api = "lib.kit.archetypes.a
 enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.adaptive.length_units" })
 enum("NavigationDirection", "1.0", "navigation_direction", "done", { api = "lib.kit.swipe.navigation_directions" })
 enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
-enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
+enum("ResponseAppearance", "1.2", "response_appearance", "done",
+  { api = "lib.kit.archetypes.dialog.response_appearances" })
 enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "done", { api = "lib.kit.widgets.tab_view_shortcuts" })
 enum("ToastPriority", "1.0", "toast_priority", "done", { api = "lib.kit.widgets.toast_priorities" })
@@ -173,9 +169,11 @@ row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp"
 row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
 row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done",
   { api = "lib.kit.style.enable_animations" })
-row("function", "_show_about_dialog", "1.5", "show_about_dialog", "missing", { gaps = { "§10 show_about_dialog" } })
-row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "missing",
-  { gaps = { "§10 AppStream input, an open question" } })
+row("function", "_show_about_dialog", "1.5", "show_about_dialog", "done",
+  { api = "lib.kit.archetypes.dialog.show_about_dialog" })
+row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "partial",
+  { api = "lib.kit.archetypes.dialog.show_about_dialog_from_appdata",
+    gaps = { "metainfo read by pattern, untranslated elements only, no XML parser" } })
 
 --- What the plan leaves out (§0 rule 6), with why.
 M.excluded = {

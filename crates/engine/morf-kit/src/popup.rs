@@ -8,18 +8,27 @@
 //!
 //! Settings: `modal`, `dim`, `close_policy` (`"escape"`, `"outside"`,
 //! both joined by `+`, or `"none"`), `placement` (as the overlay's:
-//! `"bottom-start"`, `"center"`, ...), `focus_on_open`, `restore_focus`.
+//! `"bottom-start"`, `"center"`, ...), `focus_on_open`, `restore_focus`,
+//! `presentation` (AdwDialogPresentationMode: `"floating"`,
+//! `"bottom_sheet"`, or `"auto"`: a sheet while the window is at most
+//! 450sp wide or 360sp tall, as `adw-dialog.c`), `can_close`.
 //!
 //! State: `open`, `modal`, `dim`, `escape` and `outside` (the policy,
-//! split), `placement`, `focus_on_open`.
+//! split), `placement`, `focus_on_open`, `presented` (`"floating"` or
+//! `"bottom_sheet"`), `can_close`.
 //!
 //! Events: `"open"`, `"close"` (reason: `"escape"`, `"outside"`,
-//! `"closed"`, `"gone"`), `"key"`. Signals: `opened`, `closed` (reason).
+//! `"closed"`, `"gone"`), `"key"`, `"resize"` (the window's width,
+//! height, text scale), `"request_close"` (handled when it may close).
+//! Signals: `opened`, `closed` (reason), `close_attempt`.
 
 use morf_value::IpcValue;
 
+use crate::breakpoint::Condition;
 use crate::control::ControlState;
-use crate::value::{expect_boolean, text};
+use crate::value::{expect_boolean, number, text};
+
+const SHEET_WHEN: &str = "max-width: 450sp or max-height: 360sp";
 use crate::{Archetype, Effects};
 
 pub(crate) struct Popup {
@@ -32,6 +41,9 @@ pub(crate) struct Popup {
     placement: String,
     focus_on_open: bool,
     restore_focus: bool,
+    presentation: String,
+    window: Option<(f64, f64, f64)>,
+    can_close: bool,
 }
 
 impl Popup {
@@ -46,6 +58,21 @@ impl Popup {
             placement: "bottom-start".into(),
             focus_on_open: true,
             restore_focus: true,
+            presentation: "floating".into(),
+            window: None,
+            can_close: true,
+        }
+    }
+
+    /// How it shows: as asked, or for `"auto"` by the window's size.
+    fn presented(&self) -> &'static str {
+        match self.presentation.as_str() {
+            "bottom_sheet" => "bottom_sheet",
+            "auto" => match (self.window, Condition::parse(SHEET_WHEN)) {
+                (Some((w, h, scale)), Ok(c)) if c.matches(w, h, scale) => "bottom_sheet",
+                _ => "floating",
+            },
+            _ => "floating",
         }
     }
 }
@@ -66,6 +93,8 @@ impl Archetype for Popup {
             ("placement".into(), self.placement.clone().into()),
             ("focus_on_open".into(), self.focus_on_open.into()),
             ("restore_focus".into(), self.restore_focus.into()),
+            ("presented".into(), self.presented().into()),
+            ("can_close".into(), self.can_close.into()),
         ]);
         fields
     }
@@ -83,6 +112,21 @@ impl Archetype for Popup {
                 effects.set("open", false);
                 let reason = text(arguments.first()).unwrap_or("closed").to_owned();
                 effects.raise("closed", vec![reason.into()]);
+            }
+            "resize" => {
+                let n = |i: usize| number(arguments.get(i));
+                self.window = Some((
+                    n(0).unwrap_or(0.0),
+                    n(1).unwrap_or(0.0),
+                    n(2).unwrap_or(1.0),
+                ));
+                effects.set("presented", self.presented());
+            }
+            "request_close" => {
+                effects.handled = self.can_close;
+                if !self.can_close {
+                    effects.raise("close_attempt", Vec::new());
+                }
             }
             "open" | "close" | "clicked" | "key" => {}
             _ => {
@@ -106,6 +150,14 @@ impl Archetype for Popup {
             "dim" => self.dim = flag()?,
             "focus_on_open" => self.focus_on_open = flag()?,
             "restore_focus" => self.restore_focus = flag()?,
+            "can_close" => self.can_close = flag()?,
+            "presentation" => {
+                let mode = text(Some(value)).unwrap_or("auto");
+                if !matches!(mode, "auto" | "floating" | "bottom_sheet") {
+                    return Err("presentation is auto, floating or bottom_sheet".into());
+                }
+                self.presentation = mode.into();
+            }
             "placement" => {
                 self.placement = text(Some(value))
                     .ok_or("placement must be a name")?
@@ -133,7 +185,13 @@ impl Archetype for Popup {
         for (f, v) in self.state() {
             if matches!(
                 f.as_str(),
-                "modal" | "dim" | "placement" | "focus_on_open" | "restore_focus"
+                "modal"
+                    | "dim"
+                    | "placement"
+                    | "focus_on_open"
+                    | "restore_focus"
+                    | "presented"
+                    | "can_close"
             ) {
                 effects.set(&f, v);
             }
@@ -167,5 +225,41 @@ mod tests {
                 .configure("close_policy", &"sometimes".into())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn auto_presents_a_bottom_sheet_on_a_small_window() {
+        let mut popup = Popup::new();
+        popup.configure("presentation", &"auto".into()).unwrap();
+        assert_eq!(popup.presented(), "floating", "unsized");
+        popup
+            .handle("resize", &[800.0.into(), 600.0.into(), 1.0.into()])
+            .unwrap();
+        assert_eq!(popup.presented(), "floating");
+        popup
+            .handle("resize", &[440.0.into(), 600.0.into(), 1.0.into()])
+            .unwrap();
+        assert_eq!(popup.presented(), "bottom_sheet", "narrow");
+        popup
+            .handle("resize", &[800.0.into(), 350.0.into(), 1.0.into()])
+            .unwrap();
+        assert_eq!(popup.presented(), "bottom_sheet", "short");
+        popup
+            .handle("resize", &[600.0.into(), 600.0.into(), 1.5.into()])
+            .unwrap();
+        assert_eq!(popup.presented(), "bottom_sheet", "large text counts in sp");
+        popup.configure("presentation", &"floating".into()).unwrap();
+        assert_eq!(popup.presented(), "floating");
+        assert!(popup.configure("presentation", &"sideways".into()).is_err());
+    }
+
+    #[test]
+    fn a_dialog_that_cannot_close_says_it_was_tried() {
+        let mut popup = Popup::new();
+        assert!(popup.handle("request_close", &[]).unwrap().handled);
+        popup.configure("can_close", &false.into()).unwrap();
+        let effects = popup.handle("request_close", &[]).unwrap();
+        assert!(!effects.handled);
+        assert_eq!(effects.signals[0].0, "close_attempt");
     }
 }

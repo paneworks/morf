@@ -24,7 +24,11 @@ local MAKE = {
   Range = function(widget, spec) return archetype("range").make(widget, spec) end,
   Plane = function(widget, spec) return archetype("plane").make(widget, spec) end,
   Selection = function(widget, spec) return archetype("selection").make(widget, spec) end,
-  Popup = function(widget, spec) return archetype("popup").make(widget, spec) end,
+  Popup = function(widget, spec)
+    if widget == "alert_dialog" and spec and spec.responses then return archetype("dialog").alert_dialog(spec) end
+    if widget == "bottom_sheet" and spec and spec.sheet then return archetype("dialog").bottom_sheet(spec) end
+    return archetype("popup").make(widget, spec)
+  end,
   TextField = function(widget, spec) return archetype("text_field").make(widget, spec) end,
   Scroll = function(widget, spec) return archetype("scroll").make(widget, spec) end,
   Collection = function(widget, spec) return archetype("collection").make(widget, spec) end,
@@ -65,6 +69,15 @@ end
 
 --- AdwBin: an item holding its child.
 function M.bin(spec) return require("morf.ui").Item(spec or {}) end
+
+--- AdwResponseAppearance's and AdwDialogPresentationMode's values, and
+--- adw_show_about_dialog (lib.kit.archetypes.dialog).
+M.response_appearances = { "default", "suggested", "destructive" }
+M.dialog_presentation_modes = { "auto", "floating", "bottom_sheet" }
+function M.show_about_dialog(root, fields) return require("lib.kit.archetypes.dialog").show_about_dialog(root, fields) end
+function M.show_about_dialog_from_appdata(root, path, version, fields)
+  return require("lib.kit.archetypes.dialog").show_about_dialog_from_appdata(root, path, version, fields)
+end
 
 --- AdwTabPage, for a tab view's `tabs` and `append`; AdwTabViewShortcuts' names.
 function M.tab_page(spec) return require("lib.kit.archetypes.tabs").tab_page(spec) end
