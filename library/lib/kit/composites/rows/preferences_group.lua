@@ -4,6 +4,7 @@
 -- title's end. The handle: `node`, `add(row)`, `remove(node)`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
+local tokens = require("lib.kit.tokens")
 local rows = require("lib.kit.composites.rows")
 
 return function(spec)
@@ -20,24 +21,40 @@ return function(spec)
   if spec.description then
     col[#col + 1] = widgets.label { text = spec.description, width = W - 8, x = 4, wrap = true, variant = "dim" }
   end
-  local holder
+  -- The rows' column, on one card or each on its own; a hairline in the
+  -- card's shade above each row but the first.
+  local list = ui.Column { width = W, gap = spec.separate_rows and 12 or 0 }
+  local placed = {}
   local function place(row)
     local node = rows.build(row, W)
-    if spec.separate_rows then node = widgets.box { variant = "boxed_list", width = W, node } end
-    ui.reparent(node, holder)
+    local entry = { node = node, row = node }
+    if spec.separate_rows then
+      entry.node = widgets.box { variant = "boxed_list", width = W, node }
+    elseif #placed > 0 then
+      entry.rule = ui.Rect { width = W, height = 1, color = tokens.color("card_shade") }
+      ui.reparent(entry.rule, list)
+    end
+    ui.reparent(entry.node, list)
+    placed[#placed + 1] = entry
     return node
   end
-  if spec.separate_rows then
-    holder = ui.Column { width = W, gap = 12 }
-  else
-    holder = widgets.box { variant = "boxed_list", width = W }
-  end
-  col[#col + 1] = holder
+  col[#col + 1] = spec.separate_rows and list or widgets.box { variant = "boxed_list", width = W, list }
   for _, row in ipairs(spec.rows or {}) do place(row) end
   local node = ui.Column(col)
   node.accessible_role, node.accessible_name = "group", spec.title
   local handle = { node = node }
   handle.add = place
-  function handle.remove(n) ui.destroy(n, true) end
+  function handle.remove(n)
+    for i, entry in ipairs(placed) do
+      if entry.row == n or entry.node == n then
+        table.remove(placed, i)
+        if entry.rule then ui.destroy(entry.rule, true)
+        elseif placed[i] and placed[i].rule then ui.destroy(placed[i].rule, true) placed[i].rule = nil end
+        ui.destroy(entry.node, true)
+        return
+      end
+    end
+    ui.destroy(n, true)
+  end
   return node, handle
 end

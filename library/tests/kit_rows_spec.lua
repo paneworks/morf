@@ -4,7 +4,7 @@
 -- subtitle, label function and search; the spin row's typed value and
 -- climbing step (range.rs); the entry row's apply button (text_field.rs);
 -- the expander row's enable switch (disclosure.rs), prefixes and rows; the
--- preferences group's separate rows; the button row's icons.
+-- preferences group's rows stacked or separate; the button row's icons.
 --
 --     morf test --no-dbus library/tests/kit_rows_spec.lua
 
@@ -48,6 +48,10 @@ local HOST = [[
   add(handles.group_node, right)
   add(c.button_row { id = "brow", width = 400, title = "Add", start_icon = "add", end_icon = "chevron_right",
     on_activated = function() note("button_row") end }, right)
+  handles.boxed_node, handles.boxed = c.preferences_group { id = "boxed", width = 400, title = "Boxed",
+    rows = { { kind = "action_row", id = "b1", title = "One" }, { kind = "switch_row", id = "b2", title = "Two" } } }
+  add(handles.boxed_node, right)
+  morf.ipc.add_boxed = function() handles.boxed.add { kind = "action_row", id = "b3", title = "Three" } return true end
   morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
   morf.ipc.call = function(name, method, ...) return handles[name][method](...) end
   morf.ipc.state = function(name, field) return handles[name].t[field] end
@@ -137,4 +141,13 @@ test.it("a group with separate rows, and a button row's icons", function()
   local x, y = centre("brow")
   test.click(x, y) test.settle(30)
   test.eq(test.ipc("log"), "button_row")
+end)
+
+test.it("a group's rows stack on its card, an added one under the last", function()
+  load()
+  local one, two = test.get("b1"), test.get("b2")
+  test.truthy(two.y >= one.y + one.height, "the second row under the first")
+  test.ipc("add_boxed") test.settle(50)
+  local three = test.get("b3")
+  test.truthy(three.y >= two.y + two.height, "an added row under the last")
 end)
