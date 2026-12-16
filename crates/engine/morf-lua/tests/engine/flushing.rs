@@ -247,6 +247,44 @@ fn a_layout_function_reads_another_nodes_properties() {
 }
 
 #[test]
+fn a_node_read_only_by_a_layout_function_hears_the_pointer() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "layout-pointer.lua",
+            br#"
+                local ui = require("morf.ui")
+                local box = ui.Rect { width = 10, height = 10 }
+                ui.Layout {
+                    width = 100,
+                    measure = function() return 100, box.contains_pointer and 50 or 10 end,
+                    place = function() return {} end,
+                    box,
+                }
+            "#,
+        )
+        .unwrap();
+    let root = *runtime.scene().roots().last().unwrap();
+    let box_ = runtime.scene().children(root).unwrap()[0];
+    let height = |runtime: &mut Runtime| {
+        let size = morf_layout::Size {
+            width: 100.0,
+            height: 100.0,
+        };
+        let layout = runtime
+            .compute_layout(root, size, &mut super::NoText)
+            .unwrap();
+        layout.implicit_size(root).unwrap().height
+    };
+
+    assert_eq!(height(&mut runtime), 10.0);
+    assert_eq!(runtime.take_fresh_pointer_watchers(), vec![box_]);
+    assert!(runtime.set_contains_pointer(&[(box_, true)]));
+    runtime.flush_after_event();
+    assert_eq!(height(&mut runtime), 50.0);
+}
+
+#[test]
 fn a_chain_of_layout_bindings_settles_in_as_many_passes_as_it_is_long() {
     // Each link reads the one before it, which the frame has placed only
     // once the previous pass has flushed: three passes, the last a no-op.

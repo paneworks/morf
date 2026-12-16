@@ -228,16 +228,26 @@ pub struct PointerWatch {
     inside: std::collections::HashMap<NodeHandle, bool>,
     /// Read for the first time since the host last asked.
     fresh: Vec<NodeHandle>,
+    /// Read while the state was lent, not yet watched.
+    lent: std::cell::RefCell<Vec<NodeHandle>>,
 }
 
 impl PointerWatch {
-    /// What is known of `node`: whether the pointer is inside it. The first
-    /// read starts watching it (outside until the host says otherwise).
-    /// What `read` would answer, without enrolling a node not yet asked about.
-    pub fn known(&self, node: NodeHandle) -> bool {
-        self.inside.get(&node).copied().unwrap_or(false)
+    /// What `read` would answer, through a shared borrow. A node not yet
+    /// watched is outside, and is kept for [`PointerWatch::enrol_lent`].
+    pub fn read_lent(&self, node: NodeHandle) -> bool {
+        if let Some(inside) = self.inside.get(&node) {
+            return *inside;
+        }
+        let mut lent = self.lent.borrow_mut();
+        if !lent.contains(&node) {
+            lent.push(node);
+        }
+        false
     }
 
+    /// Whether the pointer is inside `node`. The first read starts watching
+    /// it (outside until the host says otherwise).
     pub fn read(&mut self, node: NodeHandle) -> bool {
         match self.inside.get(&node) {
             Some(inside) => *inside,
@@ -246,6 +256,13 @@ impl PointerWatch {
                 self.fresh.push(node);
                 false
             }
+        }
+    }
+
+    /// Starts watching the nodes `read_lent` was asked about.
+    pub fn enrol_lent(&mut self) {
+        for node in std::mem::take(self.lent.get_mut()) {
+            self.read(node);
         }
     }
 
@@ -285,6 +302,7 @@ impl PointerWatch {
     pub fn forget(&mut self, node: NodeHandle) {
         self.inside.remove(&node);
         self.fresh.retain(|fresh| *fresh != node);
+        self.lent.get_mut().retain(|lent| *lent != node);
     }
 }
 

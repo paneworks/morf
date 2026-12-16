@@ -69,14 +69,14 @@ pub(crate) fn node_metatable<'gc>(
                 (node.handle, CONTAINS_POINTER.to_owned(), false),
             );
             // Inside a layout function the state is lent out: what is known,
-            // without enrolling the node.
+            // the node enrolled once the pass ends.
             let value = match read_state.try_borrow_mut() {
                 Ok(mut state) => state.events_mut().pointer_watch.read(node.handle),
                 Err(_) => read_state
                     .borrow()
                     .events()
                     .pointer_watch
-                    .known(node.handle),
+                    .read_lent(node.handle),
             };
             stack.replace(ctx, LuaValue::Boolean(value));
             return Ok(CallbackReturn::Return);

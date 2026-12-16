@@ -148,9 +148,9 @@ impl CustomLayout for LuaLayoutHost<'_> {
 impl Runtime {
     /// Lays out a surface, running any `ui.Layout` container's functions.
     ///
-    /// The scene stays borrowed for the whole pass, so those functions may
-    /// read nothing from it and write nothing to it; they are given numbers
-    /// and return numbers.
+    /// The scene stays borrowed for the whole pass: those functions may read
+    /// nodes' properties but write nothing; they are given numbers and
+    /// return numbers.
     pub fn compute_layout(
         &mut self,
         root: NodeHandle,
@@ -163,8 +163,11 @@ impl Runtime {
             layouts: reactive.layout_hooks(),
             limits: self.limits,
         };
-        Layout::compute_with(reactive.scene(), root, available, text, &mut host)
-            .map_err(|error| error.to_string())
+        let layout = Layout::compute_with(reactive.scene(), root, available, text, &mut host)
+            .map_err(|error| error.to_string());
+        drop(reactive);
+        self.enrol_lent_reads();
+        layout
     }
 
     /// Brings `layout` up to date with the scene, redoing only what moved
@@ -183,8 +186,20 @@ impl Runtime {
             layouts: reactive.layout_hooks(),
             limits: self.limits,
         };
-        layout
+        let updated = layout
             .update_with(reactive.scene(), root, available, text, &mut host)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string());
+        drop(reactive);
+        self.enrol_lent_reads();
+        updated
+    }
+
+    /// Starts watching the nodes a layout function read `contains_pointer` of.
+    fn enrol_lent_reads(&self) {
+        self.reactive
+            .borrow_mut()
+            .events_mut()
+            .pointer_watch
+            .enrol_lent();
     }
 }
