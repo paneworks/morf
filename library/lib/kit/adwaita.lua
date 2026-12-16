@@ -63,11 +63,11 @@ class("WrapLayout", "1.7", "wrap_layout", "partial", { gaps = { "§5 the wrap bo
 class("NavigationSplitView", "1.4", "navigation_split_view", "partial", { archetype = "Shell",
   gaps = { "§6 sidebar width fraction with min and max", "§6 show_content", "§6 collapsing into navigation pages" } })
 class("OverlaySplitView", "1.4", "overlay_split_view", "partial", { archetype = "Shell",
-  gaps = { "§6 pin_sidebar", "§6 sidebar position", "§4 show and hide swipes" } })
+  gaps = { "§6 pin_sidebar", "§6 sidebar position", "§6 show and hide swipes" } })
 
 -- Navigation.
 class("NavigationView", "1.4", "navigation_view", "partial", { archetype = "Navigation",
-  gaps = { "§6 push and pop by tag", "§6 replace", "§6 pop on Escape", "§4 back swipe", "§6 get_next_page" } })
+  gaps = { "§6 push and pop by tag", "§6 replace", "§6 pop on Escape", "§6 get_next_page" } })
 class("NavigationPage", "1.4", "navigation_page", "missing", { archetype = "Navigation",
   gaps = { "§6 pages with tag, title and can_pop" } })
 class("ViewStack", "1.0", "view_stack", "partial", { archetype = "Navigation",
@@ -133,7 +133,7 @@ class("ShortcutsSection", "1.8", "shortcuts_section", "done")
 class("ShortcutsItem", "1.8", "shortcuts_item", "done")
 class("ShortcutLabel", "1.8", "shortcut_label", "done")
 class("BottomSheet", "1.6", "bottom_sheet", "partial", { archetype = "Popup",
-  gaps = { "§10 a non-modal sheet", "§10 bottom bar and drag handle", "§4 opening and closing by swipe" } })
+  gaps = { "§10 a non-modal sheet", "§10 bottom bar and drag handle", "§10 opening and closing by swipe" } })
 
 -- Feedback.
 class("Toast", "1.0", "toast", "missing", { gaps = { "§7 a toast record with priority, timeout and signals" } })
@@ -153,20 +153,20 @@ class("ToggleGroup", "1.7", "toggle_group", "partial", { archetype = "Selection"
 
 -- Style and motion.
 class("StyleManager", "1.0", "style_manager", "done", { api = "lib.kit.style.set_color_scheme" })
-class("Animation", "1.0", "animation", "partial", { gaps = { "§4 Adw parameter names on morf.animation" } })
-class("TimedAnimation", "1.0", "timed_animation", "partial", { gaps = { "§4 repeat count, reverse, alternate" } })
-class("SpringAnimation", "1.0", "spring_animation", "partial", { gaps = { "§4 damping ratio, mass, epsilon, clamp" } })
-row("struct", "SpringParams", "1.0", "spring_params", "missing", { gaps = { "§4 spring parameters" } })
-class("AnimationTarget", "1.0", "animation_target", "partial", { gaps = { "§4 targets by kind" } })
-class("CallbackAnimationTarget", "1.0", "callback_animation_target", "missing", { gaps = { "§4 a callback target" } })
-class("PropertyAnimationTarget", "1.2", "property_animation_target", "partial", { gaps = { "§4 by its Adw name" } })
-class("NoneAnimationTarget", "1.9", "none_animation_target", "missing", { gaps = { "§4 a target that does nothing" } })
-class("SwipeTracker", "1.0", "swipe_tracker", "missing", { gaps = { "§4 snap points, overshoot, long swipes" } })
-row("interface", "Swipeable", "1.0", "swipeable", "missing", { gaps = { "§4 what a swipe tracker drives" } })
+class("Animation", "1.0", "animation", "done", { api = "lib.kit.animation.timed" })
+class("TimedAnimation", "1.0", "timed_animation", "done", { api = "lib.kit.animation.timed" })
+class("SpringAnimation", "1.0", "spring_animation", "done", { api = "lib.kit.animation.spring" })
+row("struct", "SpringParams", "1.0", "spring_params", "done", { api = "lib.kit.animation.spring_params" })
+class("AnimationTarget", "1.0", "animation_target", "done", { api = "lib.kit.animation.property_target" })
+class("CallbackAnimationTarget", "1.0", "callback_animation_target", "done", { api = "lib.kit.animation.callback_target" })
+class("PropertyAnimationTarget", "1.2", "property_animation_target", "done", { api = "lib.kit.animation.property_target" })
+class("NoneAnimationTarget", "1.9", "none_animation_target", "done", { api = "lib.kit.animation.none_target" })
+class("SwipeTracker", "1.0", "swipe_tracker", "done", { api = "lib.kit.swipe.track" })
+row("interface", "Swipeable", "1.0", "swipeable", "done", { api = "lib.kit.swipe.track" })
 
 -- Enumerations and bitfields.
 enum("AccentColor", "1.6", "accent_color", "done", { api = "lib.kit.style.accent_colors" })
-enum("AnimationState", "1.0", "animation_state", "missing", { gaps = { "§4 idle, paused, playing, finished" } })
+enum("AnimationState", "1.0", "animation_state", "done", { api = "lib.kit.animation.states" })
 enum("BannerButtonStyle", "1.7", "banner_button_style", "missing", { gaps = { "§7 default and suggested" } })
 enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "partial",
   { gaps = { "§5 min and max height" } })
@@ -176,7 +176,7 @@ enum("CenteringPolicy", "1.0", "centering_policy", "missing", { gaps = { "§6 lo
 enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
 enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
   { gaps = { "§10 auto, floating and bottom sheet" } })
-enum("Easing", "1.0", "easing", "partial", { gaps = { "§4 every easing by its Adw name" } })
+enum("Easing", "1.0", "easing", "done", { api = "lib.kit.animation.easings" })
 enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "missing",
   { gaps = { "§6 labels, icons, both" } })
 enum("JustifyMode", "1.7", "justify_mode", "missing", { gaps = { "§5 none, fill, spread" } })
@@ -192,7 +192,7 @@ enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "missing", { gaps = { 
 enum("WrapPolicy", "1.7", "wrap_policy", "missing", { gaps = { "§5 minimum and natural" } })
 
 -- Functions.
-row("function", "_lerp", "1.0", "lerp", "missing", { gaps = { "§4 lerp" } })
+row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp" })
 row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
 row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done",
   { api = "lib.kit.style.enable_animations" })

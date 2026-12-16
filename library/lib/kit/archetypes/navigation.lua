@@ -8,7 +8,8 @@
 --     nav.push("sound") ; nav.pop() ; nav.go("settings")
 --
 -- Alt+Left and a mouse's back button pop, wherever focus is inside it (its
--- shortcuts); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
+-- shortcuts), and so does a swipe from left to right (lib.kit.swipe;
+-- `swipe_back = false` turns it off); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
 -- page is built when first shown and kept -- its scroll and focus with it
 -- -- while it is in the stack. The skin's `transition(from, to, direction)`
 -- moves the pages; without one the new page slides in from its side.
@@ -39,6 +40,7 @@ function M.make(widget, spec)
   full.pages = spec.order or names
   local root, t, ctl
   local shown
+  local swiped = false
   local function page(name)
     if not built[name] then
       local b = builders[name]
@@ -65,6 +67,9 @@ function M.make(widget, spec)
     local transition = ctl and ctl.builders().transition
     if transition then
       transition(from, next_node, direction)
+    elseif from and swiped then
+      from.visible = false
+      from.translate_x = 0
     elseif from then
       -- The new page in from its side, the old out the other way.
       local width = W or 400
@@ -92,6 +97,51 @@ function M.make(widget, spec)
   root, t, ctl = control.make("Navigation", widget, full, { children = { area }, props = props,
     builders = { transition = true } })
   show(t.current, 1)
+  if full.mode == "stack" and spec.swipe_back ~= false then
+    local under, over
+    local function width() return W or root.layout_width or 400 end
+    local function side() return root.effective_direction == "rtl" and -1 or 1 end
+    local tracker
+    tracker = require("lib.kit.swipe").track(root, {
+      snap_points = { 0, 1 }, progress = 1, distance = width,
+      enabled = function() return t.can_go_back end,
+      mirrored = function() return root.effective_direction == "rtl" end,
+      on_begin_swipe = function()
+        over, under = shown, page(t.previous)
+        if under then under.visible = true end
+      end,
+      on_update_swipe = function(p)
+        if over then over.translate_x = side() * (1 - p) * width() end
+        if under then under.translate_x = -side() * 0.3 * width() * p end
+      end,
+      on_end_swipe = function(_, to, duration)
+        local tracks = {}
+        if over then
+          tracks[#tracks + 1] = { node = over, property = "translate_x", to = side() * (1 - to) * width(),
+            duration = duration, easing = "out_cubic" }
+        end
+        if under then
+          tracks[#tracks + 1] = { node = under, property = "translate_x", to = -side() * 0.3 * width() * to,
+            duration = duration, easing = "out_cubic" }
+        end
+        local leaving, staying = over, under
+        local function settle()
+          tracker.configure("progress", 1)
+          if to == 0 then
+            swiped = true
+            ctl.send("pop")
+            swiped = false
+            if leaving then leaving.visible = false leaving.translate_x = 0 end
+          elseif staying then
+            staying.visible = false
+            staying.translate_x = 0
+          end
+        end
+        if #tracks == 0 then return settle() end
+        morf.animation.play { { parallel = tracks }, on_finished = settle }
+      end,
+    })
+  end
   local handle = { node = root, t = t }
   function handle.push(name) ctl.send("push", name) end
   function handle.pop() ctl.send("pop") end

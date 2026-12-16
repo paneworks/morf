@@ -20,6 +20,7 @@ mod dock;
 mod drag;
 mod group;
 mod module;
+mod motion;
 mod navigation;
 mod plane;
 mod popup;
@@ -30,6 +31,7 @@ mod selection;
 mod shell;
 mod slots;
 mod style;
+mod swipe;
 mod text_field;
 mod value;
 

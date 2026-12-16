@@ -5,7 +5,8 @@
 //! `pages` (the page names, for a switcher, carousel or wizard), `current`
 //! (a page name: the root of a stack, the shown one otherwise), `wrap`.
 //!
-//! State: `current`, `depth` (how deep a stack is), `can_go_back`,
+//! State: `current`, `previous` (the page under it in a stack), `depth`
+//! (how deep a stack is), `can_go_back`,
 //! `can_go_forward`, `direction` (1 forward, -1 back: which way the last
 //! change went, for a skin's transition).
 //!
@@ -62,8 +63,13 @@ impl Navigation {
                     || (self.wrap && self.pages.len() > 1),
             ),
         };
+        let previous = match self.mode.as_str() {
+            "stack" if self.history.len() > 1 => self.history[self.history.len() - 2].clone(),
+            _ => String::new(),
+        };
         vec![
             ("current".into(), self.current().into()),
+            ("previous".into(), previous.into()),
             ("depth".into(), (self.history.len() as i64).into()),
             ("can_go_back".into(), back.into()),
             ("can_go_forward".into(), forward.into()),
