@@ -501,4 +501,6 @@ parallel with 4–6.
 
 ## Progress
 
-Nothing landed yet.
+| § | Landed | Adwaita report after it |
+| - | --- | --- |
+| 1 | `lib.kit.adwaita` (108 rows, 27 out of scope), `check.adwaita`, `M.stage` and `contract.due`, `oslo make lua-test` | 5 done, 60 partial, 43 missing |

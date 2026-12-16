@@ -179,7 +179,24 @@ make.recipe{
 }
 make.alias("r", "run")
 
-make.recipe{ name = "test", desc = "the suite",
+make.recipe{
+  name = "lua-test",
+  desc = "the library's Lua specs, the default kit's contract and its Adwaita report",
+  run = function()
+    sh.cargo("build", "--package", "morf-cli")
+    local found = oslo.run{ "find", "library/tests", "-maxdepth", "1", "-name", "*_spec.lua", capture = true }
+    local specs = {}
+    for path in (found.out or ""):gmatch("[^\n]+") do specs[#specs + 1] = path end
+    table.sort(specs)
+    local command = { "target/debug/morf", "test", "--no-dbus" }
+    for _, path in ipairs(specs) do command[#command + 1] = path end
+    assert(oslo.run(command).ok, "a library spec failed")
+    assert(oslo.run{ "target/debug/morf", "check", "--kit", "default", "--no-dbus" }.ok,
+           "the default kit fails the widget contract")
+  end,
+}
+
+make.recipe{ name = "test", desc = "the suite", deps = { "lua-test" },
              run = function() sh.cargo("test", "--workspace", "--all-targets") end }
 make.alias("t", "test")
 

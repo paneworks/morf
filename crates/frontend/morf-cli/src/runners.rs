@@ -213,6 +213,7 @@ fn check_kit(headless: &mut Headless) -> usize {
             summary.missing, summary.editor, summary.editor_missing) }
           for _, problem in ipairs(check.kit(kit)) do out[#out + 1] = problem end
           for _, problem in ipairs(check.editor(kit)) do out[#out + 1] = problem end
+          out[#out + 1] = check.adwaita_lines()[1]
           return table.unpack(out)
         end
     "#;
@@ -240,7 +241,13 @@ fn check_kit(headless: &mut Headless) -> usize {
     outln!("  kit     {head}");
     // The editor group is a theme's to skip: what it lacks there is said,
     // not counted.
-    let (editor, problems): (Vec<_>, Vec<_>) = lines.partition(|line| line.starts_with("editor "));
+    let (notes, lines): (Vec<_>, Vec<_>) = lines.partition(|line| line.starts_with("adwaita: "));
+    for note in &notes {
+        outln!("  adwaita {}", note.trim_start_matches("adwaita: "));
+    }
+    let (editor, problems): (Vec<_>, Vec<_>) = lines
+        .into_iter()
+        .partition(|line| line.starts_with("editor "));
     for problem in &editor {
         outln!("  warning: kit: {problem}");
     }

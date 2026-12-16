@@ -5,27 +5,33 @@
 -- for every archetype (`kit.skins.<Archetype>`, a function of the state or
 -- a table of one per slot) and for every display widget
 -- (`kit.skins.<widget>`, a function of the spec), and -- the library's own
--- -- a module for every composite and shell widget. `check.editor(kit)`
--- lists what it lacks of the editor group, which a theme may skip. Both
--- return a list of problems, empty when all is well. `morf check --kit`
--- runs them inside a loaded configuration.
+-- -- a module for every composite and shell widget. Only entries at or
+-- below the contract's `stage` are due, unless `options.stage` says
+-- otherwise. `check.editor(kit)` lists what it lacks of the editor group,
+-- which a theme may skip. Both return a list of problems, empty when all
+-- is well. `check.adwaita(kit)` reports libadwaita's coverage
+-- (lib.kit.adwaita). `morf check --kit` runs them inside a loaded
+-- configuration.
 
 local contract = require("lib.kit.contract")
 local M = {}
 
 local function is_skin(v) return type(v) == "function" or type(v) == "table" end
 
---- What `kit` lacks, as messages.
-function M.kit(kit)
+--- What `kit` lacks, as messages. `options.stage`: the stage to hold it to.
+function M.kit(kit, options)
   if type(kit) ~= "table" then
     return { "the kit is not a table (got " .. type(kit) .. ")" }
   end
+  local stage = options and options.stage or contract.stage
   local problems = {}
   local tokens = type(kit.tokens) == "table" and kit.tokens or {}
   for group, names in pairs(contract.tokens) do
     local have = type(tokens[group]) == "table" and tokens[group] or {}
     for _, name in ipairs(names) do
-      if have[name] == nil then problems[#problems + 1] = ("token %s.%s is missing"):format(group, name) end
+      if have[name] == nil and contract.due(name, stage) then
+        problems[#problems + 1] = ("token %s.%s is missing"):format(group, name)
+      end
     end
   end
   local skins = type(kit.skins) == "table" and kit.skins or {}
@@ -33,14 +39,14 @@ function M.kit(kit)
     if not is_skin(skins[name]) then problems[#problems + 1] = ("archetype %s: kit.skins.%s is missing"):format(name, name) end
   end
   for _, entry in ipairs(contract.display) do
-    if type(skins[entry.name]) ~= "function" then
+    if type(skins[entry.name]) ~= "function" and contract.due(entry, stage) then
       problems[#problems + 1] = ("display %s: kit.skins.%s is missing"):format(entry.name, entry.name)
     end
   end
   local composites = require("lib.kit.composites")
   for _, group in ipairs { "composites", "shell" } do
     for _, entry in ipairs(contract[group]) do
-      if not composites.has(entry.name) then
+      if not composites.has(entry.name) and contract.due(entry, stage) then
         problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(group, entry.name, entry.name)
       end
     end
@@ -60,15 +66,85 @@ function M.editor(kit)
   return problems
 end
 
---- How many names the contract has, and how many of them `kit` lacks; the
---- editor group's apart.
-function M.summary(kit)
-  local due = #contract.display + #contract.composites + #contract.shell
-  for _, names in pairs(contract.tokens) do due = due + #names end
+--- How many names the contract has due, and how many of them `kit`
+--- lacks; the editor group's apart.
+function M.summary(kit, options)
+  local stage = options and options.stage or contract.stage
+  local due = 0
+  for _, group in ipairs { "display", "composites", "shell" } do
+    for _, entry in ipairs(contract[group]) do
+      if contract.due(entry, stage) then due = due + 1 end
+    end
+  end
+  for _, names in pairs(contract.tokens) do
+    for _, name in ipairs(names) do if contract.due(name, stage) then due = due + 1 end end
+  end
   for _ in pairs(contract.archetypes) do due = due + 1 end
   local editor = 0
   for _ in pairs(contract.editor) do editor = editor + 1 end
-  return { due = due, missing = #M.kit(kit), editor = editor, editor_missing = #M.editor(kit) }
+  return { due = due, missing = #M.kit(kit, options), editor = editor, editor_missing = #M.editor(kit),
+    stage = stage }
+end
+
+-- Whether `path` (`module.field`) names something that is there.
+local function reachable(path)
+  local module, field = path:match("^(.*)%.([^.]+)$")
+  if not module then return false end
+  local ok, loaded = pcall(require, module)
+  return ok and type(loaded) == "table" and loaded[field] ~= nil
+end
+
+-- What a done row lacks: its name in the contract, drawn by `kit`.
+local function missing_for(row, kit)
+  if row.api then
+    return not reachable(row.api) and (row.api .. " is not there") or nil
+  end
+  local group, entry, archetype = contract.locate(row.name)
+  if not group then return "not in the contract" end
+  local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
+  if group == "archetypes" or group == "editor" then
+    if not (is_skin(skins[row.name]) or is_skin(skins[archetype])) then return "no skin draws it" end
+  elseif group == "display" then
+    if type(skins[row.name]) ~= "function" then return "no skin draws it" end
+  elseif not require("lib.kit.composites").has(entry.name) then
+    return "no composite builds it"
+  end
+end
+
+--- libadwaita's coverage (lib.kit.adwaita) against the contract and `kit`
+--- (default: the default kit): `counts` by status, the rows of each
+--- status, and `problems`, done rows the contract or the kit lacks.
+function M.adwaita(kit)
+  local adwaita = require("lib.kit.adwaita")
+  kit = kit or require("lib.kit.skins.default").make { use = false }
+  local report = { counts = { done = 0, partial = 0, missing = 0, excluded = #adwaita.excluded },
+    done = {}, partial = {}, missing = {}, problems = {}, reference = adwaita.reference }
+  for _, row in ipairs(adwaita.rows) do
+    report.counts[row.status] = report.counts[row.status] + 1
+    local list = report[row.status]
+    list[#list + 1] = row
+    if row.status == "done" then
+      local why = missing_for(row, kit)
+      if why then report.problems[#report.problems + 1] = ("%s (%s): %s"):format(row.class, row.name, why) end
+    end
+  end
+  return report
+end
+
+--- The report as lines: the counts, then each partial row with its gaps
+--- and each missing row, then the problems.
+function M.adwaita_lines(report)
+  report = report or M.adwaita()
+  local c = report.counts
+  local out = { ("adwaita: %d done, %d partial, %d missing, %d out of scope (libadwaita %s)"):format(c.done,
+    c.partial, c.missing, c.excluded, report.reference.version) }
+  for _, status in ipairs { "partial", "missing" } do
+    for _, row in ipairs(report[status]) do
+      out[#out + 1] = ("%s %s: %s"):format(status, row.class, table.concat(row.gaps, "; "))
+    end
+  end
+  for _, problem in ipairs(report.problems) do out[#out + 1] = "problem " .. problem end
+  return out
 end
 
 return M

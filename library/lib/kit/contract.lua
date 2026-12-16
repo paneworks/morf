@@ -16,8 +16,18 @@
 --               for the surface that needs it
 --   editor      the Canvas and Dock archetypes and their widgets, for
 --               editor-like applications; a theme may skip the group
+--
+-- An entry may carry `stage`: the step of ADWAITA_PLAN.md that added it
+-- (item N lands at stage 21 + N). `lib.kit.check` holds a theme to the
+-- entries at or below `M.stage`; `token_stages` does the same for tokens.
 
 local M = {}
+
+--- The stage every kit has reached.
+M.stage = 22
+
+--- Tokens added by a stage, by name.
+M.token_stages = {}
 
 -- ----------------------------------------------------------------- tokens --
 --
@@ -58,7 +68,7 @@ M.tokens = {
 -- live state, signals, keys and slots, and its widgets -- `name`, the
 -- class it is, and `variants` (style classes) where it takes any.
 
-local function w(name, adw, variants) return { name = name, adw = adw, variants = variants } end
+local function w(name, adw, variants, stage) return { name = name, adw = adw, variants = variants, stage = stage } end
 
 M.archetypes = {
   Press = { adw = "GtkButton",
@@ -246,7 +256,9 @@ M.display = {
 -- Built from archetypes (library/lib/kit/composites/), shared by every
 -- theme; `parts` are the archetypes each is made of.
 
-local function c(name, adw, parts, variants) return { name = name, adw = adw, parts = parts, variants = variants } end
+local function c(name, adw, parts, variants, stage)
+  return { name = name, adw = adw, parts = parts, variants = variants, stage = stage }
+end
 
 M.composites = {
   c("about_dialog", "AdwAboutDialog", { "Popup", "Navigation" }),
@@ -315,6 +327,30 @@ M.editor = {
     slots = { "tab", "stack", "divider", "floating", "drop_indicator" },
     widgets = { w("dock_area"), w("shelf_dock"), w("tabbed_container"), w("document_tabs"), w("tool_windows") } },
 }
+
+--- Whether an entry (or a token's name) is due at `stage` (default `M.stage`).
+function M.due(entry, stage)
+  stage = stage or M.stage
+  local at = type(entry) == "table" and entry.stage or M.token_stages[entry]
+  return (at or 0) <= stage
+end
+
+--- Where a name is in the contract: its group ("archetypes", "editor",
+--- "display", "composites", "shell"), the entry, and its archetype.
+function M.locate(name)
+  for _, group in ipairs { "archetypes", "editor" } do
+    for archetype, entry in pairs(M[group]) do
+      for _, widget in ipairs(entry.widgets) do
+        if widget.name == name then return group, widget, archetype end
+      end
+    end
+  end
+  for _, group in ipairs { "display", "composites", "shell" } do
+    for _, entry in ipairs(M[group]) do
+      if entry.name == name then return group, entry end
+    end
+  end
+end
 
 --- Every widget of a group (`archetypes`, `editor`), with its archetype.
 function M.each(group)
