@@ -17,8 +17,9 @@
 --     }
 --     side.select("sent") ; side.collapse(true) ; side.current() ; side.expanded(2)
 --
--- Each section is an `expander` (a Disclosure: a press,
--- Space or Return folds it, Left and Right close and open) holding a
+-- Each titled section is an `expander` (a Disclosure: a press,
+-- Space or Return folds it, Left and Right close and open; an untitled
+-- one, as AdwSidebarSection's, has no header and stays open) holding a
 -- `sidebar_list` (a Selection: the arrows walk it, typing jumps, a press
 -- chooses). An item is its icon, label and badge; `enabled = false` dims
 -- it past choosing, `visible = false` leaves it out. Which item is chosen,
@@ -101,7 +102,11 @@ return function(spec)
     local width = rail and RAIL or W - 8
     local look = ui.Item { anchors = { fill = true }, opacity = item.enabled == false and 0.5 or 1,
       ui.Rect { anchors = { fill = true, margins = 2 }, radius = 10,
-        color = function() return tokens.color("accent_bg")():alpha(s.hovered() and not s.current() and 0.07 or 0) end } }
+        color = function()
+          local c, a = tokens.color("window_fg")(), s.current() and 0.10 or 0
+          if s.hovered() then a = a + (s.current() and 0.03 or 0.07) end
+          return c:alpha((c.a or 1) * a)
+        end } }
     local ink = function() return (s.current() and tokens.color("accent") or tokens.color("window_fg", 0.55))() end
     if item.icon then
       ui.reparent(widgets.image { icon = item.icon, pixel_size = 20, color = ink,
@@ -154,11 +159,17 @@ return function(spec)
       delegate = function(_, item, s) return entry(item, s, false) end })
     lists[s_index] = list
     local holder = ui.Item { width = W, height = #items * (ROW + 2) + 4, list }
-    local fold, t = widgets.expander { id = sid("section-" .. s_index), title = section.title or "",
-      width = W, header_height = HEAD, expanded = section.expanded ~= false, content = holder,
-      on_toggled = section.on_toggled }
-    folds[s_index] = t
-    ui.reparent(fold, column)
+    if (section.title or "") == "" then
+      holder.id = sid("section-" .. s_index)
+      folds[s_index] = { expanded = true }
+      ui.reparent(holder, column)
+    else
+      local fold, t = widgets.expander { id = sid("section-" .. s_index), title = section.title,
+        width = W, header_height = HEAD, expanded = section.expanded ~= false, content = holder,
+        on_toggled = section.on_toggled }
+      folds[s_index] = t
+      ui.reparent(fold, column)
+    end
   end
   local scroller = widgets.scrolled_window { id = sid("scroll"), y = TOP, width = W, height = function() return Hn() - TOP end, clip = true,
     scroll_policy_x = "never", column }
