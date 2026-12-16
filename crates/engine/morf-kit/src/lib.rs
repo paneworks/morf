@@ -35,6 +35,7 @@ mod selection;
 mod shell;
 mod sidebar;
 mod slots;
+mod split;
 mod style;
 mod swipe;
 mod tabs;

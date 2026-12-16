@@ -36,6 +36,28 @@ end
 --- link_button, menu_item, tab_button) built from `spec`. A tab button
 --- given a tab view (`view`) counts its pages and shows a dot while one
 --- needs attention.
+--- A label's mnemonic as runs: "_Save" is "Save" with its S underlined
+--- ("__" is one "_").
+function M.mnemonic(label)
+  local runs, plain, marked = {}, {}, false
+  local i, n = 1, #label
+  while i <= n do
+    local c = label:sub(i, i)
+    if c == "_" and label:sub(i + 1, i + 1) == "_" then
+      plain[#plain + 1] = "_" i = i + 2
+    elseif c == "_" and i < n and not marked then
+      local ch = label:sub(i + 1):match("^[\1-\127\194-\244][\128-\191]*")
+      runs[#runs + 1] = table.concat(plain)
+      runs[#runs + 1] = { text = ch, underline = true }
+      plain, marked, i = {}, true, i + 1 + #ch
+    else
+      plain[#plain + 1] = c i = i + 1
+    end
+  end
+  runs[#runs + 1] = table.concat(plain)
+  return runs
+end
+
 function M.make(widget, spec)
   local merged = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do merged[k] = v end

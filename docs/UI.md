@@ -2793,6 +2793,13 @@ area takes (a padding cell's "generic"). The live state adds `current_x`,
 `current_y`, `current_width`, `current_height`: the current entry's box
 within the control.
 
+A toggle group (AdwToggleGroup) takes `toggles` (records from
+`widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by
+`active` (an index) or `active_name`, told with
+`on_active_changed(index, name)`; `homogeneous = false` makes each toggle
+as wide as what it shows, `can_shrink = false` keeps labels whole. A
+disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
+
 #### Popup (GtkPopover)
 
 | | |
@@ -3664,18 +3671,24 @@ Built from Press, Popup; variants: suggested, destructive, flat.
 
 AdwSplitButton: a primary action and, joined to it, an arrow that opens
 a popover menu of the other ones (Press + Popup); its variants are a
-button's (suggested, destructive, flat).
+button's (suggested, destructive, flat). The two halves are presses of
+their own; what goes between them is morf-kit's SplitButton (split.rs):
+Left and Right move between the halves (mirrored right to left), Alt+Down
+or the arrow's own direction on the arrow opens the menu, Escape shuts it.
 
 ```lua
 local node, split = composites.split_button {
   id = "save", label = "Save", on_clicked = save, width = 140,
   items = { { label = "Save As…", on_clicked = save_as } },
+  direction = "down", tooltip = "Save the file", dropdown_tooltip = "More ways to save",
 }
+split.open() split.close() split.focus("arrow") split.direction()
 ```
 
 The menu is a menu button's (lib.kit.composites.menu_button: `items`,
-`menu_width`, `placement`, `on_opened`, `on_closed`); the arrow opens it
-on a press and Alt+Down. Ids: `<id>`, `<id>-arrow`, `<id>-menu`.
+`menu_width`, `on_opened`, `on_closed`); `direction` (`"down"`, `"up"`,
+`"left"`, `"right"`) sets where it opens and the arrow. Ids: `<id>`,
+`<id>-arrow`, `<id>-menu`.
 
 #### switch_row (AdwSwitchRow)
 

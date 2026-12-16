@@ -110,11 +110,10 @@ class("SpinnerPaintable", "1.6", "spinner_paintable", "missing", { gaps = { "§1
 class("Avatar", "1.0", "avatar", "partial", { gaps = { "§13 colour from the text", "§13 custom image" } })
 
 -- Buttons.
-class("ButtonContent", "1.0", "button_content", "partial", { gaps = { "§12 can_shrink", "§12 use_underline" } })
-class("SplitButton", "1.0", "split_button", "partial", { gaps = { "§12 its focus and keys in Rust" } })
-class("Toggle", "1.7", "toggle", "missing", { gaps = { "§12 a toggle's icon, label and tooltip" } })
-class("ToggleGroup", "1.7", "toggle_group", "partial", { archetype = "Selection",
-  gaps = { "§12 active by name", "§12 homogeneous", "§12 can_shrink" } })
+class("ButtonContent", "1.0", "button_content", "done")
+class("SplitButton", "1.0", "split_button", "done")
+class("Toggle", "1.7", "toggle", "done", { api = "lib.kit.widgets.toggle" })
+class("ToggleGroup", "1.7", "toggle_group", "done", { archetype = "Selection" })
 
 -- Style and motion.
 class("StyleManager", "1.0", "style_manager", "done", { api = "lib.kit.style.set_color_scheme" })

@@ -263,12 +263,21 @@ return function(S, theme, draw)
     return ui.Column(column)
   end
 
-  --- AdwButtonContent: `icon_name` before `label`, as a button's child.
+  --- AdwButtonContent: `icon_name` before `label`, as a button's child;
+  --- `use_underline` underlines the letter after an underscore,
+  --- `can_shrink` with a `width` elides the label to fit.
   function S.button_content(spec)
     local color = spec.color or function() return P().window_fg end
+    local props = { font_weight = 700, color = color }
+    local label = spec.label or ""
+    if spec.use_underline and type(label) == "string" then props.spans = require("lib.kit.archetypes.press").mnemonic(label) else props.text = label end
+    if spec.can_shrink and spec.width then
+      props.width = math.max(1, spec.width - (spec.icon_name and 22 or 0))
+      props.elide = "right"
+    end
     return ui.Row { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
       visible = spec.visible, gap = 6, align = "center",
       spec.icon_name and draw.icon(spec.icon_name, 16, color) or nil,
-      draw.text { text = spec.label or "", font_weight = 700, color = color } }
+      draw.text(props) }
   end
 end

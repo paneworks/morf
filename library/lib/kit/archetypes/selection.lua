@@ -30,6 +30,13 @@
 -- area takes (a padding cell's "generic"). The live state adds `current_x`,
 -- `current_y`, `current_width`, `current_height`: the current entry's box
 -- within the control.
+--
+-- A toggle group (AdwToggleGroup) takes `toggles` (records from
+-- `widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by
+-- `active` (an index) or `active_name`, told with
+-- `on_active_changed(index, name)`; `homogeneous = false` makes each toggle
+-- as wide as what it shows, `can_shrink = false` keeps labels whole. A
+-- disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 
@@ -90,11 +97,54 @@ local function follow_stack(full)
   end
 end
 
+--- AdwToggleGroup's names: `toggles` (records with `name`), `active` (an
+--- index) or `active_name` (values or bindings), `on_active_changed(index,
+--- name)`.
+local function toggle_names(full)
+  if full.toggles then full.items, full.toggles = full.toggles, nil end
+  local function list()
+    local v = full.items
+    if type(v) == "function" then v = v() end
+    return v or {}
+  end
+  local function name_at(i) local item = list()[i] return type(item) == "table" and item.name or nil end
+  if full.current == nil and full.active_name ~= nil then
+    local given = full.active_name
+    full.current = function()
+      local name = given
+      if type(given) == "function" then name = given() end
+      for i in ipairs(list()) do if name_at(i) == name then return i end end
+      return 1
+    end
+  elseif full.current == nil and full.active ~= nil then
+    full.current = full.active
+  end
+  full.active, full.active_name = nil, nil
+  local changed, told = full.on_current_changed, full.on_active_changed
+  full.on_active_changed = nil
+  if told then
+    full.on_current_changed = function(i)
+      told(i, name_at(i))
+      if changed then changed(i) end
+    end
+  end
+end
+
+--- An AdwToggle for a toggle group: `name`, `label`, `icon_name`,
+--- `tooltip`, `enabled`.
+function M.toggle(spec)
+  local out = {}
+  for k, v in pairs(spec or {}) do out[k] = v end
+  out.icon = out.icon or out.icon_name
+  return out
+end
+
 function M.make(widget, spec)
   local full = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do full[k] = v end
   for k, v in pairs(spec or {}) do full[k] = v end
   if full.stack then follow_stack(full) end
+  if widget == "toggle_group" then toggle_names(full) end
   local reveal = full.reveal
   full.reveal = nil
   spec = full
@@ -176,8 +226,10 @@ function M.make(widget, spec)
         end,
       }
       for k, v in pairs(builders.place and builders.place(index, value) or {}) do props[k] = v end
+      if type(value) == "table" and value.enabled == false then props.enabled = false end
       area = ui.MouseArea(props)
       s.area = area
+      if type(value) == "table" and value.tooltip then require("lib.kit.archetypes.popup").tooltip(area, value.tooltip) end
       local look = make_item and make_item(index, value, s)
       if look then ui.reparent(look, area) end
       areas[index] = area

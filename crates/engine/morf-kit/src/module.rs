@@ -182,6 +182,7 @@ fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
         "Carousel" => Ok(Box::new(crate::carousel::Carousel::new())),
         "Tabs" => Ok(Box::new(crate::tabs::Tabs::new())),
         "AlertResponses" => Ok(Box::new(crate::alert::AlertResponses::new())),
+        "SplitButton" => Ok(Box::new(crate::split::SplitButton::new())),
         other if ARCHETYPES.contains(&other) => {
             Err(format!("archetype {other} has not arrived yet"))
         }

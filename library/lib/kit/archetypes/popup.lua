@@ -333,6 +333,7 @@ function M.make(widget, spec)
   function handle.open(anchor)
     build()
     if phase == "open" then return end
+    if widget ~= "tooltip" then M.hide_tooltips() end
     if leave_timer then leave_timer:cancel() leave_timer = nil end
     local was = phase
     anchor_now = anchor or spec.anchor
@@ -396,21 +397,43 @@ function M.toast(spec)
   return toast
 end
 
+-- The tooltips there are, each with what hides it.
+local tooltips = setmetatable({}, { __mode = "k" })
+
+--- Hides every tooltip until the pointer leaves its target: another popup
+--- opening covers them, as a press on the target does.
+function M.hide_tooltips()
+  for _, hide in pairs(tooltips) do hide() end
+end
+
 --- A tooltip on `target`: `text` (or a spec with `text`/`content`) after the
---- pointer rests on it for `delay` ms (600), gone when it leaves.
+--- pointer rests on it for `delay` ms (600), gone when it leaves, when the
+--- target is pressed or another popup opens -- and not back until the
+--- pointer has left.
 function M.tooltip(target, text, delay)
   local spec = type(text) == "table" and text or { text = text }
   spec.padding = spec.padding or 8
   local tip = M.make("tooltip", spec)
   local waiting
+  local held = morf.signal("kit.popup.tooltip.held." .. tostring(target), false)
+  local function hide()
+    if waiting then waiting:cancel() waiting = nil end
+    held:set(true)
+    tip.close("covered")
+  end
+  tooltips[tip] = hide
   morf.effect("kit.popup.tooltip." .. tostring(target), function()
     local has_hover, hovered = pcall(function() return target.hovered end)
     local over = (has_hover and hovered) or target.contains_pointer
+    local has_press, pressed = pcall(function() return target.pressed end)
     if waiting then waiting:cancel() waiting = nil end
-    if over then
-      waiting = morf.time.timer(delay or 600, function() waiting = nil tip.open(target) end, false)
-    else
+    if not over then
+      held:set(false)
       tip.close("left")
+    elseif has_press and pressed then
+      hide()
+    elseif not held:get() then
+      waiting = morf.time.timer(delay or 600, function() waiting = nil tip.open(target) end, false)
     end
   end, { owner = target })
   return tip

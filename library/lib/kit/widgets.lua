@@ -73,6 +73,7 @@ function M.bin(spec) return require("morf.ui").Item(spec or {}) end
 --- AdwResponseAppearance's and AdwDialogPresentationMode's values, and
 --- adw_show_about_dialog (lib.kit.archetypes.dialog).
 M.response_appearances = { "default", "suggested", "destructive" }
+M.toggle = function(spec) return require("lib.kit.archetypes.selection").toggle(spec) end
 M.dialog_presentation_modes = { "auto", "floating", "bottom_sheet" }
 function M.show_about_dialog(root, fields) return require("lib.kit.archetypes.dialog").show_about_dialog(root, fields) end
 function M.show_about_dialog_from_appdata(root, path, version, fields)

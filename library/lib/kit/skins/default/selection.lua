@@ -20,7 +20,7 @@ return function(S, theme, draw)
     if type(v) == "table" then return tostring(v.label or v.name or v.text or v.caption or v.title or "") end
     return tostring(v)
   end
-  local function icon_of(v) return type(v) == "table" and v.icon or nil end
+  local function icon_of(v) return type(v) == "table" and (v.icon or v.icon_name) or nil end
   local function nothing() return ui.Item {} end
   local function focus_color() local p = P() return p.strong and p.focus or p.focus:alpha(0.6) end
   local seq = 0
@@ -156,7 +156,10 @@ return function(S, theme, draw)
 
   -- --------------------------------------------------- linked choices --
   --- AdwToggleGroup (and GtkStackSwitcher): a trough, and a raised plate
-  --- that runs to the chosen toggle and stretches on the way.
+  --- that runs to the chosen toggle and stretches on the way. Each toggle
+  --- shows its icon, its label, or both; a disabled one is dimmed. Not
+  --- `homogeneous` (`spec.homogeneous == false`), each is as wide as what
+  --- it shows; `can_shrink = false` keeps labels whole.
   function S.toggle_group(t, spec)
     local track = glide(t, inset(3))
     return delegated(spec, {
@@ -165,14 +168,26 @@ return function(S, theme, draw)
       item = function(_, value, s)
         local glyph = icon_of(value)
         local label = label_of(value)
-        local look = ui.Item { anchors = { fill = true }, hover(t, s, R.small, { margins = 3 }) }
+        local ink = function() local p = P() return s.current() and p.window_fg or p.dim_fg end
+        local own = get(spec.homogeneous) == false
+        local look = ui.Item { anchors = { fill = true }, hover(t, s, R.small, { margins = 3 }),
+          opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
+        local content
         if glyph and label == "" then
-          ui.reparent(draw.icon(glyph, 16, function() local p = P() return s.current() and p.window_fg or p.dim_fg end,
-            { anchors = { center_in = true } }), look)
+          content = draw.icon(glyph, 16, ink, { anchors = { center_in = true } })
+        elseif glyph then
+          content = ui.Row { anchors = { center_in = true }, gap = 6, align = "center", draw.icon(glyph, 16, ink),
+            caption(label, s, { elide = (not own and spec.can_shrink ~= false) and "right" or nil,
+              width = not own and function() return math.max(1, (s.area.layout_width or 0) - 40) end or nil }) }
+        elseif own then
+          content = caption(label, s, { anchors = { center_in = true } })
         else
-          ui.reparent(caption(label, s, { anchors = { fill = true, left_margin = 6, right_margin = 6 },
-            horizontal_alignment = "center", vertical_alignment = "center", elide = "right" }), look)
+          content = caption(label, s, { anchors = { fill = true, left_margin = 6, right_margin = 6 },
+            horizontal_alignment = "center", vertical_alignment = "center",
+            elide = spec.can_shrink ~= false and "right" or nil })
         end
+        ui.reparent(content, look)
+        if own then s.area.width = function() return math.max(34, (content.layout_width or 0) + 24) end end
         return look
       end,
     })

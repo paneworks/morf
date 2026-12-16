@@ -33,6 +33,7 @@ local SETTINGS = {
     "disabled", "follow_focus", "reorderable" },
   Popup = { "modal", "dim", "close_policy", "placement", "focus_on_open", "restore_focus", "presentation", "can_close" },
   AlertResponses = { "responses", "default_response", "close_response" },
+  SplitButton = { "direction" },
   TextField = { "text", "placeholder", "echo", "read_only", "max_length", "validator", "minimum", "maximum",
     "required", "revert_on_escape", "show_apply_button" },
   Scroll = { "scroll_policy_x", "scroll_policy_y", "snap", "item_size", "step" },
