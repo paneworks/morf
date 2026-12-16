@@ -479,26 +479,23 @@ it. New entries land at stage 23 or later, one stage per item.
 `adwaita`, and eva's material and tsugumori. eva tracks its share of the
 work in its own repository.
 
-**Stage 22 holds.** eva's kits do not pass yet, so `M.stage` stays 22.
-Both eva's installed 0.4.3 and its main branch (`5af3105`, 2026-12-02)
-fail the same way for material and for tsugumori:
-- 85 problems, at stage 22 and at 23 alike;
-- no `kit.tokens` (eva's tokens live on `theme`), so all 72 contract
-  tokens are missing;
-- no skins for 13 display widgets: avatar, box, button_content, frame,
-  image, label, level_bar, progress_bar, separator, shortcut_label,
-  spinner, status_page and window_title.
-
-Both requirements have been due since the contract was rebuilt on
-Adwaita names (2026-10-27), before this plan started.
+**Stage 23.** `M.stage` is 23. All four kits pass `lib.kit.check` at
+it: `default` and `adwaita` in this repository, and eva's material and
+tsugumori on eva's branch `kit-contract`. That branch's
+`themes/kit/contract.lua` maps the wallpaper's Material scheme onto the
+contract's tokens and draws the display widgets with morf's default
+display skins. It uses nothing that morf v0.6.6's library lacks, so the
+branch works with the v0.6.6 eva pins and needs no newer morf release.
 
 Stage 23's four entries ask nothing more of a kit:
 - `view_switcher_sidebar` is drawn by the Selection skin every kit has;
 - `preferences_row`, `shortcuts_item` and `shortcuts_section` are
   composites, which need only the library's own modules.
 
-`kit_adwaita_spec` holds that. So the stage can rise to 23 as soon as
-eva's kits pass at 22. That work is eva's, in its own repository.
+`kit_adwaita_spec` holds that here, and eva's `tests/kit_contract_spec.lua`
+checks both of its themes at the library's stage, and that their colours
+follow a new scheme. eva's suite gains no failure from the branch on
+develop's library or on v0.6.6's.
 
 ## Sequencing and dependencies
 
@@ -517,7 +514,7 @@ eva's kits pass at 22. That work is eva's, in its own repository.
 | 11 | Rows | S–M | Low | 2 |
 | 12 | Buttons | S | Low | 2 |
 | 13 | The adwaita skin | L | Low | 3, then grows with each |
-| 14 | The gate held: `M.stage` stays 22, because eva's material and tsugumori fail the contract already at 22 (no `kit.tokens`, 13 display skins missing), and stage 23 would ask nothing more of them. Then the tab drag, run live under headless sway (`tools/sandbox/tabdrag.steps`, with a held pointer button in `vpointer.py`): a tab lands on another bar, or asks for a window. Fixed on the way: a press now ends when the compositor takes the pointer, a reorder drag passes every tab it crosses, and reading a node inside a `ui.Layout` function no longer panics | 108 done, 0 partial, 0 missing |
+| 14 | `M.stage` is 23, because eva's branch `kit-contract` gives material and tsugumori `kit.tokens` and the 13 display skins, so all four kits pass the contract, and stage 23 asks nothing more of them. Then the tab drag, run live under headless sway (`tools/sandbox/tabdrag.steps`, with a held pointer button in `vpointer.py`): a tab lands on another bar, or asks for a window. Fixed on the way: a press now ends when the compositor takes the pointer, a reorder drag passes every tab it crosses, reading a node inside a `ui.Layout` function no longer panics, the default kit's osd ground stays dark in a light scheme, and a window title centres in its width | 108 done, 0 partial, 0 missing |
 | 14 | Themes downstream | ongoing | Low | each stage |
 
 Items 7, 11 and 12 depend on nothing but the inventory and can run in

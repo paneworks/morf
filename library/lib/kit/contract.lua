@@ -24,7 +24,7 @@
 local M = {}
 
 --- The stage every kit has reached.
-M.stage = 22
+M.stage = 23
 
 --- Tokens added by a stage, by name.
 M.token_stages = {}
