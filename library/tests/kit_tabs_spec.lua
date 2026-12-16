@@ -76,6 +76,40 @@ test.it("a tab dragged across two others passes both, and its tab is its own aft
   test.eq(test.ipc("titles"), "Notes,Todo", "the first tab's close button closed another")
 end)
 
+-- Notes held by a mouse press and dragged past Todo, not yet let go.
+local function hold_notes_past_todo()
+  local notes, todo = test.get("bar-tab-1"), test.get("bar-tab-2")
+  local x, y, step = notes.x + 20, notes.y + 10, todo.x - notes.x
+  test.move(x, y) test.press(x, y)
+  for i = 1, 8 do test.move(x + step * i / 8, y) end
+  test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Notes,Mail", "the drag moved Notes past Todo")
+  return x, y, step
+end
+
+test.it("a screen reader's click on another tab mid-drag chooses that tab", function()
+  load()
+  local x, y, step = hold_notes_past_todo()
+  test.accessible_action(test.accessible({ role = "tab", name = "Todo" })[1], "click") test.settle(50)
+  test.eq(select(2, test.ipc("titles")), 1, "the click chose the dragged tab")
+  test.release(x + step, y) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Notes,Mail")
+  test.eq(select(2, test.ipc("titles")), 1)
+end)
+
+test.it("a second press mid-drag neither takes the drag nor ends it", function()
+  load()
+  local mail = test.get("bar-tab-3")
+  local x, y, step = hold_notes_past_todo()
+  test.touch("down", 0, mail.x + 20, mail.y + 10) test.advance(40)
+  test.touch("up", 0, mail.x + 20, mail.y + 10) test.advance(200) test.settle(50)
+  test.eq(select(2, test.ipc("titles")), 3, "the tap chose Mail")
+  for i = 9, 16 do test.move(x + step * i / 8, y) end
+  test.release(x + step * 2, y) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Mail,Notes", "the drag went on past Mail")
+  test.eq(select(2, test.ipc("titles")), 3)
+end)
+
 test.it("closing asks; the answer closes or keeps the page", function()
   load()
   test.ipc("close", 2) test.settle(50)

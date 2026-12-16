@@ -171,13 +171,14 @@ function M.make(widget, spec)
   local container
   local areas, slots, idents, root = {}, {}, {}, nil
   local live, deliver = nil, nil
-  -- The entry a reorder drag holds, and whether a rebuild waits for its release.
-  local holding, waiting, builders_of = nil, false, nil
+  -- The entry a reorder drag holds, the presses on it, and whether a rebuild
+  -- waits for their release.
+  local holding, held, waiting, builders_of = nil, 0, false, nil
   local function ident(value) return type(value) == "table" and value.key or label_of(value) end
   local function build_items(builders, t, send, fresh)
     live, deliver = t, send
     for _, area in ipairs(areas) do ui.destroy(area, true) end
-    areas, slots, idents, holding, waiting = {}, {}, {}, nil, false
+    areas, slots, idents, holding, held, waiting = {}, {}, {}, nil, 0, false
     -- On a theme switch the entries' container is the new skin's too.
     if fresh or not container then
       if container then ui.destroy(container, true) end
@@ -210,10 +211,14 @@ function M.make(widget, spec)
       end
       local props = { width = spec.item_width, height = spec.item_height, cursor = "pointer",
         id = spec.item_id and spec.item_id(index, value) or nil,
-        on_pressed = dragging and function(sx, sy) holding = slot dragging.send("pressed", sx, sy) end or nil,
+        on_pressed = dragging and function(sx, sy)
+          if holding == nil then holding, held = slot, 0 end
+          if holding == slot then held = held + 1 end
+          dragging.send("pressed", sx, sy)
+        end or nil,
         on_clicked = function()
-          deliver("item_pressed", index, "")
-          if spec.press_activates then deliver("item_activated", index) end
+          deliver("item_pressed", slot.index, "")
+          if spec.press_activates then deliver("item_activated", slot.index) end
         end,
         on_dragged = dragging and function(sx, sy, ...)
           dragging.send("dragged", sx, sy)
@@ -223,10 +228,12 @@ function M.make(widget, spec)
         on_released = dragging and function()
           dragging.send("released", 0, 0)
           if holding ~= slot then return end
+          held = held - 1
+          if held > 0 then return end
           holding = nil
           if waiting then build_items(builders_of(), live, deliver) end
         end or nil,
-        on_double_clicked = function() deliver("item_activated", index) end,
+        on_double_clicked = function() deliver("item_activated", slot.index) end,
         accessible_role = (type(value) == "table" and value.accessible_role) or item_role or "list_box_option",
         accessible_name = label_of(value),
         accessible = function() return { selected = s.current() or s.selected() } end,
@@ -234,8 +241,8 @@ function M.make(widget, spec)
         on_accessible_action = function(action)
           if action ~= "click" and action ~= "focus" then return false end
           if root then morf.focus.set(root, true) end
-          deliver("item_pressed", index, "")
-          if action == "click" then deliver("item_activated", index) end
+          deliver("item_pressed", slot.index, "")
+          if action == "click" then deliver("item_activated", slot.index) end
           return true
         end,
       }
@@ -262,8 +269,9 @@ function M.make(widget, spec)
   if reveal ~= nil then
     node.visible = function() if type(reveal) == "function" then return reveal() == true end return reveal == true end
   end
-  -- Mid-drag, a reorder moves the entries' areas rather than making them
-  -- again: the one under the press has to outlive it. Made again on release.
+  -- Mid-drag, a reorder moves and renames the entries' areas rather than
+  -- making them again: the one under the press has to outlive it. Made again
+  -- on release.
   local function moved_in_place(list)
     if #list ~= #areas then return false end
     local free, order = {}, {}
@@ -277,6 +285,8 @@ function M.make(widget, spec)
     for i, from in ipairs(order) do
       a[i], s[i], d[i] = areas[from], slots[from], idents[from]
       s[i].index = i
+      local id = spec.item_id and spec.item_id(i, list[i])
+      if id then a[i].id = id end
       ui.reparent(a[i], container)
     end
     areas, slots, idents, waiting = a, s, d, true
