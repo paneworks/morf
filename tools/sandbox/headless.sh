@@ -10,6 +10,9 @@
 # machine (the frame-stall rehearsal). STEPS is a file sourced inside, with
 #   ipc ARGS   `morf ipc call ARGS` on the shell under test
 #   sw ARGS    swaymsg on the private instance only
+#   point X Y  move the pointer to X,Y; click X Y [B] moves there and clicks
+#   down [B]   press B and hold it; up [B] releases it (vpointer.py)
+#   shot LABEL a screenshot of the output, to OUT/LABEL.png
 #   wait S     sleep
 # and OUT, the output folder. Output lands in $WORK/out/headless-NAME/.
 #
@@ -36,6 +39,7 @@ RUN=$(mktemp -d /tmp/mhXXXX); chmod 700 "$RUN"
 H=$WORK/home-headless; rm -rf "$H"
 mkdir -p "$H/.config" "$H/.local/share" "$H/.local/state" "$H/.cache"
 printf 'output * bg #101010 solid_color\n' > "$H/sway.conf"
+PSIZE=$(echo "${MODE:-1920x1080@60Hz}" | sed 's/@.*//; s/x/ /')
 
 # The host's NVIDIA EGL and GBM libraries, linked one by one.
 GL_ENV=""
@@ -65,15 +69,25 @@ export SWAYSOCK=\$(ls "$RUN"/sway-ipc.*.sock | head -1)
 export WAYLAND_DISPLAY=\$(cd "$RUN" && ls -d wayland-[0-9] | head -1)
 sw() { "$SWAYMSG" "\$@" >> \$OUT/sway-ipc.log 2>&1; }
 sw output HEADLESS-1 mode ${MODE:-1920x1080@60Hz}
+# One virtual pointer for the whole run, made before morf binds the seat.
+mkfifo "$RUN/pointer"
+python3 "$HERE/vpointer.py" "$RUN/pointer" $PSIZE >> \$OUT/input.log 2>&1 &
+VP=\$!
+pointer() { timeout 5 sh -c 'echo "\$1" > \$2' _ "\$1" "$RUN/pointer"; }
+point() { pointer "to \$1 \$2"; }
+click() { point \$1 \$2; sleep 0.2; pointer "click \${3:-left}"; }
+down() { pointer "down \${1:-left}"; }
+up() { pointer "up \${1:-left}"; }
 cd "$REPO"
 env MORF_TEST_HOOKS=1 ${MORF_ENV:-} ${VULKAN:-nixVulkanIntel} "$REPO/target/release/morf" \
   ${MORF_CONFIG:-examples/demos/motion/frame-stall.lua} > \$OUT/shell.log 2>&1 &
 MP=\$!
 ipc() { timeout 10 "$REPO/target/release/morf" ipc call "\$@" >> \$OUT/hc.log 2>&1; }
 wait() { sleep "\$1"; }
+shot() { timeout 20 grim \$OUT/\$1.png 2>>\$OUT/input.log; }
 sleep ${BOOT:-3}
 . "$STEPS"
-kill \$MP 2>/dev/null; sleep 1; kill \$SP 2>/dev/null
+kill \$MP 2>/dev/null; kill \$VP 2>/dev/null; sleep 1; kill \$SP 2>/dev/null
 INNER
 chmod +x "$OUT/inner.sh"
 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u SWAYSOCK -u I3SOCK -u NIRI_SOCKET \

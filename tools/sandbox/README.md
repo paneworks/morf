@@ -16,7 +16,8 @@ are logged in `stubbed.log`, never run.
 
 A steps file is shell, sourced inside: `open PANEL`, `close`, `shot LABEL`,
 `film LABEL N` (back-to-back frames with timestamps; `FILM_GEOMETRY="x,y WxH"`
-crops them), `point X Y` / `click X Y [B]` / `scroll N` (the nested pointer),
+crops them), `point X Y` / `click X Y [B]` / `down [B]` / `up [B]` / `scroll N` (the nested pointer;
+a drag is `down`, `point`s, `up`),
 `hc ARGS` (hyprctl on the nested instance only), `k ARGS` (wtype), `wait S`.
 Output lands in `$WORK/out/<shell>-<NAME>/`. See the header of `nested.sh` for
 the environment it reads.

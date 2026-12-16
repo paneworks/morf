@@ -7,6 +7,8 @@ read from a FIFO.
 
     to X Y          absolute motion to X,Y (output pixels)
     click [B]       press and release B: left (default), right, middle
+    down [B]        press B and hold it (a drag: down, to ..., up)
+    up [B]          release B
     scroll DY       vertical wheel, DY steps (negative is up)
 
 A pointer created and destroyed per command (wlrctl) flips the seat's
@@ -107,6 +109,11 @@ def main():
                     frame()
                     time.sleep(0.05)
                     d.send(pointer, 2, struct.pack("<III", now(), button, 0))
+                    frame()
+                elif words[0] in ("down", "up"):
+                    button = BUTTONS[words[1] if len(words) > 1 else "left"]
+                    state = 1 if words[0] == "down" else 0
+                    d.send(pointer, 2, struct.pack("<III", now(), button, state))
                     frame()
                 elif words[0] == "scroll":
                     steps = int(words[1])

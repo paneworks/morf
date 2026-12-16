@@ -21,6 +21,7 @@
 #   close        close whatever is open (Escape)
 #   point X Y    move the nested pointer to X,Y (hover)
 #   click X Y [B] move it there and click B (left, right, middle)
+#   down [B]     press B where the pointer is and hold it; up [B] releases
 #   scroll N     N wheel steps where the pointer is (negative: up)
 #   ipc ARGS     the shell's IPC (`morf ipc call ARGS`)
 #   notify ARGS  a real notify-send, on the private bus only
@@ -192,6 +193,8 @@ pointer() { timeout 5 sh -c 'echo "\$1" > \$2' _ "\$1" \$RUN/pointer; }
 point() { asked point; pointer "to \$1 \$2"; }
 click() { point \$1 \$2; sleep 0.2; asked click; pointer "click \${3:-left}"; }
 scroll() { asked scroll; pointer "scroll \$1"; }
+down() { asked down; pointer "down \${1:-left}"; }
+up() { asked up; pointer "up \${1:-left}"; }
 shot() { timeout 20 grim \$OUT/\$1.png 2>>\$OUT/input.log; }
 film() {
   # The two clocks side by side once, so morf's log lines (stamped on the
