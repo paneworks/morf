@@ -5,13 +5,15 @@
 -- A label's variants are libadwaita's type classes (title_1 .. title_4,
 -- heading, body, caption, caption_heading, monospace, numeric) and its
 -- colour classes (dim, accent, success, warning, error). Labels and icons
--- in the default ink take an osd box's light one (`draw.reink`).
+-- in the default ink take an osd box's light one, dim ones at the dim
+-- opacity, also inside the kit's plain containers in it (`draw.reink`).
 local ui = require("morf.ui")
 
 local TYPE = { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption", "caption_heading",
   "monospace", "numeric" }
 local TONE = { dim = "dim_fg", accent = "accent", success = "success", warning = "warning", error = "error" }
 local inked = setmetatable({}, { __mode = "k" })
+local held = setmetatable({}, { __mode = "k" })
 
 return function(S, theme, draw)
   local P = theme.P
@@ -49,13 +51,29 @@ return function(S, theme, draw)
     return ui.Text(props)
   end
 
-  --- Marks `node`, a label or an icon, as drawn in the default ink.
-  function draw.inked(node) inked[node] = true return node end
+  --- Marks `node`, a label or an icon, as drawn in the default ink, or at
+  --- `share` of its alpha (a dim one).
+  function draw.inked(node, share) inked[node] = share or 1 return node end
 
-  --- Gives `color` to those of `nodes` drawn in the default ink.
+  --- Records, for `draw.reink`, those of `children` it reaches: the marked
+  --- ones and the containers holding some; returns `node`, their container.
+  function draw.holds(node, children)
+    local kept = {}
+    for _, child in ipairs(children) do
+      if inked[child] or held[child] then kept[#kept + 1] = child end
+    end
+    if #kept > 0 then held[node] = kept end
+    return node
+  end
+
+  --- Gives `color`, a binding, to those of `nodes` drawn in the default
+  --- ink, at their share of it, and to those the containers among them hold.
   function draw.reink(nodes, color)
     for _, node in ipairs(nodes) do
-      if inked[node] then node.color = color end
+      local share = inked[node]
+      if share == 1 then node.color = color
+      elseif share then node.color = function() return draw.fade(color(), share) end
+      elseif held[node] then draw.reink(held[node], color) end
     end
   end
 
@@ -76,10 +94,15 @@ return function(S, theme, draw)
         end
       end
     end
+    local tone
     for class, role in pairs(TONE) do
-      if press.has(spec, class) and props.color == nil then props.color = function() return P()[role] end end
+      if press.has(spec, class) and props.color == nil then
+        props.color = function() return P()[role] end
+        tone = class
+      end
     end
     if props.color == nil then return draw.inked(draw.text(props)) end
+    if tone == "dim" then return draw.inked(draw.text(props), theme.shape.dim_opacity) end
     return draw.text(props)
   end
 end

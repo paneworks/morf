@@ -88,13 +88,14 @@ return function(S, theme, draw)
     end
     if spec.icon then
       local size = spec.pixel_size or spec.size or 16
-      local color = spec.color
+      local color, tone = spec.color
       for class, role in pairs(TONE) do
-        if color == nil and press.has(spec, class) then color = function() return P()[role] end end
+        if color == nil and press.has(spec, class) then color = function() return P()[role] end tone = class end
       end
       local node = draw.icon(spec.icon, size, color, place(spec, { width = size, height = size,
         accessible_name = spec.alt, fill = spec.fill }))
-      return color == nil and draw.inked(node) or node
+      if color == nil then return draw.inked(node) end
+      return tone == "dim" and draw.inked(node, theme.shape.dim_opacity) or node
     end
     local node = ui.Rect(place(spec, { width = 200, height = 140, clip = true, radius = spec.radius or 0,
       color = function() return P().thumbnail_bg end }))
@@ -273,7 +274,7 @@ return function(S, theme, draw)
     for _, child in ipairs(spec) do column[#column + 1] = child end
     local node = ui.Item(place(spec, { width = 400, height = 320 }))
     ui.reparent(ui.Column(column), node)
-    return node
+    return draw.holds(node, column)
   end
 
   --- GtkShortcutLabel: `accelerator` ("Ctrl+Shift+T"), each key a keycap.

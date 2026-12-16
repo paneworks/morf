@@ -7,7 +7,7 @@
 -- "vertical"; left out, placed by their own `x`, `y` and anchors) with
 -- `spacing` between, and its variants libadwaita's classes -- `card` (the
 -- card ground, 12 px corners, a hairline in light), `view` (the view's
--- ground), `osd` (dark and translucent, its labels and icons light),
+-- ground), `osd` (dark and translucent, the labels and icons in it light),
 -- `toolbar` (6 px around and between), `linked` (no room between),
 -- `boxed_list` (a card whose children are rows with hairlines between).
 local ui = require("morf.ui")
@@ -73,7 +73,8 @@ return function(S, theme, draw)
     local orientation = spec.orientation or ((toolbar and "horizontal") or (boxed and "vertical") or nil)
     if not orientation then
       for i, child in ipairs(children) do props[i] = child end
-      return (grounded and ui.Rect or ui.Item)(props)
+      if grounded then return ui.Rect(props) end
+      return draw.holds(ui.Item(props), children)
     end
     local flex = { direction = orientation == "vertical" and "column" or "row",
       gap = (linked or boxed) and 0 or (spec.spacing or (toolbar and 6 or 0)),
@@ -87,7 +88,7 @@ return function(S, theme, draw)
     end
     if not grounded then
       for k, v in pairs(props) do flex[k] = v end
-      return ui.Flex(flex)
+      return draw.holds(ui.Flex(flex), children)
     end
     local inner = ui.Flex(flex)
     if props.width ~= nil or props.anchors ~= nil then inner.anchors = { fill = true }
@@ -116,6 +117,6 @@ return function(S, theme, draw)
       border_width = function() return P().strong and 2 or 1 end, border_color = function() return P().border end }
     for _, child in ipairs(children) do ui.reparent(child, well) end
     ui.reparent(well, node)
-    return node
+    return draw.holds(node, children)
   end
 end

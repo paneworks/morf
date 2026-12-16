@@ -1,6 +1,7 @@
 -- The default kit's display skins: an osd ground dark under either scheme,
--- as libadwaita's, with its labels and icons light, and a window title
--- centred in the width it is given.
+-- as libadwaita's, with its labels and icons light, also inside the kit's
+-- plain containers in it and dim ones at the dim opacity, and a window
+-- title centred in the width it is given.
 --
 --     morf test --no-dbus library/tests/kit_display_spec.lua
 
@@ -15,8 +16,14 @@ local HOST = [[
   package.loaded.kit = kit
   local w = require("lib.kit.widgets")
   local ink = { label = w.label { text = "Volume" }, icon = w.image { icon = "volume_up" },
-    own = w.label { text = "Muted", color = "#ff0000" } }
-  local osd = w.box { id = "osd", variant = "osd", width = 80, height = 40, ink.label, ink.icon, ink.own }
+    own = w.label { text = "Muted", color = "#ff0000" },
+    boxed = w.label { text = "Boxed" }, row = w.label { text = "Row" }, framed = w.label { text = "Framed" },
+    nested_own = w.label { text = "Red", color = "#ff0000" },
+    dim = w.label { text = "Dim", variant = "dim" }, dim_icon = w.image { icon = "volume_off", variant = "dim" } }
+  local osd = w.box { id = "osd", variant = "osd", width = 80, height = 40, ink.label, ink.icon, ink.own,
+    ink.dim_icon, w.box { ink.boxed, ink.dim },
+    w.box { orientation = "vertical", w.box { orientation = "horizontal", ink.row, ink.nested_own } },
+    w.frame { ink.framed } }
   ui.Item { width = 400, height = 200, osd,
     (w.window_title { id = "title", y = 100, title = "Files", subtitle = "~/Documents", width = 200 }) }
   local function hex(c) c = morf.color(c) return c:hex():sub(1, 7), math.floor(c.a * 100 + 0.5) / 100 end
@@ -51,6 +58,27 @@ test.it("draws the labels and icons in an osd box light under a light scheme", f
     test.eq(a, 0.9)
   end
   test.eq(test.ipc("ink", "own"), "#ff0000")
+end)
+
+test.it("draws the labels in the kit's containers inside an osd box light", function()
+  load()
+  test.prefer("color_scheme", "light") test.settle(50)
+  for _, name in ipairs { "boxed", "row", "framed" } do
+    local hex, a = test.ipc("ink", name)
+    test.eq(hex, "#ffffff")
+    test.eq(a, 0.9)
+  end
+  test.eq(test.ipc("ink", "nested_own"), "#ff0000")
+end)
+
+test.it("draws the dim labels and icons in an osd box white at the dim opacity", function()
+  load()
+  test.prefer("color_scheme", "light") test.settle(50)
+  for _, name in ipairs { "dim", "dim_icon" } do
+    local hex, a = test.ipc("ink", name)
+    test.eq(hex, "#ffffff")
+    test.near(a, 0.9 * 0.55, 0.01)
+  end
 end)
 
 test.it("centres a window title and its subtitle in the width it is given", function()
