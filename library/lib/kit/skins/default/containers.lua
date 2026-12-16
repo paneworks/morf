@@ -52,7 +52,7 @@ return function(S, theme, draw)
     view = function(props) props.color = props.color or function() return P().view_bg end end,
     osd = function(props)
       props.radius = props.radius or R.large
-      props.color = props.color or function() local p = P() return p.strong and p.window_fg or fade(p.shade, 0.82) end
+      props.color = props.color or function() return morf.color("#000000"):alpha(P().strong and 0.9 or 0.7) end
     end,
   }
   GROUND.boxed_list = GROUND.card

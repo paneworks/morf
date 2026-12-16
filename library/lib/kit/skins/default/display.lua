@@ -295,10 +295,11 @@ return function(S, theme, draw)
   function S.window_title(spec)
     local column = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
       visible = spec.visible, gap = 0, align = "center", accessible_role = "heading",
-      draw.text { text = spec.title or "", font_weight = 700, elide = "right", width = spec.width } }
+      draw.text { text = spec.title or "", font_weight = 700, elide = "right", width = spec.width,
+        horizontal_alignment = "center" } }
     if spec.subtitle then
       column[#column + 1] = draw.text { text = spec.subtitle, font_size = theme.size.small, elide = "right",
-        width = spec.width, color = function() return P().dim_fg end }
+        width = spec.width, horizontal_alignment = "center", color = function() return P().dim_fg end }
     end
     return ui.Column(column)
   end
