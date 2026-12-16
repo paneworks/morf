@@ -9,6 +9,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   -- A hairline along one edge of the box it fills: `side` "start"/"end"
   -- (mirrored right to left), "top" or "bottom".
@@ -29,22 +30,31 @@ return function(S, theme, draw)
   local function frame(o)
     o = o or {}
     return function(t)
-      local function bar(edge)
+      -- A bar's ground by its edge's style: none when flat, the header tone
+      -- over a shade line when raised, a darker line with raised_border.
+      local function bar(edge, side)
+        local function style() return t[side .. "_bar_style"] or "raised" end
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true }, color = function() return P().headerbar_bg end },
-          rule(t, edge, function() return P().headerbar_shade end) }
+          ui.Rect { anchors = { fill = true },
+            color = function() return style() == "flat" and "transparent" or P().headerbar_bg end },
+          rule(t, edge, function()
+            local p, s = P(), style()
+            if s == "flat" then return "transparent" end
+            if s == "raised_border" then return p.headerbar_darker_shade or p.headerbar_shade end
+            return p.headerbar_shade
+          end) }
       end
       return {
         background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
         -- The window's edge, over its regions (in the toasts' layer, the
         -- topmost): a hairline, solid in high contrast.
         toasts = ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
-          border_color = function() local p = P() return p.strong and p.border or p.border:alpha(0.9) end },
+          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end },
         content = o.content and ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end } or nil,
-        header_bar = bar("bottom"),
-        toolbar_top = bar("bottom"),
-        toolbar_bottom = bar("top"),
-        bottom_bar = bar("top"),
+        header_bar = bar("bottom", "top"),
+        toolbar_top = bar("bottom", "top"),
+        toolbar_bottom = bar("top", "bottom"),
+        bottom_bar = bar("top", "bottom"),
         sidebar = ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end },
           -- As a drawer the edge is the shade line: darker, it lifts the

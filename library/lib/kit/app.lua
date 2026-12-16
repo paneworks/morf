@@ -61,7 +61,9 @@ local EDGES = {
 --- A window: `title`, `app_id`, `width`, `height`, `minimum_width`,
 --- `minimum_height`, `decorated` (true: resize edges), `build(win)`
 --- returning its content, `on_closed`, `breakpoints` (AdwBreakpoint's, on
---- the window's size: lib.kit.archetypes.adaptive). The content is laid out at the
+--- the window's size: lib.kit.archetypes.adaptive), `blend` (how the surface
+--- mixes translucent colours; the installed kit's `blend` when it names one,
+--- "srgb" for lib.kit.skins.adwaita). The content is laid out at the
 --- window's size as the compositor configures it (`win.width`,
 --- `win.height`). Returns the window.
 function M.window(spec)
@@ -72,6 +74,7 @@ function M.window(spec)
     width = spec.width or 800, height = spec.height or 600,
     minimum_width = spec.minimum_width, minimum_height = spec.minimum_height,
     visible = spec.visible ~= false,
+    blend = spec.blend or (type(package.loaded.kit) == "table" and package.loaded.kit.blend) or nil,
     on_closed = function() if spec.on_closed then spec.on_closed() end end,
   }
   holder.width = function() return win.width end

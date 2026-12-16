@@ -11,8 +11,10 @@
 -- accent; left out, the style manager's), `reduced_motion` (default `morf.prefers.reduced_motion`: every
 -- duration 0, springs instant), `font`, `name` (the skin theme's name,
 -- "default"), `use` (false: define the skins without switching to them;
--- `kit.use()` switches later). `M.kit` is the default instance, made the
--- first time it is read.
+-- `kit.use()` switches later), `tokens` (another tokens table in place of
+-- tokens.lua: a kit built on this one, lib.kit.skins.adwaita), `extend` (a
+-- list of skin files run after these, each `(S, theme, draw)`). `M.kit` is
+-- the default instance, made the first time it is read.
 --
 -- The skins are assembled from one file per concern below, each a
 -- function of `(S, theme, draw)` that adds skins to `S`; `draw` is the skin's
@@ -27,26 +29,35 @@ local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 local FILES = { "text", "containers", "display", "press", "range", "plane", "selection", "popup", "text_field",
   "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
 
-local converted = {}
---- A variant's palette as morf colours, with a named accent's colours
---- (lib.kit.style) in place of blue's when `accent` is given; high
---- contrast keeps its own.
-function M.palette(variant, accent)
-  local key = variant .. ":" .. (accent or "")
-  if not converted[key] then
-    local src = assert(tokens.palettes[variant], "unknown variant " .. tostring(variant))
-    local out = {}
-    for k, v in pairs(src) do out[k] = type(v) == "string" and morf.color(v) or v end
-    if accent and variant ~= "high_contrast" then
+--- The palette reader of a tokens table: `(variant, accent)` to a variant's
+--- palette as morf colours, with a named accent's colours (lib.kit.style)
+--- in place of blue's when `accent` is given; high contrast keeps its own.
+--- A table with `finish(palette, accent_bg, style)` derives its colours
+--- itself.
+function M.palettes(tok)
+  local converted = {}
+  return function(variant, accent)
+    local key = variant .. ":" .. (accent or "")
+    if not converted[key] then
+      local src = assert(tok.palettes[variant], "unknown variant " .. tostring(variant))
+      local out = {}
+      for k, v in pairs(src) do out[k] = type(v) == "string" and morf.color(v) or v end
       local style = require("lib.kit.style")
-      out.accent_bg = style.accent_color(accent)
-      out.accent = style.rgba_to_standalone(out.accent_bg, out.dark)
-      out.focus = out.dark and out.accent or out.accent_bg
+      if tok.finish then
+        tok.finish(out, accent and style.accent_color(accent) or nil, style)
+      elseif accent and variant ~= "high_contrast" then
+        out.accent_bg = style.accent_color(accent)
+        out.accent = style.rgba_to_standalone(out.accent_bg, out.dark)
+        out.focus = out.dark and out.accent or out.accent_bg
+      end
+      converted[key] = out
     end
-    converted[key] = out
+    return converted[key]
   end
-  return converted[key]
 end
+
+--- A variant's palette of the default tokens (`M.palettes`).
+M.palette = M.palettes(tokens)
 
 local function prefers(field)
   local ok, value = pcall(function() return morf.prefers and morf.prefers[field] end)
@@ -61,28 +72,31 @@ function M.preferred() return require("lib.kit.style").variant() end
 
 function M.make(options)
   options = options or {}
+  local tok = options.tokens or tokens
+  local palette = tok == tokens and M.palette or M.palettes(tok)
   local fixed = options.variant
   if fixed == "auto" or fixed == "" then fixed = nil end
-  if fixed then M.palette(fixed) end
+  if fixed then palette(fixed) end
   local style = require("lib.kit.style")
   local function accent() return options.accent or style.accent() end
   local reduced = options.reduced_motion
   if reduced == nil then reduced = prefers("reduced_motion") == true end
   local theme = {
     variant = fixed, reduced = reduced,
-    size = tokens.size, font = options.font or tokens.font, mono = tokens.mono, icon_font = tokens.icon_font,
-    radius = tokens.radius, PAD = tokens.PAD, GAP = tokens.GAP, type = tokens.type,
-    control_height = tokens.control_height, ease = tokens.ease, duration = tokens.duration(reduced),
-    motion = tokens.motion(reduced),
+    size = tok.size, font = options.font or tok.font, mono = tok.mono, icon_font = tok.icon_font,
+    radius = tok.radius, PAD = tok.PAD, GAP = tok.GAP, type = tok.type, shape = tok.shape,
+    control_height = tok.control_height, ease = tok.ease, duration = tok.duration(reduced),
+    motion = tok.motion(reduced),
   }
   if fixed then
-    theme.P = function() return M.palette(fixed, accent()) end
+    theme.P = function() return palette(fixed, accent()) end
   else
-    theme.P = function() return M.palette(M.preferred(), accent()) end
+    theme.P = function() return palette(M.preferred(), accent()) end
   end
 
   local S, draw = {}, {}
   for _, file in ipairs(FILES) do require("lib.kit.skins.default." .. file)(S, theme, draw) end
+  for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
   local press = {}
   for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end
   require("lib.kit.archetypes.press").fade(S, press, 0.5)
@@ -93,8 +107,8 @@ function M.make(options)
     colors[name] = function() return theme.P()[name] end
   end
   local kit = {
-    skins = S, theme = theme, variant = fixed or "auto",
-    tokens = { colors = colors, type = tokens.type, shape = tokens.shape, motion = theme.motion },
+    skins = S, theme = theme, variant = fixed or "auto", palette = palette,
+    tokens = { colors = colors, type = tok.type, shape = tok.shape, motion = theme.motion },
   }
 
   local name = options.name or "default"

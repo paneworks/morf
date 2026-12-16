@@ -7,6 +7,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick, ring = draw.get, draw.quick, draw.ring
@@ -16,7 +17,7 @@ return function(S, theme, draw)
   local function trim(v) local s = ("%.2f"):format(v) s = s:gsub("0+$", ""):gsub("%.$", "") return s end
   --- The soft shade a raised knob casts.
   local function shadow() local p = P() return morf.color("#000000"):alpha(p.dark and 0.5 or 0.22) end
-  local function knob_edge() local p = P() return p.strong and p.window_fg or p.shade:alpha(p.dark and 0.6 or 0.8) end
+  local function knob_edge() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.6 or 0.8) end
   --- Where a position is drawn: right to left flips it.
   local function vis(t, at) return t.mirrored and 1 - at or at end
 
@@ -41,7 +42,7 @@ return function(S, theme, draw)
         color = function()
           local p = P()
           if clamp01(t.position) >= at - 1e-6 then return p.accent_bg end
-          return p.strong and p.window_fg or p.window_fg:alpha(0.3)
+          return p.strong and p.window_fg or fade(p.window_fg, 0.3)
         end }, node)
       if type(m) == "table" and m.label then
         ui.reparent(draw.text { y = function() return get(y) + 8 end, width = 60, horizontal_alignment = "center", text = m.label,
@@ -138,7 +139,7 @@ return function(S, theme, draw)
     end
     input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
       font_family = theme.font, font_size = theme.size.normal, text = shown(),
-      color = function() return P().window_fg end, selection_color = function() return P().accent_bg:alpha(0.3) end,
+      color = function() return P().window_fg end, selection_color = function() return fade(P().accent_bg, 0.3) end,
       on_accepted = give, on_escape = function() input.text = shown() end,
       on_focus_changed = function(on) if not on then give() end end }
     morf.effect("kit.default.spin." .. tostring(input), function()
@@ -161,7 +162,7 @@ return function(S, theme, draw)
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
       background = ui.Rect { width = W, height = Hh, radius = R.small,
-        color = function() local p = P() return p.window_fg:alpha(p.dark and 0.08 or 0.07) end,
+        color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.07) end,
         border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end },
       value_label = typed_value(t, send, format, W - 2 * B - 14, Hh),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
@@ -184,8 +185,8 @@ return function(S, theme, draw)
       handle = ui.Rect { anchors = vertical and { right = true } or { bottom = true }, radius = 4,
         width = vertical and thickness or length, height = vertical and length or thickness,
         x = not vertical and offset or nil, y = vertical and offset or nil,
-        border_width = 1, border_color = function() return P().scrollbar_outline:alpha(0.4) end,
-        color = function() local p = P() return p.window_fg:alpha((t.hovered or t.down) and 0.5 or (p.strong and 0.7 or 0.3)) end,
+        border_width = 1, border_color = function() return fade(P().scrollbar_outline, 0.4) end,
+        color = function() local p = P() return fade(p.window_fg, (t.hovered or t.down) and 0.5 or (p.strong and 0.7 or 0.3)) end,
         behavior = { [vertical and "width" or "height"] = quick() } },
     }
   end

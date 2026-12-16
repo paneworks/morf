@@ -13,6 +13,11 @@ local TONE = { dim = "dim_fg", accent = "accent", success = "success", warning =
 
 return function(S, theme, draw)
   local P = theme.P
+
+  --- A palette colour at `a` of its own alpha: the same as `:alpha(a)` on
+  --- an opaque palette, and libadwaita's mixing on one whose inks carry
+  --- alpha (lib.kit.skins.adwaita).
+  function draw.fade(color, a) return color:alpha((color.a or 1) * a) end
   local press = require("lib.kit.archetypes.press")
 
   --- Text in the kit's face; `props` as a `ui.Text`'s.

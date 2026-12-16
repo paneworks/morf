@@ -9,6 +9,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick = draw.get, draw.quick
@@ -26,8 +27,8 @@ return function(S, theme, draw)
       color = function()
         local p = P()
         if s.current() then return look.current and look.current() or p.view_bg end
-        if s.hovered() then return p.window_fg:alpha(p.wash.hover) end
-        return p.window_fg:alpha(0)
+        if s.hovered() then return fade(p.window_fg, p.wash.hover) end
+        return fade(p.window_fg, 0)
       end,
       border_width = function() local p = P() return (p.strong and s.current()) and 1 or 0 end,
       border_color = function() return P().border end, behavior = { color = quick() } }
@@ -49,7 +50,7 @@ return function(S, theme, draw)
         visible = function() return (s.current() or s.hovered()) and (tab.layout_width or 0) >= 76 end,
         on_clicked = function() s.close() end,
         ui.Rect { anchors = { fill = true }, radius = math.min(11, R.large),
-          color = function() local p = P() return close_area and close_area.hovered and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0) end },
+          color = function() local p = P() return close_area and close_area.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0) end },
         draw.icon("close", 14, function() return P().dim_fg end, { anchors = { center_in = true } }) }
       ui.reparent(close_area, tab)
     end
@@ -57,7 +58,7 @@ return function(S, theme, draw)
       local function full() return math.max(0, (tab.layout_width or 0) - 16) end
       ui.reparent(ui.Rect { anchors = { bottom = true, horizontal_center = true }, height = 2, radius = 1,
         width = full, enter = { width = 0 }, behavior = { width = draw.spring(380, 30) },
-        color = function() local p = P() return s.focused() and p.accent_bg or p.window_fg:alpha(0.3) end,
+        color = function() local p = P() return s.focused() and p.accent_bg or fade(p.window_fg, 0.3) end,
         visible = function() return s.current() and (look.underline == "always" or s.focused()) end }, tab)
     end
     return tab
@@ -112,7 +113,7 @@ return function(S, theme, draw)
             color = function() return P().window_fg end, vertical_alignment = "center" } }
       end,
       drop_indicator = draw.dock_drop(spec, { radius = R.medium,
-        color = function() return P().accent_bg:alpha(0.18) end,
+        color = function() return fade(P().accent_bg, 0.18) end,
         border_width = 2, border_color = function() return P().accent_bg end }),
     }
   end
@@ -126,7 +127,7 @@ return function(S, theme, draw)
         local tab = draw.dock_tab(s, { top = 4, radius = R.medium, underline = false,
           current = function() return P().view_bg end })
         ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 1, bottom_margin = -1 }, z = -1, radius = R.medium,
-          color = function() local p = P() return p.shade:alpha(p.dark and 0.6 or 0.5) end,
+          color = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.5) end,
           visible = function() return s.current() end }, tab)
         return tab
       end,
@@ -147,7 +148,7 @@ return function(S, theme, draw)
     return {
       tab = function(s)
         return draw.dock_tab(s, { top = 0, radius = 0, underline = "always",
-          current = function() local p = P() return p.window_fg:alpha(p.wash.selected * 0.6) end })
+          current = function() local p = P() return fade(p.window_fg, p.wash.selected * 0.6) end })
       end,
       stack = function(s)
         return ui.Item { anchors = { fill = true },
@@ -171,12 +172,12 @@ return function(S, theme, draw)
       background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
       tab = function(s)
         return draw.dock_tab(s, { top = 5, radius = 14, underline = false,
-          current = function() local p = P() return p.window_fg:alpha(p.wash.selected + 0.04) end })
+          current = function() local p = P() return fade(p.window_fg, p.wash.selected + 0.04) end })
       end,
       stack = function(s)
         return ui.Rect { anchors = { fill = true, margins = 2 }, radius = R.large, clip = true,
           color = function() return P().view_bg end, border_width = 1,
-          border_color = function() local p = P() return s.focused() and p.accent_bg:alpha(0.6) or p.border end,
+          border_color = function() local p = P() return s.focused() and fade(p.accent_bg, 0.6) or p.border end,
           behavior = { border_color = quick() },
           ui.Rect { anchors = { left = true, right = true, top = true }, height = TAB,
             color = function() return P().sidebar_bg end } }
@@ -186,11 +187,11 @@ return function(S, theme, draw)
         local function on() return s.hovered() or s.dragging() end
         return ui.Rect { anchors = { center_in = true }, radius = 2,
           width = function() return vertical and 32 or 4 end, height = function() return vertical and 4 or 32 end,
-          color = function() local p = P() return on() and p.accent_bg or p.window_fg:alpha(0) end,
+          color = function() local p = P() return on() and p.accent_bg or fade(p.window_fg, 0) end,
           behavior = { color = quick() } }
       end,
       drop_indicator = draw.dock_drop(spec, { radius = R.large,
-        color = function() return P().accent_bg:alpha(0.16) end,
+        color = function() return fade(P().accent_bg, 0.16) end,
         border_width = 2, border_color = function() return P().accent_bg end }, 6),
     }
   end
@@ -202,7 +203,7 @@ return function(S, theme, draw)
     local TAB = spec.tab_height or 34
     return {
       tab = function(s)
-        return draw.dock_tab(s, { top = 0, radius = 0, underline = "always", current = function() return P().view_bg:alpha(0) end })
+        return draw.dock_tab(s, { top = 0, radius = 0, underline = "always", current = function() return fade(P().view_bg, 0) end })
       end,
       stack = function()
         return ui.Rect { anchors = { fill = true }, radius = R.large, clip = true, color = function() return P().view_bg end,

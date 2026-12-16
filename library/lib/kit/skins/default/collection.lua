@@ -9,6 +9,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P, R = theme.P, theme.radius
   local SZ = theme.size
   local get, quick = draw.get, draw.quick
@@ -34,17 +35,17 @@ return function(S, theme, draw)
     local p = P()
     if s.selected() or s.current() then
       if s.layout == "table" or s.layout == "tree" then
-        return p.accent_bg:alpha((p.dark and 0.32 or 0.16) + (s.hovered() and 0.05 or 0))
+        return fade(p.accent_bg, (p.dark and 0.32 or 0.16) + (s.hovered() and 0.05 or 0))
       end
-      return p.window_fg:alpha(p.wash.selected + (s.hovered() and 0.04 or 0))
+      return fade(p.window_fg, p.wash.selected + (s.hovered() and 0.04 or 0))
     end
-    if s.down() then return p.window_fg:alpha(p.wash.active) end
-    if s.hovered() then return p.window_fg:alpha(p.wash.hover) end
-    if stripe and s.index() % 2 == 0 then return p.window_fg:alpha(p.dark and 0.025 or 0.02) end
-    return p.window_fg:alpha(0)
+    if s.down() then return fade(p.window_fg, p.wash.active) end
+    if s.hovered() then return fade(p.window_fg, p.wash.hover) end
+    if stripe and s.index() % 2 == 0 then return fade(p.window_fg, p.dark and 0.025 or 0.02) end
+    return fade(p.window_fg, 0)
   end
   local function focus_edge(t, s) return function() return t.visual_focus and s.current() and 2 or 0 end end
-  local function focus_color() local p = P() return p.strong and p.focus or p.focus:alpha(0.6) end
+  local function focus_color() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end
   -- A value as a cell shows it: whole numbers grouped by thousands.
   local function show(v)
     if type(v) ~= "number" then return tostring(v == nil and "" or v) end
@@ -104,7 +105,7 @@ return function(S, theme, draw)
     if spec.delegate then return nil end
     return ui.Column { anchors = { center_in = true }, gap = 6, align = "center",
       visible = function() return (t.count or 0) == 0 end,
-      draw.icon(spec.empty_icon or "inbox", 32, function() return P().dim_fg:alpha(0.7) end),
+      draw.icon(spec.empty_icon or "inbox", 32, function() return fade(P().dim_fg, 0.7) end),
       draw.text { text = spec.empty_text or "Nothing here", font_size = SZ.normal, color = function() return P().dim_fg end } }
   end
 
@@ -169,7 +170,7 @@ return function(S, theme, draw)
         radius = R.large, color = function() return P().card_bg end,
         border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end,
         border_color = function() return P().border end,
-        shadow_color = function() local p = P() return p.dark and p.shade:alpha(0) or p.shade:alpha(0.5) end,
+        shadow_color = function() local p = P() return p.dark and fade(p.shade, 0) or fade(p.shade, 0.5) end,
         shadow_blur = 3, shadow_offset_y = 1 }
     end,
     row = function(t, spec)
@@ -192,11 +193,11 @@ return function(S, theme, draw)
           ui.Rect { anchors = { fill = true, margins = 4 }, radius = R.large,
             color = function()
               local p = P()
-              if s.selected() or s.current() then return p.accent_bg:alpha(p.dark and 0.24 or 0.14) end
+              if s.selected() or s.current() then return fade(p.accent_bg, p.dark and 0.24 or 0.14) end
               return row_tone(s)
             end,
             border_width = function() return (s.selected() or s.current()) and 2 or 0 end,
-            border_color = function() local p = P() return t.visual_focus and s.current() and p.focus or p.accent_bg:alpha(0.7) end,
+            border_color = function() local p = P() return t.visual_focus and s.current() and p.focus or fade(p.accent_bg, 0.7) end,
             behavior = { color = quick() } },
           ui.Item { anchors = { horizontal_center = true }, y = CH * 0.16, width = 40, height = 40,
             scale = function() return s.down() and 0.92 or (s.hovered() and 1.06 or 1) end,
@@ -224,8 +225,8 @@ return function(S, theme, draw)
             color = function()
               local p = P()
               if on() then return s.hovered() and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-              if s.down() then return p.window_fg:alpha(p.wash.checked) end
-              return p.window_fg:alpha(s.hovered() and p.wash.raised_hover or p.wash.button)
+              if s.down() then return fade(p.window_fg, p.wash.checked) end
+              return fade(p.window_fg, s.hovered() and p.wash.raised_hover or p.wash.button)
             end,
             border_width = function() local p = P() return (t.visual_focus and s.current() and 2) or (p.strong and 1) or 0 end,
             border_color = function() local p = P() return t.visual_focus and s.current() and p.focus or p.border end,

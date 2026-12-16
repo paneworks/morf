@@ -11,6 +11,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local quick = draw.quick
@@ -95,7 +96,7 @@ return function(S, theme, draw)
 
   local function hairline(y)
     return ui.Rect { anchors = { left = true, right = true }, y = y, height = 1,
-      color = function() local p = P() return p.strong and p.border or p.border:alpha(0.8) end }
+      color = function() local p = P() return p.strong and p.border or fade(p.border, 0.8) end }
   end
 
   --- A flat round back button that shows while there is somewhere to go
@@ -107,7 +108,7 @@ return function(S, theme, draw)
       opacity = function() return t.can_go_back and 1 or 0 end,
       on_clicked = function() send("pop") end,
       behavior = { opacity = quick() },
-      ui.Rect { anchors = { fill = true }, radius = 17, color = function() return P().window_fg:alpha(P().wash.hover) end },
+      ui.Rect { anchors = { fill = true }, radius = 17, color = function() return fade(P().window_fg, P().wash.hover) end },
       draw.icon("arrow_back", 20, function() return P().window_fg end, { anchors = { center_in = true } }) }
   end
 
@@ -188,7 +189,7 @@ return function(S, theme, draw)
       ui.reparent(ui.MouseArea { x = function() return row_x() + (i - 1) * (DOT + GAP) - 4 end, y = 8, width = DOT + 8,
         height = 16, cursor = "pointer", accessible_name = title_of(spec, name), on_clicked = function() send("go", name) end,
         ui.Rect { x = 4, y = 4, width = DOT, height = DOT, radius = DOT / 2,
-          color = function() local p = P() return p.window_fg:alpha(p.strong and 0.6 or 0.25) end } }, dots)
+          color = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end } }, dots)
     end
     ui.reparent(ui.Rect { y = 12, height = DOT, radius = DOT / 2, width = 20,
       x = function() return row_x() + (math.max(1, index_of(t, spec)) - 1) * (DOT + GAP) - 6 end,
@@ -198,7 +199,7 @@ return function(S, theme, draw)
         cursor = "pointer", accessible_role = "button", accessible_name = event,
         opacity = function() return show() and 1 or 0 end, visible = show, behavior = { opacity = quick() },
         on_clicked = function() send(event) end,
-        ui.Rect { anchors = { fill = true }, radius = 14, color = function() return P().window_fg:alpha(P().wash.hover) end },
+        ui.Rect { anchors = { fill = true }, radius = 14, color = function() return fade(P().window_fg, P().wash.hover) end },
         draw.icon(icon, 18, function() return P().window_fg end, { anchors = { center_in = true } }) }
     end
     slots.background = ground()

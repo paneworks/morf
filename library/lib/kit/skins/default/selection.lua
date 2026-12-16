@@ -13,6 +13,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick, wash = draw.get, draw.quick, draw.wash
@@ -22,7 +23,7 @@ return function(S, theme, draw)
   end
   local function icon_of(v) return type(v) == "table" and (v.icon or v.icon_name) or nil end
   local function nothing() return ui.Item {} end
-  local function focus_color() local p = P() return p.strong and p.focus or p.focus:alpha(0.6) end
+  local function focus_color() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end
   local seq = 0
   local function key(name) seq = seq + 1 return "kit.default.selection." .. name .. "." .. seq end
 
@@ -116,8 +117,8 @@ return function(S, theme, draw)
     props.radius = radius
     props.color = function()
       local p = P()
-      if s.down() then return p.window_fg:alpha(p.wash.active) end
-      return s.hovered() and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+      if s.down() then return fade(p.window_fg, p.wash.active) end
+      return s.hovered() and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
     end
     props.border_width = function() return t.visual_focus and s.current() and 2 or 0 end
     props.border_color = focus_color
@@ -127,7 +128,7 @@ return function(S, theme, draw)
 
   local function trough(radius)
     return ui.Rect { anchors = { fill = true }, radius = radius,
-      color = function() local p = P() return p.window_fg:alpha(p.dark and 0.08 or 0.06) end,
+      color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
       border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end }
   end
 
@@ -143,10 +144,13 @@ return function(S, theme, draw)
 
   --- A raised plate: the view's tone with a hairline shade (light), a
   --- lighter wash (dark), the ink's outline (high contrast).
-  local function raised() local p = P() return p.dark and p.window_fg:alpha(0.16) or p.view_bg end
+  local function raised()
+    local p = P()
+    return p.active_toggle_bg or (p.dark and fade(p.window_fg, 0.16) or p.view_bg)
+  end
   local function raised_edge()
-    return ui.Rect { anchors = { fill = true }, color = "transparent", radius = R.small,
-      border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or p.shade:alpha(p.dark and 0 or 0.7) end }
+    return ui.Rect { anchors = { fill = true }, color = "transparent", radius = R.toggle or R.small,
+      border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0 or 0.7) end }
   end
 
   local function delegated(spec, slots)
@@ -163,14 +167,14 @@ return function(S, theme, draw)
   function S.toggle_group(t, spec)
     local track = glide(t, inset(3))
     return delegated(spec, {
-      background = trough(R.medium + 2),
-      indicator = plate(track, R.small, raised, { raised_edge() }),
+      background = trough(R.group or (R.medium + 2)),
+      indicator = plate(track, R.toggle or R.small, raised, { raised_edge() }),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local label = label_of(value)
         local ink = function() local p = P() return s.current() and p.window_fg or p.dim_fg end
         local own = get(spec.homogeneous) == false
-        local look = ui.Item { anchors = { fill = true }, hover(t, s, R.small, { margins = 3 }),
+        local look = ui.Item { anchors = { fill = true }, hover(t, s, R.toggle or R.small, { margins = 3 }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
         local content
         if glyph and label == "" then
@@ -239,11 +243,11 @@ return function(S, theme, draw)
     return delegated(spec, {
       background = ui.Item { anchors = { fill = true },
         ui.Rect { anchors = { fill = true }, radius = function() return (t.height or 0) / 2 end,
-          color = function() local p = P() return p.window_fg:alpha(p.dark and 0.08 or 0.06) end,
+          color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
           border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end } },
       indicator = plate(track, pill, raised, {
         ui.Rect { anchors = { fill = true }, color = "transparent", radius = function() return (track.height or 0) / 2 end,
-          border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or p.shade:alpha(p.dark and 0 or 0.7) end } }),
+          border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0 or 0.7) end } }),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local function ink() local p = P() return s.current() and p.window_fg or p.dim_fg end
@@ -290,7 +294,7 @@ return function(S, theme, draw)
         if label_of(value) == "" or (type(value) == "table" and value.blank) then return ui.Item {} end
         return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { center_in = true }, width = size, height = size, radius = 999,
-            color = function() local p = P() return (s.hovered() and not s.current()) and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0) end,
+            color = function() local p = P() return (s.hovered() and not s.current()) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0) end,
             border_width = function() return t.visual_focus and s.current() and 2 or 0 end,
             border_color = function() local p = P() return p.strong and p.window_fg or p.focus end },
           draw.text { anchors = { center_in = true }, text = label_of(value), font_size = theme.size.small,
@@ -307,7 +311,7 @@ return function(S, theme, draw)
     local track = glide(t, inset(-1))
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, R.medium + 1, function() return P().window_fg:alpha(0) end, {
+      indicator = plate(track, R.medium + 1, function() return fade(P().window_fg, 0) end, {
         ui.Rect { anchors = { fill = true }, color = "transparent", radius = R.medium + 1, border_width = 2,
           border_color = function() return P().window_fg end } }),
       item = function(_, value, s)
@@ -362,7 +366,7 @@ return function(S, theme, draw)
         local dot = ui.Item { anchors = { center_in = true }, width = 8, height = 8 }
         if field then
           dots[#dots + 1] = ui.SdfShape { shape = "circle", track = dot, operation = "smooth_union",
-            fill_color = function() local p = P() return p.window_fg:alpha(s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end }
+            fill_color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end }
           ui.reparent(dots[#dots], field)
         end
         return ui.Item { anchors = { fill = true }, dot }
@@ -397,7 +401,7 @@ return function(S, theme, draw)
         return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { left = true, right = true, vertical_center = true, left_margin = 2, right_margin = 2 },
             height = 4, radius = 2,
-            color = function() local p = P() return p.window_fg:alpha(s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end } }
+            color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end } }
       end,
     })
   end
@@ -412,7 +416,7 @@ return function(S, theme, draw)
             color = function()
               local p = P()
               if s.current() then return p.accent_bg end
-              return s.hovered() and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+              return s.hovered() and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
             end,
             border_width = function() return t.visual_focus and s.current() and 2 or 0 end,
             border_color = focus_color, behavior = { color = quick() } },

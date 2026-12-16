@@ -8,6 +8,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick, ring = draw.get, draw.quick, draw.ring
@@ -17,6 +18,8 @@ return function(S, theme, draw)
   local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
 
   --- GtkButton, by its classes; a toggle button is one that stays checked.
+  --- `use_underline` underlines the letter after an underscore; `child` (a
+  --- node, button_content's) is drawn in place of the icon and label.
   local function button(t, spec)
     local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
     local flat, raised, osd = has(spec, "flat"), has(spec, "raised"), has(spec, "osd")
@@ -51,15 +54,15 @@ return function(S, theme, draw)
         return morf.color("#000000"):alpha(a)
       end
       if flat then
-        if t.down then return p.window_fg:alpha(w.active) end
-        if t.checked then return p.window_fg:alpha(w.checked) end
-        if t.hovered then return p.window_fg:alpha(w.hover) end
-        return p.window_fg:alpha(0)
+        if t.down then return fade(p.window_fg, w.active) end
+        if t.checked then return fade(p.window_fg, w.checked) end
+        if t.hovered then return fade(p.window_fg, w.hover) end
+        return fade(p.window_fg, 0)
       end
-      if t.down then return p.window_fg:alpha(w.checked + 0.06) end
-      if t.checked then return p.window_fg:alpha(w.checked) end
-      if t.hovered then return p.window_fg:alpha(w.raised_hover) end
-      return p.window_fg:alpha(w.button)
+      if t.down then return fade(p.window_fg, w.checked + 0.06) end
+      if t.checked then return fade(p.window_fg, w.checked) end
+      if t.hovered then return fade(p.window_fg, w.raised_hover) end
+      return fade(p.window_fg, w.button)
     end
     local function edge()
       local p = P()
@@ -70,7 +73,16 @@ return function(S, theme, draw)
     end
     local weight = 700
     local content
-    if icon_only then
+    local shown, runs = spec.label, nil
+    if spec.use_underline and type(spec.label) == "string" then
+      runs = require("lib.kit.archetypes.press").mnemonic(spec.label)
+      local plain = {}
+      for _, run in ipairs(runs) do plain[#plain + 1] = type(run) == "table" and run.text or run end
+      shown = table.concat(plain)
+    end
+    if spec.child then
+      content = ui.Item { width = spec.width, height = function() return height(t) end, spec.child }
+    elseif icon_only then
       local glyph = math.max(16, math.min(24, math.floor(height(t) * 0.5)))
       content = draw.icon(spec.icon, glyph, ink, { anchors = { center_in = true } })
     else
@@ -78,9 +90,10 @@ return function(S, theme, draw)
       content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = side,
         right = side,
         before = spec.icon and { draw.icon(spec.icon, 16, ink) } or {},
-        measure = draw.text { text = spec.label or "", font_weight = weight, opacity = 0 },
+        measure = draw.text { text = shown or "", font_weight = weight, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
         label = function(w)
+          if runs then return draw.text { spans = runs, width = w, font_weight = weight, color = ink, elide = "right" } end
           return draw.text { text = spec.label or "", width = w, font_weight = weight, color = ink, elide = "right" }
         end }
     end
@@ -94,10 +107,10 @@ return function(S, theme, draw)
         border_width = edge,
         border_color = function()
           local p = P()
-          if raised and not p.strong then return p.shade:alpha(p.dark and 0.9 or 0.7) end
+          if raised and not p.strong then return fade(p.shade, p.dark and 0.9 or 0.7) end
           return p.border
         end,
-        shadow_color = raised and function() return P().shade:alpha(0.45) end or nil,
+        shadow_color = raised and function() return fade(P().shade, 0.45) end or nil,
         shadow_blur = raised and 2 or nil, shadow_offset_y = raised and function() return t.down and 0 or 1 end or nil,
         behavior = { color = quick() } },
       content = content,
@@ -116,7 +129,7 @@ return function(S, theme, draw)
         color = function()
           local p = P()
           if t.checked then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-          return p.window_fg:alpha(t.hovered and p.wash.raised_hover + 0.05 or p.wash.raised_hover)
+          return fade(p.window_fg, t.hovered and p.wash.raised_hover + 0.05 or p.wash.raised_hover)
         end,
         border_width = function() return P().strong and 1 or 0 end,
         border_color = function() return P().border end,
@@ -126,7 +139,7 @@ return function(S, theme, draw)
         x = function() return ox() + ((t.checked ~= (t.mirrored == true)) and (TW - K - 2) or 2) end,
         color = function() return P().knob end,
         border_width = 1,
-        border_color = function() local p = P() return p.strong and p.window_fg or p.shade:alpha(p.dark and 0.5 or 0.35) end,
+        border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end,
         behavior = { x = draw.spring(420, 40) } },
       badge = ring(t, TH / 2),
     }
@@ -144,10 +157,10 @@ return function(S, theme, draw)
       color = function()
         local p = P()
         if on() then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-        return t.hovered and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+        return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
       end,
       border_width = function() return on() and 0 or 2 end,
-      border_color = function() local p = P() return p.strong and p.window_fg or p.window_fg:alpha(0.3) end,
+      border_color = function() local p = P() return p.strong and p.window_fg or fade(p.window_fg, 0.3) end,
       behavior = { color = quick() } }
     local mark
     if radio then
@@ -187,8 +200,8 @@ return function(S, theme, draw)
       background = ui.Rect { anchors = { fill = true }, radius = R.small,
         color = function()
           local p = P()
-          if t.down then return p.window_fg:alpha(p.wash.active) end
-          return (t.hovered or t.visual_focus) and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+          if t.down then return fade(p.window_fg, p.wash.active) end
+          return (t.hovered or t.visual_focus) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
         end, behavior = { color = quick() } },
       icon = spec.icon and draw.icon(spec.icon, 16, function() return P().popover_fg end,
         { x = 12, anchors = { vertical_center = true } }) or nil,
@@ -223,7 +236,7 @@ return function(S, theme, draw)
     tab_button = tab_button }
 
   function S.Press(t, spec)
-    local draw = DRAW[spec.widget]
+    local look = DRAW[spec.widget]
     if look then return look(t, spec) end
     return button(t, spec)
   end

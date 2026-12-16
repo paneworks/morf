@@ -7,6 +7,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local quick = draw.quick
@@ -36,7 +37,7 @@ return function(S, theme, draw)
           width = across and 4 or 32, height = across and 32 or 4, radius = 2,
           scale = function() return t.active and 1.25 or 1 end,
           opacity = function() return shown() and 1 or 0 end,
-          color = function() local p = P() return t.active and p.accent_bg or p.window_fg:alpha(0.45) end,
+          color = function() local p = P() return t.active and p.accent_bg or fade(p.window_fg, 0.45) end,
           behavior = { opacity = quick(), color = quick(), scale = draw.spring(420, 30) } } },
     }
     for k, v in pairs(extra or {}) do slots[k] = v end
@@ -49,7 +50,7 @@ return function(S, theme, draw)
   S.window_handle = function(t)
     return {
       background = ui.Rect { anchors = { fill = true }, radius = R.large,
-        color = function() local p = P() return p.window_fg:alpha(t.active and p.wash.active or (t.hovered and p.wash.hover or 0)) end,
+        color = function() local p = P() return fade(p.window_fg, t.active and p.wash.active or (t.hovered and p.wash.hover or 0)) end,
         behavior = { color = quick() } },
       drop_indicator = ring(t, R.large),
     }
@@ -72,7 +73,7 @@ return function(S, theme, draw)
         opacity = function() return t.active and 0.45 or 1 end,
         color = function()
           local p = P()
-          return p.window_fg:alpha(t.down and p.wash.checked or (t.hovered and p.wash.raised_hover or p.wash.button))
+          return fade(p.window_fg, t.down and p.wash.checked or (t.hovered and p.wash.raised_hover or p.wash.button))
         end,
         border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end,
         behavior = { color = quick(), opacity = quick() } },
@@ -99,9 +100,9 @@ return function(S, theme, draw)
     return {
       handle = ui.Item {},
       background = ui.Rect { anchors = { fill = true }, radius = R.large,
-        color = function() local p = P() return p.accent_bg:alpha(t.accepting and (p.dark and 0.22 or 0.12) or 0) end,
+        color = function() local p = P() return fade(p.accent_bg, t.accepting and (p.dark and 0.22 or 0.12) or 0) end,
         border_width = 2,
-        border_color = function() local p = P() return t.accepting and p.accent_bg or (p.strong and p.border or p.window_fg:alpha(0.22)) end,
+        border_color = function() local p = P() return t.accepting and p.accent_bg or (p.strong and p.border or fade(p.window_fg, 0.22)) end,
         behavior = { color = quick(), border_color = quick() } },
       content = ui.Item { anchors = { fill = true },
         draw.icon(spec.icon or "upload", 32, function() local p = P() return t.accepting and p.accent or p.dim_fg end,

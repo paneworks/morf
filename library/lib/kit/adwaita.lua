@@ -33,9 +33,7 @@ class("ApplicationWindow", "1.0", "application_window", "done", { archetype = "S
 class("Window", "1.0", "window", "done", { api = "lib.kit.app.window" })
 class("HeaderBar", "1.0", "header_bar", "done", { archetype = "Shell" })
 class("WindowTitle", "1.0", "window_title", "done")
-class("ToolbarView", "1.4", "toolbar_view", "partial", { archetype = "Shell",
-  gaps = { "ToolbarStyle flat, raised and raised border", "revealing the top and bottom bars",
-    "content extending to the edges" } })
+class("ToolbarView", "1.4", "toolbar_view", "done", { archetype = "Shell" })
 class("Bin", "1.0", "bin", "done", { api = "lib.kit.widgets.bin" })
 
 -- Adaptive layout.
@@ -106,8 +104,8 @@ class("ToastOverlay", "1.0", "toast_overlay", "done", { archetype = "Toasts" })
 class("Banner", "1.3", "banner", "done")
 class("StatusPage", "1.0", "status_page", "done")
 class("Spinner", "1.6", "spinner", "done")
-class("SpinnerPaintable", "1.6", "spinner_paintable", "missing", { gaps = { "§13 a spinner as an image" } })
-class("Avatar", "1.0", "avatar", "partial", { gaps = { "§13 colour from the text", "§13 custom image" } })
+class("SpinnerPaintable", "1.6", "spinner_paintable", "done", { api = "lib.kit.widgets.spinner_paintable" })
+class("Avatar", "1.0", "avatar", "done")
 
 -- Buttons.
 class("ButtonContent", "1.0", "button_content", "done")
@@ -152,7 +150,7 @@ enum("ResponseAppearance", "1.2", "response_appearance", "done",
 enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "done", { api = "lib.kit.widgets.tab_view_shortcuts" })
 enum("ToastPriority", "1.0", "toast_priority", "done", { api = "lib.kit.widgets.toast_priorities" })
-enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })
+enum("ToolbarStyle", "1.4", "toolbar_style", "done", { api = "lib.kit.widgets.toolbar_styles" })
 enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "done",
   { api = "lib.kit.archetypes.selection.view_switcher_policies" })
 enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.adaptive.wrap_policies" })

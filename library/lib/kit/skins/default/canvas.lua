@@ -10,6 +10,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick = draw.get, draw.quick
@@ -57,7 +58,7 @@ return function(S, theme, draw)
       local it = s.item()
       if look.stroke then return look.stroke(it, s) end
       if s.selected() then return p.accent_bg end
-      if s.hovered() then return p.window_fg:alpha(0.4) end
+      if s.hovered() then return fade(p.window_fg, 0.4) end
       if it.stroke then return get(it.stroke) end
       local c = tone(it.tone)
       return c and c:mix(p.view_bg, 0.35) or p.border
@@ -152,7 +153,7 @@ return function(S, theme, draw)
       readout = spec.widget == "zoomable_canvas" or spec.widget == "node_graph" or spec.widget == "drawing_board"
     end
     local function grid_ink(a)
-      return function() local p = P() return p.window_fg:alpha(p.strong and a * 3.5 or (p.dark and a * 0.5 or a)) end
+      return function() local p = P() return fade(p.window_fg, p.strong and a * 3.5 or (p.dark and a * 0.5 or a)) end
     end
     return {
       background = ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end },
@@ -193,7 +194,7 @@ return function(S, theme, draw)
       end,
       draft = ui.Item { anchors = { fill = true },
         ui.Path { anchors = { fill = true }, d = function() return canvas.draft_path(t) end,
-          fill_color = function() local p = P() return t.gesture == "draw" and p.accent_bg:alpha(0.08) or p.accent_bg:alpha(0) end,
+          fill_color = function() local p = P() return t.gesture == "draw" and fade(p.accent_bg, 0.08) or fade(p.accent_bg, 0) end,
           stroke_width = 2, stroke_join = "round", stroke_cap = "round", stroke_color = function() return P().accent_bg end,
           visible = function() return t.gesture == "draw" or t.gesture == "draft" end },
         ui.Path { anchors = { fill = true }, d = function() return canvas.pull_path(t, spec) end,
@@ -205,12 +206,12 @@ return function(S, theme, draw)
         width = function() return (select(3, canvas.band_box(t))) end,
         height = function() return (select(4, canvas.band_box(t))) end,
         visible = function() return t.band ~= nil and t.band ~= "" and t.gesture ~= "none" end,
-        color = function() local p = P() return p.accent_bg:alpha(p.dark and 0.18 or 0.12) end,
+        color = function() local p = P() return fade(p.accent_bg, p.dark and 0.18 or 0.12) end,
         border_width = 1, border_color = function() return P().accent_bg end, radius = math.min(2, R.small) },
       crosshair = crosshair and ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside end,
-        ui.Rect { width = 1, height = H, color = function() return P().window_fg:alpha(0.4) end,
+        ui.Rect { width = 1, height = H, color = function() return fade(P().window_fg, 0.4) end,
           x = function() return (t.pointer_x - t.view_x) * t.zoom_x end },
-        ui.Rect { height = 1, width = W, color = function() return P().window_fg:alpha(0.4) end,
+        ui.Rect { height = 1, width = W, color = function() return fade(P().window_fg, 0.4) end,
           y = function() return (t.pointer_y - t.view_y) * t.zoom_y end,
           visible = function() return spec.axes ~= "x" end } } or nil,
       overlay = readout and ui.Rect { anchors = { right = true, bottom = true, margins = 10 }, width = 64, height = 28,
@@ -270,11 +271,11 @@ return function(S, theme, draw)
           border_color = function()
             local p = P()
             if s.selected() then return p.accent_bg end
-            return s.hovered() and p.window_fg:alpha(0.3) or p.border
+            return s.hovered() and fade(p.window_fg, 0.3) or p.border
           end, behavior = { border_color = quick() } }
         -- (A shadow under the card: a soft darker plate a touch lower.)
         ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 2, bottom_margin = -3 }, z = -1, radius = R.large,
-          color = function() local p = P() return p.shade:alpha(p.dark and 0.5 or 0.35) end }, card)
+          color = function() local p = P() return fade(p.shade, p.dark and 0.5 or 0.35) end }, card)
         ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, margins = 1 }, height = HEADER - 1,
           radius = R.large - 1, color = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.78, p.card_bg) end }, card)
         ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, top_margin = HEADER - 1 }, height = 1,
@@ -356,14 +357,14 @@ return function(S, theme, draw)
       background = ui.Rect { anchors = { fill = true },
         color = function() local p = P() return p.dark and p.view_bg or p.accent_fg:mix(p.warning_bg, 0.03) end },
       grid = canvas.grid(t, { kind = "dots", base = 24, lo = 18, hi = 48, stroke_width = 2,
-        stroke_color = function() local p = P() return p.window_fg:alpha(p.strong and 0.4 or (p.dark and 0.08 or 0.14)) end }),
+        stroke_color = function() local p = P() return fade(p.window_fg, p.strong and 0.4 or (p.dark and 0.08 or 0.14)) end }),
       item = function(item, s)
         if item.kind == "note" then
           local function zoom() return math.max(0.0001, s.zoom()) end
           local note = ui.Rect { anchors = { fill = true }, radius = function() return 4 / math.max(1, zoom()) end,
             color = function() local p = P() return draw.canvas_fill(s.item().tone or "warning", p.dark and 0.45 or 0.68, p.accent_fg) end }
           ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 3, bottom_margin = -4, left_margin = 2, right_margin = -2 },
-            z = -1, radius = math.min(4, R.small), color = function() local p = P() return p.shade:alpha(p.dark and 0.6 or 0.45) end }, note)
+            z = -1, radius = math.min(4, R.small), color = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.45) end }, note)
           ui.reparent(draw.text { anchors = { fill = true, margins = 12 }, text = function() return s.item().label or "" end,
             font_size = theme.size.normal, font_weight = 600, wrap = true, vertical_alignment = "top",
             color = function()
@@ -377,7 +378,7 @@ return function(S, theme, draw)
             d = function() local it = s.item() return ("M0 0 H%g V%g H0 Z"):format(it.w or 0, it.h or 0) end,
             fill_color = "transparent", dash = { 8, 6 },
             stroke_width = function() return 1.5 / math.max(0.0001, s.zoom()) end,
-            stroke_color = function() local p = P() return s.selected() and p.accent_bg or p.window_fg:alpha(0.45) end }, frame)
+            stroke_color = function() local p = P() return s.selected() and p.accent_bg or fade(p.window_fg, 0.45) end }, frame)
           ui.reparent(draw.text { x = 0, y = -26, height = 22, width = function() return s.item().w or 100 end,
             text = function() return s.item().label or "" end, font_size = theme.size.small, font_weight = 700,
             color = function() return P().dim_fg end }, frame)
@@ -395,7 +396,7 @@ return function(S, theme, draw)
   function S.diagram(t, spec)
     return {
       grid = canvas.grid(t, { kind = "dots", stroke_width = 2, lo = 14, hi = 40,
-        stroke_color = function() local p = P() return p.window_fg:alpha(p.strong and 0.45 or (p.dark and 0.1 or 0.2)) end }),
+        stroke_color = function() local p = P() return fade(p.window_fg, p.strong and 0.45 or (p.dark and 0.1 or 0.2)) end }),
       item = function(item, s)
         return draw.canvas_item(item, s, { radius = R.small, border = 1.5, label_size = theme.size.normal })
       end,
@@ -432,7 +433,7 @@ return function(S, theme, draw)
           return ui.Item {
             ui.Path { width = w + 1, height = h + 1, d = d, fill_color = "transparent", stroke_join = "round",
               stroke_cap = "round", stroke_width = function() return ((s.item().width or 4) + 2) / z() end,
-              stroke_color = function() local p = P() return p.window_fg:alpha(p.dark and 0.3 or 0.16) end },
+              stroke_color = function() local p = P() return fade(p.window_fg, p.dark and 0.3 or 0.16) end },
             ui.Path { width = w + 1, height = h + 1, d = d, fill_color = "transparent", stroke_join = "round",
               stroke_cap = "round", stroke_width = function() return (s.item().width or 4) / z() end,
               stroke_color = function() local p = P() return p.dark and p.card_bg or p.view_bg end } }
@@ -475,7 +476,7 @@ return function(S, theme, draw)
             end, font_size = theme.size.small, font_weight = 700, color = function() return P().window_fg end } },
         -- Where the data comes from.
         spec.attribution and ui.Rect { anchors = { right = true, bottom = true, margins = 8 }, height = 24, width = 136,
-          radius = math.min(12, R.large), color = function() return P().view_bg:alpha(0.85) end,
+          radius = math.min(12, R.large), color = function() return fade(P().view_bg, 0.85) end,
           draw.text { anchors = { fill = true }, text = spec.attribution, font_size = theme.size.small,
             horizontal_alignment = "center", vertical_alignment = "center", color = function() return P().dim_fg end } }
           or nil },
@@ -518,7 +519,7 @@ return function(S, theme, draw)
         ui.Path { x = function() local x = board_box() return (-x) - ((-x) % (CHECK * 2)) end,
           y = function() local _, y = board_box() return (-y) - ((-y) % (CHECK * 2)) end,
           width = function() return (t.width or 0) + CHECK * 4 end, height = function() return (t.height or 0) + CHECK * 4 end,
-          d = checker_d, fill_color = function() local p = P() return p.window_fg:alpha(0.08) end } },
+          d = checker_d, fill_color = function() local p = P() return fade(p.window_fg, 0.08) end } },
       item = function(item, s)
         local box = ui.Rect { anchors = { fill = true }, color = "transparent",
           radius = function() return (item.shape == "ellipse") and math.min(s.item().w or 0, s.item().h or 0) / 2 or 0 end,
@@ -579,13 +580,13 @@ return function(S, theme, draw)
     return {
       grid = ui.Item { anchors = { fill = true },
         canvas.grid(t, { kind = "columns", base = 60, lo = 60, hi = 200, stroke_width = 1,
-          stroke_color = function() local p = P() return p.window_fg:alpha(p.strong and 0.3 or 0.06) end }),
+          stroke_color = function() local p = P() return fade(p.window_fg, p.strong and 0.3 or 0.06) end }),
         ui.Path { anchors = { fill = true }, fill_color = "transparent", stroke_width = 1,
           d = function()
             local parts = {}
             for i = 1, 3 do parts[#parts + 1] = ("M0 %.1f H%.1f"):format(H() * i / 4, t.width or 0) end
             return table.concat(parts, " ")
-          end, stroke_color = function() local p = P() return p.window_fg:alpha(p.strong and 0.3 or 0.08) end },
+          end, stroke_color = function() local p = P() return fade(p.window_fg, p.strong and 0.3 or 0.08) end },
         draw.text { x = 8, y = function() return H() / 4 - 20 end, height = 18, font_size = theme.size.small,
           text = ("%g%s"):format(lo + (hi - lo) * 0.75, spec.unit and (" " .. spec.unit) or ""), color = function() return P().dim_fg end },
         draw.text { x = 8, y = function() return H() / 2 - 20 end, height = 18, font_size = theme.size.small,
@@ -601,9 +602,9 @@ return function(S, theme, draw)
         x = function() return (select(1, canvas.band_box(t))) end,
         width = function() return (select(3, canvas.band_box(t))) end,
         visible = function() return t.band ~= nil and t.band ~= "" and t.gesture ~= "none" end,
-        color = function() local p = P() return p.accent_bg:alpha(p.dark and 0.2 or 0.12) end },
+        color = function() local p = P() return fade(p.accent_bg, p.dark and 0.2 or 0.12) end },
       crosshair = ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside and value() ~= nil end,
-        ui.Rect { width = 1, height = H, x = px, color = function() return P().window_fg:alpha(0.45) end },
+        ui.Rect { width = 1, height = H, x = px, color = function() return fade(P().window_fg, 0.45) end },
         ui.Rect { width = 12, height = 12, radius = math.min(6, R.large), border_width = 2,
           x = function() return px() - 6 end, y = function() return sy(value() or 0) - 6 end,
           color = function() return P().view_bg end, border_color = function() return P().accent_bg end },
@@ -686,7 +687,7 @@ return function(S, theme, draw)
     return {
       background = ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end },
       grid = ui.Item { anchors = { fill = true }, lanes,
-        ruler_lines(function() local p = P() return p.window_fg:alpha(p.strong and 0.3 or 0.06) end) },
+        ruler_lines(function() local p = P() return fade(p.window_fg, p.strong and 0.3 or 0.06) end) },
       content = ui.Item { anchors = { left = true, right = true, top = true }, height = RULER,
         ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end },
         ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = function() return P().border end },
@@ -729,7 +730,7 @@ return function(S, theme, draw)
       return (board[1] - t.view_x) * t.zoom_x, (board[2] - t.view_y) * t.zoom_y,
         (board[3] - board[1]) * t.zoom_x, (board[4] - board[2]) * t.zoom_y
     end
-    local function ink(a) return function() local p = P() return p.window_fg:alpha(p.strong and a * 3 or (p.dark and a * 0.55 or a)) end end
+    local function ink(a) return function() local p = P() return fade(p.window_fg, p.strong and a * 3 or (p.dark and a * 0.55 or a)) end end
     return {
       background = ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end },
       grid = ui.Item { x = function() return (box()) end, y = function() local _, y = box() return y end,

@@ -136,6 +136,7 @@ function M.toggle(spec)
   local out = {}
   for k, v in pairs(spec or {}) do out[k] = v end
   out.icon = out.icon or out.icon_name
+  out.label = out.label or ""
   return out
 end
 

@@ -9,6 +9,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick = draw.get, draw.quick
@@ -44,14 +45,14 @@ return function(S, theme, draw)
   local function wash(t)
     return function()
       local p = P()
-      if t.down then return p.window_fg:alpha(p.wash.active) end
-      return t.hovered and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+      if t.down then return fade(p.window_fg, p.wash.active) end
+      return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
     end
   end
   local function ring(t, radius, H)
     return ui.Rect { width = function() return t.width end, height = H, radius = radius, color = "transparent", z = 5,
       border_width = function() return t.visual_focus and 2 or 0 end,
-      border_color = function() local p = P() return p.strong and p.focus or p.focus:alpha(0.6) end }
+      border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end }
   end
   local function chevron(t, H, size, props)
     props = props or {}

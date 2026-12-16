@@ -7,7 +7,6 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 local FIT = { contain = "preserve_aspect_fit", cover = "preserve_aspect_crop", fill = "stretch" }
-local TONES = { "accent_bg", "success_bg", "warning_bg", "error_bg", "info_bg", "extra_bg" }
 -- An icon's colour classes, as a label's.
 local TONE = { dim = "dim_fg", accent = "accent", success = "success", warning = "warning", error = "error" }
 
@@ -45,6 +44,7 @@ local function arc(cx, cy, r, from, sweep)
 end
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get = draw.get
@@ -76,8 +76,16 @@ return function(S, theme, draw)
 
   --- GtkImage / GtkPicture: `icon` (a symbolic name) at `pixel_size` (16)
   --- in `color`, or `source` (a file) fitted by `fit` ("cover", "contain",
-  --- "fill") with `radius`; `alt` its words to a screen reader.
+  --- "fill") with `radius`, or `paintable` (a node drawn as a picture:
+  --- widgets.spinner_paintable); `alt` its words to a screen reader.
   function S.image(spec)
+    if spec.paintable then
+      local node = ui.Item(place(spec, { width = spec.pixel_size or 16, height = spec.pixel_size or 16,
+        accessible_role = "image", accessible_name = spec.alt }))
+      spec.paintable.anchors = { center_in = true }
+      ui.reparent(spec.paintable, node)
+      return node
+    end
     if spec.icon then
       local size = spec.pixel_size or spec.size or 16
       local color = spec.color
@@ -96,34 +104,63 @@ return function(S, theme, draw)
     return node
   end
 
-  -- Initials for a name: the first letters of its first two words.
-  local function initials(name)
-    local out = {}
-    for word in tostring(name or "?"):gmatch("%S+") do
-      out[#out + 1] = utf8.char(utf8.codepoint(word, 1))
-      if #out == 2 then break end
+  -- AdwAvatar's colours, by class: the gradient's two stops and the ink.
+  local AVATAR = {
+    { "#83b6ec", "#337fdc", "#cfe1f5" }, { "#7ad9f1", "#0f9ac8", "#caeaf2" }, { "#8de6b1", "#29ae74", "#cef8d8" },
+    { "#b5e98a", "#6ab85b", "#e6f9d7" }, { "#f8e359", "#d29d09", "#f9f4e1" }, { "#ffcb62", "#d68400", "#ffead1" },
+    { "#ffa95a", "#ed5b00", "#ffe5c5" }, { "#f78773", "#e62d42", "#f8d2ce" }, { "#e973ab", "#e33b6a", "#fac7de" },
+    { "#cb78d4", "#9945b5", "#e7c2e8" }, { "#9e91e8", "#7a59ca", "#d5d2f5" }, { "#e3cf9c", "#b08952", "#f2eade" },
+    { "#be916d", "#785336", "#e5d6ca" }, { "#c0bfbc", "#6e6d71", "#d8d7d3" },
+  }
+  draw.avatar_colors = AVATAR
+
+  --- The colour class AdwAvatar gives `text`: g_str_hash (djb2 over signed
+  --- bytes) modulo the fourteen classes, from 1.
+  function draw.avatar_color(text)
+    local h = 5381
+    for i = 1, #text do
+      local c = text:byte(i)
+      if c >= 128 then c = c - 256 end
+      h = (h * 33 + c) % 4294967296
     end
+    return h % #AVATAR + 1
+  end
+
+  --- AdwAvatar's initials: the first letter, and the one after the last space.
+  function draw.initials(name)
+    local text = (tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if text == "" then return "" end
+    local out = { utf8.char(utf8.codepoint(text, 1)) }
+    local last = text:match(".* ()")
+    if last and last <= #text then out[2] = utf8.char(utf8.codepoint(text, last)) end
     return table.concat(out):upper()
   end
 
-  --- AdwAvatar: `text` (the name: its initials on a tone of its own),
-  --- `size` (32), `source` (a picture instead), `show_initials` (true).
+  --- AdwAvatar: `text` (the name: its initials, on the gradient AdwAvatar
+  --- hashes from it), `size` (32), `show_initials` (true), `icon_name`
+  --- (drawn without initials; "person"), `custom_image` (a picture file or
+  --- a node over both; `source` the same).
   function S.avatar(spec)
     local size = spec.size or 32
     local function name() return tostring(get(spec.text) or "") end
-    local function tone()
-      local sum, n = 0, name()
-      for i = 1, #n do sum = sum + n:byte(i) * i end
-      return P()[TONES[sum % #TONES + 1]]
-    end
+    local function colors() return AVATAR[draw.avatar_color(name())] end
     local node = ui.Rect(place(spec, { width = size, height = size, radius = size / 2, clip = true,
-      color = function() return tone():mix(P().view_bg, P().dark and 0.2 or 0.35) end }))
-    if spec.show_initials ~= false then
-      ui.reparent(draw.text { anchors = { center_in = true }, text = function() return initials(name()) end,
-        font_size = math.floor(size * 0.4), font_weight = 700, color = function() return P().accent_fg end }, node)
+      gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
+    local function shown()
+      if get(spec.show_initials) == false then return "" end
+      return draw.initials(name())
     end
-    if spec.source then
-      ui.reparent(ui.Image { anchors = { fill = true }, source = spec.source, fill_mode = "preserve_aspect_crop" }, node)
+    ui.reparent(draw.text { anchors = { center_in = true }, text = shown, visible = function() return shown() ~= "" end,
+      font_size = math.floor(size * 0.4), font_weight = 700, color = function() return colors()[3] end }, node)
+    ui.reparent(draw.icon(spec.icon_name or "person", math.floor(size / 2), function() return colors()[3] end,
+      { anchors = { center_in = true }, visible = function() return shown() == "" end }), node)
+    local image = spec.custom_image or spec.source
+    if type(image) == "userdata" or (type(image) == "table" and image.id ~= nil) then
+      image.anchors = { fill = true }
+      ui.reparent(image, node)
+    elseif image then
+      ui.reparent(ui.Image { anchors = { fill = true }, source = image, fill_mode = "preserve_aspect_crop",
+        visible = function() return (get(image) or "") ~= "" end }, node)
     end
     node.accessible_role, node.accessible_name = "image", spec.accessible_name or name
     return node
@@ -206,18 +243,21 @@ return function(S, theme, draw)
     return ui.Rect(place(spec, { width = vertical and 1 or nil, height = vertical and nil or 1,
       anchors = spec.anchors or (not sized and (vertical and { top = true, bottom = true } or { left = true, right = true })) or nil,
       color = function()
-        if press.has(spec, "spacer") then return P().border:alpha(0) end
+        if press.has(spec, "spacer") then return fade(P().border, 0) end
         return P().border
       end }))
   end
 
-  --- AdwStatusPage: an `icon_name` large and dim, `title`, `description`,
+  --- AdwStatusPage: an `icon_name` large and dim (or `paintable`, a node in
+  --- its place), `title`, `description`,
   --- and a child below; `compact` smaller, for a sidebar or a popover.
   function S.status_page(spec)
     local compact = press.has(spec, "compact")
     local column = { anchors = { center_in = true }, gap = compact and 6 or 12, align = "center" }
-    if spec.icon_name then
-      column[#column + 1] = draw.icon(spec.icon_name, compact and 32 or 96, function() return P().window_fg:alpha(0.55) end)
+    if spec.paintable then
+      column[#column + 1] = spec.paintable
+    elseif spec.icon_name then
+      column[#column + 1] = draw.icon(spec.icon_name, compact and 32 or 96, function() return fade(P().window_fg, 0.55) end)
     end
     local width = spec.width and function() return math.max(1, (get(spec.width) or 0) - 48) end or 360
     if spec.title then
@@ -244,7 +284,7 @@ return function(S, theme, draw)
       local width = math.max(h + 2, utf8.len(key) * 8 + 14)
       row[#row + 1] = ui.Item { width = width, height = h,
         ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
-          border_width = 1, border_color = function() local p = P() return p.strong and p.border or p.window_fg:alpha(0.12) end },
+          border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
         draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1, font_weight = 700,
           color = function() return P().dim_fg end } }
     end

@@ -13,6 +13,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get = draw.get
@@ -93,7 +94,7 @@ return function(S, theme, draw)
 
   -- ----------------------------------------------------------- grounds --
 
-  local function hairline() local p = P() return p.strong and p.border or p.shade:alpha(p.dark and 0.9 or 0.55) end
+  local function hairline() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 0.9 or 0.55) end
   local function edge() return P().strong and 2 or 1 end
   local function raised() return P().popover_bg end
   --- A shadow `depth` (1 a menu, 2 a dialog, 3 a palette) under a ground.
@@ -152,7 +153,7 @@ return function(S, theme, draw)
   local function none() return ui.Item {} end
   local function handle()
     return ui.Rect { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 36, height = 4,
-      radius = 2, z = 5, color = function() local p = P() return p.window_fg:alpha(p.strong and 0.8 or 0.24) end }
+      radius = 2, z = 5, color = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
   end
 
   -- ------------------------------------------------------------- looks --
@@ -161,31 +162,36 @@ return function(S, theme, draw)
 
   -- A popover menu from a button wears the beak; one from the pointer or
   -- a bar (`has_arrow = false`) does not.
+  local POP, ALERT, TIP = R.popover or R.large, R.alert or R.window, R.tooltip or R.small
   function LOOK.popover_menu(t, spec)
-    if spec.has_arrow == false then return { background = ground { corners = R.large } } end
-    return { background = beaked(t, { radius = R.large }) }
+    if spec.has_arrow == false then return { background = ground { corners = POP } } end
+    return { background = beaked(t, { radius = POP }) }
   end
   function LOOK.popover_menu_bar()
     -- Hung from the bar: square where it meets it.
-    return { background = ground { corners = { R.small / 2, R.small / 2, R.large, R.large } } }
+    return { background = ground { corners = { R.small / 2, R.small / 2, POP, POP } } }
   end
   function LOOK.dropdown() return { background = ground { corners = R.medium } } end
   function LOOK.popover(t, spec)
-    if spec.has_arrow == false then return { background = ground { corners = R.large } } end
-    return { background = beaked(t, { radius = R.large }) }
+    if spec.has_arrow == false then return { background = ground { corners = POP } } end
+    return { background = beaked(t, { radius = POP }) }
   end
   function LOOK.tooltip()
-    return { background = ui.Rect { anchors = { fill = true }, radius = R.small,
-      color = function() local p = P() return p.strong and p.window_fg or shade(0.82) end } }
+    return { background = ui.Rect { anchors = { fill = true }, radius = TIP,
+      border_width = function() return P().tooltip_bg and 1 or 0 end,
+      border_color = function() return P().tooltip_border or "transparent" end,
+      color = function() local p = P() return p.tooltip_bg or (p.strong and p.window_fg or shade(0.82)) end } }
   end
 
   -- Dialogs, on the dialog's ground; square at the foot as a bottom sheet.
-  local function dialog(t)
-    local foot = function() return t.presented == "bottom_sheet" and 0 or R.window end
-    return { background = ground { corners = { R.window, R.window, foot, foot }, depth = 2,
+  local function dialog(t, _, radius)
+    radius = radius or R.window
+    local foot = function() return t.presented == "bottom_sheet" and 0 or radius end
+    return { background = ground { corners = { radius, radius, foot, foot }, depth = 2,
       color = function() return P().dialog_bg end } }
   end
-  LOOK.dialog, LOOK.alert_dialog, LOOK.about_dialog = dialog, dialog, dialog
+  LOOK.dialog, LOOK.about_dialog = dialog, dialog
+  function LOOK.alert_dialog(t, spec) return dialog(t, spec, ALERT) end
   LOOK.preferences_dialog, LOOK.shortcuts_dialog = dialog, dialog
 
   -- AdwBottomSheet: flush with the bottom, a drag handle at its top.
@@ -197,7 +203,7 @@ return function(S, theme, draw)
   function LOOK.toast(t)
     return { background = ui.Rect { anchors = { fill = true },
       radius = function() return (t.height or 0) / 2 end,
-      color = function() local p = P() return p.strong and p.window_fg or shade(0.84) end } }
+      color = function() local p = P() return p.toast_bg or (p.strong and p.window_fg or shade(0.84)) end } }
   end
   -- A desktop notification: a raised card.
   function LOOK.notification() return { background = ground { corners = R.large, depth = 2 } } end
@@ -212,6 +218,6 @@ return function(S, theme, draw)
 
   --- Any other popup: the popover's ground.
   function S.Popup()
-    return { dim = none(), background = ground { corners = R.large } }
+    return { dim = none(), background = ground { corners = POP } }
   end
 end

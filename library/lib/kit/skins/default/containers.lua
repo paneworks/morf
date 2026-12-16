@@ -13,6 +13,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local press = require("lib.kit.archetypes.press")
@@ -29,14 +30,14 @@ return function(S, theme, draw)
   end
 
   --- The ink at the alpha the palette gives a state layer.
-  function draw.wash(kind) return function() local p = P() return p.window_fg:alpha(p.wash[kind]) end end
+  function draw.wash(kind) return function() local p = P() return fade(p.window_fg, p.wash[kind]) end end
 
   --- The keyboard's ring: 2 px of the focus tone just inside the edge,
   --- built the first time the control is reached (most never are).
   function draw.ring(t, radius)
     return function()
       return ui.Rect { anchors = { fill = true }, z = 50, color = "transparent", radius = radius,
-        border_width = 2, border_color = function() local p = P() return p.strong and p.focus or p.focus:alpha(0.6) end,
+        border_width = 2, border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end,
         visible = function() return t.visual_focus end }
     end
   end
@@ -51,7 +52,7 @@ return function(S, theme, draw)
     view = function(props) props.color = props.color or function() return P().view_bg end end,
     osd = function(props)
       props.radius = props.radius or R.large
-      props.color = props.color or function() local p = P() return p.strong and p.window_fg or p.shade:alpha(0.82) end
+      props.color = props.color or function() local p = P() return p.strong and p.window_fg or fade(p.shade, 0.82) end
     end,
   }
   GROUND.boxed_list = GROUND.card

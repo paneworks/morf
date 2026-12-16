@@ -455,6 +455,21 @@ app in `examples/apps/adwaita` mirrors the pages of the Adwaita Demo
 - A side-by-side check by eye against the Adwaita Demo. Differences are
   written down here, not chased pixel by pixel.
 
+**Differences seen.** `examples/apps/adwaita/tests/gallery_spec.lua`
+draws the 18 pages in each of the three schemes. Compared by eye against
+the Adwaita Demo, these differences remain:
+- Scrollbars are always drawn as a thin line. GTK's overlay scrollbars
+  show only while the pointer moves over the page or it scrolls.
+- The `sidebar` composite keeps the kit's look: the chosen item's icon
+  takes the accent, and the other labels are dimmed. AdwSidebar draws
+  both in the ink and marks the chosen row by its ground alone.
+- A card that holds a split view shows square corners, because the
+  view's grounds are drawn over the card's rounding. GTK clips the view
+  to the card.
+- The gallery's pages are this kit's widgets laid out after the demo's
+  pages, not ports of its UI files. Spacing inside a page comes from
+  morf's layout, not GtkBox's.
+
 ## 14. Themes downstream
 
 The contract's `M.stage` makes every kit implement each entry at or below
@@ -515,3 +530,4 @@ parallel with 4–6.
 | 10 | `popup.rs` presentation (auto picks a bottom sheet at 450 by 360 sp, as `adw-dialog.c`), `can_close` with `close_attempt`; `alert.rs` responses (appearance, enabled, default and close response, Return and Escape); `archetypes/dialog.lua`: alert dialog with `choose` and an extra child, the persistent bottom sheet (modal scrim, drag handle, bottom bar, swipes, can_open and can_close), `show_about_dialog` and `show_about_dialog_from_appdata` (metainfo read by pattern in Lua, open question 3); preferences dialog search, subpages and toasts; about dialog with Adw's full field set and its What's New and Troubleshooting pages | 88 done, 17 partial, 3 missing |
 | 11 | The row frame (prefixes and suffixes, title and subtitle line limits, markup, a selectable subtitle, title and subtitle setters) and `preferences_row` on it; action row's activatable widget; combo row's `use_subtitle`, `enable_search` and label function; `range.rs` climb rate, `numeric`, `update_policy` and typed values, the spin button's value editable and its steppers repeating; `text_field.rs` apply state and the entry row's apply button, input purpose, prefixes and suffixes; `disclosure.rs` `enable_expansion` and the expander row's switch, prefixes, suffixes and `add_row`; separate rows in a preferences group | 98 done, 8 partial, 2 missing |
 | 12 | `split.rs` (SplitButton: Left and Right between the halves, mirrored; Alt+Down and the arrow's direction open the menu; Escape shuts it; direction sets the arrow and placement) and the split button on it with tooltips; button content `use_underline` (`press.mnemonic`) and `can_shrink`; toggle group by name (`toggles`, `active_name`, `on_active_changed`), `homogeneous`, `can_shrink`, icon with label, tooltips, disabled toggles, `widgets.toggle`; tooltips hide on a press or another popup until the pointer leaves | 102 done, 5 partial, 1 missing |
+| 13 | `lib.kit.skins.adwaita`: libadwaita 1.10's palettes with translucent inks, Oklab standalone tones, radii, type scale and heights, and `blend = "srgb"`. The default kit gained `tokens`, `extend` and `draw.fade`. Also in this item: the avatar's colour classes, initials and custom image; `spinner_paintable` and a `paintable` on image and status page; a button's `use_underline` and `child`; and the toolbar view's bar styles, reveals and content extension (`bars.rs`). The gallery app in `examples/apps/adwaita` has snapshot specs in light, dark and high contrast. Fixed on the way: switches and check buttons were drawn as plain buttons; entry text did not follow the palette; rows of a preferences group overlapped; the settings drawer was broken; untitled sidebar sections had headers | 106 done, 2 partial, 0 missing |

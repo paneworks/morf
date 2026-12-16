@@ -1965,6 +1965,34 @@ ui.Rect {
 }
 ```
 
+`make` also takes `tokens` (a tokens table in place of the default one; its
+`finish(palette, accent_bg, style)` derives what the palette leaves out)
+and `extend` (skin files run after the default ones, each
+`function(S, theme, draw)`). A skin fades a palette colour with
+`draw.fade(color, a)`, which scales the colour's own alpha, so a palette
+may hold translucent inks.
+
+`lib.kit.skins.adwaita` is such a kit, with libadwaita 1.10's stylesheet
+values as its tokens:
+
+- the light, dark and high-contrast palettes, with translucent inks;
+- the standalone accent and status tones, derived in Oklab;
+- the radii: 9 for buttons and entries, 12 for cards, 15 for windows and
+  popovers, 18 for alerts;
+- the type scale from an 11 pt body;
+- control, header bar and row heights of 34, 47 and 50 px.
+
+Its `blend = "srgb"`, which `lib.kit.app` windows take, mixes those inks
+as GTK does. `morf check --kit library/lib/kit/skins/adwaita/check.lua`
+checks it, and `examples/apps/adwaita` is a gallery after the Adwaita
+Demo.
+
+An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
+gradients, picked by a hash of the name) and shows the initials. Without
+them it shows `icon_name`, and `custom_image` (a file or a node) replaces
+both. `image` and `status_page` take a `paintable` node in place of an
+icon; `widgets.spinner_paintable { size }` is a spinner made for one.
+
 ### Accessibility
 
 A screen reader is told a tree of the shown nodes that mean something:
@@ -2703,7 +2731,10 @@ local node = press.make("button", { label = "Apply", variant = "suggested", on_c
 ```
 
 `caption` lays a button's legend out between its adornments; `fade` dims
-a disabled press whole, caption, icon and ground together.
+a disabled press whole, caption, icon and ground together. A button's
+`use_underline` underlines the letter after an underscore (`mnemonic`
+splits a label into those runs), and its `child` (a `button_content`,
+say) stands in for its icon and label.
 
 #### Range (GtkRange)
 
@@ -3108,7 +3139,13 @@ on the other side; under the first breakpoint the sidebar becomes a
 drawer over the content with a scrim (Escape or a press outside shuts
 it) and the bottom bar takes its place; under the last the inspector
 hides. F9 and Ctrl+B toggle the sidebar, F6 and Shift+F6 move between
-the regions. The regions are landmarks: navigation, main and
+the regions. A toolbar view's bars (`header_bar` and `toolbar_top` at the
+top, `toolbar_bottom` at the bottom) take `top_bar_style` and
+`bottom_bar_style` (AdwToolbarStyle: "flat", its default, "raised",
+"raised_border"), slide away with `reveal_top_bars` and
+`reveal_bottom_bars` false (`app.reveal_top_bars(on)`), and the content
+runs under them with `extend_content_to_top_edge` and
+`extend_content_to_bottom_edge`. The regions are landmarks: navigation, main and
 complementary to a screen reader. The skin draws `background` and may
 decorate `sidebar`'s edge; the parts are the configuration's.
 
@@ -3639,16 +3676,22 @@ local node, side = composites.sidebar {
   },
   current = "inbox",                     -- a key, or a binding
   on_changed = function(key, item) end,
+  mode = "sidebar",                      -- or "page": rows that activate, nothing kept chosen
+  on_activated = function(key, item) end,
   collapsed = false,                     -- icon-only; a binding, or the toggle's
   on_collapsed = function(collapsed) end,
 }
 side.select("sent") ; side.collapse(true) ; side.current() ; side.expanded(2)
 ```
 
-Each section is an `expander` (a Disclosure: a press,
-Space or Return folds it, Left and Right close and open) holding a
+Each titled section is an `expander` (a Disclosure: a press,
+Space or Return folds it, Left and Right close and open; an untitled
+one, as AdwSidebarSection's, has no header and stays open) holding a
 `sidebar_list` (a Selection: the arrows walk it, typing jumps, a press
-chooses). An item is its icon, label and badge. The toggle at the top
+chooses). An item is its icon, label and badge; `enabled = false` dims
+it past choosing, `visible = false` leaves it out. Which item is chosen,
+and the arrows' walk across the sections, are morf-kit's Sidebar
+archetype's (sidebar.rs). The toggle at the top
 folds the whole sidebar to its icons -- one list of every item -- and
 back, the width easing
 between. Ids: `<id>-toggle`, `<id>-section-<s>`, `<id>-list-<s>`,

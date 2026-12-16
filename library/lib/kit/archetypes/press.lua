@@ -8,7 +8,10 @@
 --     local node = press.make("button", { label = "Apply", variant = "suggested", on_clicked = apply })
 --
 -- `caption` lays a button's legend out between its adornments; `fade` dims
--- a disabled press whole, caption, icon and ground together.
+-- a disabled press whole, caption, icon and ground together. A button's
+-- `use_underline` underlines the letter after an underscore (`mnemonic`
+-- splits a label into those runs), and its `child` (a `button_content`,
+-- say) stands in for its icon and label.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 

@@ -80,6 +80,15 @@ function M.show_about_dialog_from_appdata(root, path, version, fields)
   return require("lib.kit.archetypes.dialog").show_about_dialog_from_appdata(root, path, version, fields)
 end
 
+--- AdwSpinnerPaintable: the theme's spinner as a picture, for wherever an
+--- image goes (a status page's or an image's `paintable`, a button's
+--- child): `size` (16), `active`, `color`.
+function M.spinner_paintable(spec)
+  spec = spec or {}
+  return skin.draw("spinner", { id = spec.id, size = spec.size or spec.pixel_size or 16, active = spec.active,
+    color = spec.color, accessible_name = spec.accessible_name })
+end
+
 --- AdwTabPage, for a tab view's `tabs` and `append`; AdwTabViewShortcuts' names.
 function M.tab_page(spec) return require("lib.kit.archetypes.tabs").tab_page(spec) end
 M.tab_view_shortcuts = require("lib.kit.archetypes.tabs").shortcuts
@@ -88,6 +97,8 @@ M.tab_view_shortcuts = require("lib.kit.archetypes.tabs").shortcuts
 --- AdwBannerButtonStyle's values.
 function M.toast(spec) return require("lib.kit.composites.toast_overlay").toast(spec) end
 M.toast_priorities = { "normal", "high" }
+--- AdwToolbarStyle: a toolbar view's `top_bar_style` and `bottom_bar_style`.
+M.toolbar_styles = { "flat", "raised", "raised_border" }
 M.banner_button_styles = { "default", "suggested" }
 
 --- AdwSidebarItem and AdwSidebarSection, by Adw's names, for

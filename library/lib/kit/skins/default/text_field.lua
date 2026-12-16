@@ -9,6 +9,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get, quick = draw.get, draw.quick
@@ -34,8 +35,8 @@ return function(S, theme, draw)
       height = function() return math.max(0, (t.height or 0) - foot(spec)) end,
       color = o.color or function()
         local p = P()
-        if bad(t) then return p.error_bg:alpha(0.1) end
-        return p.window_fg:alpha((t.hovered and not t.focused) and (p.dark and 0.11 or 0.1) or (p.dark and 0.08 or 0.07))
+        if bad(t) then return fade(p.error_bg, 0.1) end
+        return fade(p.window_fg, (t.hovered and not t.focused) and (p.dark and 0.11 or 0.1) or (p.dark and 0.08 or 0.07))
       end,
       border_width = o.edge and function() return P().strong and 2 or 1 end or function() return P().strong and 1 or 0 end,
       border_color = o.edge or function() return P().border end,
@@ -51,7 +52,7 @@ return function(S, theme, draw)
       border_color = function()
         local p = P()
         if bad(t) then return p.error_bg end
-        return p.strong and p.accent_bg or p.focus:alpha(0.6)
+        return p.strong and p.accent_bg or fade(p.focus, 0.6)
       end,
       opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
       scale = function() return (t.focused or bad(t)) and 1 or 1.04 end,
@@ -150,7 +151,7 @@ return function(S, theme, draw)
   function LOOK.text_view(t, spec)
     local s = { error = ring(t, spec, R.medium), placeholder = title(t, spec, true), counter = supporting(t, spec) }
     s.background = well(t, spec, { radius = R.medium, color = function() return P().view_bg end,
-      edge = function() local p = P() return p.strong and p.border or p.shade:alpha(p.dark and 1 or 0.9) end })
+      edge = function() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 1 or 0.9) end })
     s.content = ui.Path { anchors = { right = true, bottom = true, right_margin = 4, bottom_margin = FOOT + 4 },
       width = 10, height = 10, view_box = { 0, 0, 10, 10 }, d = "M9 2 L2 9 M9 6 L6 9", fill_color = "transparent",
       stroke_width = 1.2, stroke_cap = "round", stroke_color = function() return P().dim_fg end }
@@ -168,7 +169,7 @@ return function(S, theme, draw)
       background = well(t, spec, { color = function()
         local p = P()
         if t.focused then return p.view_bg end
-        return p.window_fg:alpha(t.hovered and p.wash.hover or 0)
+        return fade(p.window_fg, t.hovered and p.wash.hover or 0)
       end }),
       error = ring(t, spec),
       trailing = spec.icon and draw.icon(spec.icon, 16, function() return P().dim_fg end,
@@ -191,7 +192,7 @@ return function(S, theme, draw)
       placeholder = title(t, spec), error = ring(t, spec, R.large),
       trailing = spec.icon and ui.Rect { anchors = { right = true, right_margin = 12, vertical_center = true },
         width = 30, height = 30, radius = 15,
-        color = function() local p = P() return t.focused and p.accent_bg or p.window_fg:alpha(0) end,
+        color = function() local p = P() return t.focused and p.accent_bg or fade(p.window_fg, 0) end,
         behavior = { color = quick() },
         draw.icon(spec.icon, 18, function() local p = P() return t.focused and p.accent_fg or p.dim_fg end,
           { anchors = { center_in = true } }) } or nil,
@@ -211,7 +212,7 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           if bad(t) then return p.error_bg end
-          return p.strong and p.accent_bg or p.focus:alpha(0.6)
+          return p.strong and p.accent_bg or fade(p.focus, 0.6)
         end,
         opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
         behavior = { opacity = quick() } },
@@ -220,7 +221,7 @@ return function(S, theme, draw)
       slots.background = ui.Rect { anchors = { fill = true }, radius = R.small,
         color = function()
           local p = P()
-          return bad(t) and p.error_bg:alpha(0.12) or p.window_fg:alpha(p.dark and 0.08 or 0.07)
+          return bad(t) and fade(p.error_bg, 0.12) or fade(p.window_fg, p.dark and 0.08 or 0.07)
         end,
         border_width = function() return P().strong and 1 or 0 end,
         border_color = function() return P().border end }

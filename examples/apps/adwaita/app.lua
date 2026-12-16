@@ -1,0 +1,106 @@
+-- Adwaita: a gallery of the widget kit's libadwaita widgets drawn by the
+-- adwaita kit (lib.kit.skins.adwaita), page for page after libadwaita's
+-- own demo (adwaita-1-demo) -- the proof of ADWAITA_PLAN.md §13.
+--
+--     morf app examples/apps/adwaita/app.lua
+--     MORF_KIT_VARIANT=dark morf app examples/apps/adwaita/app.lua
+--
+-- A sidebar of pages beside the page; narrow, the sidebar is a drawer the
+-- header's button opens. The header's menu picks light, dark or high
+-- contrast, and the kit follows the desktop's preference otherwise.
+local morf = require("morf")
+local ui = require("morf.ui")
+local app = require("lib.kit.app")
+if type(package.loaded.kit) ~= "table" then
+  local variant = morf.env("MORF_KIT_VARIANT")
+  if variant == false or variant == "" then variant = nil end
+  package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = variant }
+end
+app.kit()
+local style = require("lib.kit.style")
+local composites = require("lib.kit.composites")
+local widgets = require("lib.kit.widgets")
+local pages = require("pages")
+
+local SIDEBAR, HEADER = 240, 47
+local state = morf.state { page = "welcome" }
+local area = morf.state { width = 980, height = 600 }
+
+local NAMES, ORDER, ITEMS = {}, {}, {}
+for _, p in ipairs(pages.PAGES) do
+  NAMES[p.key] = p.title
+  ORDER[#ORDER + 1] = p.key
+  ITEMS[#ITEMS + 1] = { key = p.key, label = p.title, icon = p.icon }
+end
+
+-- A page as the stack holds it: rebuilt when the page area's width moves by
+-- a step, not on every pixel.
+local function holder_of(build)
+  return function()
+    local holder = ui.Item { width = function() return area.width end, height = function() return area.height end }
+    local built, built_w
+    morf.effect("gallery.page." .. tostring(holder), function()
+      local w, h = math.floor(area.width / 16) * 16, area.height
+      if w == built_w and built then return end
+      if built then ui.destroy(built, true) end
+      built_w = w
+      built = build(w, h)
+      ui.reparent(built, holder)
+    end, { owner = holder })
+    return holder
+  end
+end
+
+-- The style the header's menu sets: the desktop's, or one of the kit's.
+local SCHEMES = { { "Follow the system", "default" }, { "Light", "force_light" }, { "Dark", "force_dark" } }
+
+app.application {
+  title = "Adwaita Gallery", app_id = "dev.morf.AdwaitaGallery",
+  width = 1100, height = 760, minimum_width = 360, minimum_height = 480,
+  build = function(win)
+    local function W() return win.width end
+    local function H() return win.height end
+    local layout_node, layout, nav
+    local toggle = widgets.button { id = "gallery-show-pages", width = 34, height = 34, icon = "menu",
+      variant = "flat circular", accessible_name = "Show pages", on_clicked = function() layout.toggle_sidebar() end }
+    local items = {}
+    for _, s in ipairs(SCHEMES) do
+      items[#items + 1] = { label = s[1], on_clicked = function() style.set_color_scheme(s[2]) end }
+    end
+    local scheme = composites.menu_button { id = "gallery-style", icon = "contrast", variant = "flat", width = 34,
+      accessible_name = "Style", items = items }
+    local header = widgets.header_bar { id = "gallery-header", width = W, window = win,
+      title = "Adwaita Gallery", subtitle = function() return NAMES[state.page] end,
+      start = { toggle }, ["end"] = { scheme } }
+    local side = composites.sidebar { id = "gallery-sidebar", width = SIDEBAR,
+      height = function() return H() - HEADER end, sections = { { items = ITEMS } },
+      current = function() return state.page end,
+      on_changed = function(key)
+        state.page = key
+        if nav then nav.go(key) end
+        if layout and layout.t.collapsed then layout.dismiss() end
+      end }
+    local builders = {}
+    for _, p in ipairs(pages.PAGES) do builders[p.key] = holder_of(p.build) end
+    local stack
+    stack, nav = widgets.view_stack { id = "gallery-pages",
+      width = function() return area.width end, height = function() return area.height end,
+      current = "welcome", order = ORDER, pages = builders }
+    layout_node, layout = widgets.overlay_split_view { id = "gallery-layout", width = W, height = H,
+      header_bar = header, header_height = HEADER, sidebar = side, sidebar_width = SIDEBAR, content = stack,
+      breakpoints = { 640, 960 }, title = "Adwaita Gallery", sidebar_name = "Pages", content_name = "Page" }
+    pages.overlay(layout_node)
+    morf.effect("gallery.area", function()
+      area.width = W() - (layout.t.collapsed and 0 or SIDEBAR)
+      area.height = H() - HEADER
+    end, { owner = layout_node })
+    toggle.visible = function() return layout.t.collapsed end
+    -- For tests and scripting: the page shown, and going to one.
+    morf.ipc["gallery-page"] = function(key)
+      if key then state.page = key nav.go(key) end
+      return state.page
+    end
+    morf.ipc["gallery-pages"] = function() return table.concat(ORDER, " ") end
+    return layout_node
+  end,
+}

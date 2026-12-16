@@ -2,7 +2,8 @@
 -- focus and keys (morf-kit's split.rs) and its direction; a button
 -- content's mnemonic and its shrinking; a toggle group chosen by name, its
 -- toggles' icons, labels, tooltips and enabled flags, and toggles as wide
--- as what they show.
+-- as what they show; a switch drawn as one, and an entry's text in the
+-- kit's ink.
 --
 --     morf test --no-dbus library/tests/kit_buttons_spec.lua
 
@@ -36,6 +37,16 @@ local HOST = [[
     icon_name = "save" }
   local shrunk = w.button_content { id = "shrunk", x = 20, y = 260, width = 60, can_shrink = true,
     label = "A label far too long for sixty pixels" }
+  local holder = w.button { id = "holder", x = 400, y = 220, width = 160, accessible_name = "New",
+    child = w.button_content { id = "held", icon_name = "add", label = "New" } }
+  local switch = w.switch { id = "switch", x = 600, y = 20, checked = true }
+  local field, field_input = w.entry { id = "field", x = 600, y = 80, width = 160, height = 34, text = "Ink" }
+  morf.ipc.ink = function()
+    local P = package.loaded.kit.theme.P
+    return tostring(morf.color(field_input.color):hex()) .. " " .. P().window_fg:hex()
+  end
+  local open_node = c.split_button { id = "open", x = 400, y = 300, width = 160, label = "_Open", use_underline = true,
+    items = { { label = "One" } } }
   morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
   morf.ipc.view = function() return view:get() end
   morf.ipc.set_view = function(v) view:set(v) end
@@ -50,7 +61,7 @@ local HOST = [[
     return table.concat(out)
   end
   morf.ipc.focused = function() local n = morf.focus.get() return n and n.id or "none" end
-  return ui.Item { width = 800, height = 600, split_node, up_node, group, narrow, content, shrunk }
+  return ui.Item { width = 800, height = 600, split_node, up_node, group, narrow, content, shrunk, holder, open_node, switch, field }
 ]]
 
 local function load() test.load { source = HOST, size = { 800, 600 } } test.settle(100) end
@@ -107,4 +118,20 @@ test.it("a button content's mnemonic and its shrinking", function()
   test.eq(test.ipc("mnemonic", "_Save"), "[S]ave")
   test.eq(test.ipc("mnemonic", "Save _As__x"), "Save [A]s_x")
   test.truthy(test.get("shrunk").width <= 62, "shrunk to its width: " .. test.get("shrunk").width)
+end)
+
+test.it("a button holds a child in place of its label, and a split button's mnemonic", function()
+  load()
+  local holder, held = test.get("holder"), test.get("held")
+  test.truthy(held.x >= holder.x and held.x + held.width <= holder.x + holder.width, "the child inside the button")
+  test.falsy(test.find { text = "_Open" }, "the underscore is not shown")
+end)
+
+test.it("a switch is drawn as one, and an entry writes in the kit's ink", function()
+  load()
+  local ink, want = test.ipc("ink"):match("(%S+) (%S+)")
+  test.eq(ink, want)
+  local frame, why = test.frame()
+  if not frame then test.note("no GPU: " .. tostring(why)) return end
+  test.eq(frame.pixel(636, 36), "#ffffffff", "the knob, at the end of a checked switch")
 end)

@@ -4,6 +4,7 @@
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
+  local fade = draw.fade
   local P = theme.P
   local R = theme.radius
 
@@ -13,8 +14,8 @@ return function(S, theme, draw)
       background = ui.Rect { anchors = { fill = true }, radius = R.small,
         color = function()
           local p = P()
-          if t.down then return p.window_fg:alpha(p.wash.active) end
-          return t.hovered and p.window_fg:alpha(p.wash.hover) or p.window_fg:alpha(0)
+          if t.down then return fade(p.window_fg, p.wash.active) end
+          return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
         end, behavior = { color = draw.quick() } },
       indicator = draw.ring(t, R.small),
     }
