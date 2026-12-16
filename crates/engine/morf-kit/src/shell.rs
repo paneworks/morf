@@ -9,18 +9,24 @@
 //! width under which the sidebar becomes a drawer; the first breakpoint),
 //! `inspector_below` (under which the inspector hides; the last),
 //! `regions` (the names F6 walks: `{ "sidebar", "content" }`), `width`
-//! (the window's, as it is laid out), `sidebar` (whether there is one).
+//! (the window's, as it is laid out), `sidebar` (whether there is one),
+//! `split` (`"drawer"`: collapsed, the sidebar is a drawer;
+//! `"navigation"`: it and the content are two pages), `sidebar_width`,
+//! `sidebar_width_fraction` with `min_sidebar_width` and
+//! `max_sidebar_width`, `pin_sidebar` (it keeps its place across a
+//! collapse), `show_sidebar`, `show_content`.
 //!
 //! State: `width`, `layout`, `collapsed` (the sidebar is a drawer),
 //! `sidebar_open` (shown: beside the content, or as an open drawer),
 //! `inspector_shown`, `region` (the one F6 last moved to), `bottom_bar`
-//! (narrow: the bottom bar stands in for the sidebar).
+//! (narrow: the bottom bar stands in for the sidebar), `sidebar_width`,
+//! `show_content` (collapsed into pages, the content is the one shown).
 //!
 //! Events: the base's, `"resize"` (width, height), `"toggle_sidebar"`, `"dismiss"`
-//! (an open drawer shuts), `"key"` (F9 and Ctrl+B toggle the sidebar; F6
+//! (an open drawer shuts), `"show_content"` (bool), `"key"` (F9 and Ctrl+B toggle the sidebar; F6
 //! and Shift+F6 cycle the regions; Escape shuts an open drawer).
 //! Signals: `breakpoint` (layout), `collapsed` (bool), `sidebar_toggled`
-//! (open), `region` (name).
+//! (open), `show_content` (bool), `region` (name).
 
 use morf_value::{IpcTable, IpcValue};
 
@@ -44,6 +50,13 @@ pub(crate) struct Shell {
     /// whether the drawer is open.
     shown_wide: bool,
     drawer_open: bool,
+    pages: bool,
+    sidebar_fixed: f64,
+    fraction: Option<f64>,
+    min_sidebar: f64,
+    max_sidebar: f64,
+    pin: bool,
+    show_content: bool,
 }
 
 impl Shell {
@@ -64,7 +77,28 @@ impl Shell {
             has_sidebar: true,
             shown_wide: true,
             drawer_open: false,
+            pages: false,
+            sidebar_fixed: 280.0,
+            fraction: None,
+            min_sidebar: 180.0,
+            max_sidebar: 280.0,
+            pin: false,
+            show_content: false,
         }
+    }
+
+    fn sidebar_width(&self) -> f64 {
+        match self.fraction {
+            Some(f) => {
+                (self.width * f).clamp(self.min_sidebar, self.max_sidebar.max(self.min_sidebar))
+            }
+            None => self.sidebar_fixed,
+        }
+    }
+
+    /// Collapsed into pages with the content shown: what going back leaves.
+    fn on_content_page(&self) -> bool {
+        self.pages && self.collapsed() && self.show_content
     }
 
     fn applies(&self, condition: Option<&Condition>) -> Option<bool> {
@@ -90,7 +124,11 @@ impl Shell {
     fn sidebar_open(&self) -> bool {
         self.has_sidebar
             && if self.collapsed() {
-                self.drawer_open
+                if self.pages {
+                    !self.show_content
+                } else {
+                    self.drawer_open
+                }
             } else {
                 self.shown_wide
             }
@@ -110,7 +148,12 @@ impl Shell {
             ("collapsed".into(), self.collapsed().into()),
             ("sidebar_open".into(), self.sidebar_open().into()),
             ("inspector_shown".into(), self.inspector_shown().into()),
-            ("bottom_bar".into(), self.collapsed().into()),
+            (
+                "bottom_bar".into(),
+                (self.collapsed() && !self.pages).into(),
+            ),
+            ("sidebar_width".into(), self.sidebar_width().into()),
+            ("show_content".into(), self.show_content.into()),
             (
                 "region".into(),
                 self.regions
@@ -125,7 +168,12 @@ impl Shell {
     /// Runs `change` and says what it moved: every field that differs, and
     /// the signals for a new layout, collapse and sidebar.
     fn changing(&mut self, change: impl FnOnce(&mut Self)) -> Effects {
-        let (layout, collapsed, open) = (self.layout(), self.collapsed(), self.sidebar_open());
+        let (layout, collapsed, open, content) = (
+            self.layout(),
+            self.collapsed(),
+            self.sidebar_open(),
+            self.show_content,
+        );
         let before = self.fields();
         change(self);
         let mut effects = Effects::default();
@@ -144,12 +192,17 @@ impl Shell {
         if self.sidebar_open() != open {
             effects.raise("sidebar_toggled", vec![self.sidebar_open().into()]);
         }
+        if self.show_content != content {
+            effects.raise("show_content", vec![self.show_content.into()]);
+        }
         effects
     }
 
     fn toggle(&mut self) -> Effects {
         self.changing(|s| {
-            if s.collapsed() {
+            if s.collapsed() && s.pages {
+                s.show_content = !s.show_content;
+            } else if s.collapsed() {
                 s.drawer_open = !s.drawer_open;
             } else {
                 s.shown_wide = !s.shown_wide;
@@ -215,23 +268,39 @@ impl Archetype for Shell {
                     s.width = width;
                     s.height = height.unwrap_or(s.height).max(0.0);
                     if s.collapsed() != was {
-                        s.drawer_open = false;
+                        match (s.pin, s.collapsed()) {
+                            (true, true) => s.drawer_open = s.shown_wide,
+                            (true, false) => s.shown_wide = s.drawer_open,
+                            _ => s.drawer_open = false,
+                        }
                     }
                 }))
             }
             "toggle_sidebar" => Ok(self.toggle()),
             "dismiss" => Ok(self.changing(|s| s.drawer_open = false)),
+            "show_content" => {
+                let on = expect_boolean(arguments.first(), "show_content")?;
+                Ok(self.changing(|s| s.show_content = on))
+            }
             "key" if self.base.enabled => {
                 let name = text(arguments.first()).unwrap_or("");
                 let modifiers = text(arguments.get(1)).unwrap_or("");
                 let ctrl = modifiers.contains("ctrl");
                 let shift = modifiers.contains("shift");
+                let alt = modifiers.contains("alt");
+                let back_key = if self.base.mirrored { "Right" } else { "Left" };
                 let mut effects = match name {
                     "F9" => self.toggle(),
                     "b" | "B" if ctrl => self.toggle(),
                     "F6" => self.cycle(shift),
-                    "Escape" if self.collapsed() && self.drawer_open => {
+                    "Escape" if self.collapsed() && self.drawer_open && !self.pages => {
                         self.changing(|s| s.drawer_open = false)
+                    }
+                    "Escape" | "XF86Back" if self.on_content_page() => {
+                        self.changing(|s| s.show_content = false)
+                    }
+                    n if self.on_content_page() && alt && n == back_key => {
+                        self.changing(|s| s.show_content = false)
                     }
                     _ => return Ok(Effects::default()),
                 };
@@ -289,82 +358,49 @@ impl Archetype for Shell {
                 let on = expect_boolean(Some(value), field)?;
                 self.changing(|s| s.has_sidebar = on)
             }
+            "split" => {
+                let pages = text(Some(value)) == Some("navigation");
+                self.changing(|s| s.pages = pages)
+            }
+            "sidebar_width" => {
+                let n = number()?.max(0.0);
+                self.changing(|s| s.sidebar_fixed = n)
+            }
+            "sidebar_width_fraction" => {
+                let n = number()?.clamp(0.0, 1.0);
+                self.changing(|s| s.fraction = Some(n))
+            }
+            "min_sidebar_width" => {
+                let n = number()?.max(0.0);
+                self.changing(|s| s.min_sidebar = n)
+            }
+            "max_sidebar_width" => {
+                let n = number()?.max(0.0);
+                self.changing(|s| s.max_sidebar = n)
+            }
+            "pin_sidebar" => {
+                let on = expect_boolean(Some(value), field)?;
+                self.changing(|s| s.pin = on)
+            }
+            "show_sidebar" => {
+                let on = expect_boolean(Some(value), field)?;
+                self.changing(|s| {
+                    if s.collapsed() {
+                        s.drawer_open = on
+                    } else {
+                        s.shown_wide = on
+                    }
+                })
+            }
+            "show_content" => {
+                let on = expect_boolean(Some(value), field)?;
+                self.changing(|s| s.show_content = on)
+            }
             _ => Effects::default(),
         })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn get(state: &[(String, IpcValue)], key: &str) -> IpcValue {
-        state
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-            .unwrap_or(IpcValue::Nil)
-    }
-
-    #[test]
-    fn collapses_into_a_drawer_and_toggles_by_key() {
-        let mut shell = Shell::new();
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("wide"));
-        let effects = shell.handle("resize", &[IpcValue::Number(500.0)]).unwrap();
-        assert!(effects.signals.iter().any(|s| s.0 == "collapsed"));
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("narrow"));
-        assert_eq!(
-            get(&shell.state(), "sidebar_open"),
-            IpcValue::Boolean(false)
-        );
-        let effects = shell.handle("key", &["F9".into(), "".into()]).unwrap();
-        assert!(effects.handled);
-        assert_eq!(get(&shell.state(), "sidebar_open"), IpcValue::Boolean(true));
-        shell.handle("key", &["Escape".into(), "".into()]).unwrap();
-        assert_eq!(
-            get(&shell.state(), "sidebar_open"),
-            IpcValue::Boolean(false)
-        );
-        shell.handle("resize", &[IpcValue::Number(1000.0)]).unwrap();
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("wide"));
-        assert_eq!(get(&shell.state(), "sidebar_open"), IpcValue::Boolean(true));
-        assert_eq!(
-            get(&shell.state(), "inspector_shown"),
-            IpcValue::Boolean(true)
-        );
-        let effects = shell.handle("key", &["F6".into(), "".into()]).unwrap();
-        assert!(effects.signals.iter().any(|s| s.0 == "region"));
-        assert_eq!(get(&shell.state(), "region"), IpcValue::from("sidebar"));
-    }
-
-    #[test]
-    fn breakpoints_may_be_adw_conditions_on_height_too() {
-        let mut shell = Shell::new();
-        let list = vec![
-            "max-height: 400px".into(),
-            "min-width: 900px and min-height: 401px".into(),
-        ];
-        let list = IpcValue::Table(std::sync::Arc::new(IpcTable::List(list)));
-        shell.configure("breakpoints", &list).unwrap();
-        shell
-            .handle("resize", &[1000.0.into(), 300.0.into()])
-            .unwrap();
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("medium"));
-        shell
-            .handle("resize", &[1000.0.into(), 700.0.into()])
-            .unwrap();
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("wide"));
-        shell
-            .handle("resize", &[500.0.into(), 700.0.into()])
-            .unwrap();
-        assert_eq!(get(&shell.state(), "layout"), IpcValue::from("narrow"));
-        assert!(
-            shell
-                .configure(
-                    "breakpoints",
-                    &IpcValue::Table(std::sync::Arc::new(IpcTable::List(vec!["huge".into()])))
-                )
-                .is_err()
-        );
-    }
-}
+#[path = "shell_tests.rs"]
+mod tests;

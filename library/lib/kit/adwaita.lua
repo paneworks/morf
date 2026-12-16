@@ -50,10 +50,8 @@ class("Layout", "1.6", "layout", "done", { api = "lib.kit.archetypes.adaptive.la
 class("LayoutSlot", "1.6", "layout_slot", "done", { api = "lib.kit.archetypes.adaptive.layout_slot" })
 class("WrapBox", "1.7", "wrap_box", "done", { api = "lib.kit.widgets.wrap_box" })
 class("WrapLayout", "1.7", "wrap_layout", "done", { api = "lib.kit.archetypes.adaptive.wrap_layout" })
-class("NavigationSplitView", "1.4", "navigation_split_view", "partial", { archetype = "Shell",
-  gaps = { "§6 sidebar width fraction with min and max", "§6 show_content", "§6 collapsing into navigation pages" } })
-class("OverlaySplitView", "1.4", "overlay_split_view", "partial", { archetype = "Shell",
-  gaps = { "§6 pin_sidebar", "§6 sidebar position", "§6 show and hide swipes" } })
+class("NavigationSplitView", "1.4", "navigation_split_view", "done", { archetype = "Shell" })
+class("OverlaySplitView", "1.4", "overlay_split_view", "done", { archetype = "Shell" })
 
 -- Navigation.
 class("NavigationView", "1.4", "navigation_view", "done", { archetype = "Navigation" })
@@ -65,9 +63,9 @@ class("ViewSwitcher", "1.0", "view_switcher", "done", { archetype = "Selection" 
 class("InlineViewSwitcher", "1.7", "inline_view_switcher", "done", { archetype = "Selection" })
 class("ViewSwitcherBar", "1.0", "view_switcher_bar", "done", { archetype = "Selection" })
 class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "done", { archetype = "Selection" })
-class("Sidebar", "1.9", "sidebar", "partial", { gaps = { "§6 SidebarMode", "§6 items and sections as Rust state" } })
-class("SidebarItem", "1.9", "sidebar_item", "missing", { gaps = { "§6 an item of a sidebar" } })
-class("SidebarSection", "1.9", "sidebar_section", "missing", { gaps = { "§6 a section of a sidebar" } })
+class("Sidebar", "1.9", "sidebar", "done")
+class("SidebarItem", "1.9", "sidebar_item", "done", { api = "lib.kit.widgets.sidebar_item" })
+class("SidebarSection", "1.9", "sidebar_section", "done", { api = "lib.kit.widgets.sidebar_section" })
 class("Carousel", "1.0", "carousel", "partial", { archetype = "Navigation",
   gaps = { "§8 fractional position", "§8 spacing", "§8 wheel", "§8 long swipes", "§8 reveal duration" } })
 class("CarouselIndicatorDots", "1.0", "carousel_indicator_dots", "partial", { archetype = "Selection",
@@ -166,7 +164,7 @@ enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.ada
 enum("NavigationDirection", "1.0", "navigation_direction", "partial", { gaps = { "§8 back and forward by name" } })
 enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
 enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
-enum("SidebarMode", "1.9", "sidebar_mode", "missing", { gaps = { "§6 sidebar and page" } })
+enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "missing", { gaps = { "§9 the shortcut set" } })
 enum("ToastPriority", "1.0", "toast_priority", "missing", { gaps = { "§7 normal and high" } })
 enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })

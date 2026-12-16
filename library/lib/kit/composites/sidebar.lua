@@ -10,6 +10,8 @@
 --       },
 --       current = "inbox",                     -- a key, or a binding
 --       on_changed = function(key, item) end,
+--       mode = "sidebar",                      -- or "page": rows that activate, nothing kept chosen
+--       on_activated = function(key, item) end,
 --       collapsed = false,                     -- icon-only; a binding, or the toggle's
 --       on_collapsed = function(collapsed) end,
 --     }
@@ -18,7 +20,10 @@
 -- Each section is an `expander` (a Disclosure: a press,
 -- Space or Return folds it, Left and Right close and open) holding a
 -- `sidebar_list` (a Selection: the arrows walk it, typing jumps, a press
--- chooses). An item is its icon, label and badge. The toggle at the top
+-- chooses). An item is its icon, label and badge; `enabled = false` dims
+-- it past choosing, `visible = false` leaves it out. Which item is chosen,
+-- and the arrows' walk across the sections, are morf-kit's Sidebar
+-- archetype's (sidebar.rs). The toggle at the top
 -- folds the whole sidebar to its icons -- one list of every item -- and
 -- back, the width easing
 -- between. Ids: `<id>-toggle`, `<id>-section-<s>`, `<id>-list-<s>`,
@@ -26,6 +31,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
+local control = require("lib.kit.control")
 local tokens = require("lib.kit.tokens")
 
 local function get(v) if type(v) == "function" then return v() end return v end
@@ -44,22 +50,45 @@ return function(spec)
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local function key_of(item) return tostring(item.key or item.label) end
 
-  local first
-  for _, section in ipairs(sections) do
-    for _, item in ipairs(section.items or {}) do first = first or key_of(item) end
-  end
-  local st = morf.state { current = get(spec.current) or "", collapsed = get(spec.collapsed) == true }
-  local function choose(key)
-    if key == st.current then return end
-    st.current = key
-    if spec.on_changed then
-      for _, section in ipairs(sections) do
-        for _, item in ipairs(section.items or {}) do
-          if key_of(item) == key then spec.on_changed(key, item) return end
-        end
+  -- Every item shown, in order across the sections: the archetype's list.
+  local flat, index_of, section_of, shown = {}, {}, {}, {}
+  for s_index, section in ipairs(sections) do
+    shown[s_index] = {}
+    for _, item in ipairs(section.items or {}) do
+      if item.visible ~= false then
+        local list = shown[s_index]
+        list[#list + 1] = item
+        flat[#flat + 1] = item
+        index_of[key_of(item)], section_of[#flat] = #flat, s_index
       end
     end
   end
+  local first = flat[1] and key_of(flat[1])
+  local page_mode = spec.mode == "page"
+  local st = morf.state { current = "", collapsed = get(spec.collapsed) == true }
+  local anchor = ui.Item {}
+  local records = {}
+  for i, item in ipairs(flat) do records[i] = { section = section_of[i], enabled = item.enabled ~= false } end
+  local side = control.headless("Sidebar", { owner = anchor, mode = spec.mode or "sidebar", items = records,
+    on_selected = function(i)
+      local item = flat[i]
+      st.current = item and key_of(item) or ""
+      if item and spec.on_changed then spec.on_changed(key_of(item), item) end
+    end,
+    on_activated = function(i)
+      local item = flat[i]
+      if item and spec.on_activated then spec.on_activated(key_of(item), item) end
+    end })
+  -- Chosen without telling: the configuration's own choice.
+  local function set_current(key)
+    st.current = key or ""
+    side.configure("selected", index_of[st.current] or 0)
+  end
+  local function choose(key)
+    local i = index_of[key]
+    if i then side.send(page_mode and "activate" or "select", i) end
+  end
+  local function activate(key) local i = index_of[key] if i then side.send("activate", i) end end
   local function collapse(on)
     on = on == true
     if on == st.collapsed then return end
@@ -70,7 +99,7 @@ return function(spec)
   -- One entry's look: icon, label, badge.
   local function entry(item, s, rail)
     local width = rail and RAIL or W - 8
-    local look = ui.Item { anchors = { fill = true },
+    local look = ui.Item { anchors = { fill = true }, opacity = item.enabled == false and 0.5 or 1,
       ui.Rect { anchors = { fill = true, margins = 2 }, radius = 10,
         color = function() return tokens.color("accent_bg")():alpha(s.hovered() and not s.current() and 0.07 or 0) end } }
     local ink = function() return (s.current() and tokens.color("accent") or tokens.color("window_fg", 0.55))() end
@@ -90,6 +119,10 @@ return function(spec)
         color = function() return (s.current() and tokens.color("window_fg") or tokens.color("window_fg", 0.55))() end },
         look)
     end
+    if page_mode and not rail then
+      ui.reparent(widgets.image { icon = "chevron_right", pixel_size = 16, color = tokens.color("window_fg", 0.55),
+        anchors = { right = true, right_margin = 12, vertical_center = true } }, look)
+    end
     if badge ~= nil and rail then
       -- Folded, a badge is a dot on the icon's shoulder.
       ui.reparent(ui.Rect { x = RAIL / 2 + 2, y = 4, width = 7, height = 7, radius = 3.5,
@@ -106,9 +139,9 @@ return function(spec)
 
   -- Expanded: a folding section each.
   local column = ui.Column { gap = 4, width = W }
-  local folds = {}
+  local folds, lists = {}, {}
   for s_index, section in ipairs(sections) do
-    local items = section.items or {}
+    local items = shown[s_index]
     local list = selection.make("sidebar_list", { id = sid("list-" .. s_index), accessible_name = section.title,
       x = 4, items = items, item_width = W - 8, item_height = ROW, gap = 2, orientation = "vertical",
       item_id = function(_, item) return sid("item-" .. key_of(item)) end,
@@ -117,8 +150,9 @@ return function(spec)
         return 0
       end,
       on_current_changed = function(i) if items[i] then choose(key_of(items[i])) end end,
-      on_activated = function(i) if items[i] then choose(key_of(items[i])) end end,
+      on_activated = function(i) if items[i] then activate(key_of(items[i])) end end,
       delegate = function(_, item, s) return entry(item, s, false) end })
+    lists[s_index] = list
     local holder = ui.Item { width = W, height = #items * (ROW + 2) + 4, list }
     local fold, t = widgets.expander { id = sid("section-" .. s_index), title = section.title or "",
       width = W, header_height = HEAD, expanded = section.expanded ~= false, content = holder,
@@ -135,10 +169,7 @@ return function(spec)
     scroller }
 
   -- Collapsed: the icons only, one list.
-  local all = {}
-  for _, section in ipairs(sections) do
-    for _, item in ipairs(section.items or {}) do all[#all + 1] = item end
-  end
+  local all = flat
   local rail = selection.make("sidebar_list", { id = sid("rail"), accessible_name = spec.accessible_name or "Sections",
     y = TOP, items = all, item_width = RAIL, item_height = ROW, gap = 2, orientation = "vertical",
     item_id = function(_, item) return sid("rail-" .. key_of(item)) end,
@@ -161,26 +192,41 @@ return function(spec)
     text = spec.title,
     visible = function() return not st.collapsed end } or nil
 
-  local root = ui.Item { id = id, height = H, clip = true,
+  -- The arrows past a section's end go on into the next (the archetype's
+  -- walk), and focus with them.
+  local function walk(name)
+    return function()
+      if not side.key(name) then return false end
+      local list = lists[section_of[side.t.cursor]]
+      if list then morf.focus.set(list, true) end
+      return true
+    end
+  end
+  local root = ui.Item { id = id, height = H, clip = true, anchor,
+    shortcuts = { Down = walk("Down"), Up = walk("Up"), Home = walk("Home"), End = walk("End") },
     width = function() return st.collapsed and RAIL or W end,
     behavior = { width = { duration = 220, easing = "out_cubic" } },
     accessible_role = "navigation", accessible_name = spec.accessible_name or "Sidebar",
     ui.Rect { anchors = { fill = true }, radius = 14, color = tokens.color("sidebar_bg") },
     expanded_view, rail_view, toggle, title }
   for _, k in ipairs { "x", "y", "anchors", "visible", "z" } do if spec[k] ~= nil then root[k] = spec[k] end end
-  if st.current == "" and spec.current == nil and first then st.current = first end
   if type(spec.current) == "function" then
     morf.effect("kit.sidebar.current." .. tostring(root), function()
       local v = spec.current()
-      if v ~= nil then st.current = tostring(v) end
+      if v ~= nil then set_current(tostring(v)) end
     end, { owner = root })
+  elseif spec.current ~= nil then
+    set_current(tostring(spec.current))
+  elseif first and not page_mode then
+    set_current(first)
   end
   if type(spec.collapsed) == "function" then
     morf.effect("kit.sidebar.collapsed." .. tostring(root), function() st.collapsed = spec.collapsed() == true end,
       { owner = root })
   end
-  local handle = { node = root }
+  local handle = { node = root, t = side.t }
   function handle.select(key) choose(tostring(key)) end
+  function handle.activate(key) activate(tostring(key)) end
   function handle.current() return st.current end
   function handle.collapse(on) collapse(on) end
   function handle.collapsed() return st.collapsed end

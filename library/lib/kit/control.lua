@@ -40,7 +40,10 @@ local SETTINGS = {
   Disclosure = { "expanded", "group", "animated" },
   Drag = { "mode", "axis", "threshold", "minimum", "maximum", "value", "extent", "swipe_distance", "swipe_speed" },
   Navigation = { "mode", "pages", "current", "wrap", "records", "next_page" },
-  Shell = { "breakpoints", "layouts", "collapse_below", "inspector_below", "regions", "width", "sidebar" },
+  Shell = { "breakpoints", "layouts", "collapse_below", "inspector_below", "regions", "width", "sidebar", "split",
+    "sidebar_width", "sidebar_width_fraction", "min_sidebar_width", "max_sidebar_width", "pin_sidebar", "show_sidebar",
+    "show_content" },
+  Sidebar = { "items", "mode", "selected" },
   -- (`items` and `ports` are lib.kit.archetypes.canvas's to send: it keeps them by id.)
   Canvas = { "zoom", "view_x", "view_y", "min_zoom", "max_zoom", "zoom_step", "axes", "bounds", "grid", "snap",
     "tool", "port_radius", "selection", "multi_select", "movable", "wheel_zooms", "fit_padding", "hit_tolerance", "resizable", "min_item" },
@@ -82,7 +85,7 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_cleared = true, on_copy = true, on_cut = true, on_paste = true, on_open = true, on_close = true,
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
-  on_resized = true, on_replaced = true, on_get_next_page = true }
+  on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}

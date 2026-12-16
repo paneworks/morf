@@ -66,6 +66,22 @@ end
 --- AdwBin: an item holding its child.
 function M.bin(spec) return require("morf.ui").Item(spec or {}) end
 
+--- AdwSidebarItem and AdwSidebarSection, by Adw's names, for
+--- `widgets.sidebar { sections = { ... } }`; AdwSidebarMode's values.
+function M.sidebar_item(spec)
+  local item = {}
+  for k, v in pairs(spec or {}) do item[k] = v end
+  item.label = item.label or item.title
+  item.icon = item.icon or item.icon_name
+  return item
+end
+function M.sidebar_section(spec)
+  local section = {}
+  for k, v in pairs(spec or {}) do section[k] = v end
+  return section
+end
+M.sidebar_modes = { "sidebar", "page" }
+
 --- AdwWrapBox and AdwClampScrollable (lib.kit.archetypes.adaptive).
 function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
 function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end

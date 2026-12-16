@@ -17,8 +17,14 @@
 -- on the other side; under the first breakpoint the sidebar becomes a
 -- drawer over the content with a scrim (Escape or a press outside shuts
 -- it) and the bottom bar takes its place; under the last the inspector
--- hides. F9 and Ctrl+B toggle the sidebar, F6 and Shift+F6 move between
--- the regions. The regions are landmarks: navigation, main and
+-- hides. A navigation split view collapses into two pages instead -- the
+-- sidebar, then the content over it (`app.show_content()`; Escape,
+-- Alt+Left or a swipe back) -- and an overlay split view's drawer may stand
+-- at the end (`sidebar_position`), stay put across a collapse
+-- (`pin_sidebar`) and be swiped in and out. `sidebar_width_fraction` (0.25
+-- for both split views without a `sidebar_width`), `min_sidebar_width` and
+-- `max_sidebar_width` size the sidebar to the window. F9 and Ctrl+B toggle
+-- the sidebar, F6 and Shift+F6 move between the regions. The regions are landmarks: navigation, main and
 -- complementary to a screen reader. The skin draws `background` and may
 -- decorate `sidebar`'s edge; the parts are the configuration's.
 local ui = require("morf.ui")
@@ -37,7 +43,7 @@ local function get(v) if type(v) == "function" then return v() end return v end
 function M.make(widget, spec)
   spec = spec or {}
   local W, H = spec.width, spec.height
-  local sidebar_w, inspector_w = spec.sidebar_width or 280, spec.inspector_width or 300
+  local inspector_w = spec.inspector_width or 300
   local header, sidebar, content = spec.header_bar, spec.sidebar, spec.content or ui.Item {}
   local inspector, bottom, banner, toasts = spec.inspector, spec.bottom_bar, spec.banner, spec.toasts
   -- A toolbar view's bars: under the header and over the bottom, always
@@ -57,6 +63,12 @@ function M.make(widget, spec)
   local function top() return header_h() + bar_top_h() + banner_h() end
   local function body_h() return math.max(0, (get(H) or 0) - top() - bottom_h() - bar_bottom_h()) end
   local function beside() return sidebar and live() and not t.collapsed and t.sidebar_open end
+  local function sidebar_w() return live() and t.sidebar_width or spec.sidebar_width or 280 end
+  -- A navigation split view collapses into two pages; an overlay split
+  -- view's sidebar may stand at the end.
+  local pages = widget == "navigation_split_view" or spec.split == "navigation"
+  local at_end = spec.sidebar_position == "end"
+  local function paged() return pages and live() and t.collapsed end
   local function inspecting() return inspector and live() and t.inspector_shown end
   local regions = spec.regions or {}
   if not spec.regions then
@@ -70,6 +82,11 @@ function M.make(widget, spec)
   for k, v in pairs(spec) do full[k] = v end
   full.widget, full.regions, full.sidebar = widget, regions, sidebar ~= nil
   full.width = nil
+  full.split = pages and "navigation" or "drawer"
+  if (widget == "navigation_split_view" or widget == "overlay_split_view") and spec.sidebar_width == nil
+    and spec.sidebar_width_fraction == nil then
+    full.sidebar_width_fraction = 0.25
+  end
   local given_region = spec.on_region
   full.on_region = function(name)
     -- Focus into the region: onto it, then on to its first control.
@@ -81,7 +98,7 @@ function M.make(widget, spec)
   -- handler it does not know goes to the node as a property (an unknown
   -- one, for a MouseArea): given as callable tables, they reach only the
   -- signals.
-  for _, name in ipairs { "on_region", "on_breakpoint", "on_collapsed", "on_sidebar_toggled" } do
+  for _, name in ipairs { "on_region", "on_breakpoint", "on_collapsed", "on_sidebar_toggled", "on_show_content" } do
     local handler = full[name]
     if type(handler) == "function" then
       full[name] = setmetatable({}, { __call = function(_, ...) return handler(...) end })
@@ -94,11 +111,11 @@ function M.make(widget, spec)
   end
   props.shortcuts = {
     ["F9"] = key("F9"), ["ctrl+b"] = key("b", "ctrl"), ["F6"] = key("F6"), ["shift+F6"] = key("F6", "shift"),
-    -- Escape shuts an open drawer and otherwise goes on.
-    ["Escape"] = function()
-      if not (t and t.collapsed and t.sidebar_open) then return false end
-      ctl.send("dismiss")
-    end,
+    -- Escape shuts an open drawer or leaves the content page, and
+    -- otherwise goes on; so do Alt+Left and the back key on the content.
+    ["Escape"] = function() return t ~= nil and ctl.send("key", "Escape", "", "", 0).handled end,
+    ["alt+Left"] = function() return t ~= nil and ctl.send("key", "Left", "alt", "", 0).handled end,
+    ["back"] = function() return t ~= nil and ctl.send("key", "XF86Back", "", "", 0).handled end,
   }
   local root
   -- The skin's grounds for the regions (its `sidebar`, `inspector`,
@@ -144,21 +161,36 @@ function M.make(widget, spec)
     return holder
   end
   local function main_w()
-    return math.max(0, (get(W) or 0) - (beside() and sidebar_w or 0) - (inspecting() and inspector_w or 0))
+    return math.max(0, (get(W) or 0) - (beside() and sidebar_w() or 0) - (inspecting() and inspector_w or 0))
+  end
+  local function side_w() return paged() and (get(W) or 0) or sidebar_w() end
+  -- Where each stands, from its own edge: what a slide moves between.
+  local function side_rel()
+    if paged() then return t.show_content and -math.floor((get(W) or 0) * 0.3) or 0 end
+    local open = live() and t.sidebar_open
+    if at_end then return open and -sidebar_w() or 0 end
+    return open and 0 or -sidebar_w()
+  end
+  local function main_rel()
+    if paged() then return t.show_content and 0 or (get(W) or 0) end
+    return (beside() and not at_end) and sidebar_w() or 0
   end
   -- (The skin's `content` slot is the page's ground: placed in the main
   -- region, not over the window.)
-  local function main_x() return flip(beside() and sidebar_w or 0, main_w()) end
-  local function side_x() return flip((live() and t.sidebar_open) and 0 or -sidebar_w, sidebar_w) end
+  local function main_x() return flip(main_rel(), main_w()) end
+  local function side_x()
+    if at_end and not paged() then return flip((get(W) or 0) + side_rel(), side_w()) end
+    return flip(side_rel(), side_w())
+  end
   local main = region(content, "main", spec.content_name or "Content", {
-    x = main_x, y = top,
+    x = main_x, y = top, z = function() return paged() and 21 or 0 end,
     width = main_w, height = body_h, clip = true })
   local parts = { main }
   local side, scrim
   if sidebar then
     -- Collapsed, the sidebar slides over the content from its edge.
     side = region(sidebar, "navigation", spec.sidebar_name or "Sidebar", {
-      y = top, width = sidebar_w, height = body_h, z = 20, clip = true,
+      y = top, width = side_w, height = body_h, z = 20, clip = true,
       x = side_x })
     holders.sidebar = side
     -- A ground under it, so as a drawer it covers the page it slides over:
@@ -168,7 +200,7 @@ function M.make(widget, spec)
     local ground = spec.sidebar_color or (P and function() return P().sidebar_bg end)
     if ground then ui.reparent(ui.Rect { anchors = { fill = true }, z = -1, color = ground }, side) end
     -- The scrim fades in and out; only an open drawer's takes the press.
-    local function drawer() return live() ~= nil and t.collapsed and t.sidebar_open end
+    local function drawer() return live() ~= nil and not pages and t.collapsed and t.sidebar_open end
     parts[#parts + 1] = ui.Rect { y = top, width = W, height = body_h, z = 19, color = "#00000052",
       opacity = function() return drawer() and 1 or 0 end,
       behavior = { opacity = { duration = 220, easing = "out_cubic" } } }
@@ -225,7 +257,7 @@ function M.make(widget, spec)
   -- busy (inside an effect, say) can see its bindings' first values land
   -- late, and would slide in from nothing. (A behavior cannot be given
   -- after a node is made, so the motion is played.)
-  local armed, last_side, last_main = false, nil, nil
+  local armed, last_side, last_main, held = false, nil, nil, false
   morf.time.timer(300, function() armed = true end, false)
   local function slide(node, offset, easing)
     if math.abs(offset) < 0.5 then return end
@@ -235,10 +267,9 @@ function M.make(widget, spec)
   -- (From the start edge, so a window resized right to left, where the
   -- regions' x follows the width, slides nothing.)
   morf.effect("kit.shell.slide." .. ctl.id, function()
-    local sx = (live() and t.sidebar_open) and 0 or -sidebar_w
-    local mx = beside() and sidebar_w or 0
+    local sx, mx = side_rel(), main_rel()
     local dir = root.effective_direction == "rtl" and -1 or 1
-    if armed and last_main then
+    if armed and last_main and not held then
       if side then slide(side, (last_side - sx) * dir, SPRINGY) end
       slide(main, (last_main - mx) * dir, motion.easing)
     end
@@ -248,9 +279,68 @@ function M.make(widget, spec)
     local w, h = root.layout_width or 0, root.layout_height or 0
     if w > 0 and (w ~= sent or h ~= sent_h) then sent, sent_h = w, h ctl.send("resize", w, h) end
   end, { owner = root })
+  -- Swipes: an overlay split view's sidebar shown and hidden from its
+  -- edge, a navigation split view's content page swiped back.
+  local swipe = require("lib.kit.swipe")
+  local function dir() return root.effective_direction == "rtl" and -1 or 1 end
+  -- Ends a swipe: the change made at once, the node drawn from where the
+  -- finger left it and eased home.
+  local function settle(node, offset, change, duration)
+    held = true
+    change()
+    last_side, last_main = side_rel(), main_rel()
+    held = false
+    node.translate_x = offset
+    if math.abs(offset) >= 0.5 then
+      morf.animation.play { { node = node, property = "translate_x", to = 0, duration = duration, easing = "out_cubic" } }
+    end
+  end
+  if side and widget == "overlay_split_view" and not pages then
+    local base, sign = 0, at_end and -1 or 1
+    swipe.track(root, { snap_points = { 0, 1 }, distance = sidebar_w, reversed = not at_end,
+      progress = function() return t.sidebar_open and 1 or 0 end,
+      mirrored = function() return root.effective_direction == "rtl" end,
+      enabled = function()
+        if pages or not t.collapsed then return false end
+        if t.sidebar_open then return spec.enable_hide_gesture ~= false end
+        return spec.enable_show_gesture ~= false
+      end,
+      on_begin_swipe = function() base = t.sidebar_open and 1 or 0 end,
+      on_update_swipe = function(p) side.translate_x = (p - base) * sidebar_w() * sign * dir() end,
+      on_end_swipe = function(_, to, duration)
+        local rest = side.translate_x or 0
+        settle(side, rest - (to - base) * sidebar_w() * sign * dir(), function()
+          if (to == 1) ~= (t.sidebar_open == true) then ctl.send("toggle_sidebar") end
+        end, duration)
+      end })
+  end
+  if side and pages then
+    swipe.track(root, { snap_points = { 0, 1 }, progress = 1,
+      distance = function() return get(W) or 400 end,
+      mirrored = function() return root.effective_direction == "rtl" end,
+      enabled = function() return t.collapsed and t.show_content end,
+      on_update_swipe = function(p) main.translate_x = (1 - p) * (get(W) or 0) * dir() end,
+      on_end_swipe = function(_, to, duration)
+        local rest = main.translate_x or 0
+        if to == 1 then
+          settle(main, rest, function() end, duration)
+        else
+          settle(main, rest - (get(W) or 0) * dir(), function() ctl.send("show_content", false) end, duration)
+        end
+      end })
+  end
   local handle = { node = root, t = t }
   function handle.toggle_sidebar() ctl.send("toggle_sidebar") end
   function handle.dismiss() ctl.send("dismiss") end
+  function handle.show_content(on) ctl.send("show_content", on ~= false) end
+  function handle.show_sidebar(on) ctl.configure("show_sidebar", on ~= false) end
+  --- As a navigation view, for a header bar's back button: the content
+  --- page of a collapsed navigation split view pops back to the sidebar.
+  handle.navigation = { t = setmetatable({}, { __index = function(_, k)
+    if k == "can_pop" then return t.collapsed and t.show_content and pages end
+    if k == "title" then return get(spec.content_title) or "" end
+  end }) }
+  function handle.navigation.back() if t.collapsed and t.show_content then ctl.send("show_content", false) return true end end
   return root, handle
 end
 

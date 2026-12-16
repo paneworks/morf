@@ -3059,6 +3059,15 @@ local node, app = shell.make("application_window", {
 app.toggle_sidebar()
 ```
 
+A navigation split view collapses into two pages instead -- the sidebar,
+then the content over it (`app.show_content()`; Escape, Alt+Left or a
+swipe back; `header_bar { navigation = app.navigation }` shows the back
+button) -- and an overlay split view's drawer may stand at the end
+(`sidebar_position`), keep its place across a collapse (`pin_sidebar`) and
+be swiped in and out. `sidebar_width_fraction` (0.25 for both without a
+`sidebar_width`), `min_sidebar_width` and `max_sidebar_width` size the
+sidebar to the window.
+
 `breakpoint_bin`, `clamp` and `multi_layout_view` are
 lib.kit.archetypes.adaptive's: a bin applying setters at its
 breakpoints, a clamp easing its child to `maximum_size` past

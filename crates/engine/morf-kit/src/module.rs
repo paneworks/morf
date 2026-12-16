@@ -177,6 +177,7 @@ fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
         "Dock" => Ok(Box::new(crate::dock::Dock::new())),
         "SwipeTracker" => Ok(Box::new(crate::swipe::SwipeTracker::new())),
         "Breakpoint" => Ok(Box::new(crate::breakpoint::Breakpoints::new())),
+        "Sidebar" => Ok(Box::new(crate::sidebar::Sidebar::new())),
         other if ARCHETYPES.contains(&other) => {
             Err(format!("archetype {other} has not arrived yet"))
         }

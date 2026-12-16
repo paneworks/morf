@@ -32,6 +32,7 @@ mod shell;
 mod slots;
 mod breakpoint;
 mod flow;
+mod sidebar;
 mod style;
 mod swipe;
 mod text_field;
