@@ -522,11 +522,16 @@ parallel with 4–6.
 ## Open questions
 
 1. **Target version.** Gate on the last stable libadwaita and track
-   main's additions as `since` rows, or gate on main?
+   main's additions as `since` rows, or gate on main? Taken as the
+   second: the inventory reads main (`M.reference`, 1.11.alpha), and
+   every row carries the `since` of its release.
 2. **Clashing names.** morf's `Sheet` archetype is a spreadsheet grid,
    while Adw's BottomSheet is a sheet. The `sidebar` composite predates
    AdwSidebar. The proposal is to keep the archetype names and use Adw
-   names for widgets only.
+   names for widgets only. Taken as proposed: AdwBottomSheet is the
+   `bottom_sheet` widget on the Popup archetype, AdwSidebar the
+   `sidebar` widget on `sidebar.rs`, and no `Sheet` archetype is left
+   to clash.
 3. **AboutDialog from AppStream.** Parse AppStream XML in Rust
    (morf-system), or leave `from_appdata` out? Taken as the first:
    morf-system's `appstream.rs` parses it (`roxmltree`, already in the
@@ -534,6 +539,9 @@ parallel with 4–6.
    `morf.apps.appstream`.
 4. **eva's settings pages.** Should eva's settings pages
    (`lib.util.settings_pages`) move onto NavigationView once §6 lands?
+   They have: eva's `lib/shell/settings/pages.lua` keeps its route tree
+   on morf-kit's Navigation archetype in stack mode, so Back, Alt+Left
+   and the back button each pop one level.
 
 ## Progress
 
