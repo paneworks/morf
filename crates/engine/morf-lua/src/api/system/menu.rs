@@ -1,5 +1,6 @@
-//! `morf.window.menu`, `morf.apps.entries` and `morf.paths.session`: menu models
-//! and the applications a launcher lists, over `morf_system`'s.
+//! `morf.window.menu`, `morf.apps.entries`, `morf.apps.appstream` and
+//! `morf.paths.session`: menu models, the applications a launcher lists and
+//! an application's metainfo, over `morf_system`'s.
 
 use luna::{Callback, CallbackReturn, Context, Table, UserData, UserRef, Value as LuaValue};
 use morf_system::desktop_entries::{DesktopEntries, desktop_paths, session_paths};
@@ -229,6 +230,22 @@ pub(crate) fn install_menu_desktop_api<'gc>(
     });
     crate::api::namespace::table(ctx, morf, "apps").set_field(ctx, "entries", desktop_entries);
 
+    let appstream = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+        let (xml, languages): (luna::String, LuaValue) = stack.consume(ctx)?;
+        let languages = match languages {
+            LuaValue::Nil => morf_system::appstream::locale_languages(),
+            LuaValue::Table(list) => table_string_array(ctx, list, 64).map_err(HostError)?,
+            _ => return Err(HostError("appstream languages must be a list".into()).into()),
+        };
+        let xml = xml.display_lossy().to_string();
+        match morf_system::appstream::parse(&xml, &languages) {
+            Ok(component) => stack.replace(ctx, appstream_table(ctx, &component)),
+            Err(error) => stack.replace(ctx, (LuaValue::Nil, error)),
+        }
+        Ok(CallbackReturn::Return)
+    });
+    crate::api::namespace::table(ctx, morf, "apps").set_field(ctx, "appstream", appstream);
+
     // Where the sessions a greeter can start are described. Handed over as
     // paths rather than as a second kind of entry list, because they are
     // ordinary desktop entries in two other directories — so this composes with
@@ -253,4 +270,45 @@ pub(crate) fn install_menu_desktop_api<'gc>(
         Ok(CallbackReturn::Return)
     });
     crate::api::namespace::table(ctx, morf, "paths").set_field(ctx, "session", session_paths_fn);
+}
+
+/// A component as Lua sees it: its fields as strings, `urls` keyed by type,
+/// `releases` a list of `{ version, date, description }`, newest first.
+fn appstream_table<'gc>(
+    ctx: Context<'gc>,
+    component: &morf_system::appstream::Component,
+) -> Table<'gc> {
+    let text = |value: &Option<String>| {
+        value.as_deref().map_or(LuaValue::Nil, |s| {
+            LuaValue::String(ctx.intern(s.as_bytes()))
+        })
+    };
+    let out = Table::new(&ctx);
+    out.set_field(ctx, "id", text(&component.id));
+    out.set_field(ctx, "name", text(&component.name));
+    out.set_field(ctx, "summary", text(&component.summary));
+    out.set_field(ctx, "developer_name", text(&component.developer_name));
+    out.set_field(ctx, "project_license", text(&component.project_license));
+    let urls = Table::new(&ctx);
+    for (kind, address) in &component.urls {
+        urls.set(
+            ctx,
+            ctx.intern(kind.as_bytes()),
+            ctx.intern(address.as_bytes()),
+        )
+        .expect("a url table takes string keys");
+    }
+    out.set_field(ctx, "urls", urls);
+    let releases = Table::new(&ctx);
+    for (index, release) in component.releases.iter().enumerate() {
+        let entry = Table::new(&ctx);
+        entry.set_field(ctx, "version", ctx.intern(release.version.as_bytes()));
+        entry.set_field(ctx, "date", text(&release.date));
+        entry.set_field(ctx, "description", text(&release.description));
+        releases
+            .set(ctx, index as i64 + 1, entry)
+            .expect("a release list takes integer keys");
+    }
+    out.set_field(ctx, "releases", releases);
+    out
 }

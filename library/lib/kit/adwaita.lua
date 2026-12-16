@@ -161,9 +161,8 @@ row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done"
   { api = "lib.kit.style.enable_animations" })
 row("function", "_show_about_dialog", "1.5", "show_about_dialog", "done",
   { api = "lib.kit.archetypes.dialog.show_about_dialog" })
-row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "partial",
-  { api = "lib.kit.archetypes.dialog.show_about_dialog_from_appdata",
-    gaps = { "metainfo read by pattern, untranslated elements only, no XML parser" } })
+row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "done",
+  { api = "lib.kit.archetypes.dialog.show_about_dialog_from_appdata" })
 
 --- What the plan leaves out (§0 rule 6), with why.
 M.excluded = {

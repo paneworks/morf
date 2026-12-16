@@ -19,7 +19,7 @@ the same table. This guide covers the system side, [UI.md](UI.md) the screen.
 |---|---|---|
 | `morf` | `app_id`, `args`, `broadcast`, `capabilities`, `channel`, `effect`, `env`, `executable`, `instance_id`, `ipc`, `launch_time_ms`, `list_model`, `on_reload`, `operands`, `options`, `prefers`, `process_id`, `quit`, `reload`, `reloadable`, `satisfies`, `screens`, `service`, `shared`, `shell_id`, `signal`, `state`, `surface`, `sync_view`, `theme`, `transform_watcher`, `version`, `windows` | both |
 | `morf.animation` | `active`, `finish`, `fling`, `impulse`, `pause`, `paused`, `play`, `progress`, `restart`, `resume`, `reverse`, `seek`, `set_enabled`, `stop` | [UI](UI.md) |
-| `morf.apps` | `entries` | [IO](IO.md) |
+| `morf.apps` | `appstream`, `entries` | [IO](IO.md) |
 | `morf.audio` | `available`, `default_sink`, `default_source`, `device`, `equalizer_curve`, `monitor`, `move_stream`, `on_changed`, `set_channel_volumes`, `set_default`, `set_mute`, `set_volume`, `spectrum_filter`, `spectrum_resample`, `stream` | [IO](IO.md) |
 | `morf.clipboard` | `set`, `supported`, `watch` | [UI](UI.md) |
 | `morf.color` | `distinct`, `hct`, `hsv`, `mix`, `oklch`, `random`, `rgb`, `scale`, `tonal_palette` | [UI](UI.md) |
@@ -256,6 +256,24 @@ the shell's directory, its state directory or its cache directory; with no
 `rel`, the directory itself. A `rel` that is absolute or climbs out with
 `..` is an error. `morf.paths.session()` is the directories a greeter reads
 its sessions' desktop entries from: `morf.apps.entries(morf.paths.session())`.
+
+## An application's metainfo: `morf.apps.appstream`
+
+```lua
+local xml = morf.fs.read("/usr/share/metainfo/org.example.Notes.metainfo.xml")
+local app, err = morf.apps.appstream(xml)            -- or (xml, { "de_DE", "de" })
+-- app.id, app.name, app.summary, app.developer_name, app.project_license,
+-- app.urls.homepage (by `<url type>`), app.releases[1].version / .date / .description
+```
+
+`morf.apps.appstream(xml, languages)` reads an AppStream `<component>`.
+Each translated element comes in the best of `languages`, falling back to
+the untranslated text. Without `languages` it uses the locale's, read as
+gettext reads them (`LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`).
+`releases` are in the file's order, newest first by AppStream's rule. A
+release's `description` is its markup (`<p>`, `<ul>`, `<ol>`, `<li>`,
+`<em>`, `<code>`) in one language. A document that is no component gives
+`nil` and a message.
 
 ## D-Bus values
 

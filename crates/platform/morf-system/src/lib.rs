@@ -1,5 +1,7 @@
 //! Native system services for morf.
 
+/// AppStream metainfo: an application's about fields.
+pub mod appstream;
 /// XDG desktop entries: parsing, discovery, lookup, launching.
 pub mod desktop_entries;
 mod greetd;

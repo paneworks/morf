@@ -93,6 +93,7 @@
 ---@field stop fun(...): any
 
 ---@class Morf.Apps
+---@field appstream fun(...): any
 ---@field entries fun(...): any
 
 ---@class Morf.Args

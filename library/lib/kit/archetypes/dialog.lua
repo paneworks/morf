@@ -179,39 +179,26 @@ local SPDX = { ["GPL-2.0-or-later"] = "gpl_2_0", ["GPL-3.0-or-later"] = "gpl_3_0
   ["LGPL-3.0-only"] = "lgpl_3_0_only", ["AGPL-3.0-or-later"] = "agpl_3_0", ["AGPL-3.0-only"] = "agpl_3_0_only",
   ["BSD-3-Clause"] = "bsd_3", ["Apache-2.0"] = "apache_2_0", ["MPL-2.0"] = "mpl_2_0", ["0BSD"] = "0bsd" }
 
-local function unescape(s)
-  return (s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&apos;", "'"):gsub("&amp;", "&"))
-end
-
---- An AppStream metainfo's about fields, read by pattern (untranslated
---- elements only): its name, developer, summary, icon (the component id),
---- licence, links, the newest release's version and the notes of
---- `release_notes_version`'s release (or the newest).
-function M.appdata(xml, release_notes_version)
-  xml = tostring(xml or "")
-  local out = {}
-  local developer = xml:match("<developer[^>]*>(.-)</developer>")
-  out.developer_name = developer and developer:match("<name>%s*(.-)%s*</name>")
-    or xml:match("<developer_name>%s*(.-)%s*</developer_name>")
-  local bare = xml:gsub("<developer[^>]*>.-</developer>", "")
-  out.application_name = bare:match("<name>%s*(.-)%s*</name>")
-  out.comments = bare:match("<summary>%s*(.-)%s*</summary>")
-  out.application_icon = bare:match("<id>%s*(.-)%s*</id>")
-  local license = bare:match("<project_license>%s*(.-)%s*</project_license>")
+--- An AppStream metainfo's about fields (`morf.apps.appstream`, each in
+--- the best of `languages`, the locale's by default): its name,
+--- developer, summary, icon (the component id), licence, links, the newest
+--- release's version and the notes of `release_notes_version`'s release
+--- (or the newest that has any). Nil and a message when it is no metainfo.
+function M.appdata(xml, release_notes_version, languages)
+  local component, err = morf.apps.appstream(tostring(xml or ""), languages)
+  if not component then return nil, err end
+  local out = { application_name = component.name, developer_name = component.developer_name,
+    comments = component.summary, application_icon = component.id, website = component.urls.homepage,
+    issue_url = component.urls.bugtracker, support_url = component.urls.help }
+  local license = component.project_license
   if license then out.license_type = SPDX[license] or nil out.license = not SPDX[license] and license or nil end
-  for kind, url in bare:gmatch('<url type="([%w%-]+)">%s*(.-)%s*</url>') do
-    if kind == "homepage" then out.website = url
-    elseif kind == "bugtracker" then out.issue_url = url
-    elseif kind == "help" then out.support_url = url end
+  for _, release in ipairs(component.releases) do
+    out.version = out.version or release.version
+    local wanted = release_notes_version == nil and out.release_notes == nil or release.version == release_notes_version
+    if wanted and release.description then
+      out.release_notes, out.release_notes_version = release.description, release.version
+    end
   end
-  for attrs, body in bare:gmatch("<release(%s[^>]-)>(.-)</release>") do
-    local version = attrs:match('version="([^"]+)"')
-    out.version = out.version or version
-    local wanted = release_notes_version == nil and out.release_notes == nil or version == release_notes_version
-    local notes = body:match("<description>%s*(.-)%s*</description>")
-    if wanted and notes then out.release_notes, out.release_notes_version = notes, version end
-  end
-  for k, v in pairs(out) do if type(v) == "string" then out[k] = unescape(v) end end
   return out
 end
 
@@ -221,7 +208,8 @@ end
 function M.show_about_dialog_from_appdata(root, path, release_notes_version, fields)
   local xml, err = morf.fs.read(path)
   if not xml then return nil, err end
-  local spec = M.appdata(xml, release_notes_version)
+  local spec, bad = M.appdata(xml, release_notes_version)
+  if not spec then return nil, bad end
   for k, v in pairs(fields or {}) do spec[k] = v end
   return M.show_about_dialog(root, spec)
 end

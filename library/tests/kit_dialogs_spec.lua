@@ -51,8 +51,9 @@ local HOST = [[
   morf.ipc.sheet = function(open) if open then sheet.open() else sheet.close() end end
   morf.ipc.sheet_open = function() return sheet.is_open() end
   morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
-  morf.ipc.appdata = function(xml)
-    local f = require("lib.kit.archetypes.dialog").appdata(xml, nil)
+  morf.ipc.appdata = function(xml, version, lang)
+    local f, err = require("lib.kit.archetypes.dialog").appdata(xml, version, lang and { lang } or {})
+    if not f then return "error: " .. tostring(err) end
     return table.concat({ f.application_name, f.developer_name, f.comments, f.application_icon, f.license_type or "-",
       f.website, f.issue_url, f.version, f.release_notes_version, f.release_notes }, "|")
   end
@@ -162,4 +163,7 @@ test.it("an AppStream metainfo gives the about dialog its fields", function()
   test.eq(test.ipc("appdata", xml),
     "Morf|The Morf authors|Shells & apps|org.example.Morf|mit_x11|https://example.org|https://example.org/issues|1.1|1.1|<p>Faster</p>")
   test.truthy(test.ipc("from_appdata"), "a file it cannot read gives nil and a message")
+  test.contains(test.ipc("appdata", xml, "1.0", "de"), "Morf DE|", "the translation asked for")
+  test.contains(test.ipc("appdata", xml, "1.0"), "|1.0|<p>First</p>", "the notes of the release asked for")
+  test.contains(test.ipc("appdata", "<svg/>"), "error: ", "no metainfo")
 end)

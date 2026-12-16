@@ -1936,6 +1936,7 @@ dependencies = [
  "morf-image",
  "morf-io",
  "morf-value",
+ "roxmltree 0.21.1",
  "serde_json",
  "xkbcommon",
  "zeroize",

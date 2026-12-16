@@ -27,6 +27,7 @@ libc = "0.2"
 libloading = "0.8"
 luna = { git = "https://github.com/onix-os/luna", branch = "feat/native-jit" }
 pollster = "1.0"
+roxmltree = "0.21"
 raw-window-handle = "0.6"
 resvg = { version = "=0.48.1", default-features = false, features = ["raster-images", "text", "system-fonts", "memmap-fonts"] }
 rustix = { version = "1.1", features = ["event", "fs", "net", "pipe", "process", "pty", "rand", "termios"] }
