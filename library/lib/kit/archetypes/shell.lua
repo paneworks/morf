@@ -24,7 +24,12 @@
 -- (`pin_sidebar`) and be swiped in and out. `sidebar_width_fraction` (0.25
 -- for both split views without a `sidebar_width`), `min_sidebar_width` and
 -- `max_sidebar_width` size the sidebar to the window. F9 and Ctrl+B toggle
--- the sidebar, F6 and Shift+F6 move between the regions. The regions are landmarks: navigation, main and
+-- the sidebar, F6 and Shift+F6 move between the regions. A toolbar view's
+-- bars (`header_bar` and `toolbar_top` at the top, `toolbar_bottom` at the
+-- bottom) take `top_bar_style` and `bottom_bar_style` (AdwToolbarStyle:
+-- "flat", its default, "raised", "raised_border"), slide away with
+-- `reveal_top_bars` and `reveal_bottom_bars` false, and the content runs
+-- under them with `extend_content_to_top_edge` and `_bottom_edge`. The regions are landmarks: navigation, main and
 -- complementary to a screen reader. The skin draws `background` and may
 -- decorate `sidebar`'s edge; the parts are the configuration's.
 local ui = require("morf.ui")
@@ -60,8 +65,22 @@ function M.make(widget, spec)
   local function bottom_h() return (bottom and live() and t.bottom_bar) and (spec.bottom_height or bottom.layout_height or 56) or 0 end
   local function bar_top_h() return bar_top and (spec.toolbar_top_height or bar_top.layout_height or 46) or 0 end
   local function bar_bottom_h() return bar_bottom and (spec.toolbar_bottom_height or bar_bottom.layout_height or 46) or 0 end
-  local function top() return header_h() + bar_top_h() + banner_h() end
-  local function body_h() return math.max(0, (get(H) or 0) - top() - bottom_h() - bar_bottom_h()) end
+  -- The bars of an edge come and go together (`reveal_top_bars`,
+  -- `reveal_bottom_bars`); the content may reach under them
+  -- (`extend_content_to_top_edge`, `extend_content_to_bottom_edge`).
+  local function shown(edge) return not live() or t["reveal_" .. edge .. "_bars"] ~= false end
+  local function extends(edge) return live() and t["extend_content_to_" .. edge .. "_edge"] == true end
+  local function top_bars_h() return header_h() + bar_top_h() end
+  local function top_hidden() return shown("top") and 0 or top_bars_h() end
+  local function bottom_bars_h() return shown("bottom") and bar_bottom_h() or 0 end
+  local function top() return top_bars_h() - top_hidden() + banner_h() end
+  local function body_h() return math.max(0, (get(H) or 0) - top() - bottom_h() - bottom_bars_h()) end
+  local function content_top() return extends("top") and 0 or top() end
+  local function content_h()
+    local below = extends("bottom") and 0 or (bottom_h() + bottom_bars_h())
+    return math.max(0, (get(H) or 0) - content_top() - below)
+  end
+  local reveal = { y = { duration = 250, easing = "out_cubic" } }
   local function beside() return sidebar and live() and not t.collapsed and t.sidebar_open end
   local function sidebar_w() return live() and t.sidebar_width or spec.sidebar_width or 280 end
   -- A navigation split view collapses into two pages; an overlay split
@@ -83,6 +102,11 @@ function M.make(widget, spec)
   full.widget, full.regions, full.sidebar = widget, regions, sidebar ~= nil
   full.width = nil
   full.split = pages and "navigation" or "drawer"
+  -- A toolbar view's bars are flat unless it says otherwise.
+  if widget == "toolbar_view" then
+    full.top_bar_style = full.top_bar_style or "flat"
+    full.bottom_bar_style = full.bottom_bar_style or "flat"
+  end
   if (widget == "navigation_split_view" or widget == "overlay_split_view") and spec.sidebar_width == nil
     and spec.sidebar_width_fraction == nil then
     full.sidebar_width_fraction = 0.25
@@ -183,8 +207,8 @@ function M.make(widget, spec)
     return flip(side_rel(), side_w())
   end
   local main = region(content, "main", spec.content_name or "Content", {
-    x = main_x, y = top, z = function() return paged() and 21 or 0 end,
-    width = main_w, height = body_h, clip = true })
+    x = main_x, y = content_top, z = function() return paged() and 21 or 0 end,
+    width = main_w, height = content_h, clip = true })
   local parts = { main }
   local side, scrim
   if sidebar then
@@ -218,21 +242,23 @@ function M.make(widget, spec)
     parts[#parts + 1] = holders.inspector
   end
   if header then
-    holders.header_bar = region(header, "banner", spec.title or "Header", { width = W, height = header_h })
+    holders.header_bar = region(header, "banner", spec.title or "Header", { width = W, height = header_h,
+      y = function() return -top_hidden() end, behavior = reveal })
     parts[#parts + 1] = holders.header_bar
   end
   if bar_top then
     holders.toolbar_top = region(bar_top, "toolbar", spec.toolbar_top_name or "Toolbar",
-      { y = header_h, width = W, height = bar_top_h })
+      { y = function() return header_h() - top_hidden() end, width = W, height = bar_top_h, behavior = reveal })
     parts[#parts + 1] = holders.toolbar_top
   end
   if banner then
-    holders.banner = ui.Item { y = function() return header_h() + bar_top_h() end, width = W, banner }
+    holders.banner = ui.Item { y = function() return top() - banner_h() end, width = W, banner }
     parts[#parts + 1] = holders.banner
   end
   if bar_bottom then
     holders.toolbar_bottom = region(bar_bottom, "toolbar", spec.toolbar_bottom_name or "Actions", {
-      y = function() return (get(H) or 0) - bottom_h() - bar_bottom_h() end, width = W, height = bar_bottom_h })
+      y = function() return (get(H) or 0) - bottom_h() - bottom_bars_h() end, width = W, height = bar_bottom_h,
+      behavior = reveal })
     parts[#parts + 1] = holders.toolbar_bottom
   end
   if bottom then
@@ -334,6 +360,14 @@ function M.make(widget, spec)
   function handle.dismiss() ctl.send("dismiss") end
   function handle.show_content(on) ctl.send("show_content", on ~= false) end
   function handle.show_sidebar(on) ctl.configure("show_sidebar", on ~= false) end
+  --- AdwToolbarView's: the bars of an edge shown or hidden, the content
+  --- under them, their style, and how tall they stand.
+  function handle.reveal_top_bars(on) ctl.configure("reveal_top_bars", on ~= false) end
+  function handle.reveal_bottom_bars(on) ctl.configure("reveal_bottom_bars", on ~= false) end
+  function handle.set_top_bar_style(style) ctl.configure("top_bar_style", style) end
+  function handle.set_bottom_bar_style(style) ctl.configure("bottom_bar_style", style) end
+  function handle.top_bar_height() return shown("top") and top_bars_h() or 0 end
+  function handle.bottom_bar_height() return bottom_bars_h() end
   --- As a navigation view, for a header bar's back button: the content
   --- page of a collapsed navigation split view pops back to the sidebar.
   handle.navigation = { t = setmetatable({}, { __index = function(_, k)

@@ -30,6 +30,7 @@
 
 use morf_value::{IpcTable, IpcValue};
 
+use crate::bars::Bars;
 use crate::breakpoint::{Condition, Feature, Unit, applying, conditions};
 use crate::control::ControlState;
 use crate::value::{expect_boolean, expect_number, text};
@@ -57,6 +58,7 @@ pub(crate) struct Shell {
     max_sidebar: f64,
     pin: bool,
     show_content: bool,
+    bars: Bars,
 }
 
 impl Shell {
@@ -84,6 +86,7 @@ impl Shell {
             max_sidebar: 280.0,
             pin: false,
             show_content: false,
+            bars: Bars::default(),
         }
     }
 
@@ -142,7 +145,7 @@ impl Shell {
     }
 
     fn fields(&self) -> Vec<(String, IpcValue)> {
-        vec![
+        let mut fields = vec![
             ("width".into(), self.width.into()),
             ("layout".into(), self.layout().into()),
             ("collapsed".into(), self.collapsed().into()),
@@ -162,7 +165,9 @@ impl Shell {
                     .unwrap_or_default()
                     .into(),
             ),
-        ]
+        ];
+        fields.extend(self.bars.fields());
+        fields
     }
 
     /// Runs `change` and says what it moved: every field that differs, and
@@ -315,6 +320,11 @@ impl Archetype for Shell {
     fn configure(&mut self, field: &str, value: &IpcValue) -> Result<Effects, String> {
         if let Some(result) = self.base.configure(field, value) {
             return result;
+        }
+        if Bars::knows(field) {
+            let mut bars = self.bars.clone();
+            bars.configure(field, value)?;
+            return Ok(self.changing(|s| s.bars = bars));
         }
         let number = || expect_number(Some(value), field);
         Ok(match field {

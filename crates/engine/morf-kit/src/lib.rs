@@ -13,6 +13,7 @@
 
 mod access;
 mod alert;
+mod bars;
 mod breakpoint;
 mod canvas;
 mod carousel;

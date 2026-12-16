@@ -156,3 +156,17 @@ fn a_pinned_sidebar_keeps_its_place_across_a_collapse() {
         "and stays hidden widening"
     );
 }
+
+#[test]
+fn a_toolbar_views_bars_are_its_state() {
+    let mut shell = Shell::new();
+    assert_eq!(
+        get(&shell.state(), "reveal_top_bars"),
+        IpcValue::Boolean(true)
+    );
+    let effects = shell.configure("reveal_top_bars", &false.into()).unwrap();
+    assert!(effects.changed.iter().any(|(f, _)| f == "reveal_top_bars"));
+    shell.configure("top_bar_style", &"flat".into()).unwrap();
+    assert_eq!(get(&shell.state(), "top_bar_style"), IpcValue::from("flat"));
+    assert!(shell.configure("top_bar_style", &"glass".into()).is_err());
+}
