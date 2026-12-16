@@ -505,6 +505,7 @@ holds that, and eva's installed kits show the same count at both stages.
 | 11 | Rows | S–M | Low | 2 |
 | 12 | Buttons | S | Low | 2 |
 | 13 | The adwaita skin | L | Low | 3, then grows with each |
+| 14 | `M.stage` 23: its entries ask nothing of a kit, and eva's installed material and tsugumori kits show the same count at 22 and 23. Then the tab drag, run live under headless sway (`tools/sandbox/tabdrag.steps`, with a held pointer button in `vpointer.py`): a tab lands on another bar, or asks for a window. Fixed on the way: a press now ends when the compositor takes the pointer, a reorder drag passes every tab it crosses, and reading a node inside a `ui.Layout` function no longer panics | 108 done, 0 partial, 0 missing |
 | 14 | Themes downstream | ongoing | Low | each stage |
 
 Items 7, 11 and 12 depend on nothing but the inventory and can run in
