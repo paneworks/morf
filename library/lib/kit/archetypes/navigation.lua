@@ -3,13 +3,23 @@
 --
 --     local node, nav = navigation.make("navigation_view", {
 --       width = 400, height = 600, current = "settings",
---       pages = { settings = build_settings, sound = build_sound },   -- builders or nodes
+--       pages = { settings = build_settings,                          -- builders or nodes,
+--         sound = navigation.page { title = "Sound", can_pop = true, child = build_sound } },
+--       get_next_page = function() return "sound" end,                -- Alt+Right's page
 --     })
---     nav.push("sound") ; nav.pop() ; nav.go("settings")
+--     nav.push("sound") ; nav.pop() ; nav.go("settings") ; nav.back()
+--     nav.pop_to_tag("settings") ; nav.replace_with_tags { "settings", "sound" }
+--     nav.visible_page() ; nav.previous_page() ; nav.find_page("sound")    -- { tag, title, can_pop }
 --
--- Alt+Left and a mouse's back button pop, wherever focus is inside it (its
--- shortcuts), and so does a swipe from left to right (lib.kit.swipe;
--- `swipe_back = false` turns it off); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
+-- A view stack's pages may carry `title`, `icon_name`, `badge_number`,
+-- `needs_attention`, `visible` and `use_underline` (`nav.pages()` lists
+-- them, for a view switcher's `stack`); `homogeneous` (or `hhomogeneous`,
+-- `vhomogeneous`), when no size is given, sizes it to its largest page
+-- rather than the one shown.
+--
+-- Escape, Alt+Left and a mouse's back button pop a page that can pop,
+-- wherever focus is inside it (its shortcuts), and so does a swipe from
+-- left to right (lib.kit.swipe; `swipe_back = false` turns it off); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
 -- page is built when first shown and kept -- its scroll and focus with it
 -- -- while it is in the stack. The skin's `transition(from, to, direction)`
 -- moves the pages; without one the new page slides in from its side.
@@ -17,6 +27,28 @@ local ui = require("morf.ui")
 local control = require("lib.kit.control")
 
 local M = {}
+
+local PAGE = {}
+
+--- AdwViewStackPages: a view stack's pages as a selection model --
+--- `n_items()`, `get_item(i)` (a page record), `is_selected(i)`,
+--- `select_item(i)` -- the shown page the one selected.
+function M.stack_pages(stack)
+  local model = {}
+  local function list() return stack.pages() end
+  function model.n_items() return #list() end
+  function model.get_item(i) return list()[i] end
+  function model.is_selected(i) local p = list()[i] return p ~= nil and p.name == stack.t.current end
+  function model.select_item(i) local p = list()[i] if p then stack.go(p.name) end return p ~= nil end
+  return model
+end
+
+--- AdwNavigationPage and AdwViewStackPage: a page's `child` (a builder or
+--- a node) with its `title`, `can_pop` and, in a view stack, `icon_name`,
+--- `badge_number`, `needs_attention`, `visible` and `use_underline`.
+function M.page(spec) return setmetatable(spec or {}, PAGE) end
+
+local function get(v) if type(v) == "function" then return v() end return v end
 
 -- How each widget changes its pages: a stack pushes and pops, a switcher
 -- shows one by name, a carousel walks them in order.
@@ -26,9 +58,17 @@ local MODE = { navigation_view = "stack", view_stack = "switcher", stack = "swit
 function M.make(widget, spec)
   spec = spec or {}
   local W, H = spec.width, spec.height
-  local builders = spec.pages or {}
+  local builders, info, records = {}, {}, {}
   local names = {}
-  for name in pairs(builders) do names[#names + 1] = name end
+  for name, b in pairs(spec.pages or {}) do
+    names[#names + 1] = name
+    if getmetatable(b) == PAGE then
+      builders[name], info[name] = b.child, b
+      records[name] = { title = b.title, can_pop = b.can_pop ~= false, visible = b.visible ~= false }
+    else
+      builders[name], info[name] = b, {}
+    end
+  end
   table.sort(names)
   local built = {}
   local area = ui.Item { width = W, height = H, clip = true }
@@ -38,9 +78,16 @@ function M.make(widget, spec)
   full.widget = widget
   if full.mode == nil then full.mode = MODE[widget] end
   full.pages = spec.order or names
+  full.records = records
+  full.get_next_page, full.homogeneous, full.hhomogeneous, full.vhomogeneous = nil, nil, nil, nil
+  full.next_page = spec.get_next_page ~= nil
   local root, t, ctl
   local shown
   local swiped = false
+  full.on_get_next_page = function()
+    local tag = spec.get_next_page and spec.get_next_page()
+    if tag then ctl.send("push", tag) end
+  end
   local function page(name)
     if not built[name] then
       local b = builders[name]
@@ -87,16 +134,40 @@ function M.make(widget, spec)
   end
   local props = { width = W, height = H, focus_policy = spec.focus_policy or "none" }
   for _, k in ipairs { "id", "x", "y", "anchors", "visible", "z" } do props[k] = spec[k] end
+  -- The key as the archetype reads it; one it does not use goes on to
+  -- what is around.
+  local function key(name, modifiers)
+    return function() return t ~= nil and ctl.send("key", name, modifiers or "", "", 0).handled end
+  end
   props.shortcuts = {
-    -- Nothing to go back to: the key goes on to what is around.
-    ["alt+Left"] = function() if not (t and t.can_go_back) then return false end ctl.send("pop") end,
-    ["back"] = function() if not (t and t.can_go_back) then return false end ctl.send("pop") end,
-    ["ctrl+Tab"] = function() if t and t.mode == "switcher" then ctl.send("next") return true end return false end,
-    ["ctrl+shift+Tab"] = function() if t and t.mode == "switcher" then ctl.send("previous") return true end return false end,
+    ["alt+Left"] = key("Left", "alt"),
+    ["alt+Right"] = key("Right", "alt"),
+    ["back"] = key("XF86Back"),
+    ["forward"] = key("XF86Forward"),
+    ["Escape"] = function() return t ~= nil and full.mode == "stack" and ctl.send("key", "Escape", "", "", 0).handled end,
+    ["ctrl+Tab"] = function() if t and full.mode == "switcher" then ctl.send("next") return true end return false end,
+    ["ctrl+shift+Tab"] = function() if t and full.mode == "switcher" then ctl.send("previous") return true end return false end,
   }
   root, t, ctl = control.make("Navigation", widget, full, { children = { area }, props = props,
     builders = { transition = true } })
   show(t.current, 1)
+  -- Without a size, the largest page built or the one shown.
+  local function extent(axis, both)
+    return function()
+      local shown_name, most = active:get(), 0
+      for name, layer in pairs(built) do
+        if both or name == shown_name then most = math.max(most, layer[axis] or 0) end
+      end
+      return most
+    end
+  end
+  local function homogeneous(which)
+    local v = spec[which]
+    if v == nil then v = spec.homogeneous end
+    return v ~= false
+  end
+  if W == nil then area.width = extent("layout_width", homogeneous("hhomogeneous")) end
+  if H == nil then area.height = extent("layout_height", homogeneous("vhomogeneous")) end
   if full.mode == "stack" and spec.swipe_back ~= false then
     local under, over
     local function width() return W or root.layout_width or 400 end
@@ -104,7 +175,7 @@ function M.make(widget, spec)
     local tracker
     tracker = require("lib.kit.swipe").track(root, {
       snap_points = { 0, 1 }, progress = 1, distance = width,
-      enabled = function() return t.can_go_back end,
+      enabled = function() return t.can_pop end,
       mirrored = function() return root.effective_direction == "rtl" end,
       on_begin_swipe = function()
         over, under = shown, page(t.previous)
@@ -129,7 +200,7 @@ function M.make(widget, spec)
           tracker.configure("progress", 1)
           if to == 0 then
             swiped = true
-            ctl.send("pop")
+            ctl.send("back")
             swiped = false
             if leaving then leaving.visible = false leaving.translate_x = 0 end
           elseif staying then
@@ -143,9 +214,40 @@ function M.make(widget, spec)
     })
   end
   local handle = { node = root, t = t }
-  function handle.push(name) ctl.send("push", name) end
+  local function record(name)
+    if not name or name == "" or not builders[name] then return nil end
+    local i = info[name]
+    return { tag = name, name = name, title = get(i.title) or name, can_pop = i.can_pop ~= false,
+      icon_name = get(i.icon_name), badge_number = get(i.badge_number), needs_attention = get(i.needs_attention),
+      visible = get(i.visible) ~= false, use_underline = i.use_underline == true }
+  end
+  local function tag_of(page) return type(page) == "table" and page.tag or page end
+  function handle.push(name) ctl.send("push", tag_of(name)) end
+  handle.push_by_tag = handle.push
   function handle.pop() ctl.send("pop") end
-  function handle.go(name) ctl.send("go", name) end
+  function handle.back() return ctl.send("back").handled end
+  function handle.pop_to_tag(name) ctl.send("pop_to", tag_of(name)) end
+  handle.pop_to_page = handle.pop_to_tag
+  function handle.replace(pages)
+    local tags = {}
+    for i, page in ipairs(pages) do tags[i] = tag_of(page) end
+    ctl.send("replace", tags)
+  end
+  handle.replace_with_tags = handle.replace
+  function handle.find_page(name) return record(name) end
+  function handle.visible_page() return record(t.current) end
+  function handle.previous_page() return record(t.previous) end
+  function handle.navigation_stack()
+    local out = {}
+    for name in tostring(t.stack or ""):gmatch("[^,]+") do out[#out + 1] = record(name) end
+    return out
+  end
+  function handle.pages()
+    local out = {}
+    for _, name in ipairs(full.pages) do out[#out + 1] = record(name) end
+    return out
+  end
+  function handle.go(name) ctl.send("go", tag_of(name)) end
   function handle.next() ctl.send("next") end
   function handle.previous() ctl.send("previous") end
   return root, handle

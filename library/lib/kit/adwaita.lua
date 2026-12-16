@@ -31,9 +31,7 @@ local function enum(...) return row("enum", ...) end
 class("Application", "1.0", "application", "done", { api = "lib.kit.app.application" })
 class("ApplicationWindow", "1.0", "application_window", "done", { archetype = "Shell" })
 class("Window", "1.0", "window", "done", { api = "lib.kit.app.window" })
-class("HeaderBar", "1.0", "header_bar", "partial", { archetype = "Shell",
-  gaps = { "§6 centering policy", "§6 start and end title buttons", "§6 decoration layout",
-    "§6 back button tied to can_pop" } })
+class("HeaderBar", "1.0", "header_bar", "done", { archetype = "Shell" })
 class("WindowTitle", "1.0", "window_title", "done")
 class("ToolbarView", "1.4", "toolbar_view", "partial", { archetype = "Shell",
   gaps = { "ToolbarStyle flat, raised and raised border", "revealing the top and bottom bars",
@@ -58,22 +56,14 @@ class("OverlaySplitView", "1.4", "overlay_split_view", "partial", { archetype = 
   gaps = { "§6 pin_sidebar", "§6 sidebar position", "§6 show and hide swipes" } })
 
 -- Navigation.
-class("NavigationView", "1.4", "navigation_view", "partial", { archetype = "Navigation",
-  gaps = { "§6 push and pop by tag", "§6 replace", "§6 pop on Escape", "§6 get_next_page" } })
-class("NavigationPage", "1.4", "navigation_page", "missing", { archetype = "Navigation",
-  gaps = { "§6 pages with tag, title and can_pop" } })
-class("ViewStack", "1.0", "view_stack", "partial", { archetype = "Navigation",
-  gaps = { "§6 page title, icon, badge number, needs_attention, visible", "§6 homogeneous sizing" } })
-class("ViewStackPage", "1.0", "view_stack_page", "missing", { archetype = "Navigation",
-  gaps = { "§6 page metadata" } })
-class("ViewStackPages", "1.4", "view_stack_pages", "missing", { archetype = "Navigation",
-  gaps = { "§6 the pages as a selection model" } })
-class("ViewSwitcher", "1.0", "view_switcher", "partial", { archetype = "Selection",
-  gaps = { "§6 ViewSwitcherPolicy narrow and wide" } })
-class("InlineViewSwitcher", "1.7", "inline_view_switcher", "partial", { archetype = "Selection",
-  gaps = { "§6 InlineViewSwitcherDisplayMode" } })
-class("ViewSwitcherBar", "1.0", "view_switcher_bar", "partial", { archetype = "Selection",
-  gaps = { "§6 revealing the bar on narrow" } })
+class("NavigationView", "1.4", "navigation_view", "done", { archetype = "Navigation" })
+class("NavigationPage", "1.4", "navigation_page", "done", { api = "lib.kit.archetypes.navigation.page" })
+class("ViewStack", "1.0", "view_stack", "done", { archetype = "Navigation" })
+class("ViewStackPage", "1.0", "view_stack_page", "done", { api = "lib.kit.archetypes.navigation.page" })
+class("ViewStackPages", "1.4", "view_stack_pages", "done", { api = "lib.kit.archetypes.navigation.stack_pages" })
+class("ViewSwitcher", "1.0", "view_switcher", "done", { archetype = "Selection" })
+class("InlineViewSwitcher", "1.7", "inline_view_switcher", "done", { archetype = "Selection" })
+class("ViewSwitcherBar", "1.0", "view_switcher_bar", "done", { archetype = "Selection" })
 class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "done", { archetype = "Selection" })
 class("Sidebar", "1.9", "sidebar", "partial", { gaps = { "§6 SidebarMode", "§6 items and sections as Rust state" } })
 class("SidebarItem", "1.9", "sidebar_item", "missing", { gaps = { "§6 an item of a sidebar" } })
@@ -164,13 +154,13 @@ enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type",
   { api = "lib.kit.archetypes.adaptive.condition_length_types" })
 enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "done",
   { api = "lib.kit.archetypes.adaptive.condition_ratio_types" })
-enum("CenteringPolicy", "1.0", "centering_policy", "missing", { gaps = { "§6 loose and strict" } })
+enum("CenteringPolicy", "1.0", "centering_policy", "done", { api = "lib.kit.archetypes.shell.centering_policies" })
 enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
 enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
   { gaps = { "§10 auto, floating and bottom sheet" } })
 enum("Easing", "1.0", "easing", "done", { api = "lib.kit.animation.easings" })
-enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "missing",
-  { gaps = { "§6 labels, icons, both" } })
+enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "done",
+  { api = "lib.kit.archetypes.selection.inline_display_modes" })
 enum("JustifyMode", "1.7", "justify_mode", "done", { api = "lib.kit.archetypes.adaptive.justify_modes" })
 enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.adaptive.length_units" })
 enum("NavigationDirection", "1.0", "navigation_direction", "partial", { gaps = { "§8 back and forward by name" } })
@@ -180,7 +170,8 @@ enum("SidebarMode", "1.9", "sidebar_mode", "missing", { gaps = { "§6 sidebar an
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "missing", { gaps = { "§9 the shortcut set" } })
 enum("ToastPriority", "1.0", "toast_priority", "missing", { gaps = { "§7 normal and high" } })
 enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })
-enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "missing", { gaps = { "§6 narrow and wide" } })
+enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "done",
+  { api = "lib.kit.archetypes.selection.view_switcher_policies" })
 enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.adaptive.wrap_policies" })
 
 -- Functions.

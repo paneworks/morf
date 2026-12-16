@@ -3012,13 +3012,22 @@ pop, AdwViewStack, GtkStack, AdwCarousel and AdwTabView.
 ```lua
 local node, nav = navigation.make("navigation_view", {
   width = 400, height = 600, current = "settings",
-  pages = { settings = build_settings, sound = build_sound },   -- builders or nodes
+  pages = { settings = build_settings,                          -- builders or nodes,
+    sound = navigation.page { title = "Sound", can_pop = true, child = build_sound } },
+  get_next_page = function() return "sound" end,                -- Alt+Right's page
 })
-nav.push("sound") ; nav.pop() ; nav.go("settings")
+nav.push("sound") ; nav.pop() ; nav.go("settings") ; nav.back()
+nav.pop_to_tag("settings") ; nav.replace_with_tags { "settings", "sound" }
+nav.visible_page() ; nav.previous_page() ; nav.find_page("sound")   -- { tag, title, can_pop }
 ```
 
-Alt+Left and a mouse's back button pop, wherever focus is inside it (its
-shortcuts); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
+Escape, Alt+Left, a mouse's back button and a swipe from the start edge
+pop a page whose `can_pop` holds, wherever focus is inside it (its
+shortcuts); `header_bar { navigation = nav }` shows a back button and the
+page's title. A view stack's pages may carry `title`, `icon_name`,
+`badge_number`, `needs_attention` and `visible`; `view_switcher { stack
+= nav }` lists them, with `policy = "wide"` or `"narrow"`. Ctrl+Tab cycles a
+switcher; a carousel's arrows walk it. A
 page is built when first shown and kept -- its scroll and focus with it
 -- while it is in the stack. The skin's `transition(from, to, direction)`
 moves the pages; without one the new page slides in from its side.

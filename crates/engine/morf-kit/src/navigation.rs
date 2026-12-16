@@ -3,22 +3,32 @@
 //!
 //! Settings: `mode` (`"stack"`, `"switcher"`, `"carousel"`, `"wizard"`),
 //! `pages` (the page names, for a switcher, carousel or wizard), `current`
-//! (a page name: the root of a stack, the shown one otherwise), `wrap`.
+//! (a page name: the root of a stack, the shown one otherwise), `wrap`,
+//! `records` (by page: `title`, `can_pop`, `visible`), `next_page`
+//! (whether `get_next_page` is answered).
 //!
 //! State: `current`, `previous` (the page under it in a stack), `depth`
-//! (how deep a stack is), `can_go_back`,
+//! (how deep a stack is), `stack` (its pages, root first), `can_pop` (a
+//! person may go back), `title`, `previous_title`, `can_go_back`,
 //! `can_go_forward`, `direction` (1 forward, -1 back: which way the last
 //! change went, for a skin's transition).
 //!
-//! Events: the base's, `"push"` (page), `"pop"`, `"go"` (page), `"next"`,
-//! `"previous"`, `"key"` (Alt+Left and the back key pop; Ctrl+Tab and
-//! Ctrl+Shift+Tab cycle a switcher; the arrows walk a carousel). Signals:
-//! `pushed` (page), `popped` (page), `current_changed` (page, direction).
+//! Events: the base's, `"push"` (page), `"pop"`, `"back"` (a pop a person
+//! asked for: refused when the page cannot pop), `"pop_to"` (page),
+//! `"replace"` (pages), `"forward"`, `"go"` (page), `"next"`, `"previous"`,
+//! `"key"` (Escape, Alt+Left and the back key go back; Alt+Right and the
+//! forward key ask for the next page; Ctrl+Tab and Ctrl+Shift+Tab cycle a
+//! switcher; the arrows walk a carousel). Signals: `pushed` (page),
+//! `popped` (page), `replaced`, `get_next_page`, `current_changed` (page,
+//! direction).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use morf_value::{IpcTable, IpcValue};
 
 use crate::control::ControlState;
-use crate::value::{expect_boolean, text};
+use crate::value::{boolean, expect_boolean, text};
 use crate::{Archetype, Effects};
 
 pub(crate) struct Navigation {
@@ -29,6 +39,39 @@ pub(crate) struct Navigation {
     history: Vec<String>,
     wrap: bool,
     direction: i64,
+    records: BTreeMap<String, Record>,
+    next_page: bool,
+}
+
+/// A page's own fields: AdwNavigationPage's and AdwViewStackPage's.
+#[derive(Clone, Debug, PartialEq)]
+struct Record {
+    title: String,
+    can_pop: bool,
+    visible: bool,
+}
+
+impl Default for Record {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            can_pop: true,
+            visible: true,
+        }
+    }
+}
+
+fn names(value: &IpcValue) -> Vec<String> {
+    match value {
+        IpcValue::Table(t) => match t.as_ref() {
+            IpcTable::List(items) => items
+                .iter()
+                .filter_map(|v| text(Some(v)).map(str::to_owned))
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
 }
 
 impl Navigation {
@@ -40,6 +83,76 @@ impl Navigation {
             history: Vec::new(),
             wrap: false,
             direction: 1,
+            records: BTreeMap::new(),
+            next_page: false,
+        }
+    }
+
+    fn record(&self, page: &str) -> Record {
+        self.records.get(page).cloned().unwrap_or_default()
+    }
+
+    fn title(&self, page: &str) -> String {
+        let title = self.record(page).title;
+        if title.is_empty() {
+            page.to_owned()
+        } else {
+            title
+        }
+    }
+
+    fn can_pop(&self) -> bool {
+        self.mode == "stack" && self.history.len() > 1 && self.record(&self.current()).can_pop
+    }
+
+    /// A pop a person asked for: the back key, Escape, the back button.
+    fn back(&mut self, effects: &mut Effects) -> bool {
+        if self.mode == "stack" && !self.can_pop() {
+            return false;
+        }
+        self.pop(effects)
+    }
+
+    fn pop_to(&mut self, page: &str, effects: &mut Effects) -> bool {
+        let Some(at) = self.history.iter().position(|p| p == page) else {
+            return false;
+        };
+        if at + 1 == self.history.len() {
+            return false;
+        }
+        let gone: Vec<String> = self.history.drain(at + 1..).collect();
+        self.direction = -1;
+        self.fields_into(effects);
+        for page in gone.into_iter().rev() {
+            effects.raise("popped", vec![page.into()]);
+        }
+        effects.raise(
+            "current_changed",
+            vec![self.current().into(), IpcValue::Integer(-1)],
+        );
+        true
+    }
+
+    fn replace(&mut self, pages: Vec<String>, effects: &mut Effects) {
+        let before = self.current();
+        let mut stack: Vec<String> = Vec::new();
+        for page in pages {
+            if !stack.contains(&page) {
+                stack.push(page);
+            }
+        }
+        let back = stack
+            .last()
+            .is_some_and(|top| *top != before && self.history.contains(top));
+        self.history = stack;
+        self.direction = if back { -1 } else { 1 };
+        self.fields_into(effects);
+        effects.raise("replaced", Vec::new());
+        if self.current() != before {
+            effects.raise(
+                "current_changed",
+                vec![self.current().into(), self.direction.into()],
+            );
         }
     }
 
@@ -67,9 +180,29 @@ impl Navigation {
             "stack" if self.history.len() > 1 => self.history[self.history.len() - 2].clone(),
             _ => String::new(),
         };
+        let stack = self
+            .history
+            .iter()
+            .map(|p| IpcValue::from(p.as_str()))
+            .collect();
         vec![
             ("current".into(), self.current().into()),
-            ("previous".into(), previous.into()),
+            ("previous".into(), previous.clone().into()),
+            (
+                "stack".into(),
+                IpcValue::Table(Arc::new(IpcTable::List(stack))),
+            ),
+            ("can_pop".into(), self.can_pop().into()),
+            ("title".into(), self.title(&self.current()).into()),
+            (
+                "previous_title".into(),
+                if previous.is_empty() {
+                    String::new()
+                } else {
+                    self.title(&previous)
+                }
+                .into(),
+            ),
             ("depth".into(), (self.history.len() as i64).into()),
             ("can_go_back".into(), back.into()),
             ("can_go_forward".into(), forward.into()),
@@ -96,12 +229,21 @@ impl Navigation {
         let Some(at) = self.pages.iter().position(|p| *p == self.current()) else {
             return false;
         };
-        let mut next = at as i64 + by;
-        if next < 0 || next >= count {
-            if !self.wrap {
+        let mut next = at as i64;
+        loop {
+            next += by;
+            if next < 0 || next >= count {
+                if !self.wrap {
+                    return false;
+                }
+                next = next.rem_euclid(count);
+            }
+            if next == at as i64 {
                 return false;
             }
-            next = next.rem_euclid(count);
+            if self.record(&self.pages[next as usize]).visible {
+                break;
+            }
         }
         let page = self.pages[next as usize].clone();
         self.show(page, by.signum(), effects);
@@ -184,6 +326,23 @@ impl Archetype for Navigation {
             "pop" => {
                 self.pop(&mut effects);
             }
+            "back" => {
+                effects.handled = self.back(&mut effects);
+            }
+            "pop_to" => {
+                let page = text(arguments.first())
+                    .ok_or("pop_to wants a page name")?
+                    .to_owned();
+                self.pop_to(&page, &mut effects);
+            }
+            "replace" if self.mode == "stack" => {
+                let pages = arguments.first().map(names).unwrap_or_default();
+                self.replace(pages, &mut effects);
+            }
+            "forward" if self.mode == "stack" && self.next_page => {
+                effects.raise("get_next_page", Vec::new());
+                effects.handled = true;
+            }
             "next" => {
                 self.step(1, &mut effects);
             }
@@ -195,10 +354,20 @@ impl Archetype for Navigation {
                 let modifiers = text(arguments.get(1)).unwrap_or("");
                 let alt = modifiers.contains("alt");
                 let ctrl = modifiers.contains("ctrl");
-                let back_key = if self.base.mirrored { "Right" } else { "Left" };
+                let (back_key, forward_key) = if self.base.mirrored {
+                    ("Right", "Left")
+                } else {
+                    ("Left", "Right")
+                };
+                let asks = self.mode == "stack" && self.next_page;
                 let handled = match name {
-                    "XF86Back" => self.pop(&mut effects),
-                    n if n == back_key && alt => self.pop(&mut effects),
+                    "XF86Back" => self.back(&mut effects),
+                    n if n == back_key && alt => self.back(&mut effects),
+                    "Escape" if self.mode == "stack" => self.back(&mut effects),
+                    n if (n == forward_key && alt || n == "XF86Forward") && asks => {
+                        effects.raise("get_next_page", Vec::new());
+                        true
+                    }
                     "Tab" | "ISO_Left_Tab" if ctrl && self.mode == "switcher" => {
                         let back = name == "ISO_Left_Tab" || modifiers.contains("shift");
                         self.step(if back { -1 } else { 1 }, &mut effects)
@@ -211,7 +380,7 @@ impl Archetype for Navigation {
                 };
                 effects.handled = handled;
             }
-            "clicked" | "key" => {}
+            "clicked" | "key" | "replace" | "forward" => {}
             _ => {
                 return self
                     .base
@@ -236,16 +405,7 @@ impl Archetype for Navigation {
                 self.mode = mode.into();
             }
             "pages" => {
-                self.pages = match value {
-                    IpcValue::Table(t) => match t.as_ref() {
-                        IpcTable::List(items) => items
-                            .iter()
-                            .filter_map(|v| text(Some(v)).map(str::to_owned))
-                            .collect(),
-                        _ => Vec::new(),
-                    },
-                    _ => Vec::new(),
-                };
+                self.pages = names(value);
                 if self.history.is_empty()
                     && let Some(first) = self.pages.first()
                 {
@@ -281,6 +441,41 @@ impl Archetype for Navigation {
                 }
             }
             "wrap" => self.wrap = expect_boolean(Some(value), field)?,
+            "next_page" => self.next_page = expect_boolean(Some(value), field)?,
+            "records" => {
+                let IpcValue::Table(table) = value else {
+                    return Err("records are a table of pages".into());
+                };
+                let pages = match table.as_ref() {
+                    IpcTable::Map(pages) => pages.clone(),
+                    IpcTable::List(items) if items.is_empty() => BTreeMap::new(),
+                    IpcTable::List(_) => return Err("records are a table of pages".into()),
+                };
+                self.records = pages
+                    .iter()
+                    .map(|(page, fields)| {
+                        let field = |k: &str| match fields {
+                            IpcValue::Table(t) => match t.as_ref() {
+                                IpcTable::Map(m) => m.get(k).cloned(),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        let record = Record {
+                            title: field("title")
+                                .and_then(|v| text(Some(&v)).map(str::to_owned))
+                                .unwrap_or_default(),
+                            can_pop: field("can_pop")
+                                .and_then(|v| boolean(Some(&v)))
+                                .unwrap_or(true),
+                            visible: field("visible")
+                                .and_then(|v| boolean(Some(&v)))
+                                .unwrap_or(true),
+                        };
+                        (page.clone(), record)
+                    })
+                    .collect();
+            }
             _ => return Err(format!("Navigation has no setting `{field}`")),
         }
         self.fields_into(&mut effects);
@@ -289,51 +484,5 @@ impl Archetype for Navigation {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stack_pushes_and_pops_and_alt_left_goes_back() {
-        let mut nav = Navigation::new();
-        nav.configure("current", &"settings".into()).unwrap();
-        nav.handle("push", &["sound".into()]).unwrap();
-        nav.handle("push", &["equalizer".into()]).unwrap();
-        assert_eq!(nav.current(), "equalizer");
-        let effects = nav.handle("key", &["Left".into(), "alt".into()]).unwrap();
-        assert!(effects.handled);
-        assert_eq!(nav.current(), "sound");
-        nav.handle("go", &["settings".into()]).unwrap();
-        assert_eq!(nav.history, vec!["settings".to_owned()]);
-        assert!(
-            !nav.handle("pop", &[])
-                .unwrap()
-                .signals
-                .iter()
-                .any(|(n, _)| n == "popped"),
-            "the root stays"
-        );
-    }
-
-    #[test]
-    fn a_switcher_cycles_with_ctrl_tab_and_a_carousel_with_the_arrows() {
-        let pages = IpcValue::Table(std::sync::Arc::new(IpcTable::List(vec![
-            "a".into(),
-            "b".into(),
-            "c".into(),
-        ])));
-        let mut nav = Navigation::new();
-        nav.configure("mode", &"switcher".into()).unwrap();
-        nav.configure("pages", &pages).unwrap();
-        nav.configure("wrap", &true.into()).unwrap();
-        nav.handle("key", &["Tab".into(), "ctrl".into()]).unwrap();
-        assert_eq!(nav.current(), "b");
-        nav.handle("key", &["ISO_Left_Tab".into(), "ctrl+shift".into()])
-            .unwrap();
-        nav.handle("key", &["ISO_Left_Tab".into(), "ctrl+shift".into()])
-            .unwrap();
-        assert_eq!(nav.current(), "c", "wrapped round");
-        nav.configure("mode", &"carousel".into()).unwrap();
-        nav.handle("key", &["Right".into(), "".into()]).unwrap();
-        assert_eq!(nav.current(), "a");
-    }
-}
+#[path = "navigation_tests.rs"]
+mod tests;

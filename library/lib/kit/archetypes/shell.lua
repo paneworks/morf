@@ -27,6 +27,8 @@ local control = require("lib.kit.control")
 
 local M = {}
 
+M.centering_policies = { "loose", "strict" }
+
 -- An ease that overshoots a hair and settles: a drawer's spring.
 local SPRINGY = { spline = { 0.2, 0.9, 0.3, 1.06, 0.6, 1.03, 0.78, 1.01, 0.9, 1.0, 1, 1 } }
 
@@ -266,8 +268,17 @@ end
 --- A press on the bar's empty part moves the window (`start_system_move`),
 --- a double press maximises or restores it. `title_widget` puts a node
 --- where the title is (a view switcher). `controls = false` leaves the
---- window controls out (a dialog, a phone). The `flat` variant leaves out
---- its ground and rule: a Shell's skin draws them under its header region.
+--- window controls out (a dialog, a phone); `decoration_layout` places
+--- them as GTK's setting does (`"close:minimize,maximize"`: before the
+--- colon at the start, after it at the end; the default
+--- `":minimize,maximize,close"`), and `show_start_title_buttons` and
+--- `show_end_title_buttons` hide either side's. `navigation` (a
+--- navigation view's handle) adds a back button shown while its page can
+--- pop (`show_back_button = false` leaves it out) and titles the bar with
+--- the page's title. `centering_policy` is `"loose"` (the title moves
+--- aside for long ends) or `"strict"` (always centred). The `flat` variant
+--- leaves out its ground and rule: a Shell's skin draws them under its
+--- header region.
 function M.header_bar(spec)
   spec = spec or {}
   local tokens = require("lib.kit.tokens")
@@ -282,19 +293,53 @@ function M.header_bar(spec)
     return press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = icon,
       variant = "flat circular", accessible_name = label, on_clicked = action })
   end
+  local nav = spec.navigation
+  local CONTROLS = {
+    minimize = { "minimize", "Minimize", function() win:minimized(true) end },
+    maximize = { "crop_square", "Maximize", function() win:maximized(not win:maximized()) end },
+    close = { "close", "Close", function() win:close() end },
+  }
+  local layout = spec.decoration_layout or ":minimize,maximize,close"
+  local before, after = layout:match("^([^:]*):?(.*)$")
+  if not layout:find(":", 1, true) then before, after = "", layout end
+  local function title_buttons(list, shown)
+    local out = {}
+    if not (win and spec.controls ~= false and shown ~= false) then return out end
+    for name in list:gmatch("[%w_]+") do
+      local c = CONTROLS[name]
+      if c then out[#out + 1] = control(name, c[1], c[2], c[3]) end
+    end
+    return out
+  end
+  local starts = title_buttons(before, spec.show_start_title_buttons)
+  if nav and spec.show_back_button ~= false then
+    local back = control("back", "arrow_back", "Back", function() nav.back() end)
+    back.visible = function() return nav.t.can_pop == true end
+    starts[#starts + 1] = back
+  end
+  for _, node in ipairs(spec.start or {}) do starts[#starts + 1] = node end
   local ends = {}
   for _, node in ipairs(spec["end"] or {}) do ends[#ends + 1] = node end
-  if win and spec.controls ~= false then
-    ends[#ends + 1] = control("minimize", "minimize", "Minimize", function() win:minimized(true) end)
-    ends[#ends + 1] = control("maximize", "crop_square", "Maximize", function() win:maximized(not win:maximized()) end)
-    ends[#ends + 1] = control("close", "close", "Close", function() win:close() end)
-  end
+  for _, node in ipairs(title_buttons(after, spec.show_end_title_buttons)) do ends[#ends + 1] = node end
   local start_row = ui.Row { anchors = { left = true, left_margin = gap, vertical_center = true }, gap = gap,
-    table.unpack(spec.start or {}) }
+    table.unpack(starts) }
   local end_row = ui.Row { anchors = { right = true, right_margin = gap, vertical_center = true }, gap = gap,
     table.unpack(ends) }
-  local title = spec.title_widget or skin.draw("window_title", { id = id .. "-title", title = spec.title or "",
-    subtitle = spec.subtitle, anchors = { center_in = true } })
+  local text = spec.title
+  if text == nil and nav then text = function() return nav.t.title or "" end end
+  local strict = spec.centering_policy == "strict"
+  local title = spec.title_widget or skin.draw("window_title", { id = id .. "-title", title = text or "",
+    subtitle = spec.subtitle, anchors = strict and { center_in = true } or { vertical_center = true } })
+  if not strict then
+    -- Centred unless an end reaches it, then beside that end.
+    local function width(node) return node.layout_width or 0 end
+    title.anchors = { vertical_center = true }
+    title.x = function()
+      local w, tw = get(W) or 0, width(title)
+      local lo, hi = gap + width(start_row) + gap, w - gap - width(end_row) - gap - tw
+      return math.max(lo, math.min((w - tw) / 2, math.max(lo, hi)))
+    end
+  end
   -- The empty part of the bar: it moves the window, a double press toggles maximised.
   local drag = ui.MouseArea { anchors = { fill = true },
     on_pressed = function() if win then win:start_system_move() end end,

@@ -178,10 +178,28 @@ return function(S, theme, draw)
     })
   end
 
-  --- AdwViewSwitcher: no trough; each view an icon over its name, the
-  --- chosen one under the selected wash, which slides between them.
+  --- A view's icon with its badge: a count in an accent pill, or a dot
+  --- when the page needs attention.
+  local function badged(value, size, ink, s)
+    local count = function() local n = type(value) == "table" and get(value.badge) or nil return tonumber(n) or 0 end
+    local attention = function() return type(value) == "table" and get(value.needs_attention) == true end
+    return ui.Item { width = size, height = size,
+      draw.icon(icon_of(value) or "circle", size, ink, { fill = s.current }),
+      ui.Rect { x = size - 6, y = -4, height = 14, radius = 7, color = function() return P().accent_bg end,
+        width = function() return math.max(14, #tostring(count()) * 7 + 6) end,
+        visible = function() return count() > 0 end,
+        draw.text { anchors = { center_in = true }, text = function() return tostring(count()) end,
+          font_size = 9, font_weight = 700, color = function() return P().accent_fg or P().window_bg end } },
+      ui.Rect { x = size - 2, y = -2, width = 6, height = 6, radius = 3, color = function() return P().accent_bg end,
+        visible = function() return count() == 0 and attention() end } }
+  end
+
+  --- AdwViewSwitcher: no trough; each view an icon over its name (the
+  --- narrow policy) or beside it (wide), the chosen one under the selected
+  --- wash, which slides between them.
   function S.view_switcher(t, spec)
     local track = glide(t, inset(4))
+    local function wide() return get(spec.policy) == "wide" end
     return delegated(spec, {
       background = nothing(),
       indicator = plate(track, R.medium, wash("selected")),
@@ -190,8 +208,10 @@ return function(S, theme, draw)
         return ui.Item { anchors = { fill = true },
           hover(t, s, R.medium, { margins = 4 }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
-            draw.icon(icon_of(value) or "circle", 20, ink, { fill = s.current }),
-            caption(label_of(value), s, { color = ink }) } }
+            visible = function() return not wide() end,
+            badged(value, 20, ink, s), caption(label_of(value), s, { color = ink }) },
+          ui.Row { anchors = { center_in = true }, gap = 8, align = "center", visible = wide,
+            badged(value, 18, ink, s), caption(label_of(value), s, { color = ink }) } }
       end,
     })
   end
@@ -215,8 +235,10 @@ return function(S, theme, draw)
         return ui.Item { anchors = { fill = true },
           hover(t, s, nil, { margins = 3 }),
           ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
-            glyph and draw.icon(glyph, 16, ink) or nil,
-            caption(label_of(value), s, { color = ink }) } }
+            glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
+              or nil,
+            caption(label_of(value), s, { color = ink,
+              visible = function() return not (glyph and get(spec.display_mode) == "icons") end }) } }
       end,
     })
   end

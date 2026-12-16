@@ -35,6 +35,9 @@ local control = require("lib.kit.control")
 
 local M = {}
 
+M.view_switcher_policies = { "narrow", "wide" }
+M.inline_display_modes = { "labels", "icons", "both" }
+
 -- What each widget sets unless its spec says otherwise. (Entry sizes are a
 -- fallback for a configuration that names none.)
 local DEFAULTS = {
@@ -57,10 +60,43 @@ local function label_of(item)
   return tostring(item)
 end
 
+--- A view switcher's entries from a view stack's handle (`spec.stack`):
+--- its visible pages, the shown one current, a choice showing it.
+local function follow_stack(full)
+  local stack, given = full.stack, full.on_current_changed
+  full.stack = nil
+  local function shown()
+    local out = {}
+    for _, page in ipairs(stack.pages()) do if page.visible then out[#out + 1] = page end end
+    return out
+  end
+  full.items = function()
+    local out = {}
+    for i, page in ipairs(shown()) do
+      local function live(field) return function() local p = stack.find_page(page.name) return p and p[field] end end
+      out[i] = { name = page.name, label = page.title, icon = page.icon_name,
+        badge = live("badge_number"), needs_attention = live("needs_attention") }
+    end
+    return out
+  end
+  full.current = function()
+    for i, page in ipairs(shown()) do if page.name == stack.t.current then return i end end
+    return 1
+  end
+  full.on_current_changed = function(i)
+    local page = shown()[i]
+    if page and page.name ~= stack.t.current then stack.go(page.name) end
+    if given then given(i) end
+  end
+end
+
 function M.make(widget, spec)
   local full = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do full[k] = v end
   for k, v in pairs(spec or {}) do full[k] = v end
+  if full.stack then follow_stack(full) end
+  local reveal = full.reveal
+  full.reveal = nil
   spec = full
   local function items()
     local v = spec.items
@@ -156,6 +192,10 @@ function M.make(widget, spec)
   })
   root = node
   ui.reparent(container, root)
+  -- AdwViewSwitcherBar's `reveal`: shown only while it holds.
+  if reveal ~= nil then
+    node.visible = function() if type(reveal) == "function" then return reveal() == true end return reveal == true end
+  end
   -- A new list of entries: new delegates.
   local seen
   morf.effect("kit.selection.items." .. ctl.id, function()
