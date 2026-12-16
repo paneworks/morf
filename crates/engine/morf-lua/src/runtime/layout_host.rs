@@ -11,6 +11,7 @@ use morf_scene::NodeHandle;
 
 use crate::{vm::execute::*, vm::types::*};
 use morf_runtime::Handler;
+use morf_runtime::layout::LayoutFn;
 
 pub(crate) struct LuaLayoutHost<'a> {
     pub(crate) lua: &'a mut Lua,
@@ -77,7 +78,8 @@ impl CustomLayout for LuaLayoutHost<'_> {
             .ok_or("Layout node has no functions")?
             .clone();
         let limits = self.limits;
-        self.lua.enter(|ctx| {
+        let previous = self.layouts.begin_run(node, LayoutFn::Measure);
+        let measured = self.lua.enter(|ctx| {
             let args = vec![
                 LuaValue::Table(size_table(ctx, available)),
                 LuaValue::Table(children_table(ctx, children)),
@@ -92,7 +94,9 @@ impl CustomLayout for LuaLayoutHost<'_> {
                 width: dimension(values.first())?.max(0.0),
                 height: dimension(values.get(1))?.max(0.0),
             })
-        })
+        });
+        self.layouts.end_run(previous);
+        measured
     }
 
     fn place(
@@ -107,7 +111,8 @@ impl CustomLayout for LuaLayoutHost<'_> {
             .ok_or("Layout node has no functions")?
             .clone();
         let limits = self.limits;
-        self.lua.enter(|ctx| {
+        let previous = self.layouts.begin_run(node, LayoutFn::Place);
+        let placed = self.lua.enter(|ctx| {
             let args = vec![
                 LuaValue::Table(size_table(ctx, bounds)),
                 LuaValue::Table(children_table(ctx, children)),
@@ -141,7 +146,9 @@ impl CustomLayout for LuaLayoutHost<'_> {
                 });
             }
             Ok(out)
-        })
+        });
+        self.layouts.end_run(previous);
+        placed
     }
 }
 
@@ -194,12 +201,11 @@ impl Runtime {
         updated
     }
 
-    /// Starts watching the nodes a layout function read `contains_pointer` of.
+    /// Starts watching the nodes a layout function read `contains_pointer` of,
+    /// and keeps what each function the pass ran read.
     fn enrol_lent_reads(&self) {
-        self.reactive
-            .borrow_mut()
-            .events_mut()
-            .pointer_watch
-            .enrol_lent();
+        let mut state = self.reactive.borrow_mut();
+        state.events_mut().pointer_watch.enrol_lent();
+        state.layout_hooks_mut().commit_reads();
     }
 }

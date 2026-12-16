@@ -196,7 +196,11 @@ list of measured `{ width, height }` in tree order. A child is measured
 once, before either is asked. The functions get numbers and return
 numbers. A node read from inside one gives what it holds, its `layout_*`
 as the last frame left them; writing to a node from inside one is
-refused.
+refused. What they read is followed, as a binding's reads are: when one
+of those properties changes -- a write from Lua, `contains_pointer` as
+the pointer comes and goes, a `layout_*` a frame moved -- the container
+is measured and placed again on the next frame. Only what the last run of
+each function read counts.
 
 ```lua
 ui.Layout {

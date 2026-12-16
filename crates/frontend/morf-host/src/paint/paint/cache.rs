@@ -82,7 +82,9 @@ impl CachedLayout {
     /// [`morf_scene::Scene::layout_revision_of`] — or one of the two inputs
     /// handed to it. Nothing outside the tree is read: a binding that reads
     /// another surface's layout writes what it read into this tree, which
-    /// moves this tree's revision like any other write.
+    /// moves this tree's revision like any other write, and a `ui.Layout`
+    /// whose functions read a node elsewhere is marked in this tree when
+    /// that node changes.
     /// A surface that has resized, or that the compositor now presents at a
     /// different scale, has to be laid out again however still the scene is.
     pub fn still_valid(&self, revision: u64, size: (u32, u32), scale_120: u32) -> bool {

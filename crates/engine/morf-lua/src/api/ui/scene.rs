@@ -43,6 +43,7 @@ pub(crate) fn bump_property_signal(
     property: &str,
     target: bool,
 ) -> Result<(), String> {
+    relayout_readers(state, node, property, target);
     let Some(signal) = state
         .tracking()
         .property_signal(&(node, property.to_owned(), target))
@@ -56,6 +57,17 @@ pub(crate) fn bump_property_signal(
         Ok(())
     } else {
         state.reactive_mut().write(signal, value)
+    }
+}
+
+/// Marks for layout each `ui.Layout` container whose functions read
+/// `property` of `node` in the pass that last ran them.
+fn relayout_readers(state: &mut ReactiveState, node: NodeHandle, property: &str, target: bool) {
+    let containers = state.layout_hooks().readers_of(node, property, target);
+    for container in containers {
+        if state.scene_mut().invalidate_layout(container).is_ok() {
+            state.revisions_mut().bump_scene();
+        }
     }
 }
 

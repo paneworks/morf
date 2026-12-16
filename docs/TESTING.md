@@ -385,6 +385,9 @@ or an exact `text`), or a function of the node returning true.
 - `contains_pointer_spec.lua`: a configuration written in the spec, and a
   panel's `contains_pointer` through pointer moves, a leave, a clip, and a
   binding made while the pointer was already there.
+- `layout_reads_spec.lua`: a `ui.Layout` whose `place` reads another
+  node's `contains_pointer` and width, placed again by a pointer move and
+  by a write with nothing else changed.
 - `reload_band_spec.lua`: `test.reload` with a broken file and a fixed one:
   the old scene keeps painting under the engine's error band, which names
   the file, the line and the error, survives every kind of root, and goes

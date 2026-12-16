@@ -61,7 +61,8 @@ impl Runtime {
     /// Also where a binding on `layout_width` and its kin hears that the
     /// frame moved its node: every node such a binding read is checked
     /// against the geometry it had, and the changed ones are flushed here,
-    /// since nothing else would until the next event.
+    /// since nothing else would until the next event. A `ui.Layout` whose
+    /// functions read one is laid out again on the next frame.
     pub fn observe_layout(&mut self, layout: &Layout) -> bool {
         self.observe_layout_with(layout, true)
     }
@@ -72,11 +73,17 @@ impl Runtime {
     pub fn observe_layout_with(&mut self, layout: &Layout, geometry_changed: bool) -> bool {
         let moved = if geometry_changed {
             let state = self.reactive.borrow();
-            morf_runtime::layout::moved_nodes(
-                state.tracking().tracked_properties(),
+            let mut moved = morf_runtime::layout::moved_nodes(
+                state
+                    .tracking()
+                    .tracked_properties()
+                    .chain(state.layout_hooks().read_properties()),
                 layout,
                 state.transform_tracker(),
-            )
+            );
+            let mut seen = std::collections::HashSet::new();
+            moved.retain(|entry| seen.insert(*entry));
+            moved
         } else {
             Vec::new()
         };

@@ -69,6 +69,7 @@ mod impasto_palette;
 mod input_api;
 mod kit_lifetime;
 mod layer_surfaces;
+mod layout_reads;
 mod lib_dbus_services;
 mod lib_hyprland;
 mod lib_material;

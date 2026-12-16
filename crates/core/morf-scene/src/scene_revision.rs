@@ -99,6 +99,14 @@ impl Scene {
         self.root_revisions.insert(current, revision);
     }
 
+    /// Stamps `node` as changed for layout, as a write to a property layout
+    /// reads would, with no property written: its tree is laid out again.
+    pub fn invalidate_layout(&mut self, node: NodeHandle) -> Result<(), SceneError> {
+        let id = self.live(node)?;
+        self.bump_layout(id);
+        Ok(())
+    }
+
     /// Records that the tree `node` is in lost a node just now.
     pub(crate) fn mark_detached(&mut self, node: NodeId) {
         let root = self.root_id(node);

@@ -331,9 +331,12 @@ pub(crate) fn refuse_runtime_owned(
 
 /// Tells the binding being run, if any, that it read `key`: through the
 /// property's signal when it has one. Inside a layout function the state is
-/// lent out and no binding runs, so there is nothing to tell.
-fn note_read(state: &StateCell<ReactiveState>, key: (NodeHandle, String, bool)) {
-    let Ok(mut state) = state.try_borrow_mut() else {
+/// lent out: the read is noted for the container whose function runs.
+fn note_read(cell: &StateCell<ReactiveState>, key: (NodeHandle, String, bool)) {
+    let Ok(mut state) = cell.try_borrow_mut() else {
+        if let Ok(state) = cell.try_borrow() {
+            state.layout_hooks().note_read(key);
+        }
         return;
     };
     let signal = state.tracking().property_signal(&key);
