@@ -137,7 +137,8 @@ impl Engine {
             ..morf_scene::Behavior::default()
         });
         for fade in &fades {
-            self.reactive.try_write(fade.signal, IpcValue::Color(fade.to));
+            self.reactive
+                .try_write(fade.signal, IpcValue::Color(fade.to));
         }
         self.scene.set_colour_tween(tween);
         fades.len()

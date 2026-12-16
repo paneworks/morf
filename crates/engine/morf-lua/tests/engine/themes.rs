@@ -183,7 +183,10 @@ fn a_theme_with_a_transition_eases_its_colours() {
     assert!(runtime.has_motion(), "a fade keeps frames coming");
     runtime.tick_animations(Duration::from_millis(100)).unwrap();
     runtime
-        .execute("mid.lua", br#"assert(red() == 255, "the token waited: " .. red())"#)
+        .execute(
+            "mid.lua",
+            br#"assert(red() == 255, "the token waited: " .. red())"#,
+        )
         .unwrap();
     let rect = runtime.scene().roots()[0];
     let mid = runtime.scene().color_value(rect, "color").unwrap();

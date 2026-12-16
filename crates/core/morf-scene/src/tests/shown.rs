@@ -69,7 +69,10 @@ fn a_hidden_nodes_new_colour_lands_at_once() {
     scene.assign(page, "visible", false).unwrap();
     scene.assign(card, "color", Value::Color(red)).unwrap();
     assert_eq!(scene.color_value(card, "color").unwrap(), red);
-    assert!(scene.running_animations().is_empty(), "a hidden colour animated");
+    assert!(
+        scene.running_animations().is_empty(),
+        "a hidden colour animated"
+    );
 
     // On show, a new colour fades as it always did.
     scene.assign(page, "visible", true).unwrap();
