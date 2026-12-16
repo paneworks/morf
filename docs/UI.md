@@ -2126,7 +2126,10 @@ event, as they were when it happened. Tests press with them:
 
 A `MouseArea` keeps `hovered` (the pointer is over it, and it is the
 topmost area there) and `pressed` (a button or a touch went down on it and
-has not come up), both read-only. A binding follows them like any other
+has not come up), both read-only. A compositor that takes the pointer
+mid-press (a drag out with `morf.drag.start`, a window move or resize)
+keeps its release: the press ends when the pointer leaves, with
+`on_released` and `on_drag_finished` and no click. A binding follows them like any other
 property, so hover needs no signal and no `on_entered`:
 
 ```lua

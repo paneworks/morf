@@ -116,12 +116,41 @@ pub fn handle_pointer_event(
             }
         }
         Event::PointerLeave { surface } => {
-            if input
+            let last = input
                 .pointer
-                .is_some_and(|(pointer_surface, _, _)| pointer_surface == surface)
-            {
+                .filter(|(pointer_surface, _, _)| *pointer_surface == surface);
+            if last.is_some() {
                 input.pointer = None;
                 repaint |= update_containment(runtime, input, layouts, None);
+            }
+            // A compositor that takes the pointer mid-press (a drag out, a
+            // window move or resize) leaves the surface and keeps the
+            // release: the press ends here, a release that clicks nothing.
+            if input
+                .pressed
+                .is_some_and(|(pressed_surface, ..)| pressed_surface == surface)
+                && let Some((_, pressed_hit, start_x, start_y, dragging)) = input.pressed.take()
+            {
+                let (x, y) = last.map_or((start_x, start_y), |(_, x, y)| (x, y));
+                let local = layouts
+                    .layout_of(surface)
+                    .map(|layout| layout.local_point(&runtime.scene(), pressed_hit.node, x, y))
+                    .unwrap_or((x, y));
+                let point = EventPoint::new((x, y), local);
+                repaint |= runtime.dispatch_pointer(
+                    pressed_hit.node,
+                    UiEvent::Released,
+                    point.with_button(input.pressed_button),
+                    (0.0, 0.0),
+                );
+                if dragging {
+                    repaint |= runtime.dispatch_pointer(
+                        pressed_hit.node,
+                        UiEvent::DragFinished,
+                        point,
+                        (x - start_x, y - start_y),
+                    );
+                }
             }
             if input
                 .hovered
