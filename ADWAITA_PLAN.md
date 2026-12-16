@@ -514,7 +514,7 @@ develop's library or on v0.6.6's.
 | 11 | Rows | S–M | Low | 2 |
 | 12 | Buttons | S | Low | 2 |
 | 13 | The adwaita skin | L | Low | 3, then grows with each |
-| 14 | Themes downstream | ongoing | Low | each stage |
+| 14 | Themes downstream | S per stage | Low | each stage |
 
 Items 7, 11 and 12 depend on nothing but the inventory and can run in
 parallel with 4–6.
