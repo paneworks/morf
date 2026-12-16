@@ -29,8 +29,11 @@
 -- shows it down, and a press that becomes a drag or a pan chooses
 -- nothing. A reorderable entry dragged past a neighbour is chosen as it
 -- moves; `spec.on_item_dragged(index, surface_x, surface_y, delta_x,
--- delta_y, local_x, local_y)` hears each step of the drag. A table entry's `accessible_role` overrides the role its
--- area takes (a padding cell's "generic"). The live state adds `current_x`,
+-- delta_y, local_x, local_y)` hears each step of the drag. A second press
+-- on the entry a drag holds (another finger, a touch while the mouse
+-- drags) is no part of that drag and chooses nothing. A table entry's
+-- `accessible_role` overrides the role its area takes (a padding cell's
+-- "generic"). The live state adds `current_x`,
 -- `current_y`, `current_width`, `current_height`: the current entry's box
 -- within the control.
 --
@@ -176,6 +179,17 @@ function M.make(widget, spec)
   -- The entry a reorder drag holds, the presses on it, and whether a rebuild
   -- waits for their release.
   local holding, held, waiting, builders_of = nil, 0, false, nil
+  -- The presses on the held entry after the one holding it, by who made
+  -- them, and the touch contact a touch handler last named, with where.
+  local strays, contact = {}, nil
+  local function touched(id, sx, sy) contact = { id = id, x = sx, y = sy } end
+  -- Who made a pointer event at (sx, sy): the contact last named there, or
+  -- the pointer.
+  local function who(sx, sy)
+    if contact and contact.x == sx and contact.y == sy then return contact.id end
+    return "pointer"
+  end
+  local function stray(slot, sx, sy) return strays[who(sx, sy)] == slot end
   local function ident(value) return type(value) == "table" and value.key or label_of(value) end
   local function build_items(builders, t, send, fresh)
     live, deliver = t, send
@@ -213,29 +227,40 @@ function M.make(widget, spec)
       end
       local props = { width = spec.item_width, height = spec.item_height, cursor = "pointer",
         id = spec.item_id and spec.item_id(index, value) or nil,
+        on_touch_pressed = dragging and touched or nil,
+        on_touch_moved = dragging and touched or nil,
+        on_touch_released = dragging and touched or nil,
+        on_touch_canceled = dragging and touched or nil,
         on_pressed = dragging and function(sx, sy)
-          if holding == nil then holding, held = slot, 0 end
-          if holding == slot then held = held + 1 end
+          if holding == nil then holding, held, strays = slot, 0, {} end
+          if holding == slot then
+            held = held + 1
+            if held > 1 then strays[who(sx, sy)] = slot return end
+          end
           dragging.send("pressed", sx, sy)
         end or nil,
-        on_clicked = function()
+        on_clicked = function(sx, sy)
+          if stray(slot, sx, sy) then return end
           deliver("item_pressed", slot.index, "")
           if spec.press_activates then deliver("item_activated", slot.index) end
         end,
         on_dragged = dragging and function(sx, sy, ...)
+          if stray(slot, sx, sy) then return end
           dragging.send("dragged", sx, sy)
           if spec.on_item_dragged then spec.on_item_dragged(slot.index, sx, sy, ...) end
         end or nil,
         drag_axis = dragging and (orientation == "vertical" and "y" or "x") or nil,
-        on_released = dragging and function()
-          dragging.send("released", 0, 0)
+        on_released = dragging and function(sx, sy)
+          if not stray(slot, sx, sy) then dragging.send("released", 0, 0) end
           if holding ~= slot then return end
           held = held - 1
           if held > 0 then return end
           holding = nil
           if waiting then build_items(builders_of(), live, deliver) end
         end or nil,
-        on_double_clicked = function() deliver("item_activated", slot.index) end,
+        on_double_clicked = function(sx, sy)
+          if not stray(slot, sx, sy) then deliver("item_activated", slot.index) end
+        end,
         accessible_role = (type(value) == "table" and value.accessible_role) or item_role or "list_box_option",
         accessible_name = label_of(value),
         accessible = function() return { selected = s.current() or s.selected() } end,

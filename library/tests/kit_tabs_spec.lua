@@ -110,6 +110,36 @@ test.it("a second press mid-drag neither takes the drag nor ends it", function()
   test.eq(select(2, test.ipc("titles")), 3)
 end)
 
+test.it("a tap on the dragged tab mid-drag leaves its drag to the mouse", function()
+  load()
+  local x, y, step = hold_notes_past_todo()
+  local tab = test.get("bar-tab-2")
+  local tx, ty = tab.x + 40, tab.y + 24
+  test.touch("down", 0, tx, ty) test.advance(40)
+  test.touch("up", 0, tx, ty) test.advance(200) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Notes,Mail", "the tap moved no tab")
+  for i = 9, 16 do test.move(x + step * i / 8, y) end
+  test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Mail,Notes", "the mouse still drags Notes")
+  test.release(x + step * 2, y) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Mail,Notes")
+  test.eq(select(2, test.ipc("titles")), 3, "Notes is the current tab")
+end)
+
+test.it("a finger held on the dragged tab and let go moves no tab", function()
+  load()
+  local x, y, step = hold_notes_past_todo()
+  local tab = test.get("bar-tab-2")
+  local tx, ty = tab.x + 40, tab.y + 24
+  test.touch("down", 0, tx, ty) test.advance(600)
+  for i = 1, 12 do test.touch("move", 0, tx + step * i / 8, ty) test.advance(16) end
+  test.touch("up", 0, tx + step * 1.5, ty) test.advance(200) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Notes,Mail", "the finger moved no tab")
+  test.release(x + step, y) test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Notes,Mail")
+  test.eq(select(2, test.ipc("titles")), 2, "Notes is the current tab")
+end)
+
 test.it("a close button tapped mid-drag is its own tab's, and closes that tab", function()
   load()
   local x, y, step = hold_notes_past_todo()
