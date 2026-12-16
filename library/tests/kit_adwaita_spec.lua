@@ -56,6 +56,9 @@ local HOST = [[
     row.name = "window_title"
     return join(problems)
   end
+  morf.ipc.rise = function(from, to)
+    return join(check.kit({}, { stage = from })) == join(check.kit({}, { stage = to }))
+  end
   morf.ipc.staged = function()
     local entry = select(2, contract.locate("window_title"))
     entry.stage = contract.stage + 1
@@ -91,6 +94,11 @@ end)
 test.it("fails a done row whose name the contract lacks", function()
   load()
   test.contains(test.ipc("planted"), "AdwWindowTitle (window_tittle): not in the contract")
+end)
+
+test.it("asks nothing more of a kit at stage 23 than at 22", function()
+  load()
+  test.truthy(test.ipc("rise", 22, 23), "the same problems for a kit with nothing")
 end)
 
 test.it("holds a kit only to the entries at or below the contract's stage", function()

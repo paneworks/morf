@@ -479,6 +479,15 @@ it. New entries land at stage 23 or later, one stage per item.
 `adwaita`, and eva's material and tsugumori. eva tracks its share of the
 work in its own repository.
 
+**Stage 23.** `M.stage` is 23. Its four entries ask nothing of a kit's
+tokens or skins:
+- `view_switcher_sidebar` is drawn by the Selection skin every kit has;
+- `preferences_row`, `shortcuts_item` and `shortcuts_section` are
+  composites, which need only the library's own modules.
+
+So a kit passes at 23 exactly when it passes at 22. `kit_adwaita_spec`
+holds that, and eva's installed kits show the same count at both stages.
+
 ## Sequencing and dependencies
 
 | # | Item | Effort | Risk | Needs |
