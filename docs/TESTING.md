@@ -325,6 +325,12 @@ ordinary property every element has and nothing in the engine reads:
 surface label or title) to a new size, as a compositor does when a person
 resizes it or a phone fits it to its screen.
 
+`test.prefer(name, value)` says what the desktop prefers, as the settings
+portal would: `"color_scheme"` (`"dark"`, `"light"`, `"none"`),
+`"contrast"` (`"high"`, `"none"`), `"reduced_motion"`, `"accent_color"`
+(a colour's text, or `nil`) or `"scale"`. Every binding that reads
+`morf.prefers` follows.
+
 `test.accessible(query)` returns the tree a screen reader would be given,
 one row per accessible node, root first: `role`, `name`, `description`,
 `value`, `minimum`, `maximum`, `checked`, `expanded`, `selected`,

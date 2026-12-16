@@ -505,3 +505,4 @@ parallel with 4–6.
 | - | --- | --- |
 | 1 | `lib.kit.adwaita` (108 rows, 27 out of scope), `check.adwaita`, `M.stage` and `contract.due`, `oslo make lua-test` | 5 done, 60 partial, 43 missing |
 | 2 | `shortcuts_section`, `shortcuts_item` and `view_switcher_sidebar` at stage 23, `widgets.bin`, Adw `sections` on the shortcuts dialog | 9 done, 60 partial, 39 missing |
+| 3 | `morf-kit/src/style.rs` (schemes, nine accents, nearest accent, Oklab standalone), `lib.kit.style`, the default kit following it, `test.prefer` | 14 done, 57 partial, 37 missing |

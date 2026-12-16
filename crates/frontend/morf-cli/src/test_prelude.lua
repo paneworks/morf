@@ -295,6 +295,13 @@ function test.resize_window(surface, width, height)
   return host.resize_window(surface, width, height)
 end
 
+-- Says what the desktop prefers, as the settings portal would:
+-- "color_scheme" ("dark", "light", "none"), "contrast" ("high", "none"),
+-- "reduced_motion", "accent_color" (a colour's text, or nil), "scale".
+function test.prefer(name, value)
+  return host.prefer(name, value)
+end
+
 function test.text_of(node)
   if node == nil then fail("text_of wants a node") end
   return host.text_of(node.handle)

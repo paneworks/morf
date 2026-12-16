@@ -152,7 +152,7 @@ class("ToggleGroup", "1.7", "toggle_group", "partial", { archetype = "Selection"
   gaps = { "§12 active by name", "§12 homogeneous", "§12 can_shrink" } })
 
 -- Style and motion.
-class("StyleManager", "1.0", "style_manager", "partial", { gaps = { "§3 one owner with an app override of the scheme" } })
+class("StyleManager", "1.0", "style_manager", "done", { api = "lib.kit.style.set_color_scheme" })
 class("Animation", "1.0", "animation", "partial", { gaps = { "§4 Adw parameter names on morf.animation" } })
 class("TimedAnimation", "1.0", "timed_animation", "partial", { gaps = { "§4 repeat count, reverse, alternate" } })
 class("SpringAnimation", "1.0", "spring_animation", "partial", { gaps = { "§4 damping ratio, mass, epsilon, clamp" } })
@@ -165,7 +165,7 @@ class("SwipeTracker", "1.0", "swipe_tracker", "missing", { gaps = { "§4 snap po
 row("interface", "Swipeable", "1.0", "swipeable", "missing", { gaps = { "§4 what a swipe tracker drives" } })
 
 -- Enumerations and bitfields.
-enum("AccentColor", "1.6", "accent_color", "missing", { gaps = { "§3 the nine named accents" } })
+enum("AccentColor", "1.6", "accent_color", "done", { api = "lib.kit.style.accent_colors" })
 enum("AnimationState", "1.0", "animation_state", "missing", { gaps = { "§4 idle, paused, playing, finished" } })
 enum("BannerButtonStyle", "1.7", "banner_button_style", "missing", { gaps = { "§7 default and suggested" } })
 enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "partial",
@@ -173,7 +173,7 @@ enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type",
 enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "missing",
   { gaps = { "§5 min and max aspect ratio" } })
 enum("CenteringPolicy", "1.0", "centering_policy", "missing", { gaps = { "§6 loose and strict" } })
-enum("ColorScheme", "1.0", "color_scheme", "partial", { gaps = { "§3 the five schemes with an app override" } })
+enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
 enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "missing",
   { gaps = { "§10 auto, floating and bottom sheet" } })
 enum("Easing", "1.0", "easing", "partial", { gaps = { "§4 every easing by its Adw name" } })
@@ -193,9 +193,9 @@ enum("WrapPolicy", "1.7", "wrap_policy", "missing", { gaps = { "§5 minimum and 
 
 -- Functions.
 row("function", "_lerp", "1.0", "lerp", "missing", { gaps = { "§4 lerp" } })
-row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "missing", { gaps = { "§3 the standalone colour" } })
-row("function", "_get_enable_animations", "1.0", "get_enable_animations", "partial",
-  { gaps = { "§4 by its Adw name over morf.prefers.reduced_motion" } })
+row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
+row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done",
+  { api = "lib.kit.style.enable_animations" })
 row("function", "_show_about_dialog", "1.5", "show_about_dialog", "missing", { gaps = { "§10 show_about_dialog" } })
 row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "missing",
   { gaps = { "§10 AppStream input, an open question" } })

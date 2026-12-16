@@ -372,6 +372,7 @@ fn functions(registry: Rc<RefCell<Registry>>) -> Vec<(&'static str, NativeFuncti
             )])
         }),
     ));
+    functions.extend(crate::style::functions());
     functions.push((
         "implicit_size",
         Rc::new(|arguments| {

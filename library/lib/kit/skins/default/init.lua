@@ -7,9 +7,8 @@
 --     -- or simply: package.loaded.kit = default.kit
 --
 -- `make(options)`: `variant` ("dark", "light", "high_contrast"; left out,
--- the desktop's preference -- `morf.prefers.contrast` "high" picks high
--- contrast, `color_scheme` "dark" dark, anything else light -- followed
--- live), `reduced_motion` (default `morf.prefers.reduced_motion`: every
+-- the style manager's, lib.kit.style, followed live), `accent` (a named
+-- accent; left out, the style manager's), `reduced_motion` (default `morf.prefers.reduced_motion`: every
 -- duration 0, springs instant), `font`, `name` (the skin theme's name,
 -- "default"), `use` (false: define the skins without switching to them;
 -- `kit.use()` switches later). `M.kit` is the default instance, made the
@@ -29,15 +28,24 @@ local FILES = { "text", "containers", "display", "press", "range", "plane", "sel
   "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
 
 local converted = {}
---- A variant's palette as morf colours.
-function M.palette(variant)
-  if not converted[variant] then
+--- A variant's palette as morf colours, with a named accent's colours
+--- (lib.kit.style) in place of blue's when `accent` is given; high
+--- contrast keeps its own.
+function M.palette(variant, accent)
+  local key = variant .. ":" .. (accent or "")
+  if not converted[key] then
     local src = assert(tokens.palettes[variant], "unknown variant " .. tostring(variant))
     local out = {}
     for k, v in pairs(src) do out[k] = type(v) == "string" and morf.color(v) or v end
-    converted[variant] = out
+    if accent and variant ~= "high_contrast" then
+      local style = require("lib.kit.style")
+      out.accent_bg = style.accent_color(accent)
+      out.accent = style.rgba_to_standalone(out.accent_bg, out.dark)
+      out.focus = out.dark and out.accent or out.accent_bg
+    end
+    converted[key] = out
   end
-  return converted[variant]
+  return converted[key]
 end
 
 local function prefers(field)
@@ -46,18 +54,18 @@ local function prefers(field)
   return nil
 end
 
---- The variant the desktop asks for (read in a binding, it is followed).
-function M.preferred()
-  if prefers("contrast") == "high" then return "high_contrast" end
-  if prefers("color_scheme") == "dark" then return "dark" end
-  return "light"
-end
+--- The variant the style manager resolves (lib.kit.style: the desktop's
+--- preference and the application's override; read in a binding, it is
+--- followed).
+function M.preferred() return require("lib.kit.style").variant() end
 
 function M.make(options)
   options = options or {}
   local fixed = options.variant
   if fixed == "auto" or fixed == "" then fixed = nil end
   if fixed then M.palette(fixed) end
+  local style = require("lib.kit.style")
+  local function accent() return options.accent or style.accent() end
   local reduced = options.reduced_motion
   if reduced == nil then reduced = prefers("reduced_motion") == true end
   local theme = {
@@ -68,10 +76,9 @@ function M.make(options)
     motion = tokens.motion(reduced),
   }
   if fixed then
-    local p = M.palette(fixed)
-    theme.P = function() return p end
+    theme.P = function() return M.palette(fixed, accent()) end
   else
-    theme.P = function() return M.palette(M.preferred()) end
+    theme.P = function() return M.palette(M.preferred(), accent()) end
   end
 
   local S, draw = {}, {}

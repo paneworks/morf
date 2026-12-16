@@ -177,6 +177,25 @@ pub(super) fn resize_window(
     Ok(vec![IpcValue::Boolean(changed)])
 }
 
+/// Says what the desktop prefers, as the settings portal would:
+/// `(name, value)`; an accent may be given as a colour's text.
+pub(super) fn prefer(host: &mut TestHost, arguments: &[IpcValue]) -> Result<Vec<IpcValue>, String> {
+    let name = arguments
+        .first()
+        .and_then(text)
+        .ok_or("prefer wants a preference")?;
+    let value = match arguments.get(1).cloned().unwrap_or(IpcValue::Nil) {
+        IpcValue::String(color) if name == "accent_color" => IpcValue::Color(
+            morf_value::Color::parse(&color).ok_or_else(|| format!("{color:?} is not a colour"))?,
+        ),
+        other => other,
+    };
+    let subject = host.subject()?;
+    subject.runtime.set_preference(&name, value)?;
+    subject.frame(Duration::ZERO);
+    Ok(Vec::new())
+}
+
 pub(super) fn ipc(host: &mut TestHost, arguments: &[IpcValue]) -> Result<Vec<IpcValue>, String> {
     let verb = optional_text(arguments.first()).ok_or("test.ipc wants a verb")?;
     let subject = host.subject()?;

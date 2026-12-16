@@ -29,6 +29,7 @@ mod scroll;
 mod selection;
 mod shell;
 mod slots;
+mod style;
 mod text_field;
 mod value;
 
@@ -36,6 +37,7 @@ pub use access::{item_role, role_of, states_of};
 pub use control::{ControlState, implicit_size};
 pub use module::{NativeFunction, NativeKit, native_module};
 pub use slots::{ARCHETYPES, slots_of};
+pub use style::{ACCENTS, COLOR_SCHEMES, accent, is_dark, nearest_accent, standalone};
 
 use morf_value::IpcValue;
 
