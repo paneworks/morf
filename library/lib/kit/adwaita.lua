@@ -40,7 +40,7 @@ class("WindowTitle", "1.0", "window_title", "done")
 class("ToolbarView", "1.4", "toolbar_view", "partial", { archetype = "Shell",
   gaps = { "ToolbarStyle flat, raised and raised border", "revealing the top and bottom bars",
     "content extending to the edges" } })
-class("Bin", "1.0", "bin", "missing", { gaps = { "§2 an alias of ui.Item" } })
+class("Bin", "1.0", "bin", "done", { api = "lib.kit.widgets.bin" })
 
 -- Adaptive layout.
 class("Breakpoint", "1.4", "breakpoint", "partial", { archetype = "Shell",
@@ -82,8 +82,7 @@ class("InlineViewSwitcher", "1.7", "inline_view_switcher", "partial", { archetyp
   gaps = { "§6 InlineViewSwitcherDisplayMode" } })
 class("ViewSwitcherBar", "1.0", "view_switcher_bar", "partial", { archetype = "Selection",
   gaps = { "§6 revealing the bar on narrow" } })
-class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "missing", { archetype = "Selection",
-  gaps = { "§2 the sidebar form" } })
+class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "done", { archetype = "Selection" })
 class("Sidebar", "1.9", "sidebar", "partial", { gaps = { "§6 SidebarMode", "§6 items and sections as Rust state" } })
 class("SidebarItem", "1.9", "sidebar_item", "missing", { gaps = { "§6 an item of a sidebar" } })
 class("SidebarSection", "1.9", "sidebar_section", "missing", { gaps = { "§6 a section of a sidebar" } })
@@ -130,8 +129,8 @@ class("AlertDialog", "1.5", "alert_dialog", "partial", { archetype = "Popup",
 class("AboutDialog", "1.5", "about_dialog", "partial",
   { gaps = { "§10 release notes", "§10 credit and legal sections", "§10 troubleshooting" } })
 class("ShortcutsDialog", "1.8", "shortcuts_dialog", "done")
-class("ShortcutsSection", "1.8", "shortcuts_section", "missing", { gaps = { "§2 the section by its name" } })
-class("ShortcutsItem", "1.8", "shortcuts_item", "missing", { gaps = { "§2 the item by its name" } })
+class("ShortcutsSection", "1.8", "shortcuts_section", "done")
+class("ShortcutsItem", "1.8", "shortcuts_item", "done")
 class("ShortcutLabel", "1.8", "shortcut_label", "done")
 class("BottomSheet", "1.6", "bottom_sheet", "partial", { archetype = "Popup",
   gaps = { "§10 a non-modal sheet", "§10 bottom bar and drag handle", "§4 opening and closing by swipe" } })

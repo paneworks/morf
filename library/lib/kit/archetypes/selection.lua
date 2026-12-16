@@ -42,6 +42,7 @@ local DEFAULTS = {
   view_switcher = { orientation = "horizontal", item_width = 96, item_height = 52 },
   inline_view_switcher = { orientation = "horizontal", item_width = 96, item_height = 34 },
   view_switcher_bar = { orientation = "horizontal", item_width = 96, item_height = 52 },
+  view_switcher_sidebar = { orientation = "vertical", item_width = 220, item_height = 40 },
   stack_switcher = { orientation = "horizontal", item_width = 96, item_height = 34 },
   carousel_indicator_dots = { orientation = "horizontal", item_width = 16, item_height = 16 },
   carousel_indicator_lines = { orientation = "horizontal", item_width = 24, item_height = 12 },

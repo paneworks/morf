@@ -12,6 +12,9 @@
 --     }
 --     keys.open() keys.close() keys.is_open() keys.filter("save")
 --
+-- `sections` is the Adw form of `groups`: `{ title, items = { { title,
+-- accelerator } } }`, as lib.kit.composites.shortcuts_section takes.
+--
 -- Each shortcut's `keys` is a chord (`"Ctrl+Shift+P"`), a sequence of
 -- chords apart by spaces, or a list of either (alternatives); every key is
 -- drawn as a shortcut label's keycap. The search ranks the shortcuts fuzzily by
@@ -72,7 +75,19 @@ local function make(spec)
   local LW = W - 2 * PAD
   local LIST_Y = PAD + TITLE_H + FIELD_H + PAD
   local LIST_H = H - LIST_Y - PAD
-  local function groups() return get(spec.groups) or {} end
+  local function groups()
+    local sections = get(spec.sections)
+    if not sections then return get(spec.groups) or {} end
+    local out = {}
+    for g, section in ipairs(sections) do
+      local shortcuts = {}
+      for n, item in ipairs(section.items or {}) do
+        shortcuts[n] = { keys = item.accelerator or item.keys, description = item.title or item.description }
+      end
+      out[g] = { title = section.title, shortcuts = shortcuts }
+    end
+    return out
+  end
   local model = morf.list_model({})
   local count = morf.signal(key .. ".count", 0)
   local query = morf.signal(key .. ".query", "")
@@ -254,4 +269,4 @@ local function make(spec)
   return node, handle
 end
 
-return { make = make }
+return { make = make, chords = chords }

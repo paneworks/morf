@@ -68,6 +68,13 @@ function M.shortcuts_dialog(_, w)
     { title = "General", shortcuts = { { keys = "Ctrl+Q", description = "Quit" }, { keys = "Ctrl+,", description = "Preferences" } } },
     { title = "Editing", shortcuts = { { keys = "Ctrl+Z", description = "Undo" }, { keys = "Ctrl+Shift+Z", description = "Redo" } } } } })
 end
+function M.shortcuts_section(_, w)
+  return (c().shortcuts_section { width = 290, title = "Navigation", items = {
+    { title = "Back", accelerator = "Alt+Left" }, { title = "Search", accelerator = "Ctrl+F|F3" } } })
+end
+function M.shortcuts_item(_, w)
+  return (c().shortcuts_item { width = 290, title = "Save all", subtitle = "Every open file", accelerator = "Ctrl+K Ctrl+S" })
+end
 function M.calendar(_, w) return (c().calendar { width = 280, value = "2026-10-27" }) end
 function M.color_chooser(_, w) return (c().color_chooser { width = 280, height = 460, value = "#3584e4" }) end
 function M.drop_down(_, w)

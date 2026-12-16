@@ -1,0 +1,39 @@
+-- AdwShortcutsSection: a titled group of shortcuts, each an
+-- AdwShortcutsItem (lib.kit.composites.shortcuts_item), one under another.
+--
+--     local node = composites.shortcuts_section {
+--       title = "General", width = 360,
+--       items = { { title = "Save", accelerator = "Ctrl+S" }, { title = "Quit", accelerator = "Ctrl+Q" } },
+--     }
+--
+-- An entry of `items` is an item's spec or a node made already. The same
+-- sections, as `sections`, fill a shortcuts dialog.
+local ui = require("morf.ui")
+local widgets = require("lib.kit.widgets")
+
+local function make(spec)
+  spec = spec or {}
+  local W = spec.width or 360
+  local item = require("lib.kit.composites.shortcuts_item").make
+  local column = ui.Column { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, gap = 0,
+    accessible_role = "group", accessible_name = spec.title }
+  if spec.title and spec.title ~= "" then
+    ui.reparent(widgets.label { text = spec.title, variant = "heading", width = W, height = 32,
+      vertical_alignment = "center", accessible_role = "heading" }, column)
+  end
+  local made = {}
+  for i, entry in ipairs(spec.items or {}) do
+    local node = entry
+    if type(entry) == "table" then
+      local s = {}
+      for k, v in pairs(entry) do s[k] = v end
+      s.width = s.width or W
+      node = item(s)
+    end
+    made[i] = node
+    ui.reparent(node, column)
+  end
+  return column, { node = column, items = made }
+end
+
+return { make = make }

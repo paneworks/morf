@@ -334,6 +334,8 @@ return function(S, theme, draw)
   end
 
   S.stack_switcher = S.toggle_group
+  --- AdwViewSwitcherSidebar: the views as a sidebar's rows.
+  S.view_switcher_sidebar = S.sidebar_list
 
   --- AdwViewSwitcherBar: the view switcher along the bottom of a narrow
   --- window, on the header bar's ground with a hairline over it.

@@ -60,4 +60,7 @@ for _, group in ipairs { "composites", "shell" } do
   end
 end
 
+--- AdwBin: an item holding its child.
+function M.bin(spec) return require("morf.ui").Item(spec or {}) end
+
 return M

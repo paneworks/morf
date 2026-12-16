@@ -14,6 +14,9 @@ function M.view_switcher(_, w) return w.view_switcher { items = VIEWS, current =
 function M.inline_view_switcher(_, w) return w.inline_view_switcher { items = VIEWS, current = 2, item_width = 90 } end
 function M.view_switcher_bar(_, w) return w.view_switcher_bar { items = VIEWS, current = 3, item_width = 90 } end
 function M.stack_switcher(_, w) return w.stack_switcher { items = { "General", "Sound", "Display" }, current = 1, item_width = 90 } end
+function M.view_switcher_sidebar(_, w)
+  return w.view_switcher_sidebar { items = VIEWS, current = 2, item_width = 200 }
+end
 function M.carousel_indicator_dots(_, w)
   return w.carousel_indicator_dots { items = { "1", "2", "3", "4", "5" }, current = 2 }
 end
