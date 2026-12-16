@@ -1,12 +1,21 @@
--- What every boxed-list row is made of: its frame -- a leading icon or
--- control, the title and the subtitle under it, a suffix at its end -- and
--- the press it is when it is activatable (the Press skin `action_row`
--- draws its wash and ring). The rows themselves are the modules beside
--- this one; `build(row, width)` makes a row from a spec with `kind`, for a
--- group or an expander row given specs.
+-- What every boxed-list row is made of: its frame -- prefixes (a leading
+-- icon or control among them), the title and the subtitle under it,
+-- suffixes at its end -- and the press it is when it is activatable (the
+-- Press skin `action_row` draws its wash and ring). The rows themselves are
+-- the modules beside this one; `build(row, width)` makes a row from a spec
+-- with `kind`, for a group or an expander row given specs.
+--
+-- What every row's spec can say (AdwPreferencesRow's and AdwActionRow's):
+-- `title` and `subtitle` (values or bindings), `use_markup`,
+-- `title_lines` and `subtitle_lines` (unset: one line, elided; 0: as many
+-- as it takes; n: at most n), `subtitle_selectable`, `icon`, `prefix` and
+-- `suffix` (a node or a list of them). A frame's handle: `set_title`,
+-- `set_subtitle`, `title()`, `subtitle()`, `add_prefix`, `add_suffix`,
+-- `remove`.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local widgets = require("lib.kit.widgets")
+local tokens = require("lib.kit.tokens")
 local has = require("lib.kit.archetypes.press").has
 
 local M = {}
@@ -24,51 +33,108 @@ end
 
 function M.height_of(spec) return spec.height or ((spec.subtitle and spec.subtitle ~= "") and 64 or 52) end
 
--- The title and the subtitle, in `width` from `x`; the `property` variant
--- dims the title and gives the subtitle the body's weight.
-local function titles(spec, x, width)
-  local property = has(spec, "property")
-  local col = { width = width, gap = 2, anchors = { left = true, left_margin = x, vertical_center = true },
-    widgets.label { text = spec.title or "", width = width, elide = "right",
-      variant = property and "caption dim" or nil } }
-  if spec.subtitle and spec.subtitle ~= "" then
-    col[#col + 1] = widgets.label { text = spec.subtitle, width = width, elide = "right",
-      variant = not property and "caption dim" or nil }
+local function text_of(v) v = M.get(v) if v == nil then return "" end return tostring(v) end
+
+-- A title or subtitle: a value of the row's own, or the caller's binding
+-- until a value is set.
+local function slot(spec, what, given)
+  local own = morf.signal(M.key(spec, what), type(given) == "function" and "" or given)
+  local bound = type(given) == "function" and given or nil
+  local function read()
+    local v = own:get()
+    if bound then return text_of(bound()) end
+    return text_of(v)
   end
-  return ui.Column(col)
+  local function set(s) bound = nil own:set(s) end
+  return read, set
 end
 
---- A row: its leading icon or `lead` (a node `lead_w` wide), its titles,
---- and `suffix` (a node `suffix_w` wide) at its end. A press when
---- `on_clicked` is given; a plain item otherwise.
+-- A title's or subtitle's lines: one, elided, unless `n` says otherwise.
+local function lines(props, n)
+  if n == nil then props.elide = "right" return props end
+  props.wrap = true
+  if n > 0 then props.max_lines, props.elide = n, "right" end
+  return props
+end
+
+local function list_of(v)
+  if v == nil then return {} end
+  if type(v) == "table" and getmetatable(v) == nil and v[1] ~= nil then return v end
+  return { v }
+end
+
+--- What `activatable_widget` does when the row is activated: called, or
+--- its handle's `activate`, `toggle` or `click`.
+function M.activate(widget)
+  if type(widget) == "function" then return widget() end
+  if type(widget) == "table" then
+    local act = widget.activate or widget.toggle or widget.click
+    if act then return act() end
+  end
+end
+
+--- A row: `parts.lead` (a node before the titles, as an icon is),
+--- `spec.prefix`, its titles, `parts.suffix` and `spec.suffix` at its end,
+--- `parts.extra` nodes over it. A press when `parts.on_clicked` is given;
+--- a plain item otherwise. Returns the node and the frame's handle.
 function M.frame(spec, parts)
-  local W, H = spec.width or 360, M.height_of(spec)
+  local W = spec.width or 360
   local PAD = M.PAD
-  local children = {}
-  local x = PAD
+  local title, set_title = slot(spec, "title", spec.title)
+  local sub, set_subtitle = slot(spec, "subtitle", spec.subtitle)
+  local prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
+  local suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
   local lead = parts.lead
   if not lead and spec.icon then lead = widgets.image { icon = spec.icon, pixel_size = 20 } end
-  if lead then
-    lead.anchors = { left = true, left_margin = PAD, vertical_center = true }
-    children[#children + 1] = lead
-    x = PAD + (parts.lead_w or 20) + 12
+  local before, after = { lead }, { parts.suffix }
+  for _, n in ipairs(list_of(spec.prefix)) do before[#before + 1] = n end
+  for _, n in ipairs(list_of(spec.suffix)) do after[#after + 1] = n end
+  for i = 1, #before + 1 do if before[i] then ui.reparent(before[i], prefix) end end
+  for i = 1, #after + 1 do if after[i] then ui.reparent(after[i], suffix) end end
+  local function lead_w() local w = prefix.layout_width or 0 return w > 0 and (w + 12) or 0 end
+  local function tail_w() local w = suffix.layout_width or 0 return w > 0 and (w + 12) or 0 end
+  local function tw() return math.max(1, W - 2 * PAD - lead_w() - tail_w()) end
+  local column
+  if not parts.no_titles then
+    local property = has(spec, "property")
+    local key = spec.use_markup and "markup" or "text"
+    local top = widgets.label(lines({ [key] = title, width = tw,
+      variant = property and "caption dim" or nil }, spec.title_lines))
+    local under
+    if spec.subtitle_selectable then
+      under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18, font_size = 12,
+        color = tokens.color("window_fg", 0.55), visible = function() return sub() ~= "" end }
+    else
+      under = widgets.label(lines({ [key] = sub, width = tw, visible = function() return sub() ~= "" end,
+        variant = not property and "caption dim" or nil }, spec.subtitle_lines))
+    end
+    column = ui.Column { x = function() return PAD + lead_w() end, width = tw, gap = 2,
+      anchors = { vertical_center = true }, top, under }
   end
-  local sw = parts.suffix_w or 0
-  local tw = math.max(1, W - x - PAD - (sw > 0 and (sw + 12) or 0))
-  if not parts.no_titles then children[#children + 1] = titles(spec, x, tw) end
-  if parts.suffix then
-    parts.suffix.anchors = { right = true, right_margin = PAD, vertical_center = true }
-    children[#children + 1] = parts.suffix
+  local H = spec.height or function()
+    local base = sub() ~= "" and 64 or 52
+    return math.max(base, column and (column.layout_height or 0) + 20 or 0)
   end
+  local children = { prefix, column, suffix }
   for _, extra in ipairs(parts.extra or {}) do children[#children + 1] = extra end
+  local node
   if parts.on_clicked then
-    return (control.make("Press", "action_row", { widget = "action_row", id = spec.id, width = W, height = H,
-      cursor = "pointer", on_clicked = parts.on_clicked, accessible_name = spec.accessible_name or spec.title },
+    node = (control.make("Press", "action_row", { widget = "action_row", id = spec.id, width = W, height = H,
+      cursor = "pointer", on_clicked = parts.on_clicked,
+      accessible_name = spec.accessible_name or title },
       { children = children }))
+  else
+    local props = { id = spec.id, width = W, height = H, accessible_role = "group",
+      accessible_name = title }
+    for i, child in ipairs(children) do props[i] = child end
+    node = ui.Item(props)
   end
-  local props = { id = spec.id, width = W, height = H, accessible_role = "group", accessible_name = spec.title }
-  for i, child in ipairs(children) do props[i] = child end
-  return ui.Item(props)
+  local frame = { node = node }
+  frame.set_title, frame.set_subtitle, frame.title, frame.subtitle = set_title, set_subtitle, title, sub
+  function frame.add_prefix(n) ui.reparent(n, prefix) end
+  function frame.add_suffix(n) ui.reparent(n, suffix) end
+  function frame.remove(n) ui.destroy(n, true) end
+  return node, frame
 end
 
 --- A boolean that is the caller's (a binding, `spec.active`) or the row's

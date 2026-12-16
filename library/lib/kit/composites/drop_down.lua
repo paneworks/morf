@@ -17,7 +17,8 @@
 -- click picks, Escape closes, and focus goes back to the button. Other
 -- fields: `x`, `y`, `height` (34), `icon` (leading), `item_height` (36),
 -- `visible_items` (8), `list_width`, `placement` ("bottom-start"),
--- `header` (a node over the list), `item_id(index, item)` (each entry's
+-- `header` (a node over the list), `label_visible = false` (the chevron
+-- alone), `item_id(index, item)` (each entry's
 -- id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
 -- does not close the list), `accessible_name`, `on_opened`,
 -- `on_closed(reason)`.
@@ -61,9 +62,11 @@ local function field_of(spec)
     x = pad + 26
   end
   local hi, lo = tokens.color("window_fg"), tokens.color("window_fg", 0.55)
-  children[#children + 1] = widgets.label { x = x, anchors = { vertical_center = true },
-    width = math.max(1, W - x - 34), elide = "right", text = spec.text,
-    color = function() return (spec.placeholder and spec.placeholder()) and lo() or hi() end }
+  if spec.label_visible ~= false then
+    children[#children + 1] = widgets.label { x = x, anchors = { vertical_center = true },
+      width = math.max(1, W - x - 34), elide = "right", text = spec.text,
+      color = function() return (spec.placeholder and spec.placeholder()) and lo() or hi() end }
+  end
   children[#children + 1] = ui.Item { width = 20, height = 20,
     anchors = { right = true, right_margin = 10, vertical_center = true },
     rotation = function() return spec.open and spec.open() and 180 or 0 end,
@@ -277,7 +280,7 @@ local function make(spec)
     end
     field = field_of {
       id = id, x = spec.x, y = spec.y, width = W, height = H, variant = spec.variant, icon = spec.icon,
-      anchors = spec.anchors, enabled = spec.enabled, text_size = spec.text_size,
+      anchors = spec.anchors, enabled = spec.enabled, text_size = spec.text_size, label_visible = spec.label_visible,
       text = function() local t = current_text() return t ~= "" and t or (spec.placeholder or "") end,
       placeholder = function() return current_text() == "" end,
       open = function() return open:get() end,

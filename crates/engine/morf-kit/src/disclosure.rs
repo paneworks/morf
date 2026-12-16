@@ -2,12 +2,14 @@
 //! collapsible sections, tree nodes, "show more".
 //!
 //! Settings: `expanded`, `group` (an accordion: one open at most among the
-//! disclosures sharing it), `animated`.
+//! disclosures sharing it), `animated`, `enable_expansion` (AdwExpanderRow's:
+//! off, it is shut and stays shut; turned on, it opens).
 //!
-//! State: `expanded`, `animated`, and the base's.
+//! State: `expanded`, `animated`, `enable_expansion`, and the base's.
 //!
 //! Events: the base's, `"clicked"` (the header pressed), `"key"` (Space and
-//! Return toggle; Left collapses and Right expands, as in a tree).
+//! Return toggle; Left collapses and Right expands, as in a tree),
+//! `"enable"` (bool: the expansion switch).
 //! Signals: `toggled` (expanded), `expanded`, `collapsed`.
 
 use morf_value::IpcValue;
@@ -22,6 +24,7 @@ pub(crate) struct Disclosure {
     expanded: bool,
     animated: bool,
     group: Option<Membership>,
+    enable_expansion: bool,
 }
 
 impl Disclosure {
@@ -31,11 +34,23 @@ impl Disclosure {
             expanded: false,
             animated: true,
             group: None,
+            enable_expansion: true,
         }
+    }
+
+    fn enable(&mut self, on: bool) -> Effects {
+        self.enable_expansion = on;
+        let mut effects = self.set(on);
+        effects.set("enable_expansion", on);
+        if on {
+            effects.set("checked", true);
+        }
+        effects
     }
 
     fn set(&mut self, expanded: bool) -> Effects {
         let mut effects = Effects::default();
+        let expanded = expanded && self.enable_expansion;
         if expanded != self.expanded {
             self.expanded = expanded;
             effects.set("expanded", expanded);
@@ -70,6 +85,7 @@ impl Archetype for Disclosure {
         // The same, as an accordion's group reads it.
         fields.push(("checked".into(), self.expanded.into()));
         fields.push(("animated".into(), self.animated.into()));
+        fields.push(("enable_expansion".into(), self.enable_expansion.into()));
         fields
     }
 
@@ -110,6 +126,7 @@ impl Archetype for Disclosure {
                 };
                 Ok(effects.handled())
             }
+            "enable" => Ok(self.enable(crate::value::boolean(arguments.first()).unwrap_or(true))),
             "clicked" | "key" => Ok(Effects::default()),
             _ => self
                 .base
@@ -123,8 +140,9 @@ impl Archetype for Disclosure {
             return result;
         }
         match field {
+            "enable_expansion" => Ok(self.enable(expect_boolean(Some(value), field)?)),
             "expanded" => {
-                let on = expect_boolean(Some(value), field)?;
+                let on = expect_boolean(Some(value), field)? && self.enable_expansion;
                 let mut effects = Effects::default();
                 if on != self.expanded {
                     self.expanded = on;
@@ -184,5 +202,18 @@ mod tests {
         );
         d.handle("key", &["Right".into(), "".into()]).unwrap();
         assert!(d.expanded);
+    }
+
+    #[test]
+    fn a_disabled_expansion_shuts_and_stays_shut() {
+        let mut d = Disclosure::new();
+        d.handle("clicked", &[]).unwrap();
+        d.handle("enable", &[false.into()]).unwrap();
+        assert!(!d.expanded);
+        assert!(d.handle("clicked", &[]).unwrap().signals.is_empty());
+        d.configure("expanded", &true.into()).unwrap();
+        assert!(!d.expanded, "set expanded is refused too");
+        d.handle("enable", &[true.into()]).unwrap();
+        assert!(d.expanded, "turned on, it opens");
     }
 }

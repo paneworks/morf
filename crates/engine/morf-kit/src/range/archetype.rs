@@ -155,8 +155,20 @@ impl Archetype for Range {
                 let v = crate::value::expect_number(arguments.first(), "value")?;
                 Ok(self.set_value(0, v, true))
             }
-            "increase" => Ok(self.by(self.unit())),
-            "decrease" => Ok(self.by(-self.unit())),
+            "increase" => Ok(self.by(self.climbed(number(arguments.first())))),
+            "decrease" => Ok(self.by(-self.climbed(number(arguments.first())))),
+            "typed" => {
+                let typed = text(arguments.first()).unwrap_or("");
+                match self.typed_value(typed) {
+                    Some(v) if self.base.enabled => Ok(self.set_value(0, v, true)),
+                    Some(_) => Ok(Effects::default()),
+                    None => {
+                        let mut effects = Effects::default();
+                        effects.raise("invalid", vec![typed.into()]);
+                        Ok(effects)
+                    }
+                }
+            }
             "key" => {
                 if !self.base.enabled {
                     return Ok(Effects::default());
@@ -276,6 +288,15 @@ impl Archetype for Range {
                 self.fields_into(&mut effects);
             }
             "wrap" => self.wrap = expect_boolean(Some(value), field)?,
+            "climb_rate" => self.climb_rate = n()?.max(0.0),
+            "numeric" => self.numeric = expect_boolean(Some(value), field)?,
+            "update_policy" => {
+                self.if_valid = match text(Some(value)) {
+                    Some("always") => false,
+                    Some("if_valid") => true,
+                    _ => return Err("update_policy is always or if_valid".into()),
+                }
+            }
             "range" => {
                 self.pair = expect_boolean(Some(value), field)?;
                 self.fields_into(&mut effects);

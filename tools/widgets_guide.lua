@@ -49,7 +49,8 @@ local FILE = { TextField = "text_field" }
 local ORDER = { "Press", "Range", "Plane", "Selection", "Popup", "TextField", "Scroll", "Collection", "Disclosure",
   "Drag", "Navigation", "Shell" }
 local ROWS = { action_row = true, switch_row = true, combo_row = true, entry_row = true, password_entry_row = true,
-  spin_row = true, expander_row = true, button_row = true, preferences_group = true, preferences_page = true }
+  spin_row = true, expander_row = true, button_row = true, preferences_group = true, preferences_page = true,
+  preferences_row = true }
 
 local out = {}
 local function p(s) out[#out + 1] = s or "" end
@@ -99,8 +100,10 @@ for _, c in ipairs(contract.composites) do
   p()
   p("#### " .. c.name .. " (" .. c.adw .. ")")
   p()
-  p("Built from " .. list(c.parts) .. (c.variants and ("; variants: " .. list(c.variants)) or "") .. ".")
-  p()
+  if #c.parts > 0 then
+    p("Built from " .. list(c.parts) .. (c.variants and ("; variants: " .. list(c.variants)) or "") .. ".")
+    p()
+  end
   p(head("library/lib/kit/composites/" .. (ROWS[c.name] and "rows/" or "") .. c.name .. ".lua"))
 end
 

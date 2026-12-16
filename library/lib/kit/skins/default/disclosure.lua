@@ -91,6 +91,14 @@ return function(S, theme, draw)
   function S.expander_row(t, spec, node)
     local H = spec.header_height or 52
     local sub = spec.subtitle
+    -- Room the row's own prefixes (`header_start`) and suffixes
+    -- (`header_end`) take at the header's ends.
+    local function start() return 14 + (get(spec.header_start) or 0) end
+    local function width() return math.max(0, (t.width or 0) - 60 - (get(spec.header_start) or 0) - (get(spec.header_end) or 0)) end
+    local function lines(props, n)
+      if n then props.wrap, props.max_lines = true, n > 0 and n or nil end
+      return props
+    end
     return {
       background = ui.Item { anchors = { fill = true },
         ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().card_bg end,
@@ -99,9 +107,10 @@ return function(S, theme, draw)
         ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
           behavior = { color = quick() } } },
       header = ui.Item { width = function() return t.width end, height = H,
-        title(spec, 14, H, { y = sub and (H / 2 - theme.size.normal * 1.3) or nil, width = room(t, 60) }),
-        sub and draw.text { x = 14, y = H / 2 + 1, text = sub, font_size = theme.size.small, color = dim,
-          width = room(t, 60), elide = "right" } or nil,
+        title(spec, start, H, lines({ y = sub and (H / 2 - theme.size.normal * 1.3) or nil, width = width },
+          spec.title_lines)),
+        sub and draw.text(lines({ x = start, y = H / 2 + 1, text = sub, font_size = theme.size.small, color = dim,
+          width = width, elide = "right" }, spec.subtitle_lines)) or nil,
         ring(t, R.large, H) },
       indicator = ui.Item { chevron(t, H, 20), reveal(t, node, H) },
       content = ui.Rect { y = H, width = function() return t.width end, height = 1,

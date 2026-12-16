@@ -1,6 +1,7 @@
 -- AdwPreferencesGroup: a `title` and a `description` over `rows` (nodes,
--- or row specs with `kind`) boxed on the card with hairlines between;
--- `header_suffix` a node at the title's end.
+-- or row specs with `kind`) boxed on the card with hairlines between, or
+-- each on its own card with `separate_rows`; `header_suffix` a node at the
+-- title's end. The handle: `node`, `add(row)`, `remove(node)`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local rows = require("lib.kit.composites.rows")
@@ -19,10 +20,24 @@ return function(spec)
   if spec.description then
     col[#col + 1] = widgets.label { text = spec.description, width = W - 8, x = 4, wrap = true, variant = "dim" }
   end
-  local list = { variant = "boxed_list", width = W }
-  for _, row in ipairs(spec.rows or {}) do list[#list + 1] = rows.build(row, W) end
-  col[#col + 1] = widgets.box(list)
+  local holder
+  local function place(row)
+    local node = rows.build(row, W)
+    if spec.separate_rows then node = widgets.box { variant = "boxed_list", width = W, node } end
+    ui.reparent(node, holder)
+    return node
+  end
+  if spec.separate_rows then
+    holder = ui.Column { width = W, gap = 12 }
+  else
+    holder = widgets.box { variant = "boxed_list", width = W }
+  end
+  col[#col + 1] = holder
+  for _, row in ipairs(spec.rows or {}) do place(row) end
   local node = ui.Column(col)
   node.accessible_role, node.accessible_name = "group", spec.title
-  return node, { node = node }
+  local handle = { node = node }
+  handle.add = place
+  function handle.remove(n) ui.destroy(n, true) end
+  return node, handle
 end

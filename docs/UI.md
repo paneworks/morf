@@ -3182,13 +3182,16 @@ Other fields: `width` (420), `height` (460), `developers`, `designers`,
 Built from Press; variants: property.
 
 AdwActionRow: a boxed-list row with a `title`, a `subtitle` under it,
-an `icon` before them and a `suffix` node (`suffix_width` px) after.
-`on_activated` makes the row a press, with a chevron at its end unless
-`chevron = false`. The `property` variant reads the subtitle as the
-value and the title as its name.
+prefixes (an `icon` first) before them and suffixes after, as the row
+frame says (lib.kit.composites.rows). `on_activated` makes the row a
+press, with a chevron at its end unless `chevron = false` or it has a
+suffix; `activatable_widget` (a function, or a handle with `activate`,
+`toggle` or `click`) is what activating it does too. The `property`
+variant reads the subtitle as the value and the title as its name.
 
 ```lua
-local node = composites.action_row { title = "About", on_activated = about }
+local node, row = composites.action_row { title = "About", on_activated = about }
+row.set_subtitle("1.0") row.set_title("About Morf")
 ```
 
 #### banner (AdwBanner)
@@ -3278,8 +3281,13 @@ it in a popover. Ids: `<id>-plane`, `<id>-hue`, `<id>-alpha`, `<id>-hex`,
 
 Built from Press, Popup, Selection.
 
-AdwComboRow: a row with a drop-down at its end; `items`, `selected`,
-`on_changed(index, item)`, `search`, `drop_width`.
+AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
+`selected`, `on_changed(index, item)`, `enable_search` (a search entry
+over the list), `label(item)` (the text an item shows, in place of a GTK
+expression), `use_subtitle` (the chosen item as the subtitle, the
+drop-down a chevron alone, a press on the row opening it), `drop_width`,
+`list_width`. The handle adds `drop`, `selected()`, `selected_item()`
+and `set_selected(index)` to the frame's.
 
 #### drop_down (GtkDropDown)
 
@@ -3306,7 +3314,8 @@ press, Space, Return and Alt+Down; the list's arrows move, Return or a
 click picks, Escape closes, and focus goes back to the button. Other
 fields: `x`, `y`, `height` (34), `icon` (leading), `item_height` (36),
 `visible_items` (8), `list_width`, `placement` ("bottom-start"),
-`header` (a node over the list), `item_id(index, item)` (each entry's
+`header` (a node over the list), `label_visible = false` (the chevron
+alone), `item_id(index, item)` (each entry's
 id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
 does not close the list), `accessible_name`, `on_opened`,
 `on_closed(reason)`.
@@ -3340,17 +3349,28 @@ replaces the built-in table (below): a list of `{ key, name, icon, list
 Built from TextField.
 
 AdwEntryRow: the title over a text field, both in the row; `text`,
-`placeholder`, `validator`, `on_changed(text)`, `on_accepted(text)`.
-`widget` names the field ("entry"; a password entry row says
-"password_entry").
+`placeholder`, `validator` (or `input_purpose`: `"number"`, `"digits"`,
+`"email"`, `"url"`), `max_length`, `on_changed(text)`,
+`on_entry_activated(text)` (Return; `on_accepted` too), and
+`show_apply_button` with `on_apply(text)`: a button at its end once the
+text differs from what was last applied, which Return presses too.
+`prefix` and `suffix` (a node or a list, `suffix_width` px across)
+sit at its ends. `widget` names the field ("entry"; a password entry
+row says "password_entry"). The handle: `node`, `input`, `t`,
+`text()`, `length()`, `set_text(s)`, `apply()`.
 
 #### expander_row (AdwExpanderRow)
 
 Built from Disclosure, Press.
 
 AdwExpanderRow: a row that opens on `rows` (nodes, or row specs with
-`kind`) under it; `title`, `subtitle`, `expanded`, `on_expanded`,
-`on_collapsed`.
+`kind`) under it; `title`, `subtitle`, `title_lines`, `subtitle_lines`,
+`expanded`, `on_expanded`, `on_collapsed`, `prefix` and `suffix` (a
+node or a list, at the header's ends), `enable_expansion` and
+`show_enable_switch` (a switch in the header that allows it: off, the
+row shuts and stays shut; on, it opens), `on_enable_expansion(on)`. The
+handle: `node`, `t`, `add_row`, `add_prefix`, `add_suffix`, `remove`,
+`set_expanded`, `set_enable_expansion`. Ids: `<id>-switch`.
 
 #### file_chooser (GtkFileChooserWidget)
 
@@ -3519,8 +3539,9 @@ focus goes back to what opened it. Other fields: `width` (560),
 Built from Collection.
 
 AdwPreferencesGroup: a `title` and a `description` over `rows` (nodes,
-or row specs with `kind`) boxed on the card with hairlines between;
-`header_suffix` a node at the title's end.
+or row specs with `kind`) boxed on the card with hairlines between, or
+each on its own card with `separate_rows`; `header_suffix` a node at the
+title's end. The handle: `node`, `add(row)`, `remove(node)`.
 
 #### preferences_page (AdwPreferencesPage)
 
@@ -3528,6 +3549,16 @@ Built from Scroll.
 
 AdwPreferencesPage: `groups` (nodes, or group specs) scrolled in a
 clamped column; `gap` (24) between them.
+
+#### preferences_row (AdwPreferencesRow)
+
+AdwPreferencesRow: the row every other row is: its `title` (markup with
+`use_markup`), nothing at its ends unless given (`prefix`, `suffix`), as
+the row frame says (lib.kit.composites.rows).
+
+```lua
+local node, row = composites.preferences_row { title = "Plain" }
+```
 
 #### search_bar (GtkSearchBar)
 
@@ -3621,8 +3652,11 @@ between. Ids: `<id>-toggle`, `<id>-section-<s>`, `<id>-list-<s>`,
 Built from Range.
 
 AdwSpinRow: a row with a spin button at its end; `value` (a number or a
-binding), `from`, `to`, `step`, `digits`, `on_changed(value)`,
-`spin_width`.
+binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
+`numeric`, `snap_to_ticks` (true unless false), `update_policy`
+(`"always"` or `"if_valid"`), `wrap`, `on_changed(value)`, `spin_width`.
+Its value can be typed. The handle adds `value()` and `set(v)` to the
+frame's.
 
 #### split_button (AdwSplitButton)
 
@@ -3648,7 +3682,8 @@ on a press and Alt+Down. Ids: `<id>`, `<id>-arrow`, `<id>-menu`.
 Built from Press.
 
 AdwSwitchRow: a row with a switch at its end; `active` (a value or a
-binding), `on_toggled(on)`. A press on the row toggles it too.
+binding), `on_toggled(on)`. A press on the row toggles it too. The
+handle adds `active()` and `set_active(on)` to the frame's.
 
 #### tab_bar (AdwTabBar)
 

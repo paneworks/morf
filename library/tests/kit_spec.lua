@@ -93,7 +93,7 @@ test.it("describes twelve archetypes and builds composites from them", function(
   load()
   local archetypes, names = test.ipc("counts")
   test.eq(archetypes, 12)
-  test.eq(names, 102)
+  test.eq(names, 103)
   test.eq(test.ipc("shapes"), "")
 end)
 

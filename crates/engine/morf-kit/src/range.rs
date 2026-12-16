@@ -12,7 +12,11 @@
 //! a knob turned by dragging up and down `drag_travel` pixels (200) for
 //! the whole range, without jumping on the press; `"angular"`: by the
 //! angle round its centre), `angle_from` (-135: degrees clockwise from
-//! twelve o'clock where the range starts) and `angle_sweep` (270).
+//! twelve o'clock where the range starts) and `angle_sweep` (270). A spin
+//! button's: `climb_rate` (what a held step grows by every fifth repeat,
+//! up to the page step, as GtkSpinButton), `numeric` (typed text is digits,
+//! a sign and a point only), `update_policy` (`"always"`: typed values out
+//! of range are clamped; `"if_valid"`: they are refused).
 //!
 //! State: `value`, `position` (0..1 along the range), `visual_position`
 //! (where to draw it: right to left and inverted taken into account),
@@ -22,8 +26,9 @@
 //! Events: the base's, plus `"pressed"` and `"dragged"` (local x, y,
 //! width, height, modifiers -- Shift drags finely), `"released"`,
 //! `"wheel"` (steps x, y: a step each, or a twentieth of a continuous
-//! range), `"key"` (name, modifiers), `"increase"`,
-//! `"decrease"`. Signals: `moved` (the user changed it) and
+//! range), `"key"` (name, modifiers), `"increase"` and `"decrease"` (the
+//! repeats a held step has made), `"typed"` (text). Signals: `invalid`
+//! (text typed that gives no value), `moved` (the user changed it) and
 //! `value_changed` (anything did), each with the value (and for a pair
 //! both values).
 
@@ -75,6 +80,9 @@ pub(crate) struct Range {
     angle_sweep: f64,
     /// A vertical drag's press: its y and the position then.
     press: (f64, f64),
+    climb_rate: f64,
+    numeric: bool,
+    if_valid: bool,
 }
 
 impl Range {
@@ -101,7 +109,40 @@ impl Range {
             angle_from: -135.0,
             angle_sweep: 270.0,
             press: (0.0, 0.0),
+            climb_rate: 0.0,
+            numeric: false,
+            if_valid: false,
         }
+    }
+
+    /// A step held for `held` repeats: grown by the climb rate every
+    /// fifth, no further than a page.
+    fn climbed(&self, held: Option<f64>) -> f64 {
+        let held = held.unwrap_or(0.0).max(0.0);
+        let grown = self.unit() + self.climb_rate * (held / 5.0).floor();
+        if self.climb_rate > 0.0 {
+            grown.min(self.page().max(self.unit()))
+        } else {
+            self.unit()
+        }
+    }
+
+    /// The value typed text gives, if it gives one.
+    fn typed_value(&self, typed: &str) -> Option<f64> {
+        let typed = typed.trim();
+        let allowed = |c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | ',');
+        if self.numeric && !typed.chars().all(allowed) {
+            return None;
+        }
+        let v = typed
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())?;
+        if self.if_valid && (v < self.low() || v > self.high()) {
+            return None;
+        }
+        Some(v)
     }
 
     fn low(&self) -> f64 {

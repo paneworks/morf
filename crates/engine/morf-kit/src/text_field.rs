@@ -4,14 +4,17 @@
 //! Settings: `text`, `placeholder`, `echo` (`"normal"`, `"password"`,
 //! `"none"`), `read_only`, `max_length`, `validator` (`"integer"`,
 //! `"number"`, `"email"`, `"url"`, `"hex_color"`, or none), `minimum`,
-//! `maximum` (for the numeric validators), `required`, `revert_on_escape`.
+//! `maximum` (for the numeric validators), `required`, `revert_on_escape`,
+//! `show_apply_button` (AdwEntryRow's: `apply` once the text differs from
+//! what was last applied or set).
 //!
 //! State: `text`, `length`, `empty`, `acceptable`, `echo`, `read_only`,
-//! `placeholder`, `revealed` (a password shown).
+//! `placeholder`, `revealed` (a password shown), `can_apply`.
 //!
 //! Events: the base's, `"edited"` (text: the input changed it), `"accepted"`
 //! (Return), `"escape"`, `"clear"`, `"reveal"` (toggle a password's
-//! echo). Signals: `edited` and `text_changed` (text), `accepted` (text),
+//! echo), `"apply"` (and Return, with the apply button). Signals: `edited`
+//! and `text_changed` (text), `accepted` (text), `apply` (text),
 //! `invalid` (text, on Return when not acceptable), and `set_text` (text:
 //! the Lua side writes it into the input -- a revert or a clear).
 //!
@@ -43,6 +46,8 @@ pub(crate) struct TextField {
     required: bool,
     revert_on_escape: bool,
     capture: bool,
+    show_apply_button: bool,
+    applied_text: String,
 }
 
 impl TextField {
@@ -62,6 +67,8 @@ impl TextField {
             required: false,
             revert_on_escape: false,
             capture: false,
+            show_apply_button: false,
+            applied_text: String::new(),
         }
     }
 
@@ -123,7 +130,20 @@ impl TextField {
             ("acceptable".into(), self.acceptable(&self.text).into()),
             ("echo".into(), self.shown_echo().into()),
             ("revealed".into(), self.revealed.into()),
+            ("can_apply".into(), self.can_apply().into()),
         ]
+    }
+
+    fn can_apply(&self) -> bool {
+        self.show_apply_button && self.text != self.applied_text
+    }
+
+    fn apply(&mut self, effects: &mut Effects) {
+        if self.can_apply() {
+            self.applied_text = self.text.clone();
+            self.fields_into(effects);
+            effects.raise("apply", vec![self.text.clone().into()]);
+        }
     }
 
     /// The echo the input uses now: a revealed password shows.
@@ -171,6 +191,7 @@ impl Archetype for TextField {
                 if self.acceptable(&self.text) {
                     self.accepted_text = self.text.clone();
                     effects.raise("accepted", vec![self.text.clone().into()]);
+                    self.apply(&mut effects);
                 } else {
                     effects.raise("invalid", vec![self.text.clone().into()]);
                 }
@@ -188,6 +209,7 @@ impl Archetype for TextField {
                 effects.raise("set_text", vec!["".into()]);
                 effects.raise("edited", vec!["".into()]);
             }
+            "apply" => self.apply(&mut effects),
             "reveal" if self.echo == "password" => {
                 self.revealed = !self.revealed;
                 self.fields_into(&mut effects);
@@ -265,6 +287,7 @@ impl Archetype for TextField {
             "text" => {
                 let text = text(Some(value)).unwrap_or("").to_owned();
                 self.accepted_text = text.clone();
+                self.applied_text = text.clone();
                 if text != self.text {
                     self.text = text;
                     self.fields_into(&mut effects);
@@ -304,6 +327,10 @@ impl Archetype for TextField {
             }
             "revert_on_escape" => self.revert_on_escape = expect_boolean(Some(value), field)?,
             "capture" => self.capture = expect_boolean(Some(value), field)?,
+            "show_apply_button" => {
+                self.show_apply_button = expect_boolean(Some(value), field)?;
+                self.fields_into(&mut effects);
+            }
             _ => return Err(format!("TextField has no setting `{field}`")),
         }
         Ok(effects)
@@ -357,6 +384,24 @@ mod tests {
                 .iter()
                 .any(|(n, a)| n == "set_text" && a == &vec![IpcValue::from("2.5")])
         );
+    }
+
+    #[test]
+    fn apply_follows_text_that_differs_from_the_last_applied() {
+        let mut f = field(&[("show_apply_button", true.into()), ("text", "a".into())]);
+        assert!(!f.can_apply(), "set text is applied");
+        f.handle("edited", &["ab".into()]).unwrap();
+        assert!(f.can_apply());
+        let effects = f.handle("apply", &[]).unwrap();
+        assert_eq!(effects.signals.last().unwrap().0, "apply");
+        assert!(!f.can_apply() && f.handle("apply", &[]).unwrap().signals.is_empty());
+        f.handle("edited", &["abc".into()]).unwrap();
+        let effects = f.handle("accepted", &[]).unwrap();
+        assert!(
+            effects.signals.iter().any(|(n, _)| n == "apply"),
+            "Return applies"
+        );
+        assert!(!field(&[]).can_apply(), "no apply without the button");
     }
 
     #[test]

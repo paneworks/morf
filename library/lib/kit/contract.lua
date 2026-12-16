@@ -281,6 +281,7 @@ M.composites = {
   c("preferences_dialog", "AdwPreferencesDialog", { "Popup", "Navigation", "Selection" }),
   c("preferences_group", "AdwPreferencesGroup", { "Collection" }),
   c("preferences_page", "AdwPreferencesPage", { "Scroll" }),
+  c("preferences_row", "AdwPreferencesRow", {}, nil, 23),
   c("search_bar", "GtkSearchBar", { "TextField", "Disclosure" }),
   c("shortcuts_dialog", "AdwShortcutsDialog", { "Popup", "Collection", "TextField" }),
   c("shortcuts_item", "AdwShortcutsItem", {}, nil, 23),

@@ -26,7 +26,7 @@ local SETTINGS = {
   Press = { "checkable", "checked", "tristate", "partial", "group", "exclusive", "allow_none", "auto_repeat",
     "repeat_delay", "repeat_interval", "hold" },
   Range = { "from", "to", "value", "step", "page_step", "snap", "live", "orientation", "inverted", "logarithmic",
-    "wrap", "range", "first", "second", "handle_size", "drag_mode", "drag_travel", "angle_from", "angle_sweep" },
+    "wrap", "climb_rate", "numeric", "update_policy", "range", "first", "second", "handle_size", "drag_mode", "drag_travel", "angle_from", "angle_sweep" },
   Plane = { "x_from", "x_to", "y_from", "y_to", "x", "y", "step_x", "step_y", "constraint", "y_up", "spring", "polar",
     "rest_x", "rest_y" },
   Selection = { "count", "labels", "current", "selected", "mode", "wrap", "orientation", "columns", "page",
@@ -34,11 +34,11 @@ local SETTINGS = {
   Popup = { "modal", "dim", "close_policy", "placement", "focus_on_open", "restore_focus", "presentation", "can_close" },
   AlertResponses = { "responses", "default_response", "close_response" },
   TextField = { "text", "placeholder", "echo", "read_only", "max_length", "validator", "minimum", "maximum",
-    "required", "revert_on_escape" },
+    "required", "revert_on_escape", "show_apply_button" },
   Scroll = { "scroll_policy_x", "scroll_policy_y", "snap", "item_size", "step" },
   Collection = { "count", "labels", "current", "selected", "mode", "wrap", "orientation", "columns", "page",
     "disabled", "follow_focus", "layout", "columns_spec", "tree_rows", "end_margin" },
-  Disclosure = { "expanded", "group", "animated" },
+  Disclosure = { "expanded", "group", "animated", "enable_expansion" },
   Drag = { "mode", "axis", "threshold", "minimum", "maximum", "value", "extent", "swipe_distance", "swipe_speed" },
   Navigation = { "mode", "pages", "current", "wrap", "records", "next_page" },
   Shell = { "breakpoints", "layouts", "collapse_below", "inspector_below", "regions", "width", "sidebar", "split",
@@ -90,7 +90,7 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
   on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
-  on_close_attempt = true }
+  on_close_attempt = true, on_apply = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}

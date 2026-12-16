@@ -1,6 +1,9 @@
 -- AdwSpinRow: a row with a spin button at its end; `value` (a number or a
--- binding), `from`, `to`, `step`, `digits`, `on_changed(value)`,
--- `spin_width`.
+-- binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
+-- `numeric`, `snap_to_ticks` (true unless false), `update_policy`
+-- (`"always"` or `"if_valid"`), `wrap`, `on_changed(value)`, `spin_width`.
+-- Its value can be typed. The handle adds `value()` and `set(v)` to the
+-- frame's.
 local widgets = require("lib.kit.widgets")
 local rows = require("lib.kit.composites.rows")
 
@@ -13,12 +16,15 @@ return function(spec)
   end
   local SW = spec.spin_width or 150
   local spin = widgets.spin_button { id = spec.id and (spec.id .. "-value") or nil, width = SW, height = 34,
-    from = spec.from or 0, to = spec.to or 100, step = spec.step or 1, digits = spec.digits,
+    from = spec.from or 0, to = spec.to or 100, step = spec.step or 1, page_step = spec.page_step,
+    digits = spec.digits, climb_rate = spec.climb_rate, numeric = spec.numeric, wrap = spec.wrap,
+    update_policy = spec.update_policy, snap = spec.snap_to_ticks == false and "none" or "always",
     value = current, accessible_name = spec.title,
     on_moved = function(v)
       value:set(v)
       if spec.on_changed then spec.on_changed(v) end
     end }
-  local node = rows.frame(spec, { suffix = spin, suffix_w = SW })
-  return node, { node = node, value = current, set = function(v) value:set(v) end }
+  local node, frame = rows.frame(spec, { suffix = spin })
+  frame.value, frame.set = current, function(v) value:set(v) end
+  return node, frame
 end

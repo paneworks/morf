@@ -117,9 +117,35 @@ return function(S, theme, draw)
     return slots
   end
 
+  -- A step press; held, it repeats (as GtkSpinButton: after 500 ms, every
+  -- 50), each repeat counted so the range can climb.
   local function stepper(send, icon, event, x, y, size)
+    local held = 0
     return require("lib.kit.archetypes.press").make("button", { x = x, y = y, width = size, height = size,
-      icon = icon, variant = "flat", accessible_name = event, on_clicked = function() send(event) end })
+      icon = icon, variant = "flat", accessible_name = event, auto_repeat = true, repeat_delay = 500,
+      repeat_interval = 50, on_pressed = function() held = 0 end,
+      on_clicked = function() send(event, held) held = held + 1 end })
+  end
+
+  --- The value as text that can be typed over: Return or leaving it gives
+  --- the range the text, which shows the value again.
+  local function typed_value(t, send, format, w, h)
+    local input
+    local function shown() return format(t.value or 0) end
+    local function give()
+      if input.text ~= shown() then send("typed", input.text) end
+      input.text = shown()
+    end
+    input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
+      font_family = theme.font, font_size = theme.size.normal, text = shown(),
+      color = function() return P().window_fg end, selection_color = function() return P().accent_bg:alpha(0.3) end,
+      on_accepted = give, on_escape = function() input.text = shown() end,
+      on_focus_changed = function(on) if not on then give() end end }
+    morf.effect("kit.default.spin." .. tostring(input), function()
+      local text = shown()
+      if not input.focused then input.text = text end
+    end, { owner = input })
+    return input
   end
 
   --- GtkSpinButton: the value in an entry's well, minus and plus at its
@@ -137,8 +163,7 @@ return function(S, theme, draw)
       background = ui.Rect { width = W, height = Hh, radius = R.small,
         color = function() local p = P() return p.window_fg:alpha(p.dark and 0.08 or 0.07) end,
         border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end },
-      value_label = draw.text { x = 10, y = 0, width = W - 2 * B - 14, height = Hh, vertical_alignment = "center",
-        text = function() return format(t.value or 0) end },
+      value_label = typed_value(t, send, format, W - 2 * B - 14, Hh),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
       ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16, color = function() return P().border end },

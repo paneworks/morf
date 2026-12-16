@@ -1,22 +1,27 @@
 -- AdwActionRow: a boxed-list row with a `title`, a `subtitle` under it,
--- an `icon` before them and a `suffix` node (`suffix_width` px) after.
--- `on_activated` makes the row a press, with a chevron at its end unless
--- `chevron = false`. The `property` variant reads the subtitle as the
--- value and the title as its name.
+-- prefixes (an `icon` first) before them and suffixes after, as the row
+-- frame says (lib.kit.composites.rows). `on_activated` makes the row a
+-- press, with a chevron at its end unless `chevron = false` or it has a
+-- suffix; `activatable_widget` (a function, or a handle with `activate`,
+-- `toggle` or `click`) is what activating it does too. The `property`
+-- variant reads the subtitle as the value and the title as its name.
 --
---     local node = composites.action_row { title = "About", on_activated = about }
+--     local node, row = composites.action_row { title = "About", on_activated = about }
+--     row.set_subtitle("1.0") row.set_title("About Morf")
 local widgets = require("lib.kit.widgets")
 local rows = require("lib.kit.composites.rows")
 
 return function(spec)
   spec = spec or {}
-  local suffix, sw = spec.suffix, spec.suffix_width or 0
-  if not suffix and spec.on_activated and spec.chevron ~= false then
-    suffix, sw = widgets.image { icon = "chevron_right", pixel_size = 20, variant = "dim" }, 20
-  elseif suffix and sw == 0 then
-    sw = (type(suffix.width) == "number" and suffix.width) or 120
+  local activatable = spec.on_activated or spec.activatable_widget
+  local chevron
+  if spec.on_activated and spec.chevron ~= false and not spec.suffix and not spec.activatable_widget then
+    chevron = widgets.image { icon = "chevron_right", pixel_size = 20, variant = "dim" }
   end
-  local node = rows.frame(spec, { suffix = suffix, suffix_w = sw,
-    on_clicked = spec.on_activated and function() spec.on_activated() end or nil })
-  return node, { node = node }
+  local node, frame = rows.frame(spec, { suffix = chevron,
+    on_clicked = activatable and function()
+      if spec.activatable_widget then rows.activate(spec.activatable_widget) end
+      if spec.on_activated then spec.on_activated() end
+    end or nil })
+  return node, frame
 end

@@ -77,22 +77,16 @@ class("TabButton", "1.3", "tab_button", "done", { archetype = "Press" })
 class("TabOverview", "1.3", "tab_overview", "done", { archetype = "Tabs" })
 
 -- Rows and preferences.
-class("PreferencesRow", "1.0", "preferences_row", "missing", { gaps = { "§11 the row base by its name" } })
-class("ActionRow", "1.0", "action_row", "partial", { archetype = "Press",
-  gaps = { "§11 line limits", "§11 selectable subtitle", "§11 activatable widget", "§11 prefix and suffix" } })
-class("SwitchRow", "1.4", "switch_row", "partial", { archetype = "Press", gaps = { "§11 property parity" } })
-class("ComboRow", "1.0", "combo_row", "partial", { gaps = { "§11 use_subtitle, enable_search, a label function" } })
-class("EntryRow", "1.2", "entry_row", "partial", { archetype = "TextField",
-  gaps = { "§11 show_apply_button and apply" } })
-class("PasswordEntryRow", "1.2", "password_entry_row", "partial", { archetype = "TextField",
-  gaps = { "§11 property parity" } })
-class("SpinRow", "1.4", "spin_row", "partial", { archetype = "Range",
-  gaps = { "§11 climb rate, digits, numeric, snap to ticks, update policy, wrap" } })
-class("ExpanderRow", "1.0", "expander_row", "partial", { archetype = "Disclosure",
-  gaps = { "§11 enable_expansion and its switch", "§11 prefix and suffix" } })
-class("ButtonRow", "1.6", "button_row", "partial", { archetype = "Press", gaps = { "§11 start and end icons" } })
-class("PreferencesGroup", "1.0", "preferences_group", "partial",
-  { gaps = { "§11 header suffix", "§11 description", "§11 separate rows" } })
+class("PreferencesRow", "1.0", "preferences_row", "done")
+class("ActionRow", "1.0", "action_row", "done", { archetype = "Press" })
+class("SwitchRow", "1.4", "switch_row", "done", { archetype = "Press" })
+class("ComboRow", "1.0", "combo_row", "done")
+class("EntryRow", "1.2", "entry_row", "done", { archetype = "TextField" })
+class("PasswordEntryRow", "1.2", "password_entry_row", "done", { archetype = "TextField" })
+class("SpinRow", "1.4", "spin_row", "done", { archetype = "Range" })
+class("ExpanderRow", "1.0", "expander_row", "done", { archetype = "Disclosure" })
+class("ButtonRow", "1.6", "button_row", "done", { archetype = "Press" })
+class("PreferencesGroup", "1.0", "preferences_group", "done")
 class("PreferencesPage", "1.0", "preferences_page", "done")
 class("PreferencesDialog", "1.5", "preferences_dialog", "done")
 

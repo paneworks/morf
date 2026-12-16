@@ -27,7 +27,7 @@ local CONTROL = { x = true, y = true, z = true, anchors = true, visible = true, 
 local SETTINGS = { text = false, placeholder = false, echo = true, read_only = false, max_length = false,
   validator = true, minimum = true, maximum = true, required = true, revert_on_escape = true, inset = true,
   clear = true, reveal = true, widget = true, on_accepted = true, on_escape = true, on_edited = true,
-  on_invalid = true, on_focus_changed = true,
+  on_invalid = true, on_focus_changed = true, show_apply_button = true, on_apply = true,
   -- What the skin draws around the input: a well, a floating `label`, a
   -- `supporting` line under it, a leading `icon`.
   well = true, label = true, supporting = true, icon = true }

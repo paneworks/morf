@@ -24,6 +24,7 @@ function M.action_row(_, w)
       on_activated = function() end })),
     boxed(w, (c().action_row { width = 280, title = "Model", subtitle = "ThinkPad X1", variant = "property" })) }
 end
+function M.preferences_row(_, w) return boxed(w, (c().preferences_row { width = 280, title = "Plain row" })) end
 function M.switch_row(_, w) return boxed(w, (c().switch_row { width = 280, title = "Dark style", active = true })) end
 function M.combo_row(_, w)
   return boxed(w, (c().combo_row { width = 280, title = "Scale", items = { "100%", "125%", "150%" }, selected = 2 }))

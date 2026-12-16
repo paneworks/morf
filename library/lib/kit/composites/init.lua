@@ -13,7 +13,8 @@ local M = {}
 
 -- The boxed-list rows and what holds them.
 local ROWS = { action_row = true, switch_row = true, combo_row = true, entry_row = true, password_entry_row = true,
-  spin_row = true, expander_row = true, button_row = true, preferences_group = true, preferences_page = true }
+  spin_row = true, expander_row = true, button_row = true, preferences_group = true, preferences_page = true,
+  preferences_row = true }
 
 setmetatable(M, { __index = function(t, name)
   local module = (ROWS[name] and "lib.kit.composites.rows." or "lib.kit.composites.") .. name

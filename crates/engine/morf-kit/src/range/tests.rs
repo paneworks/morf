@@ -205,3 +205,45 @@ fn the_wheel_steps_down_when_turned_down() {
     slider.handle("wheel", &[0.0.into(), 1.0.into()]).unwrap();
     assert_eq!(slider.values[0], 4.0);
 }
+
+#[test]
+fn a_held_spin_step_climbs_to_the_page() {
+    let mut spin = range(&[
+        ("from", 0.0.into()),
+        ("to", 100.0.into()),
+        ("step", 1.0.into()),
+        ("page_step", 10.0.into()),
+        ("climb_rate", 2.0.into()),
+    ]);
+    spin.handle("increase", &[0.0.into()]).unwrap();
+    assert_eq!(spin.values[0], 1.0, "a first press is a step");
+    spin.handle("increase", &[5.0.into()]).unwrap();
+    assert_eq!(spin.values[0], 4.0, "the fifth repeat climbs by the rate");
+    spin.handle("increase", &[50.0.into()]).unwrap();
+    assert_eq!(spin.values[0], 14.0, "no further than a page");
+    let mut flat = range(&[("to", 100.0.into()), ("step", 1.0.into())]);
+    flat.handle("increase", &[50.0.into()]).unwrap();
+    assert_eq!(flat.values[0], 1.0, "no climb without a rate");
+}
+
+#[test]
+fn typed_values_follow_numeric_and_the_update_policy() {
+    let mut spin = range(&[
+        ("to", 10.0.into()),
+        ("step", 0.5.into()),
+        ("snap", "always".into()),
+    ]);
+    spin.handle("typed", &["3.3".into()]).unwrap();
+    assert_eq!(spin.values[0], 3.5, "snapped to a tick");
+    spin.handle("typed", &["40".into()]).unwrap();
+    assert_eq!(spin.values[0], 10.0, "always: clamped");
+    spin.configure("update_policy", &"if_valid".into()).unwrap();
+    let effects = spin.handle("typed", &["-4".into()]).unwrap();
+    assert!(signal(&effects, "invalid").is_some());
+    assert_eq!(spin.values[0], 10.0, "if_valid: refused");
+    spin.configure("numeric", &true.into()).unwrap();
+    assert!(signal(&spin.handle("typed", &["2 px".into()]).unwrap(), "invalid").is_some());
+    spin.handle("typed", &["2,5".into()]).unwrap();
+    assert_eq!(spin.values[0], 2.5, "a comma is a point");
+    assert!(spin.configure("update_policy", &"never".into()).is_err());
+}
