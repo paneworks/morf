@@ -1,5 +1,6 @@
 -- Tabs by libadwaita's rules (morf-kit's tabs.rs): pinned pages first and
--- narrow in the bar, a reorder kept within its part, closing asked about
+-- narrow in the bar, a reorder kept within its part and passing every tab
+-- it is dragged across, closing asked about
 -- and answered, the TabViewShortcuts, pages moved to another view, a tab
 -- dragged off its bar onto another or out to a new window, the bar hiding
 -- itself with one tab, and the overview's search and new-tab button. No
@@ -63,6 +64,16 @@ test.it("a pinned tab moves to the front, narrow, and a reorder stays in its par
   test.click(first.x + 20, first.y + 10) test.settle(50)
   test.key("Left", { "alt" }) test.settle(50)
   test.eq(test.ipc("titles"), "Mail,Notes,Todo", "not into the pinned part")
+end)
+
+test.it("a tab dragged across two others passes both, and its tab is its own after", function()
+  load()
+  local mail, notes = test.get("bar-tab-3"), test.get("bar-tab-1")
+  test.drag({ mail.x + 20, mail.y + 10 }, { notes.x + 5, notes.y + 10 }, { steps = 10 }) test.settle(50)
+  test.eq(test.ipc("titles"), "Mail,Notes,Todo")
+  local close = test.get("bar-close-1")
+  test.click(close.x + close.width / 2, close.y + close.height / 2) test.settle(50)
+  test.eq(test.ipc("titles"), "Notes,Todo", "the first tab's close button closed another")
 end)
 
 test.it("closing asks; the answer closes or keeps the page", function()

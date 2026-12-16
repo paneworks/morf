@@ -169,12 +169,15 @@ function M.make(widget, spec)
     return ui.Row { gap = spec.gap or 0 }
   end
   local container
-  local areas, root = {}, nil
+  local areas, slots, idents, root = {}, {}, {}, nil
   local live, deliver = nil, nil
+  -- The entry a reorder drag holds, and whether a rebuild waits for its release.
+  local holding, waiting, builders_of = nil, false, nil
+  local function ident(value) return type(value) == "table" and value.key or label_of(value) end
   local function build_items(builders, t, send, fresh)
     live, deliver = t, send
     for _, area in ipairs(areas) do ui.destroy(area, true) end
-    areas = {}
+    areas, slots, idents, holding, waiting = {}, {}, {}, nil, false
     -- On a theme switch the entries' container is the new skin's too.
     if fresh or not container then
       if container then ui.destroy(container, true) end
@@ -186,9 +189,10 @@ function M.make(widget, spec)
     local _, item_role = control.roles("Selection", widget)
     for index, value in ipairs(items()) do
       local area
+      local slot = { index = index }
       local s = {
-        current = function() return live.current == index end,
-        selected = function() return control.has(live.selected, index) end,
+        current = function() return live.current == slot.index end,
+        selected = function() return control.has(live.selected, slot.index) end,
         hovered = function() return area and area.hovered or false end,
         down = function() return area and area.pressed or false end,
       }
@@ -200,23 +204,28 @@ function M.make(widget, spec)
         dragging = control.headless("Drag", { mode = "reorder", axis = axis,
           extent = axis == "y" and (spec.item_height or 36) or (spec.item_width or 80),
           on_reorder = function(step)
-            if live.current ~= index then deliver("item_pressed", index, "") end
-            if spec.on_reorder then spec.on_reorder(index, step) end
+            if live.current ~= slot.index then deliver("item_pressed", slot.index, "") end
+            if spec.on_reorder then spec.on_reorder(slot.index, step) end
           end })
       end
       local props = { width = spec.item_width, height = spec.item_height, cursor = "pointer",
         id = spec.item_id and spec.item_id(index, value) or nil,
-        on_pressed = dragging and function(sx, sy) dragging.send("pressed", sx, sy) end or nil,
+        on_pressed = dragging and function(sx, sy) holding = slot dragging.send("pressed", sx, sy) end or nil,
         on_clicked = function()
           deliver("item_pressed", index, "")
           if spec.press_activates then deliver("item_activated", index) end
         end,
         on_dragged = dragging and function(sx, sy, ...)
           dragging.send("dragged", sx, sy)
-          if spec.on_item_dragged then spec.on_item_dragged(index, sx, sy, ...) end
+          if spec.on_item_dragged then spec.on_item_dragged(slot.index, sx, sy, ...) end
         end or nil,
         drag_axis = dragging and (orientation == "vertical" and "y" or "x") or nil,
-        on_released = dragging and function() dragging.send("released", 0, 0) end or nil,
+        on_released = dragging and function()
+          dragging.send("released", 0, 0)
+          if holding ~= slot then return end
+          holding = nil
+          if waiting then build_items(builders_of(), live, deliver) end
+        end or nil,
         on_double_clicked = function() deliver("item_activated", index) end,
         accessible_role = (type(value) == "table" and value.accessible_role) or item_role or "list_box_option",
         accessible_name = label_of(value),
@@ -237,7 +246,7 @@ function M.make(widget, spec)
       if type(value) == "table" and value.tooltip then require("lib.kit.archetypes.popup").tooltip(area, value.tooltip) end
       local look = make_item and make_item(index, value, s)
       if look then ui.reparent(look, area) end
-      areas[index] = area
+      areas[index], slots[index], idents[index] = area, slot, ident(value)
       ui.reparent(area, container)
     end
   end
@@ -247,18 +256,38 @@ function M.make(widget, spec)
     state = state,
     on_rebuild = function(builders, t, send) build_items(builders, t, send, true) end,
   })
-  root = node
+  root, builders_of = node, ctl.builders
   ui.reparent(container, root)
   -- AdwViewSwitcherBar's `reveal`: shown only while it holds.
   if reveal ~= nil then
     node.visible = function() if type(reveal) == "function" then return reveal() == true end return reveal == true end
+  end
+  -- Mid-drag, a reorder moves the entries' areas rather than making them
+  -- again: the one under the press has to outlive it. Made again on release.
+  local function moved_in_place(list)
+    if #list ~= #areas then return false end
+    local free, order = {}, {}
+    for i, id in ipairs(idents) do free[id] = free[id] or {} table.insert(free[id], i) end
+    for i, value in ipairs(list) do
+      local left = free[ident(value)]
+      if not left or #left == 0 then return false end
+      order[i] = table.remove(left, 1)
+    end
+    local a, s, d = {}, {}, {}
+    for i, from in ipairs(order) do
+      a[i], s[i], d[i] = areas[from], slots[from], idents[from]
+      s[i].index = i
+      ui.reparent(a[i], container)
+    end
+    areas, slots, idents, waiting = a, s, d, true
+    return true
   end
   -- A new list of entries: new delegates.
   local seen
   morf.effect("kit.selection.items." .. ctl.id, function()
     local list = items()
     local key = #list .. ":" .. table.concat(full.labels(), "\0")
-    if seen ~= nil and key ~= seen then
+    if seen ~= nil and key ~= seen and not (holding and moved_in_place(list)) then
       build_items(ctl.builders(), t, ctl.send)
     end
     seen = key
