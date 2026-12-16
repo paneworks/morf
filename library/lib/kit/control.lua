@@ -92,7 +92,7 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
   on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
-  on_close_attempt = true, on_apply = true }
+  on_close_attempt = true, on_apply = true, on_item_dragged = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}

@@ -26,7 +26,8 @@
 -- choose it. An entry is chosen by a completed click or tap: a press only
 -- shows it down, and a press that becomes a drag or a pan chooses
 -- nothing. A reorderable entry dragged past a neighbour is chosen as it
--- moves. A table entry's `accessible_role` overrides the role its
+-- moves; `spec.on_item_dragged(index, surface_x, surface_y, delta_x,
+-- delta_y, local_x, local_y)` hears each step of the drag. A table entry's `accessible_role` overrides the role its
 -- area takes (a padding cell's "generic"). The live state adds `current_x`,
 -- `current_y`, `current_width`, `current_height`: the current entry's box
 -- within the control.
@@ -210,7 +211,10 @@ function M.make(widget, spec)
           deliver("item_pressed", index, "")
           if spec.press_activates then deliver("item_activated", index) end
         end,
-        on_dragged = dragging and function(sx, sy) dragging.send("dragged", sx, sy) end or nil,
+        on_dragged = dragging and function(sx, sy, ...)
+          dragging.send("dragged", sx, sy)
+          if spec.on_item_dragged then spec.on_item_dragged(index, sx, sy, ...) end
+        end or nil,
         drag_axis = dragging and (orientation == "vertical" and "y" or "x") or nil,
         on_released = dragging and function() dragging.send("released", 0, 0) end or nil,
         on_double_clicked = function() deliver("item_activated", index) end,

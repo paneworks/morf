@@ -1,7 +1,10 @@
 -- Tabs by libadwaita's rules (morf-kit's tabs.rs): pinned pages first and
 -- narrow in the bar, a reorder kept within its part, closing asked about
--- and answered, the TabViewShortcuts, pages moved to another view, the bar
--- hiding itself with one tab, and the overview's search and new-tab button.
+-- and answered, the TabViewShortcuts, pages moved to another view, a tab
+-- dragged off its bar onto another or out to a new window, the bar hiding
+-- itself with one tab, and the overview's search and new-tab button. No
+-- compositor answers a drag here: `morf.drag.start` is stood in for, and
+-- the drop is played through the bar's `drop`.
 --
 --     morf test --no-dbus library/tests/kit_tabs_spec.lua
 
@@ -24,7 +27,12 @@ local HOST = [[
   local bar = c.tab_bar { id = "bar", view = view, width = 520 }
   local other_pages
   other_pages, other = w.tab_view { id = "other", y = 300, width = 300, height = 100, tabs = { { title = "Solo" } } }
-  local other_bar = c.tab_bar { id = "obar", y = 260, view = other, width = 300 }
+  local started
+  morf.drag.start = function(payload, done) started = { token = payload.data["application/x-morf-tab"], done = done } end
+  local other_bar, other_handle = c.tab_bar { id = "obar", y = 260, view = other, width = 300 }
+  morf.ipc.carried = function() return started and started.token or "" end
+  morf.ipc.drop_on_other = function(x) local taken = other_handle.drop(started.token, x) started.done(taken) return taken end
+  morf.ipc.drop_nowhere = function() started.done(false) end
   local overview, ov = c.tab_overview { id = "ov", view = view, width = 520, height = 200, y = 40, enable_new_tab = true }
   local button = w.tab_button { id = "tb", view = view, y = 450 }
   ui.Item { width = 600, height = 520, bar, pages, other_bar, other_pages, overview, button }
@@ -108,4 +116,20 @@ test.it("attention shows on the tab button; the overview searches and adds", fun
   local new = test.get("ov-new")
   test.click(new.x + new.width / 2, new.y + new.height / 2) test.settle(100)
   test.eq(test.ipc("titles"), "Notes,Todo,Mail,Tab 4")
+end)
+
+test.it("a tab dragged off its bar lands on another, or asks for a window", function()
+  load()
+  local tab = test.get("bar-tab-1")
+  test.drag({ tab.x + 30, tab.y + 10 }, { tab.x + 50, tab.y + 120 }, { steps = 8 }) test.settle(50)
+  test.truthy(test.ipc("carried") ~= "", "the drag carries a token")
+  test.truthy(test.ipc("drop_on_other", 200), "the other bar takes it")
+  test.settle(50)
+  test.eq(test.ipc("titles"), "Todo,Mail")
+  test.eq(test.ipc("other"), "Solo,Notes", "after the tab it was dropped past")
+  tab = test.get("bar-tab-1")
+  test.drag({ tab.x + 30, tab.y + 10 }, { tab.x + 50, tab.y + 120 }, { steps = 8 }) test.settle(50)
+  test.ipc("drop_nowhere") test.settle(50)
+  test.eq(test.ipc("titles"), "Mail", "dropped where nothing takes it, a window takes it")
+  test.eq(test.ipc("other"), "Solo,Notes,Todo")
 end)

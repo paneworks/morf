@@ -16,12 +16,17 @@
 -- `inverted` puts the close button first. `closable` (true) gives each tab
 -- its close button unless the tab says otherwise; `addable` (true) the add
 -- button; `end_widget` a node at the strip's end (a tab overview's
--- button). An indicator is pressed when `indicator_activatable`. Ids:
+-- button). An indicator is pressed when `indicator_activatable`. A tab
+-- dragged off the strip is carried (a drag of `tabs.MIME`) to the tab bar
+-- it is dropped on, which takes the page where it lands; dropped where no
+-- bar takes it, its view's `create_window` is asked for a new one.
+-- `handle.drop(token, x)` takes a carried tab as a drop at `x` does. Ids:
 -- `<id>-tabs`, `<id>-pinned`, `<id>-tab-<i>`, `<id>-close-<i>`,
--- `<id>-indicator-<i>`, `<id>-add`.
+-- `<id>-indicator-<i>`, `<id>-add`, `<id>-drop`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
+local tabs = require("lib.kit.archetypes.tabs")
 local tokens = require("lib.kit.tokens")
 
 return function(spec)
@@ -98,6 +103,35 @@ return function(spec)
     return node
   end
 
+  -- Off the strip by more than its height, a tab is carried out by a drag;
+  -- let go where no bar takes it, it asks for a window of its own.
+  local carrying = false
+  local function carry(page)
+    if carrying or not page or not page.key then return end
+    carrying = true
+    local token = tabs.carry(view, page)
+    local ok = pcall(morf.drag.start, { data = { [tabs.MIME] = token } }, function(dropped)
+      carrying = false
+      if dropped then return end
+      local from, carried = tabs.claim(token)
+      if from then from.create_window(carried) end
+    end)
+    if not ok then carrying = false tabs.claim(token) end
+  end
+  -- Where a tab dropped at `x` goes: after the pinned part, by the tabs it
+  -- passes.
+  local function position_at(x)
+    local start = start_w + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
+    local i = math.floor((x - start) / (tab_w() + 2) + 0.5)
+    return pinned_count() + math.max(0, math.min(#part(false), i)) + 1
+  end
+  local function drop(token, x)
+    local from, page = tabs.claim(token)
+    if not from or from == view then return false end
+    from.transfer_page(page, view, position_at(x or W))
+    return true
+  end
+
   local function strip(pinned)
     local offset = function() return pinned and 0 or pinned_count() end
     local width = function() return pinned and PIN_W or tab_w() end
@@ -118,6 +152,9 @@ return function(spec)
       item_id = function(i) return sid("tab-" .. (i + offset())) end,
       on_current_changed = function(i) view.select(i + offset()) end,
       on_reorder = function(index, step) view.move(index + offset(), step) end,
+      on_item_dragged = function(i, _, _, _, _, _, ly)
+        if ly and math.abs(ly - BAR / 2) > BAR then carry(part(pinned)[i]) end
+      end,
       delegate = function(i, _, s) return look(part(pinned)[i] or {}, i + offset(), s, pinned) end })
   end
 
@@ -132,16 +169,31 @@ return function(spec)
     ui.reparent(ui.Item { width = 40, height = BAR, end_node }, buttons)
   end
   local strips = ui.Item { x = start_w, width = room, height = BAR, clip = true, strip(true), (strip(false)) }
+  local over = morf.state { on = false, x = 0 }
+  local target = ui.DropArea { id = sid("drop"), anchors = { fill = true }, keys = { tabs.MIME },
+    on_entered = function(info) over.on = info ~= nil and info.accepted ~= nil end,
+    on_moved = function(x) over.x = x end,
+    on_exited = function() over.on = false end,
+    on_dropped = function(d)
+      local x = over.x
+      d:read(tabs.MIME, function(bytes) if bytes then drop(bytes, x) end end)
+    end }
+  local mark = ui.Rect { width = 2, height = BAR - 12, y = 6, radius = 1, color = tokens.color("accent_bg"),
+    visible = function() return over.on end,
+    x = function()
+      local start = start_w + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
+      return start + (position_at(over.x) - pinned_count() - 1) * (tab_w() + 2) - 2
+    end }
   local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = BAR,
     shortcuts = view.shortcuts,
     visible = function()
       if spec.autohide == false then return true end
       return (view.count() or 0) > 1 or pinned_count() > 0
     end,
-    strips, buttons }
+    target, strips, buttons, mark }
   if spec.start_action_widget then
     spec.start_action_widget.anchors = { center_in = true }
     ui.reparent(ui.Item { width = 40, height = BAR, spec.start_action_widget }, root)
   end
-  return root, { node = root }
+  return root, { node = root, drop = drop }
 end

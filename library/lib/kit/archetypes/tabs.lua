@@ -20,6 +20,7 @@
 --     view.add { title = "More" } ; view.close(2) ; view.select(1) ; view.move(1, 1)
 --     view.close_page_finish(page, true) ; view.set_page_pinned(page, true)
 --     view.transfer_page(page, other_view, 1) ; view.create_window(page)
+--     local token = tabs.carry(view, page) ; local from, page = tabs.claim(token)
 --
 -- A page's `content` is a node or a builder `function(width, height)`,
 -- built when first shown and kept -- moved with the page to another view.
@@ -38,6 +39,26 @@ M.shortcuts = { "control_tab", "control_shift_tab", "control_page_up", "control_
   "alt_digits", "alt_zero" }
 
 local serial = 0
+
+--- The type a tab bar's drag carries: a token naming a page on its way
+--- between views.
+M.MIME = "application/x-morf-tab"
+local carried, carries = {}, 0
+
+--- A token for `page` of `view`, held until claimed.
+function M.carry(view, page)
+  carries = carries + 1
+  local token = "morf-tab:" .. carries
+  carried[token] = { view = view, page = page }
+  return token
+end
+
+--- The view and page `token` names, once: a second claim finds nothing.
+function M.claim(token)
+  local entry = carried[token]
+  carried[token] = nil
+  if entry then return entry.view, entry.page end
+end
 
 --- AdwTabPage: a page record for a tab view.
 function M.tab_page(spec)

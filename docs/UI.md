@@ -2819,7 +2819,8 @@ entries instead of the skin (a layout's own swatches); and
 choose it. An entry is chosen by a completed click or tap: a press only
 shows it down (`s.down()`), and a press that becomes a drag or a pan
 chooses nothing. A reorderable entry dragged past a neighbour is chosen as
-it moves. A table entry's `accessible_role` overrides the role its
+it moves; `spec.on_item_dragged(index, surface_x, surface_y, delta_x,
+delta_y, local_x, local_y)` hears each step of the drag. A table entry's `accessible_role` overrides the role its
 area takes (a padding cell's "generic"). The live state adds `current_x`,
 `current_y`, `current_width`, `current_height`: the current entry's box
 within the control.
@@ -3765,9 +3766,13 @@ and nothing pinned; `expand_tabs` shares the width among the tabs;
 `inverted` puts the close button first. `closable` (true) gives each tab
 its close button unless the tab says otherwise; `addable` (true) the add
 button; `end_widget` a node at the strip's end (a tab overview's
-button). An indicator is pressed when `indicator_activatable`. Ids:
+button). An indicator is pressed when `indicator_activatable`. A tab
+dragged off the strip is carried (a drag of `tabs.MIME`) to the tab bar
+it is dropped on, which takes the page where it lands; dropped where no
+bar takes it, its view's `create_window` is asked for a new one.
+`handle.drop(token, x)` takes a carried tab as a drop at `x` does. Ids:
 `<id>-tabs`, `<id>-pinned`, `<id>-tab-<i>`, `<id>-close-<i>`,
-`<id>-indicator-<i>`, `<id>-add`.
+`<id>-indicator-<i>`, `<id>-add`, `<id>-drop`.
 
 #### tab_overview (AdwTabOverview)
 
