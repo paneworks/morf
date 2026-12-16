@@ -3161,9 +3161,11 @@ local node = composites.action_row { title = "About", on_activated = about }
 
 Built from Disclosure, Press.
 
-AdwBanner: a strip across the top of a page with a `title` and, when
-given, a button; it slides into view while `revealed` (a binding) says
-so (Disclosure + Press).
+AdwBanner: a strip across the top of a page with a `title` (markup with
+`use_markup`) and, when given, a button -- `button_style` "default" or
+"suggested" (AdwBannerButtonStyle) -- that calls `on_button_clicked`; it
+slides into view while `revealed` (a binding) says so (Disclosure +
+Press).
 
 ```lua
 local node = composites.banner { id = "offline", width = 480, title = "You are offline",
@@ -3649,16 +3651,26 @@ of open tabs), for a tab bar's end or a header bar. Other fields:
 
 Built from Popup, Press.
 
-AdwToastOverlay: toasts at the bottom centre of a surface, a few seconds
-each, its title on the dark pill and its first action a button (Popup +
-Press). The notification stack in its toast mode
-(lib.kit.composites.notification): its fields, and `notify` takes a
-toast -- `{ title, icon, timeout, actions = { { label, on_clicked } } }`.
+AdwToastOverlay and AdwToast: one toast at a time at the bottom centre
+of a surface, on the dark pill -- its title, a button when it has a
+label, and a close button -- the rest waiting their turn in morf-kit's
+Toasts queue (toasts.rs): a high-priority toast shows at once and sends
+the shown one back to the head. A pointer over the shown toast holds its
+timeout; let go, it starts again.
 
 ```lua
 local node, toasts = composites.toast_overlay { id = "toasts", root = surface_root }
-toasts.notify { title = "Copied", actions = { { label = "Undo", on_clicked = undo } } }
+local toast = toasts.toast { title = "Copied", button_label = "Undo",
+  on_button_clicked = undo, timeout = 5, priority = "normal" }
+toasts.add_toast(toast)
+toast.dismiss()  toasts.dismiss_all()
 ```
+
+A toast is `{ title, custom_title (a node), use_markup, button_label,
+action (a function), timeout (seconds; 0 until dismissed), priority
+("normal" or "high"), on_dismissed, on_button_clicked }`. `notify` takes
+the notification stack's toasts (`{ title, timeout (ms), actions }`).
+Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
 
 ### Shell widgets
 
@@ -3673,9 +3685,8 @@ A desktop shell's notifications (the shell group's `notification`):
 cards that come in at the top, newest first, stay for a while and go --
 by a swipe, their close button or their timeout -- in a non-modal
 overlay at a corner of the surface (Popup + Collection + Drag, swipe).
-With `mode = "toast"` it is a toast overlay (lib.kit.composites.
-toast_overlay): slips at the bottom centre on the dark toast ground, a
-few seconds each.
+With `mode = "toast"` it is a toast overlay
+(lib.kit.composites.toast_overlay) instead.
 
 ```lua
 local node, stack = composites.notification {
@@ -3693,13 +3704,12 @@ timeout, actions, key }`. Its card shows the icon, the app and the time,
 the title and the body's first line; the chevron expands it to the
 whole body and its actions. A press on the card is `on_activated`. A
 drag sideways past `swipe_distance` (80 px) or a fling dismisses it; let
-go short and it springs back. A toast shows its title and its first
-action as a button. The overlay opens with the first note and closes
+go short and it springs back. The overlay opens with the first note and closes
 with the last; it never takes focus or a press outside it. `inline =
 true` returns the stack as a node to place instead. Other fields:
-`max_visible` (4; toasts 3) -- how many cards the stack is tall --
+`max_visible` (4) -- how many cards the stack is tall --
 `anchor` + `placement` (a corner node of the caller's; by default the
-root's top right, "bottom-end", or its bottom centre for toasts),
+root's top right, "bottom-end"),
 `notifications` (shown at once). Ids: `<id>-list`, `<id>-note-<key>`,
 `<id>-close-<key>`, `<id>-expand-<key>`, `<id>-action-<key>-<n>`.
 

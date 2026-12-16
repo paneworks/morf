@@ -66,6 +66,12 @@ end
 --- AdwBin: an item holding its child.
 function M.bin(spec) return require("morf.ui").Item(spec or {}) end
 
+--- AdwToast, for a toast overlay's `add_toast`; AdwToastPriority's and
+--- AdwBannerButtonStyle's values.
+function M.toast(spec) return require("lib.kit.composites.toast_overlay").toast(spec) end
+M.toast_priorities = { "normal", "high" }
+M.banner_button_styles = { "default", "suggested" }
+
 --- AdwSidebarItem and AdwSidebarSection, by Adw's names, for
 --- `widgets.sidebar { sections = { ... } }`; AdwSidebarMode's values.
 function M.sidebar_item(spec)

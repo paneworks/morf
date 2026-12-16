@@ -1,16 +1,171 @@
--- AdwToastOverlay: toasts at the bottom centre of a surface, a few seconds
--- each, its title on the dark pill and its first action a button (Popup +
--- Press). The notification stack in its toast mode
--- (lib.kit.composites.notification): its fields, and `notify` takes a
--- toast -- `{ title, icon, timeout, actions = { { label, on_clicked } } }`.
+-- AdwToastOverlay and AdwToast: one toast at a time at the bottom centre
+-- of a surface, on the dark pill -- its title, a button when it has a
+-- label, and a close button -- the rest waiting their turn in morf-kit's
+-- Toasts queue (toasts.rs): a high-priority toast shows at once and sends
+-- the shown one back to the head. A pointer over the shown toast holds its
+-- timeout; let go, it starts again.
 --
 --     local node, toasts = composites.toast_overlay { id = "toasts", root = surface_root }
---     toasts.notify { title = "Copied", actions = { { label = "Undo", on_clicked = undo } } }
-local notification = require("lib.kit.composites.notification")
+--     local toast = toasts.toast { title = "Copied", button_label = "Undo",
+--       on_button_clicked = undo, timeout = 5, priority = "normal" }
+--     toasts.add_toast(toast)
+--     toast.dismiss()  toasts.dismiss_all()
+--
+-- A toast is `{ title, custom_title (a node), use_markup, button_label,
+-- action (a function), timeout (seconds; 0 until dismissed), priority
+-- ("normal" or "high"), on_dismissed, on_button_clicked }`. `notify` takes
+-- the notification stack's toasts (`{ title, timeout (ms), actions }`).
+-- Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
+local ui = require("morf.ui")
+local popup = require("lib.kit.archetypes.popup")
+local control = require("lib.kit.control")
+local widgets = require("lib.kit.widgets")
 
-return function(spec)
-  local s = {}
-  for k, v in pairs(spec or {}) do s[k] = v end
-  s.mode = "toast"
-  return notification(s)
+local M = {}
+M.priorities = { "normal", "high" }
+
+local TOAST = {}
+
+--- A toast record, for `add_toast`.
+function M.toast(spec)
+  local toast = setmetatable({}, TOAST)
+  for k, v in pairs(spec or {}) do toast[k] = v end
+  toast.timeout = toast.timeout == nil and 5 or toast.timeout
+  toast.priority = toast.priority or "normal"
+  function toast.dismiss() if toast.overlay then toast.overlay.dismiss(toast.key) end end
+  return toast
 end
+
+local serial = 0
+
+function M.make(spec)
+  spec = spec or {}
+  local id = spec.id
+  local W, H = spec.width or 360, spec.height or 48
+  local function sid(part, key) return id and ("%s-%s-%s"):format(id, part, key) or nil end
+  local corner = ui.Item { width = 1, height = 1, accessible_hidden = true,
+    anchors = { bottom = true, horizontal_center = true, bottom_margin = 16 } }
+  if spec.root then ui.reparent(corner, spec.root) end
+  local toasts, cards = {}, {}
+  local q, timer
+  local handle = { node = corner }
+
+  local function card(toast)
+    local key = toast.key
+    local white = "#ffffff"
+    local button = toast.button_label and widgets.button { id = sid("button", key), variant = "flat osd",
+      label = toast.button_label, height = 30,
+      on_clicked = function() q.send("button", key) end } or nil
+    local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular osd",
+      width = 28, height = 28, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
+    local room = W - 18 - (button and 110 or 0) - 44
+    local title = toast.custom_title
+      or widgets.label { color = white, elide = "right", width = room,
+        text = not toast.use_markup and tostring(toast.title or "") or nil,
+        markup = toast.use_markup and tostring(toast.title or "") or nil }
+    local area = ui.MouseArea { id = sid("toast", key), width = W, height = H,
+      accessible_role = "alert", accessible_name = tostring(toast.title or ""),
+      on_entered = function() q.send("hover", true) end,
+      on_exited = function() q.send("hover", false) end,
+      ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title },
+      ui.Row { anchors = { right = true, right_margin = 8, vertical_center = true }, gap = 4, align = "center",
+        button, close } }
+    if toast.custom_title then title.anchors = { vertical_center = true } end
+    return area
+  end
+
+  -- The shown toast's popup opens; the one before it leaves.
+  local function show(key)
+    local toast = toasts[key]
+    if not toast then return end
+    local p = popup.make("toast", { content = card(toast), padding = 0, width = W, height = H, root = spec.root,
+      placement = spec.placement or "top", close_policy = "none", focus_on_open = false, modal = false })
+    cards[key] = p
+    p.open(spec.anchor or corner)
+  end
+  local function hide(key)
+    local p = cards[key]
+    cards[key] = nil
+    if not p then return end
+    p.close("closed")
+    morf.time.timer(1000, function() if p.node and not cards[key] then ui.destroy(p.node, true) end end, false)
+  end
+
+  serial = serial + 1
+  local anchor = ui.Item { accessible_hidden = true }
+  ui.reparent(anchor, corner)
+  q = control.headless("Toasts", { owner = anchor,
+    on_shown = function(key) show(key) end,
+    on_hidden = function(key) hide(key) end,
+    on_button_clicked = function(key)
+      local toast = toasts[key]
+      if not toast then return end
+      if toast.action then toast.action(toast) end
+      if toast.on_button_clicked then toast.on_button_clicked(toast) end
+    end,
+    on_dismissed = function(key, reason)
+      hide(key)
+      local toast = toasts[key]
+      toasts[key] = nil
+      if toast then
+        toast.overlay = nil
+        if toast.on_dismissed then toast.on_dismissed(toast, reason) end
+        if spec.on_dismissed then spec.on_dismissed(toast, reason) end
+      end
+    end })
+  local t = q.t
+  handle.t = t
+  -- The shown toast's clock: a timer for what remains, stale once the
+  -- queue starts it again.
+  morf.effect("kit.toasts.clock." .. serial, function()
+    local remaining, mark = t.remaining or -1, t.serial
+    if timer then timer:cancel() timer = nil end
+    if remaining > 0 then
+      timer = morf.time.timer(math.ceil(remaining), function()
+        timer = nil
+        if t.serial == mark then q.send("advance", remaining) end
+      end, false)
+    end
+  end, { owner = anchor })
+
+  local next_key = 0
+  handle.toast = M.toast
+  function handle.add_toast(toast)
+    if getmetatable(toast) ~= TOAST then toast = M.toast(toast) end
+    if not toast.key then next_key = next_key + 1 toast.key = tostring(next_key) end
+    toast.key = tostring(toast.key)
+    toast.overlay = handle
+    toasts[toast.key] = toast
+    q.send("add", toast.key, toast.priority, toast.timeout)
+    return toast
+  end
+  function handle.dismiss(key) q.send("dismiss", tostring(key)) end
+  function handle.dismiss_all() q.send("dismiss_all") end
+  function handle.current() return t.current ~= "" and toasts[t.current] or nil end
+  function handle.count() return t.count or 0 end
+  --- The keys waiting, in turn.
+  function handle.queue()
+    local keys = {}
+    for key in tostring(t.queue or ""):gmatch("[^,]+") do keys[#keys + 1] = key end
+    return keys
+  end
+  function handle.is_open() return t.current ~= nil and t.current ~= "" end
+  --- The notification stack's toast: its first action is the button.
+  function handle.notify(note)
+    note = note or {}
+    local action = note.actions and note.actions[1]
+    local timeout = note.timeout
+    local toast = handle.add_toast(M.toast { key = note.key, title = note.title or note.body,
+      button_label = action and action.label,
+      on_button_clicked = action and action.on_clicked and function() action.on_clicked(note) end,
+      timeout = timeout and timeout / 1000 or nil, on_dismissed = note.on_dismissed and function(_, reason)
+        note.on_dismissed(note, reason)
+      end })
+    return toast.key
+  end
+  handle.clear = handle.dismiss_all
+  for _, toast in ipairs(spec.toasts or {}) do handle.add_toast(toast) end
+  return corner, handle
+end
+
+return setmetatable(M, { __call = function(_, spec) return M.make(spec) end })

@@ -34,6 +34,7 @@ mod breakpoint;
 mod flow;
 mod sidebar;
 mod style;
+mod toasts;
 mod swipe;
 mod text_field;
 mod value;

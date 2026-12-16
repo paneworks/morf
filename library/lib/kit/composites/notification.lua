@@ -2,9 +2,8 @@
 -- cards that come in at the top, newest first, stay for a while and go --
 -- by a swipe, their close button or their timeout -- in a non-modal
 -- overlay at a corner of the surface (Popup + Collection + Drag, swipe).
--- With `mode = "toast"` it is a toast overlay (lib.kit.composites.
--- toast_overlay): slips at the bottom centre on the dark toast ground, a
--- few seconds each.
+-- With `mode = "toast"` it is a toast overlay
+-- (lib.kit.composites.toast_overlay) instead.
 --
 --     local node, stack = composites.notification {
 --       id = "notes", root = surface_root, width = 360,
@@ -20,13 +19,12 @@
 -- the title and the body's first line; the chevron expands it to the
 -- whole body and its actions. A press on the card is `on_activated`. A
 -- drag sideways past `swipe_distance` (80 px) or a fling dismisses it; let
--- go short and it springs back. A toast shows its title and its first
--- action as a button. The overlay opens with the first note and closes
+-- go short and it springs back. The overlay opens with the first note and closes
 -- with the last; it never takes focus or a press outside it. `inline =
 -- true` returns the stack as a node to place instead. Other fields:
--- `max_visible` (4; toasts 3) -- how many cards the stack is tall --
+-- `max_visible` (4) -- how many cards the stack is tall --
 -- `anchor` + `placement` (a corner node of the caller's; by default the
--- root's top right, "bottom-end", or its bottom centre for toasts),
+-- root's top right, "bottom-end"),
 -- `notifications` (shown at once). Ids: `<id>-list`, `<id>-note-<key>`,
 -- `<id>-close-<key>`, `<id>-expand-<key>`, `<id>-action-<key>-<n>`.
 local ui = require("morf.ui")
@@ -41,17 +39,17 @@ local serial = 0
 
 local function make(spec)
   spec = spec or {}
+  if spec.mode == "toast" then return require("lib.kit.composites.toast_overlay").make(spec) end
   serial = serial + 1
   local skey = "kit.composites.notification." .. tostring(spec.id) .. "." .. serial
   local id = spec.id
-  local toast = spec.mode == "toast"
-  local W = spec.width or (toast and 320 or 360)
+  local W = spec.width or 360
   local GAP = 8
   local TRAY = 6
-  local CARD_H = toast and 62 or 84
-  local MAX = spec.max_visible or (toast and 3 or 4)
+  local CARD_H = 84
+  local MAX = spec.max_visible or 4
   local TIMEOUT = spec.timeout
-  if TIMEOUT == nil then TIMEOUT = toast and 3500 or 6000 end
+  if TIMEOUT == nil then TIMEOUT = 6000 end
   local model = morf.list_model({})
   local version = morf.signal(skey .. ".version", 0)
   local notes = {}          -- key -> the note as given
@@ -99,7 +97,7 @@ local function make(spec)
 
   local function expand(key, on)
     local i = index_of(key)
-    if not i or toast then return end
+    if not i then return end
     local row = model:get(i)
     local note = notes[key]
     if on == nil then on = not row.expanded end
@@ -114,7 +112,7 @@ local function make(spec)
   -- ------------------------------------------------------------ a card --
   local function icon_button(name, icon, key, on_clicked)
     return press.make("button", { id = id and ("%s-%s-%s"):format(id, name, key) or nil, icon = icon,
-      variant = toast and "flat circular osd" or "flat circular", width = 28, height = 28, accessible_name = name,
+      variant = "flat circular", width = 28, height = 28, accessible_name = name,
       on_clicked = on_clicked })
   end
 
@@ -148,32 +146,9 @@ local function make(spec)
     area.opacity = function() return math.max(0.15, 1 - math.abs(swipe.t.delta_x or 0) / (W * 0.9)) end
     local card
     local close_button, expand_button
-    local actions_row = not toast and ui.Row { gap = 6, x = 56, visible = function() return now().expanded == true end } or nil
+    local actions_row = ui.Row { gap = 6, x = 56, visible = function() return now().expanded == true end }
     local built = {}
     local function draw(r)
-      if toast then
-        if card then ui.destroy(card, true) end
-        -- AdwToast: the title on the dark pill, its first action a button.
-        local note = notes[r.key]
-        local action = note and note.actions and note.actions[1]
-        local white = "#ffffff"
-        card = ui.Rect { width = W, height = CARD_H - GAP, radius = (CARD_H - GAP) / 2,
-          color = "#000000d6",
-          ui.Row { anchors = { left = true, left_margin = 18, vertical_center = true }, gap = 10, align = "center",
-            r.icon and widgets.image { icon = r.icon, pixel_size = 18, color = white } or nil,
-            widgets.label { text = r.title ~= "" and r.title or r.body, color = white, elide = "right",
-              width = W - 18 - (r.icon and 28 or 0) - (action and 110 or 0) - 40 } },
-          ui.Row { anchors = { right = true, right_margin = 8, vertical_center = true }, gap = 4, align = "center",
-            action and widgets.button { id = id and ("%s-action-%s-1"):format(id, r.key) or nil, variant = "flat osd",
-              label = action.label, height = 30,
-              on_clicked = function()
-                if action.on_clicked then action.on_clicked(note) end
-                dismiss(r.key, "action")
-              end } or nil,
-            icon_button("close", "close", r.key, function() dismiss(r.key, "closed") end) } }
-        ui.reparent(card, area)
-        return
-      end
       for _, n in ipairs(built) do ui.destroy(n, true) end
       built = {}
       local note = notes[r.key]
@@ -192,47 +167,45 @@ local function make(spec)
         expand_button.id = ("%s-expand-%s"):format(id, r.key)
       end
     end
-    if not toast then
-      local lo = tokens.color("card_fg", 0.55)
-      close_button = icon_button("close", "close", row.key, function() dismiss(key(), "closed") end)
-      expand_button = icon_button("expand", "expand_more", row.key, function() expand(key()) end)
-      local urgent = function() return now().urgency == "critical" end
-      local tone = function() return urgent() and tokens.color("error_bg")() or tokens.color("accent_bg")() end
-      card = ui.Item { x = 0, y = 0, width = W, height = function() return now().height - GAP end,
-        widgets.box { variant = "card", anchors = { fill = true } },
-        ui.Item { x = 14, y = 14, width = 32, height = 32,
-          ui.Rect { anchors = { fill = true }, radius = 16,
-            color = function() return tone():alpha(0.18) end },
-          widgets.image { icon = function() return now().icon or "notifications" end, pixel_size = 18, color = tone,
-            anchors = { center_in = true } } },
-        widgets.label { x = 56, y = 10, width = W - 56 - 76, elide = "right", variant = "caption dim",
-          text = function()
-            local r = now()
-            local parts = {}
-            if r.app and r.app ~= "" then parts[#parts + 1] = r.app end
-            if r.time and r.time ~= "" then parts[#parts + 1] = r.time end
-            return table.concat(parts, " · ")
-          end },
-        widgets.label { x = 56, y = 28, width = W - 56 - 14, elide = "right", variant = "heading",
-          text = function() return now().title or "" end },
-        widgets.label { x = 56, y = 48, width = W - 56 - 14, color = lo,
-          wrap = function() return now().expanded == true end,
-          elide = function() return now().expanded and "none" or "right" end,
-          height = function() local r = now() return r.expanded and math.max(18, r.height - GAP - 48 - 12 - ((r.has_actions and 44) or 0)) or 18 end,
-          clip = true,
-          text = function() return now().body or "" end },
-        ui.Row { anchors = { right = true, top = true, right_margin = 8, top_margin = 8 }, gap = 2,
-          ui.Item { width = 28, height = 28,
-            rotation = function() return now().expanded and 180 or 0 end,
-            behavior = { rotation = ui.spring { stiffness = 420, damping = 24 } },
-            visible = function() local r = now() return (r.body or "") ~= "" or r.has_actions == true end,
-            expand_button },
-          close_button },
-      }
-      actions_row.y = function() return now().height - GAP - 44 end
-      ui.reparent(actions_row, card)
-      ui.reparent(card, area)
-    end
+    local lo = tokens.color("card_fg", 0.55)
+    close_button = icon_button("close", "close", row.key, function() dismiss(key(), "closed") end)
+    expand_button = icon_button("expand", "expand_more", row.key, function() expand(key()) end)
+    local urgent = function() return now().urgency == "critical" end
+    local tone = function() return urgent() and tokens.color("error_bg")() or tokens.color("accent_bg")() end
+    card = ui.Item { x = 0, y = 0, width = W, height = function() return now().height - GAP end,
+      widgets.box { variant = "card", anchors = { fill = true } },
+      ui.Item { x = 14, y = 14, width = 32, height = 32,
+        ui.Rect { anchors = { fill = true }, radius = 16,
+          color = function() return tone():alpha(0.18) end },
+        widgets.image { icon = function() return now().icon or "notifications" end, pixel_size = 18, color = tone,
+          anchors = { center_in = true } } },
+      widgets.label { x = 56, y = 10, width = W - 56 - 76, elide = "right", variant = "caption dim",
+        text = function()
+          local r = now()
+          local parts = {}
+          if r.app and r.app ~= "" then parts[#parts + 1] = r.app end
+          if r.time and r.time ~= "" then parts[#parts + 1] = r.time end
+          return table.concat(parts, " · ")
+        end },
+      widgets.label { x = 56, y = 28, width = W - 56 - 14, elide = "right", variant = "heading",
+        text = function() return now().title or "" end },
+      widgets.label { x = 56, y = 48, width = W - 56 - 14, color = lo,
+        wrap = function() return now().expanded == true end,
+        elide = function() return now().expanded and "none" or "right" end,
+        height = function() local r = now() return r.expanded and math.max(18, r.height - GAP - 48 - 12 - ((r.has_actions and 44) or 0)) or 18 end,
+        clip = true,
+        text = function() return now().body or "" end },
+      ui.Row { anchors = { right = true, top = true, right_margin = 8, top_margin = 8 }, gap = 2,
+        ui.Item { width = 28, height = 28,
+          rotation = function() return now().expanded and 180 or 0 end,
+          behavior = { rotation = ui.spring { stiffness = 420, damping = 24 } },
+          visible = function() local r = now() return (r.body or "") ~= "" or r.has_actions == true end,
+          expand_button },
+        close_button },
+    }
+    actions_row.y = function() return now().height - GAP - 44 end
+    ui.reparent(actions_row, card)
+    ui.reparent(card, area)
     draw(row)
     return area, function(next_row)
       rebind(next_row)
@@ -263,8 +236,7 @@ local function make(spec)
   elseif not spec.anchor and spec.root then
     -- A corner of the root's to open beside.
     corner = ui.Item { width = 1, height = 1, accessible_hidden = true,
-      anchors = toast and { bottom = true, horizontal_center = true, bottom_margin = 16 }
-        or { top = true, right = true, top_margin = 8, right_margin = 8 } }
+      anchors = { top = true, right = true, top_margin = 8, right_margin = 8 } }
     ui.reparent(corner, spec.root)
     node = corner
   end
@@ -273,11 +245,11 @@ local function make(spec)
   local function ensure()
     if spec.inline or overlay then return end
     build()
-    overlay = popup.make(toast and "toast" or "notification", {
+    overlay = popup.make("notification", {
       -- (The popup's ground is a tray round the cards.)
       id = id and (id .. "-popup") or nil, content = content, padding = TRAY, width = W + 2 * TRAY,
       height = function() return total() + 2 * TRAY end, root = spec.root,
-      placement = spec.placement or (toast and "top" or "bottom-end"), close_policy = "none",
+      placement = spec.placement or "bottom-end", close_policy = "none",
       focus_on_open = false, modal = false,
     })
     overlay.corner = corner
@@ -292,14 +264,14 @@ local function make(spec)
     if notes[key] then dismiss(key, "replaced") end
     notes[key] = note
     local has_actions = note.actions ~= nil and #note.actions > 0
-    -- Newest first: at the top of the stack, or the foot of the toasts.
+    -- Newest first, at the top of the stack.
     local row = { key = key, title = tostring(note.title or ""), body = tostring(note.body or ""), icon = note.icon,
       app = note.app, time = note.time, urgency = note.urgency, expanded = false, has_actions = has_actions,
       height = CARD_H + GAP }
-    if toast then model:insert(model:len() + 1, row) else model:insert(1, row) end
+    model:insert(1, row)
     bump()
     -- Past what the stack shows, the oldest go.
-    while model:len() > MAX * 3 do dismiss(model:get(toast and 1 or model:len()).key, "overflow") end
+    while model:len() > MAX * 3 do dismiss(model:get(model:len()).key, "overflow") end
     sync_overlay()
     local timeout = note.timeout
     if timeout == nil then timeout = TIMEOUT end

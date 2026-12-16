@@ -104,12 +104,14 @@ function M.sidebar(_, w)
     { title = "Labels", items = { { key = "work", label = "Work", icon = "label" } } } } })
 end
 function M.banner(_, w)
-  return (c().banner { width = 280, title = "You are offline", button_label = "Retry", revealed = true })
+  return (c().banner { width = 280, title = "You are offline", button_label = "Retry", button_style = "suggested",
+    revealed = true })
 end
 function M.toast_overlay(_, w)
   local holder = ui.Item { width = 280, height = 220 }
-  local _, toasts = c().toast_overlay { root = holder }
-  ui.reparent(opener(w, "Copy", function() toasts.notify { title = "Copied", actions = { { label = "Undo" } } } end), holder)
+  local _, toasts = c().toast_overlay { root = holder, width = 260 }
+  ui.reparent(opener(w, "Copy", function() toasts.add_toast(w.toast { title = "Copied", button_label = "Undo" }) end),
+    holder)
   return holder
 end
 function M.tab_bar(_, w)

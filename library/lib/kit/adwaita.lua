@@ -116,9 +116,9 @@ class("BottomSheet", "1.6", "bottom_sheet", "partial", { archetype = "Popup",
   gaps = { "§10 a non-modal sheet", "§10 bottom bar and drag handle", "§10 opening and closing by swipe" } })
 
 -- Feedback.
-class("Toast", "1.0", "toast", "missing", { gaps = { "§7 a toast record with priority, timeout and signals" } })
-class("ToastOverlay", "1.0", "toast_overlay", "partial", { gaps = { "§7 the queue in Rust", "§7 one toast at a time" } })
-class("Banner", "1.3", "banner", "partial", { gaps = { "§7 BannerButtonStyle" } })
+class("Toast", "1.0", "toast", "done", { api = "lib.kit.widgets.toast" })
+class("ToastOverlay", "1.0", "toast_overlay", "done", { archetype = "Toasts" })
+class("Banner", "1.3", "banner", "done")
 class("StatusPage", "1.0", "status_page", "done")
 class("Spinner", "1.6", "spinner", "done")
 class("SpinnerPaintable", "1.6", "spinner_paintable", "missing", { gaps = { "§13 a spinner as an image" } })
@@ -147,7 +147,7 @@ row("interface", "Swipeable", "1.0", "swipeable", "done", { api = "lib.kit.swipe
 -- Enumerations and bitfields.
 enum("AccentColor", "1.6", "accent_color", "done", { api = "lib.kit.style.accent_colors" })
 enum("AnimationState", "1.0", "animation_state", "done", { api = "lib.kit.animation.states" })
-enum("BannerButtonStyle", "1.7", "banner_button_style", "missing", { gaps = { "§7 default and suggested" } })
+enum("BannerButtonStyle", "1.7", "banner_button_style", "done", { api = "lib.kit.widgets.banner_button_styles" })
 enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "done",
   { api = "lib.kit.archetypes.adaptive.condition_length_types" })
 enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "done",
@@ -166,7 +166,7 @@ enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetyp
 enum("ResponseAppearance", "1.2", "response_appearance", "missing", { gaps = { "§10 default, suggested, destructive" } })
 enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
 row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "missing", { gaps = { "§9 the shortcut set" } })
-enum("ToastPriority", "1.0", "toast_priority", "missing", { gaps = { "§7 normal and high" } })
+enum("ToastPriority", "1.0", "toast_priority", "done", { api = "lib.kit.widgets.toast_priorities" })
 enum("ToolbarStyle", "1.4", "toolbar_style", "partial", { gaps = { "flat, raised and raised border" } })
 enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "done",
   { api = "lib.kit.archetypes.selection.view_switcher_policies" })
