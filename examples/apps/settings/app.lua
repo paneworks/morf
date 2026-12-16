@@ -155,7 +155,7 @@ app.application {
     nav_node, nav = widgets.view_stack { id = "settings-pages",
       width = function() return area.width end, height = function() return area.height end,
       current = "appearance", order = { "appearance", "sound", "network", "power", "about" }, pages = builders }
-    layout_node, layout = widgets.navigation_split_view { id = "settings-layout", width = W, height = H,
+    layout_node, layout = widgets.overlay_split_view { id = "settings-layout", width = W, height = H,
       header_bar = header, header_height = 46, sidebar = side, sidebar_width = 240, content = nav_node,
       breakpoints = { 640, 960 }, title = "Settings", sidebar_name = "Sections", content_name = "Settings page" }
     -- The page area follows the window and the sidebar folding.
