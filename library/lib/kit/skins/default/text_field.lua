@@ -43,20 +43,60 @@ return function(S, theme, draw)
       behavior = { color = quick() } }
   end
 
+  --- Where the caret is across the field, near enough: its share of the
+  --- text along what the text spans.
+  local function caret_x(spec)
+    local input = spec.input
+    if not input then return 12 end
+    local text = input.text or ""
+    local share = #text > 0 and math.min(1, (input.cursor_position or #text) / #text) or 0
+    return (input.layout_x or 0) + (input.content_width or 0) * share - (input.scroll_x or 0)
+  end
+
   --- The focus ring: 2 px of the accent (the error tone while it would not
-  --- be accepted) that settles in from a little outside as focus arrives.
+  --- be accepted), one field of the well's outline cut by a disc that
+  --- swells from the caret as focus arrives, so the accent runs round the
+  --- edge both ways from where the click landed, and drains back to it.
   local function ring(t, spec, radius)
-    return ui.Rect { anchors = { left = true, right = true, top = true }, z = 6, color = "transparent",
-      height = function() return math.max(0, (t.height or 0) - foot(spec)) end,
-      radius = radius or R.small, border_width = 2,
-      border_color = function()
+    radius = radius or R.small
+    local function H() return math.max(0, (t.height or 0) - foot(spec)) end
+    local disc = ui.SdfShape { shape = "circle", operation = "smooth_intersect", width = 0, height = 0 }
+    local node = ui.Sdf { anchors = { left = true, right = true, top = true }, z = 6, height = H, blend = 6,
+      fill_color = function()
         local p = P()
         if bad(t) then return p.error_bg end
         return p.strong and p.accent_bg or fade(p.focus, 0.6)
       end,
       opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
-      scale = function() return (t.focused or bad(t)) and 1 or 1.04 end,
-      behavior = { opacity = quick(), scale = settle(), border_color = quick() } }
+      behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
+      ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius },
+      ui.SdfShape { shape = "box", operation = "subtract", anchors = { fill = true, margins = 2 },
+        radius = function() return math.max(0, get(radius) - 2) end },
+      disc }
+    local was, running
+    morf.effect("kit.default.text_field.ring." .. tostring(node), function()
+      local on = (t.focused or bad(t)) == true
+      if on == was then return end
+      was = on
+      local w, h = t.width or 0, H()
+      local cx = math.max(0, math.min(w, caret_x(spec)))
+      local cy = h / 2
+      local reach = 2 * math.sqrt(math.max(cx, w - cx) ^ 2 + cy ^ 2) + 8
+      if running then running:stop() running = nil end
+      if on and theme.reduced then
+        disc.x, disc.y, disc.width, disc.height = cx - reach / 2, cy - reach / 2, reach, reach
+        return
+      end
+      if on then disc.x, disc.y, disc.width, disc.height = cx, cy, 0, 0 end
+      local D = on and reach or 0
+      local ease, ms = on and "out_cubic" or "in_quad", on and 420 or 260
+      local steps = {}
+      for property, value in pairs { x = cx - D / 2, y = cy - D / 2, width = D, height = D } do
+        steps[#steps + 1] = { node = disc, property = property, to = value, duration = ms, easing = ease }
+      end
+      running = morf.animation.play { { parallel = steps } }
+    end, { owner = node })
+    return node
   end
 
   --- The title (`spec.label`): at the middle of the well while the field

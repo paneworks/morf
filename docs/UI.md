@@ -2016,7 +2016,10 @@ content shows once it has landed, and closed it drains back the way it
 came. Opened with no press (a shortcut), it swells from its middle. A
 spinner's arc is liquid too: a thread with a drop at its head, which runs
 ahead and is followed by the tail. Drawn out, the thread is thin; gathered,
-it is short and fat. With motion reduced it is a still arc.
+it is short and fat. With motion reduced it is a still arc. A text
+field's focus ring is one field too: the well's outline, cut by a disc
+that grows from the caret, so the accent runs round the edge both ways
+from where the click landed and drains back to it when focus leaves.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without
