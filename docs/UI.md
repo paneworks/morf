@@ -3065,7 +3065,8 @@ either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
 `xl`) or a height (`control_height`, `row_height`, `header_height`);
 `tokens.extra(name)` one of the skin's own choices, nil when it makes none:
 `destructive_tint` (a destructive button tinted, not filled), `icon_weight`,
-`spinner_ink` and `dot_ink` (a spinner's, a carousel's current dot),
+`icon_scale` (an icon's glyph drawn that much larger in its box; the
+adwaita skin's 1.2 matches GTK's symbolic icons), `spinner_ink` and `dot_ink` (a spinner's, a carousel's current dot),
 `dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
 the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
 entry row's) and `undershoot_line`; the adwaita skin turns each on.
@@ -3680,9 +3681,10 @@ Ids: `<id>`, `<id>-button`.
 
 Built from Press.
 
-AdwButtonRow: a row that is one centred press, its `title` in bold;
-`start_icon`, `end_icon`, `on_activated`. `variant` "suggested" fills
-it with the accent, "destructive" writes it in the destructive ink.
+AdwButtonRow: a row that is one centred press, 44 px, its `title` in
+bold; `start_icon_name` and `end_icon_name` (or `start_icon`,
+`end_icon`) beside it, `on_activated`. `variant` "suggested" fills it
+with the accent, "destructive" writes it in the destructive ink.
 
 #### calendar (GtkCalendar)
 
@@ -4099,33 +4101,42 @@ local node, side = composites.sidebar {
   id = "nav", width = 240, height = 340,
   sections = {
     { title = "Library", items = {
-      { key = "inbox", label = "Inbox", icon = "inbox", badge = 4 },   -- badge: a count, a word or a binding
-      { key = "sent", label = "Sent", icon = "send" } } },
-    { title = "Labels", expanded = false, items = { ... } },
+      { key = "inbox", title = "Inbox", icon_name = "inbox", badge = 4 },  -- badge: a count, a word or a binding
+      { key = "sent", title = "Sent", icon_name = "send", subtitle = "2 queued",
+        suffix = node, tooltip = "Sent mail" } } },
+    { title = "Labels", collapsible = true, expanded = false, items = { ... } },
   },
-  current = "inbox",                     -- a key, or a binding
+  current = "inbox",                     -- a key, or a binding; or `selected`, an index
   on_changed = function(key, item) end,
   mode = "sidebar",                      -- or "page": rows that activate, nothing kept chosen
   on_activated = function(key, item) end,
+  filter = function(item) return true end, -- may read state: shown again as it changes
+  placeholder = node,                    -- shown when no item is
   collapsed = false,                     -- icon-only; a binding, or the toggle's
   on_collapsed = function(collapsed) end,
   toggle = false,                        -- no fold toggle, and no row for it
 }
-side.select("sent") ; side.collapse(true) ; side.current() ; side.expanded(2)
+side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
+side.collapse(true) ; side.current() ; side.expanded(2)
 ```
 
-Each titled section is an `expander` (a Disclosure: a press,
-Space or Return folds it, Left and Right close and open; an untitled
-one, as AdwSidebarSection's, has no header and stays open) holding a
+Laid out as AdwSidebar: 42 px rows 2 px apart, 6 px in from the sides,
+6 px above the first and 4 below the last; a 16 px icon 14 px in, the
+title 12 px after it. A titled section opens with its title as a
+heading 12 px around (none above the first); an untitled one after
+another, with a separator. `collapsible = true` makes a titled section
+an `expander` (a Disclosure: a press, Space or Return folds it, Left and
+Right close and open), `expanded` its start. Each section's rows are a
 `sidebar_list` (a Selection: the arrows walk it, typing jumps, a press
-chooses). An item is its icon, label and badge; `enabled = false` dims
-it past choosing, `visible = false` leaves it out. Which item is chosen,
-and the arrows' walk across the sections, are morf-kit's Sidebar
-archetype's (sidebar.rs). The toggle at the top
-folds the whole sidebar to its icons -- one list of every item -- and
-back, the width easing
-between. Ids: `<id>-toggle`, `<id>-section-<s>`, `<id>-list-<s>`,
-`<id>-item-<key>`, `<id>-rail`, `<id>-rail-<key>`.
+chooses). An item (AdwSidebarItem's names, or morf's `label`/`icon`) is
+its icon, title and subtitle, then its `suffix` and `badge`;
+`enabled = false` dims it past choosing, `visible = false` and the
+`filter` leave it out. Which item is chosen, and the arrows' walk across
+the sections, are morf-kit's Sidebar archetype's (sidebar.rs). The
+toggle at the top folds the whole sidebar to its icons -- one list of
+every item -- and back, the width easing between. Ids: `<id>-toggle`,
+`<id>-section-<s>`, `<id>-list-<s>`, `<id>-item-<key>`, `<id>-rail`,
+`<id>-rail-<key>`, `<id>-placeholder`.
 
 #### spin_row (AdwSpinRow)
 
