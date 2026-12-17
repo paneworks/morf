@@ -5,9 +5,11 @@
 --     morf app examples/apps/adwaita/app.lua
 --     MORF_KIT_VARIANT=dark morf app examples/apps/adwaita/app.lua
 --
--- A sidebar of pages beside the page; narrow, the sidebar is a drawer the
--- header's button opens. The header's menu picks light, dark or high
--- contrast, and the kit follows the desktop's preference otherwise.
+-- A sidebar of pages beside the page, each with its own flat header: the
+-- sidebar's holds the title and the style menu, the page's its name and
+-- the window controls. Narrow, the sidebar is a drawer the page header's
+-- button opens. The style menu picks light, dark or high contrast, and the
+-- kit follows the desktop's preference otherwise.
 local morf = require("morf")
 local ui = require("morf.ui")
 local app = require("lib.kit.app")
@@ -61,7 +63,7 @@ app.application {
     local function W() return win.width end
     local function H() return win.height end
     local layout_node, layout, nav
-    local toggle = widgets.button { id = "gallery-show-pages", width = 34, height = 34, icon = "menu",
+    local toggle = widgets.button { id = "gallery-show-pages", width = 34, height = 34, icon = "side_navigation",
       variant = "flat circular", accessible_name = "Show pages", on_clicked = function() layout.toggle_sidebar() end }
     local items = {}
     for _, s in ipairs(SCHEMES) do
@@ -69,10 +71,12 @@ app.application {
     end
     local scheme = composites.menu_button { id = "gallery-style", icon = "contrast", variant = "flat", width = 34,
       accessible_name = "Style", items = items }
-    local header = widgets.header_bar { id = "gallery-header", width = W, window = win,
-      title = "Adwaita Gallery", subtitle = function() return NAMES[state.page] end,
-      start = { toggle }, ["end"] = { scheme } }
-    local side = composites.sidebar { id = "gallery-sidebar", width = SIDEBAR,
+    local side_header = widgets.header_bar { id = "gallery-sidebar-header", width = SIDEBAR, height = HEADER,
+      window = win, variant = "flat", title = "Adwaita Gallery", controls = false, ["end"] = { scheme } }
+    local page_header = widgets.header_bar { id = "gallery-header", width = function() return area.width end,
+      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end,
+      start = { toggle } }
+    local side = composites.sidebar { id = "gallery-sidebar", y = HEADER, width = SIDEBAR, toggle = false,
       height = function() return H() - HEADER end, sections = { { items = ITEMS } },
       current = function() return state.page end,
       on_changed = function(key)
@@ -83,11 +87,13 @@ app.application {
     local builders = {}
     for _, p in ipairs(pages.PAGES) do builders[p.key] = holder_of(p.build) end
     local stack
-    stack, nav = widgets.view_stack { id = "gallery-pages",
+    stack, nav = widgets.view_stack { id = "gallery-pages", y = HEADER,
       width = function() return area.width end, height = function() return area.height end,
       current = "welcome", order = ORDER, pages = builders }
+    local sidebar = ui.Item { width = SIDEBAR, height = H, side_header, side }
+    local content = ui.Item { width = function() return area.width end, height = H, page_header, stack }
     layout_node, layout = widgets.overlay_split_view { id = "gallery-layout", width = W, height = H,
-      header_bar = header, header_height = HEADER, sidebar = side, sidebar_width = SIDEBAR, content = stack,
+      sidebar = sidebar, sidebar_width = SIDEBAR, content = content,
       breakpoints = { 640, 960 }, title = "Adwaita Gallery", sidebar_name = "Pages", content_name = "Page" }
     pages.overlay(layout_node)
     morf.effect("gallery.area", function()
