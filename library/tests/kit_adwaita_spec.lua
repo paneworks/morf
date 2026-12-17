@@ -11,7 +11,8 @@ local HOST = [[
   local contract = require("lib.kit.contract")
   local check = require("lib.kit.check")
   local function join(list) return table.concat(list, "\n") end
-  local KINDS = { class = true, interface = true, struct = true, enum = true, bitfield = true, ["function"] = true }
+  local KINDS = { class = true, interface = true, struct = true, enum = true, bitfield = true, ["function"] = true,
+    callback = true }
   local STATUS = { done = true, partial = true, missing = true }
   morf.ipc.shapes = function()
     local wrong, classes, names = {}, {}, {}

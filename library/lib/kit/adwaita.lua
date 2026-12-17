@@ -158,6 +158,14 @@ enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.ada
 row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp" })
 row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
 class("CssClassBinding", "1.11", "css_class_binding", "done", { api = "lib.kit.widgets.bind_property_to_css_class" })
+-- Callbacks: a Lua function where libadwaita takes one.
+row("callback", "AnimationTargetFunc", "1.0", "animation_target_func", "done", { api = "lib.kit.animation.callback_target" })
+row("callback", "CssClassBindingMapToClassFunc", "1.11", "css_class_binding_map_to_class_func", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("callback", "CssClassBindingMapToPropertyFunc", "1.11", "css_class_binding_map_to_property_func", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("callback", "SidebarSectionCreateItemFunc", "1.9", "sidebar_section_create_item_func", "done",
+  { api = "lib.kit.widgets.sidebar_section" })
 row("function", "_bind_property_to_css_class", "1.11", "bind_property_to_css_class", "done",
   { api = "lib.kit.widgets.bind_property_to_css_class" })
 row("function", "_bind_property_to_css_class_full", "1.11", "bind_property_to_css_class_full", "done",
