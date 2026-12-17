@@ -408,7 +408,8 @@ end
 --- navigation view's handle) adds a back button shown while its page can
 --- pop (`show_back_button = false` leaves it out) and titles the bar with
 --- the page's title. `centering_policy` is `"loose"` (the title moves
---- aside for long ends) or `"strict"` (always centred). The `flat` variant
+--- aside for long ends) or `"strict"` (always centred). `show_title = false`
+--- (a value or a binding) hides the title. The `flat` variant
 --- leaves out its ground and rule: a Shell's skin draws them under its
 --- header region.
 function M.header_bar(spec)
@@ -477,6 +478,9 @@ function M.header_bar(spec)
   local strict = spec.centering_policy == "strict"
   local title = spec.title_widget or skin.draw("window_title", { id = id .. "-title", title = text or "",
     subtitle = spec.subtitle, anchors = strict and { center_in = true } or { vertical_center = true } })
+  if spec.show_title ~= nil then
+    title.visible = function() return get(spec.show_title) ~= false end
+  end
   if not strict then
     -- Centred unless an end reaches it, then beside that end.
     local function width(node) return node.layout_width or 0 end
