@@ -1,22 +1,31 @@
 -- AdwPreferencesGroup: a `title` and a `description` over `rows` (nodes,
 -- or row specs with `kind`) boxed on the card with hairlines between, or
 -- each on its own card with `separate_rows`; `header_suffix` a node at the
--- title's end. The handle: `node`, `add(row)`, `remove(node)`.
+-- title's end, else the skin's `section_mark` (`caption` its words). The
+-- handle: `node`, `add(row)`, `remove(node)`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local rows = require("lib.kit.composites.rows")
+local skin = require("lib.kit.skin")
 
 return function(spec)
   spec = spec or {}
   local W = spec.width or 360
   local col = { id = spec.id, width = W, gap = 6 }
   if spec.title then
-    col[#col + 1] = ui.Item { width = W, height = 24,
+    local head = ui.Item { width = W, height = 24,
       widgets.label { text = spec.title, x = 4, width = W - 8, elide = "right", variant = "heading",
         anchors = { vertical_center = true } },
       spec.header_suffix }
-    if spec.header_suffix then spec.header_suffix.anchors = { right = true, vertical_center = true } end
+    if spec.header_suffix then
+      spec.header_suffix.anchors = { right = true, vertical_center = true }
+    else
+      local mark = skin.find("section_mark")
+      mark = type(mark) == "function" and mark { width = W, height = 24, title = spec.title, caption = spec.caption }
+      if mark then ui.reparent(mark, head) end
+    end
+    col[#col + 1] = head
   end
   if spec.description then
     col[#col + 1] = widgets.label { text = spec.description, width = W - 8, x = 4, wrap = true, variant = "dim" }
