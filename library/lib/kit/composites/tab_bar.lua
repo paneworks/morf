@@ -63,8 +63,7 @@ return function(spec)
     local node = ui.Item { anchors = { fill = true },
       ui.Rect { anchors = { fill = true, margins = 3 }, radius = 10,
         color = function()
-          if s.current() then return tokens.color("window_fg")():alpha(0.1) end
-          return tokens.color("window_fg")():alpha(s.hovered() and 0.05 or 0)
+          return tokens.color("window_fg")():alpha((s.hovered() and not s.current()) and 0.05 or 0)
         end },
       ui.Rect { anchors = { left = true, right = true, bottom = true, left_margin = 12, right_margin = 12,
         bottom_margin = 4 }, height = 2, radius = 1, visible = page.needs_attention == true,
@@ -155,7 +154,7 @@ return function(spec)
         end
         return out
       end,
-      item_width = width, item_height = BAR, gap = 2, reorderable = true,
+      item_width = width, item_height = BAR, gap = 2, reorderable = true, plate = true,
       current = function() return (view.current() or 0) - offset() end,
       item_id = function(i) return sid("tab-" .. (i + offset())) end,
       on_current_changed = function(i) view.select(i + offset()) end,
