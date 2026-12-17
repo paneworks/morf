@@ -56,6 +56,7 @@ local SCHEMES = { { "Follow the system", "default" }, { "Light", "force_light" }
 app.application {
   title = "Adwaita Gallery", app_id = "dev.morf.AdwaitaGallery",
   width = 1100, height = 760, minimum_width = 360, minimum_height = 480,
+  rebuild_on_switch = true,
   build = function(win)
     local function W() return win.width end
     local function H() return win.height end
