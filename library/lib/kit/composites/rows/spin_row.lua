@@ -16,6 +16,7 @@ return function(spec)
   end
   local SW = spec.spin_width or 150
   local spin = widgets.spin_button { id = spec.id and (spec.id .. "-value") or nil, width = SW, height = 34,
+    variant = "row",
     from = spec.from or 0, to = spec.to or 100, step = spec.step or 1, page_step = spec.page_step,
     digits = spec.digits, climb_rate = spec.climb_rate, numeric = spec.numeric, wrap = spec.wrap,
     update_policy = spec.update_policy, snap = spec.snap_to_ticks == false and "none" or "always",

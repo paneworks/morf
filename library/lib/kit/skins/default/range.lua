@@ -120,17 +120,17 @@ return function(S, theme, draw)
 
   -- A step press; held, it repeats (as GtkSpinButton: after 500 ms, every
   -- 50), each repeat counted so the range can climb.
-  local function stepper(send, icon, event, x, y, size)
+  local function stepper(send, icon, event, x, y, size, variant)
     local held = 0
     return require("lib.kit.archetypes.press").make("button", { x = x, y = y, width = size, height = size,
-      icon = icon, variant = "flat", accessible_name = event, auto_repeat = true, repeat_delay = 500,
+      icon = icon, variant = variant or "flat", accessible_name = event, auto_repeat = true, repeat_delay = 500,
       repeat_interval = 50, on_pressed = function() held = 0 end,
       on_clicked = function() send(event, held) held = held + 1 end })
   end
 
   --- The value as text that can be typed over: Return or leaving it gives
   --- the range the text, which shows the value again.
-  local function typed_value(t, send, format, w, h)
+  local function typed_value(t, send, format, w, h, align)
     local input
     local function shown() return format(t.value or 0) end
     local function give()
@@ -138,6 +138,7 @@ return function(S, theme, draw)
       input.text = shown()
     end
     input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
+      horizontal_alignment = align,
       font_family = theme.font, font_size = theme.size.normal, text = shown(),
       color = function() return P().window_fg end, selection_color = function() return fade(P().accent_bg, 0.3) end,
       on_accepted = give, on_escape = function() input.text = shown() end,
@@ -150,7 +151,9 @@ return function(S, theme, draw)
   end
 
   --- GtkSpinButton: the value in an entry's well, minus and plus at its
-  --- end; `format(v)` writes the value (`digits` decimals otherwise).
+  --- end; `format(v)` writes the value (`digits` decimals otherwise). The
+  --- `row` variant (an AdwSpinRow's) has no well: the value against two
+  --- round buttons.
   local function spin_button(t, spec, send)
     local W, Hh = num(spec.width, 150), num(spec.height, 34)
     local B = Hh - 4
@@ -158,6 +161,18 @@ return function(S, theme, draw)
     local format = spec.format or function(v)
       if digits == 0 then return ("%d"):format(math.floor(v + 0.5)) end
       return trim(v)
+    end
+    if require("lib.kit.archetypes.press").has(spec, "row") then
+      local C, gap = 30, 6
+      local top = (Hh - C) / 2
+      return {
+        track = ui.Item { width = W - 2 * C - gap, height = Hh },
+        background = ui.Item { width = W, height = Hh },
+        value_label = typed_value(t, send, format, W - 2 * C - gap - 22, Hh, "right"),
+        decrease = stepper(send, "remove", "decrease", W - 2 * C - gap, top, C, "circular"),
+        increase = stepper(send, "add", "increase", W - C, top, C, "circular"),
+        second_handle = ring(t, R.small),
+      }
     end
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
