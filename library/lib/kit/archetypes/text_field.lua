@@ -14,7 +14,9 @@
 -- (`background`, `placeholder`, `trailing` -- a clear or reveal press --,
 -- `counter`, `error`). `inset` (px, or `{ l, t, r, b }`) keeps the input
 -- clear of the skin's edges. `on_edited(text)`, `on_accepted(text)` --
--- only when acceptable -- and `on_invalid(text)` follow it.
+-- only when acceptable -- and `on_invalid(text)` follow it;
+-- `activates_default` hands an accepted Return to the open dialog's
+-- default widget.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 
@@ -27,6 +29,7 @@ local CONTROL = { x = true, y = true, z = true, anchors = true, visible = true, 
 local SETTINGS = { text = false, placeholder = false, echo = true, read_only = false, max_length = false,
   validator = true, minimum = true, maximum = true, required = true, revert_on_escape = true, inset = true,
   clear = true, reveal = true, widget = true, on_accepted = true, on_escape = true, on_edited = true,
+  activates_default = true,
   on_invalid = true, on_focus_changed = true, show_apply_button = true, on_apply = true,
   -- What the skin draws around the input: a well, a floating `label`, a
   -- `supporting` line under it, a leading `icon`.
@@ -50,10 +53,11 @@ function M.make(widget, spec)
   spec = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do spec[k] = v end
   for k, v in pairs(given) do spec[k] = v end
-  -- A leading glyph keeps the text clear of it, and a clear or reveal
-  -- button at the end the same.
-  if spec.inset == nil and spec.icon and (widget == "search_entry" or widget == "password_entry") then
-    spec.inset = { 38, 0, (spec.clear or spec.reveal) and 30 or 0, 0 }
+  -- GtkEntry's 9 px at each side; a leading glyph keeps the text clear of
+  -- it, and a clear or reveal button at the end the same.
+  if spec.inset == nil and widget ~= "text_view" then
+    local glyph = spec.icon and (widget == "search_entry" or widget == "password_entry")
+    spec.inset = { glyph and 38 or 9, 0, (spec.clear or spec.reveal) and 30 or 9, 0 }
   end
   local input_props, control_props = {}, {}
   for k, v in pairs(spec) do
@@ -98,7 +102,10 @@ function M.make(widget, spec)
   settings.id = spec.id and (spec.id .. "-field") or nil
   -- What the archetype raises that the input or the configuration acts on.
   settings.on_set_text = function(text) input.text = text end
-  settings.on_accepted = function(text) if spec.on_accepted then spec.on_accepted(text) end end
+  settings.on_accepted = function(text)
+    if spec.on_accepted then spec.on_accepted(text) end
+    if spec.activates_default then require("lib.kit.archetypes.popup").activate_default() end
+  end
   settings.on_edited = spec.on_edited
   settings.on_invalid = spec.on_invalid
   settings.input = input

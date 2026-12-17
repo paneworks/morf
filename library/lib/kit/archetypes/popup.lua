@@ -18,7 +18,11 @@
 -- builds from `items`, `title`, `body` and `buttons`; the theme's skin
 -- draws its `background` and says how it comes in (`popup_motion`).
 -- `on_opened`, `on_closed(reason)` and `on_about_to_close(reason)` --
--- returning false keeps it open -- follow it. `popup.track(node, spec)`
+-- returning false keeps it open -- follow it. A dialog's `focus_widget`
+-- takes focus once it opens, and Return activates its `default_widget` (a
+-- function, or a handle's `activate`, `toggle` or `click`) when what has
+-- focus does not take it; `title_markup` and `body_markup` read those as
+-- markup. `popup.track(node, spec)`
 -- gives a node that stays where it is (a drawer) the same behaviour:
 -- Escape, a press outside, the stack.
 local ui = require("morf.ui")
@@ -27,6 +31,22 @@ local tokens = require("lib.kit.tokens")
 
 local M = {}
 local function get(v) if type(v)=="function" then return v() end return v end
+
+-- Open dialogs with a default widget, the latest last.
+local defaults = {}
+local function forget_default(spec)
+  for i = #defaults, 1, -1 do if defaults[i] == spec then table.remove(defaults, i) end end
+end
+
+--- Activates the default widget of the dialog opened last that has one
+--- (an entry's `activates_default`); false when there is none.
+function M.activate_default()
+  local spec = defaults[#defaults]
+  local target = spec and get(spec.default_widget)
+  if target == nil then return false end
+  require("lib.kit.composites.rows").activate(target)
+  return true
+end
 
 -- What each widget is unless its spec says otherwise; `dropdown`, `toast`
 -- and the dialogs a composite opens are kinds of their own.
@@ -144,11 +164,13 @@ local function build_content(widget, spec, close)
       width=spec.width and width or nil,wrap=spec.width~=nil }
   end
   if spec.title then
-    column[#column + 1] = text { text = spec.title, variant = alert and "title_2" or "title_4", width = inner,
+    column[#column + 1] = text { text = not spec.title_markup and spec.title or nil,
+      markup = spec.title_markup and spec.title or nil, variant = alert and "title_2" or "title_4", width = inner,
       wrap=true,color = ink, horizontal_alignment = alert and "center" or nil }
   end
   if spec.body then
-    column[#column + 1] = text { text = spec.body, font_size = not alert and 13 or nil, width = inner, wrap = true,
+    column[#column + 1] = text { text = not spec.body_markup and spec.body or nil,
+      markup = spec.body_markup and spec.body or nil, font_size = not alert and 13 or nil, width = inner, wrap = true,
       color = alert and ink or ink_lo, horizontal_alignment = alert and "center" or nil }
   end
   if spec.text then
@@ -181,7 +203,7 @@ local function build_content(widget, spec, close)
     end
     local function share() local _,_,n=total() return n>0 and (inner()-(n-1)*GAP)/n or inner() end
     local function stacked()
-      if not alert then return total()>inner() end
+      if not alert or spec.prefer_wide_layout then return total()>inner() end
       for _,action in ipairs(actions) do if visible(action) and desired(action)>share() then return true end end
       return false
     end
@@ -306,6 +328,24 @@ function M.make(widget, spec)
       height = spec.height or function() return (content.layout_height or 0) + 2 * pad end,
       focus_policy = "none", shortcuts = spec.shortcuts,
     }
+    -- AdwDialog's default widget: Return, when what has focus does not take it.
+    if spec.default_widget ~= nil then
+      local keys = {}
+      for k, v in pairs(spec.shortcuts or {}) do keys[k] = v end
+      keys.Return = keys.Return or function()
+        local target = get(spec.default_widget)
+        if target == nil then return false end
+        require("lib.kit.composites.rows").activate(target)
+        return true
+      end
+      local given = spec.on_closed
+      spec.on_closed = function(...)
+        forget_default(spec)
+        if given then return given(...) end
+      end
+      props.shortcuts = keys
+      props.focus_policy = "click"
+    end
     -- How the skin in use brings it in (`popup_motion`), asked once shut and
     -- once open: its node's pose in each, which two claims hold, and the
     -- behaviours that carry it between them. The claims aim at the poses of
@@ -439,6 +479,17 @@ function M.make(widget, spec)
     -- as itself, in the same turn.)
     if was == "leaving" then morf.overlay.close(root) end
     place(false, closed)
+    -- AdwDialog's focus widget: focused once it is in; with none, a dialog
+    -- with a default widget holds the focus itself so Return reaches it.
+    if spec.default_widget ~= nil then forget_default(spec) defaults[#defaults + 1] = spec end
+    if spec.focus_widget ~= nil or spec.default_widget ~= nil then
+      morf.time.timer(1, function()
+        if phase ~= "open" then return end
+        local target = get(spec.focus_widget)
+        if target then morf.focus.set(target, true)
+        elseif morf.focus.get() == nil then morf.focus.set(root, false) end
+      end, false)
+    end
   end
   handle.close = close
   function handle.force_close() close("forced") end

@@ -1,7 +1,8 @@
 -- AdwEntryRow: the title over a text field, both in the row; `text`,
 -- `placeholder`, `validator` (or `input_purpose`: `"number"`, `"digits"`,
 -- `"email"`, `"url"`), `max_length`, `on_changed(text)`,
--- `on_entry_activated(text)` (Return; `on_accepted` too), and
+-- `on_entry_activated(text)` (Return; `on_accepted` too; with
+-- `activates_default`, the open dialog's default widget after), and
 -- `show_apply_button` with `on_apply(text)`: a button at its end once the
 -- text differs from what was last applied, which Return presses too.
 -- `prefix` and `suffix` (a node or a list, `suffix_width` px across)
@@ -36,6 +37,7 @@ return function(spec)
     reveal = password or nil, text = spec.text, placeholder = spec.placeholder,
     validator = spec.validator or PURPOSE[spec.input_purpose or ""], max_length = spec.max_length,
     show_apply_button = spec.show_apply_button, accessible_name = spec.title,
+    activates_default = spec.activates_default,
     on_edited = function(text) if spec.on_changed then spec.on_changed(text) end end,
     on_accepted = function(text)
       if spec.on_entry_activated then spec.on_entry_activated(text) end

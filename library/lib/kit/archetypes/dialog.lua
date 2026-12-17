@@ -10,6 +10,7 @@
 --       responses = { { id = "cancel", label = "Cancel" },
 --         { id = "discard", label = "Discard", appearance = "destructive" } },
 --       default_response = "cancel", close_response = "cancel", extra_child = node,
+--       heading_use_markup = false, body_use_markup = false, prefer_wide_layout = false,
 --       on_response = function(id) end }
 --     alert.choose(function(id) end) ; alert.set_response_enabled("discard", false)
 --
@@ -18,6 +19,10 @@
 --       show_drag_handle = true, can_open = true, can_close = true, full_width = true, align = 0.5,
 --       on_open_changed = function(open) end }
 --     sheet.open() sheet.close() sheet.is_open()
+--
+-- An alert is as wide as its words, 300 to 372 px (600 with
+-- `prefer_wide_layout`, which also keeps its responses side by side while
+-- they fit).
 --
 -- A sheet is as tall as its `sheet` node, at most the whole height, unless
 -- `sheet_height` says; its drag handle lies over the top of it, and the
@@ -64,10 +69,20 @@ function M.alert_dialog(spec)
     end
     return out
   end
+  -- AdwAlertDialog's width: its words' natural width between 300 and 372,
+  -- or 600 preferring the wide layout.
+  local function natural_width()
+    local plain = function(s) return tostring(s or ""):gsub("<[^>]*>", "") end
+    local heading, body = plain(spec.heading or spec.title), plain(spec.body)
+    local words = math.max(#heading * 10.5, #body * 7.4) + 48
+    return math.floor(math.max(300, math.min(spec.prefer_wide_layout and 600 or 372, words)))
+  end
   local function ensure()
     if dialog then return dialog end
-    dialog = popup.make("alert_dialog", { id = id, root = spec.root, width = spec.width or 300,
+    dialog = popup.make("alert_dialog", { id = id, root = spec.root, width = spec.width or natural_width(),
       title = spec.heading or spec.title, body = spec.body, extra_child = spec.extra_child, buttons = buttons(),
+      title_markup = spec.heading_use_markup, body_markup = spec.body_use_markup,
+      prefer_wide_layout = spec.prefer_wide_layout, focus_widget = spec.focus_widget,
       can_close = spec.can_close, presentation = spec.presentation,
       shortcuts = { Return = function()
         if not model.send("key", "Return").handled then return false end

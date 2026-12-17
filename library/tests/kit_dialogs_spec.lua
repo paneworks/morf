@@ -173,3 +173,84 @@ test.it("an AppStream metainfo gives the about dialog its fields", function()
   test.contains(test.ipc("appdata", xml, "1.0"), "|1.0|<p>First</p>", "the notes of the release asked for")
   test.contains(test.ipc("appdata", "<svg/>"), "error: ", "no metainfo")
 end)
+
+local FOCUS = [[
+  local ui = require("morf.ui")
+  package.loaded.kit = require("lib.kit.skins.default").make {}
+  local w = require("lib.kit.widgets")
+  morf.surface.width, morf.surface.height = 900, 600
+  local log = {}
+  local root = ui.Item { width = 900, height = 600 }
+  local input = ui.TextInput { id = "name", x = 20, y = 60, width = 200, height = 30 }
+  local dialog = w.dialog { id = "dlg", root = root, width = 320, height = 160, title = "Rename",
+    content = ui.Item { width = 320, height = 160, input }, focus_widget = input,
+    default_widget = function() log[#log + 1] = "default" end }
+  local plain = w.dialog { id = "plain", root = root, width = 320, height = 160, title = "Plain",
+    content = ui.Item { width = 320, height = 160 },
+    default_widget = { activate = function() log[#log + 1] = "activate" end } }
+  local function alert(id, body, wide)
+    return w.alert_dialog { id = id, root = root, heading = "<b>Bold</b> move", heading_use_markup = true,
+      body = body, prefer_wide_layout = wide,
+      responses = { { id = "cancel", label = "Cancel" }, { id = "go", label = "A rather long caption" } } }
+  end
+  local dialogs = { dlg = dialog, plain = plain, short = alert("short", "Brief."),
+    long = alert("long", string.rep("words ", 20)), wide = alert("wide", string.rep("words ", 20), true) }
+  local c = require("lib.kit.composites")
+  local _, about = c.about_dialog { id = "ab", root = root, application_name = "Morf", website = "https://morf.dev",
+    on_activate_link = function(url) log[#log + 1] = "link:" .. url return true end }
+  local _, plain_about = c.about_dialog { id = "ab2", root = root, application_name = "Morf", website = "https://morf.dev" }
+  dialogs.about, dialogs.plain_about = about, plain_about
+  local page = c.preferences_page { id = "pp", y = 300, width = 500, height = 280, description = "What these do",
+    description_centered = true, groups = { { title = "Look", rows = { { kind = "action_row", title = "Dark" } } } } }
+  morf.ipc.open = function(which) dialogs[which].open() end
+  morf.ipc.close = function(which) dialogs[which].close() end
+  morf.ipc.log = function() local s = table.concat(log, ",") log = {} return s end
+  return ui.Item { width = 900, height = 600, page, root }
+]]
+
+test.it("a dialog focuses its focus widget and Return activates its default widget", function()
+  test.load { source = FOCUS, size = { 900, 600 } } test.settle(100)
+  test.ipc("open", "dlg") test.settle(400)
+  test.truthy(test.get("name").focused, "the focus widget has focus")
+  test.ipc("close", "dlg") test.settle(400)
+  test.ipc("open", "plain") test.settle(400)
+  test.key("Return") test.settle(50)
+  test.eq(test.ipc("log"), "activate", "a handle's activate")
+end)
+
+test.it("an alert is as wide as its words, reads markup and prefers a wide layout when asked", function()
+  test.load { source = FOCUS, size = { 900, 600 } } test.settle(100)
+  test.ipc("open", "short") test.settle(400)
+  test.eq(math.floor(test.get("short").width), 300, "short words: the narrowest")
+  local names = {}
+  for _, row in ipairs(test.accessible("short")) do names[#names + 1] = tostring(row.name or "") end
+  local words = table.concat(names, " ")
+  test.contains(words, "Bold move") test.falsy(words:find("<b>", 1, true), "markup, not tags")
+  local a, b = test.get("short-response-cancel"), test.get("short-response-go")
+  test.truthy(math.abs(a.y - b.y) > 10, "a caption too long to share stacks them")
+  test.ipc("close", "short") test.settle(400)
+  test.ipc("open", "long") test.settle(400)
+  test.eq(math.floor(test.get("long").width), 372, "long words: the widest of the narrow layout")
+  test.ipc("close", "long") test.settle(400)
+  test.ipc("open", "wide") test.settle(400)
+  test.eq(math.floor(test.get("wide").width), 600)
+  a, b = test.get("wide-response-cancel"), test.get("wide-response-go")
+  test.truthy(math.abs(a.y - b.y) < 2, "side by side while they fit")
+end)
+
+test.it("an about dialog's link goes to on_activate_link, else the URI launcher; a page's description", function()
+  test.load { source = FOCUS, size = { 900, 600 } } test.settle(100)
+  local description = test.get("pp-description")
+  test.contains(test.text_of(description), "What these do")
+  local page = test.get("pp")
+  test.truthy(math.abs((description.x + description.width / 2) - (page.x + page.width / 2)) < 2, "centred")
+  test.ipc("open", "about") test.settle(400)
+  local link = test.get("ab-link-1")
+  test.click(link.x + 40, link.y + link.height / 2) test.settle(100)
+  test.eq(test.ipc("log"), "link:https://morf.dev")
+  test.ipc("close", "about") test.settle(400)
+  test.ipc("open", "plain_about") test.settle(400)
+  link = test.get("ab2-link-1")
+  test.click(link.x + 40, link.y + link.height / 2) test.settle(100)
+  test.eq(#test.logs("error"), 0, "with no bus the launcher says why and nothing breaks")
+end)
