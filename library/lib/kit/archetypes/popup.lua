@@ -46,6 +46,10 @@ local DEFAULTS = {
 }
 -- Those on the dark on-screen-display ground, written in white.
 local OSD = { tooltip = true, toast = true }
+
+-- The properties a skin's popup motion may pose, each at rest.
+local POSED = { transform_origin_x = 0.5, transform_origin_y = 0.5, scale = 1, scale_x = 1, scale_y = 1,
+  translate_x = 0, translate_y = 0, opacity = 1 }
 -- Those that come out of the press that opened them (`spec.pour`).
 local POURS = { dialog = true, alert_dialog = true, about_dialog = true, preferences_dialog = true,
   shortcuts_dialog = true }
@@ -251,10 +255,14 @@ function M.make(widget, spec)
   -- the theme's exit plays (`motion.linger` ms), taking no input.
   local phase = "shut"
   local motion, leave_timer
+  -- The skin in use's popup motion, `{ shut, open }`, once built; the poses
+  -- each skin gave, by skin name.
+  local now_motion, asked = function() return nil end, {}
+  local function shut_motion() local m = now_motion() return m and m.shut or nil end
   -- Each opening's own on_close: a later one makes the earlier stale.
   local generation = 0
   local anchor_now
-  local function linger() return motion and tonumber(motion.linger) or 0 end
+  local function linger() local m = shut_motion() return m and tonumber(m.linger) or 0 end
   local function leave()
     phase = "leaving"
     shown:set(false)
@@ -298,20 +306,47 @@ function M.make(widget, spec)
       height = spec.height or function() return (content.layout_height or 0) + 2 * pad end,
       focus_policy = "none", shortcuts = spec.shortcuts,
     }
-    -- How the theme brings it in (`popup_motion`), asked once shut and once
-    -- open: its node's pose in each, which two claims hold, and the
-    -- behaviours that carry it between them.
-    local found = spec.behavior == nil and require("lib.kit.skin").find("popup_motion") or nil
-    local themed = type(found) == "function" and found or nil
-    local function pose(open)
+    -- How the skin in use brings it in (`popup_motion`), asked once shut and
+    -- once open: its node's pose in each, which two claims hold, and the
+    -- behaviours that carry it between them. The claims aim at the poses of
+    -- whichever skin is in use, so a switch changes how it comes in next.
+    local skin = require("lib.kit.skin")
+    local function pose_of(themed, open)
       return themed(widget, spec, { open = function() return open end,
         size = function(axis) return root and root["layout_" .. axis] or 0 end })
     end
-    motion = themed and pose(false) or nil
-    local opened, poses = motion and pose(true), { open = { when = shown, set = {} }, shut = { set = {} } }
-    for k, v in pairs(motion or {}) do
-      if k == "behavior" then props.behavior = v
-      elseif k ~= "linger" and k ~= "gap" and spec[k] == nil then poses.shut.set[k], poses.open.set[k] = v, opened[k] end
+    local function current_motion()
+      if spec.behavior ~= nil then return nil end
+      local name = skin.current()
+      if asked[name] == nil then
+        local themed = skin.find("popup_motion")
+        asked[name] = type(themed) == "function" and { shut = pose_of(themed, false), open = pose_of(themed, true) }
+          or false
+      end
+      return asked[name] or nil
+    end
+    now_motion = current_motion
+    local first = current_motion()
+    motion = first and first.shut or nil
+    local poses = { open = { when = shown, set = {} }, shut = { set = {} } }
+    if motion then
+      local function aim(which, k)
+        return function()
+          local m = current_motion()
+          local v = m and m[which][k]
+          if type(v) == "function" then v = v() end
+          if v == nil then return POSED[k] end
+          return v
+        end
+      end
+      for k in pairs(POSED) do
+        if spec[k] == nil then poses.shut.set[k], poses.open.set[k] = aim("shut", k), aim("open", k) end
+      end
+      local behavior = {}
+      for k, v in pairs(motion.behavior or {}) do behavior[k] = v end
+      behavior.scale_x = behavior.scale_x or behavior.scale
+      behavior.scale_y = behavior.scale_y or behavior.scale_x or behavior.scale
+      props.behavior = behavior
     end
     root, t, ctl = control.make("Popup", widget, spec, { children = { content }, props = props })
     if motion then ui.claims(root, poses) end
@@ -342,7 +377,7 @@ function M.make(widget, spec)
       ui.reparent(sheet_anchor, spec.root)
     end
     local options = { anchor = footed() and sheet_anchor or anchor_now, root = spec.root,
-      placement = footed() and "top" or t.placement, gap = footed() and 0 or (spec.gap or (motion and motion.gap)),
+      placement = footed() and "top" or t.placement, gap = footed() and 0 or (spec.gap or (shut_motion() or {}).gap),
       margin = footed() and 0 or nil,
       except = spec.except,
       on_close = function(reason) if mine == generation then on_close(reason) end end }
