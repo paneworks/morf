@@ -1,6 +1,6 @@
 -- The default kit's Press skin, in the Adwaita manner: grey buttons that
--- darken under the pointer, the accent or the destructive red for a
--- suggested or destructive action, flat buttons that show only a wash,
+-- darken under the pointer, the accent for a suggested action, red ink on
+-- a red tint for a destructive one, flat buttons that show only a wash,
 -- raised ones on their shade, pills and circles, osd buttons dark and
 -- translucent; switches with a white knob, accent-filled checks and
 -- radios, menu rows with their marks. The behaviour is the archetype's.
@@ -26,7 +26,7 @@ return function(S, theme, draw)
     local round = has(spec, "pill") or has(spec, "circular")
     local titlebutton = has(spec, "titlebutton")
     local on_toast = has(spec, "toast")
-    local tinted = has(spec, "tinted")
+    local tinted = has(spec, "tinted") or (destructive and not opaque)
     local filled = (suggested or destructive or opaque) and not tinted
     local icon_only = spec.icon and not spec.label
     local function radius() return round and height(t) / 2 or (has(spec, "response") and R.large or R.small) end
