@@ -319,7 +319,7 @@ return function(S, theme, draw)
       { x = ix, visible = function() return s.expandable() end })
     parts[#parts + 1] = ui.Item { x = function() return ix() + 1 end, anchors = { vertical_center = true },
       width = 16, height = 16, visible = function() return s.loading() end,
-      draw.spinner(16, function() return P().accent_bg end, { active = function() return s.loading() end }) }
+      draw.motion.busy(16, function() return P().accent_bg end, { active = function() return s.loading() end }) }
     parts[#parts + 1] = draw.icon(function()
         local r = s.row() or row
         if type(r) == "table" and r.icon then return r.icon end

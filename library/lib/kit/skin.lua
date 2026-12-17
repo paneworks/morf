@@ -12,6 +12,7 @@
 --         label = function(spec) return ui.Text { ... } end,   -- a display widget: its node
 --       },
 --       defaults = { Press = { background = function(t, spec) ... end } },
+--       motion = { travel = function(base, node, from, to, duration) ... end },
 --     }, { extends = "base" })
 --
 -- A slot comes from the first theme along the `extends` chain that fills
@@ -21,7 +22,7 @@
 -- it is built the first time the control is entered, pressed or focused --
 -- for decoration most controls never show (a hover wash, a focus ring).
 -- `skin.use(name)` switches theme: every live control rebuilds its slots
--- in place.
+-- in place. `motion` replaces motion verbs (lib.kit.motion) along the chain.
 local M = {}
 
 local themes = {}
@@ -35,6 +36,7 @@ function M.define(name, theme, options)
   themes[name] = {
     skins = theme.skins or {},
     defaults = theme.defaults or {},
+    motion = theme.motion or {},
     extends = options and options.extends or theme.extends,
   }
 end
@@ -117,6 +119,15 @@ function M.find(name)
   end
   fallback = fallback or require("lib.kit.skins.default").make { use = false }.skins
   return fallback[name]
+end
+
+--- The first motion verb named `name` along the current theme's `extends`
+--- chain, nil when none brings one.
+function M.verb(name)
+  for _, theme_entry in ipairs(chain(current:get())) do
+    local found = theme_entry.motion[name]
+    if found ~= nil then return found end
+  end
 end
 
 --- Draws the display widget `widget` (contract.lua, `display`) with the

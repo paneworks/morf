@@ -124,7 +124,7 @@ return function(S, theme, draw)
       if set then set(true) rows[#rows + 1] = child end
     end
     if #rows > 0 then
-      props[#props + 1] = draw.hover { radius = 0,
+      props[#props + 1] = draw.motion.hover { radius = 0,
         color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
         at = function()
           for i, row in ipairs(rows) do

@@ -73,29 +73,8 @@ return function(S, theme, draw)
       ui.SdfShape { shape = "box", operation = "subtract", anchors = { fill = true, margins = 2 },
         radius = function() return math.max(0, get(radius) - 2) end },
       disc }
-    local was, running
-    morf.effect("kit.default.text_field.ring." .. tostring(node), function()
-      local on = (t.focused or bad(t)) == true
-      if on == was then return end
-      was = on
-      local w, h = t.width or 0, H()
-      local cx = math.max(0, math.min(w, caret_x(spec)))
-      local cy = h / 2
-      local reach = 2 * math.sqrt(math.max(cx, w - cx) ^ 2 + cy ^ 2) + 8
-      if running then running:stop() running = nil end
-      if on and theme.reduced then
-        disc.x, disc.y, disc.width, disc.height = cx - reach / 2, cy - reach / 2, reach, reach
-        return
-      end
-      if on then disc.x, disc.y, disc.width, disc.height = cx, cy, 0, 0 end
-      local D = on and reach or 0
-      local ease, ms = on and "out_cubic" or "in_quad", on and 420 or 260
-      local steps = {}
-      for property, value in pairs { x = cx - D / 2, y = cy - D / 2, width = D, height = D } do
-        steps[#steps + 1] = { node = disc, property = property, to = value, duration = ms, easing = ease }
-      end
-      running = morf.animation.play { { parallel = steps } }
-    end, { owner = node })
+    draw.motion.focus(node, disc, { on = function() return t.focused or bad(t) end,
+      x = function() return caret_x(spec) end, size = function() return t.width or 0, H() end })
     return node
   end
 

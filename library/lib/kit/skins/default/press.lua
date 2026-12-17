@@ -43,7 +43,7 @@ return function(S, theme, draw)
       if osd or on_toast then return morf.color("#ffffff") end
       return get(spec.ink) or p.window_fg
     end
-    -- A press pours out from where it went down (draw.press_pour) in place
+    -- A press pours out from where it went down (draw.motion.press) in place
     -- of the ground's own pressed tone; a title button only changes tone.
     local pouring = not theme.reduced and not titlebutton
     local function ground_of(down)
@@ -113,7 +113,7 @@ return function(S, theme, draw)
     if spec.loading then
       content.visible = function() return not get(spec.loading) end
       content = ui.Item { anchors = { fill = true }, content,
-        draw.spinner(16, ink, { anchors = { center_in = true }, visible = function() return get(spec.loading) == true end }) }
+        draw.motion.busy(16, ink, { anchors = { center_in = true }, visible = function() return get(spec.loading) == true end }) }
     end
     if titlebutton then
       return {
@@ -135,18 +135,18 @@ return function(S, theme, draw)
         behavior = { color = quick() } }
     return {
       background = pouring and ui.Item { anchors = { fill = true }, plate,
-        draw.press_pour(t, radius, function() return ground_of(true) end, function() return ground_of(false) end) }
+        draw.motion.press(t, radius, function() return ground_of(true) end, function() return ground_of(false) end) }
         or plate,
       content = content,
       indicator = ring(t, radius),
     }
   end
 
-  --- A switch's white knob as a liquid body (draw.liquid): flipped, it
+  --- A switch's white knob as a liquid body (draw.motion.body): flipped, it
   --- pulls out of its end of the trough, thins across it and pools into
   --- the other; moved by the layout alone, it is put there.
   local function knob(t, TW, TH, K, ox, oy)
-    local body = draw.liquid { radius = K / 2, depth = 1,
+    local body = draw.motion.body { radius = K / 2, depth = 1,
       color = function() local p = P() return (t.checked and not p.strong) and morf.color("#ffffff") or p.knob end,
       stroke = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end }
     local was

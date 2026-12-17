@@ -1,0 +1,92 @@
+-- The base skin's reveal verb (lib.kit.motion): content shown or hidden
+-- as a control grows or shrinks to it. `reveal(t, node, o)`: with
+-- `o.edge = "top"` the content pours down from its top edge in drops;
+-- otherwise it fades under a header `o.header` px tall.
+local morf = require("morf")
+local ui = require("morf.ui")
+
+return function(theme, draw, verbs)
+  local seq = 0
+  local function key(name) seq = seq + 1 return "kit.default.disclosure." .. name .. "." .. seq end
+
+  --- The content fading as it is revealed or hidden: a mask on `node`
+  --- (the control) while it moves -- the header whole, the content part
+  --- fading in after the header (or out) -- taken away once it settles.
+  --- Returns a node to put in a slot, which owns the watch.
+  local function reveal(t, node, H)
+    local owner = ui.Item {}
+    local was = t.expanded
+    morf.effect(key("reveal"), function()
+      local now = t.expanded
+      if now == was then return end
+      was = now
+      if theme.reduced or not node then return end
+      local part = ui.Rect { anchors = { fill = true, top_margin = H }, color = "#ffffff", opacity = now and 0 or 1 }
+      local mask = ui.Item { anchors = { fill = true },
+        ui.Rect { anchors = { left = true, right = true, top = true }, height = H, color = "#ffffff" }, part }
+      node.mask = mask
+      morf.animation.play { { node = part, property = "opacity", to = now and 1 or 0,
+        duration = now and 320 or 140, easing = now and theme.ease.decelerate or "linear" },
+        on_finished = function() if node.mask == mask then node.mask = nil end end }
+    end, { owner = owner })
+    return owner
+  end
+
+  --- A revealer's content pouring down from its top edge as it grows, and
+  --- draining back up as it shrinks: while it moves, the control wears a
+  --- mask of liquid whose front hangs in drops just short of the edge the
+  --- control has reached; at rest it wears none.
+  local DRIPS = { { 0.1, 0.7, 16 }, { 0.29, 1, 22 }, { 0.5, 0.6, 15 }, { 0.7, 0.9, 20 }, { 0.9, 0.65, 16 } }
+  local function pour(t, node)
+    local owner = ui.Item {}
+    local full, last, settle, shapes = 0, nil, nil, nil
+    -- The front: how far the drops hang below the body at height `h`.
+    local function hang(h)
+      if full <= 0 then return 0 end
+      return math.min(h, 20 * math.sin(math.pi * math.max(0, math.min(1, h / full))))
+    end
+    local function shape(h)
+      local W, drop = node.layout_width or 0, hang(h)
+      local level = h - drop
+      local body = shapes[1]
+      body.x, body.y, body.width, body.height = -4, -4, W + 8, math.max(1e-3, level + 4)
+      for i, drip in ipairs(DRIPS) do
+        local s, d = shapes[i + 1], drip[3]
+        s.x, s.y, s.width, s.height = W * drip[1] - d / 2, level - d, d, math.max(1e-3, d + drop * drip[2])
+      end
+    end
+    -- (Made afresh each time: taking a mask away destroys it.)
+    local function make()
+      shapes = { ui.SdfShape { shape = "box" } }
+      for _ = 1, #DRIPS do shapes[#shapes + 1] = ui.SdfShape { shape = "capsule", operation = "smooth_union" } end
+      return ui.Sdf { fill_color = "#ffffff", blend = 14, table.unpack(shapes) }
+    end
+    -- Masked from the first frame it moves until it has kept still a moment;
+    -- the height it rests at open is the one its drops are scaled to.
+    morf.effect(key("pour"), function()
+      local now, open = node.layout_height or 0, t.expanded
+      if last == nil then
+        last = now
+        if open then full = now end
+        return
+      end
+      if now == last then return end
+      last = now
+      if not shapes then node.mask = make() end
+      shape(now)
+      if settle then settle:cancel() end
+      settle = morf.time.timer(60, function()
+        settle, shapes = nil, nil
+        node.mask = nil
+        if t.expanded then full = node.layout_height or 0 end
+      end, false)
+    end, { owner = owner })
+    return owner
+  end
+
+  function verbs.reveal(t, node, o)
+    o = o or {}
+    if o.edge == "top" then return pour(t, node) end
+    return reveal(t, node, o.header or 0)
+  end
+end

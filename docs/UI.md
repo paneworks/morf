@@ -2764,6 +2764,39 @@ Every widget of the contract is drawn by the gallery
 `library/tests/gallery/<group>.lua`; `GALLERY="Canvas Dock"` draws only
 those groups.
 
+
+### Motion verbs
+
+A kit's drawings move through verbs (`lib/kit/motion.lua`), never on their
+own: the base skin's (`library/skins/base/motion`) are the SDF motion.
+A skin replaces any of them in its definition and keeps the rest; its
+verb is given the one it replaces first:
+
+```lua
+local skin = require("lib.kit.skin")
+skin.define("calm", { motion = {
+  travel = function(base, node, from, to, duration) return base(node, from, to, duration * 2) end,
+} }, { extends = "default" })
+```
+
+| verb | what moves |
+|---|---|
+| `travel(node, from, to, duration)` | a node carried between two boxes `{x, y, w, h}` as a drop |
+| `body(o)` | a liquid body that travels and rests: selection plates, a switch knob, carousel dots |
+| `hover(o)` | a plate running to whatever is under the pointer |
+| `press(t, radius, down, up)` | the pressed tone pouring out of where the press went down |
+| `focus(node, disc, o)` | a focus ring flooding from the caret |
+| `appear(widget, spec, state)` | a popup's pose coming in and going, and its springs |
+| `pour(t, spec, o)` | a dialog poured out of the press that opened it |
+| `reveal(t, node, o)` | content shown as its control grows: fading, or pouring down in drops |
+| `swap(t, spec, o)` | a page giving way to the next |
+| `morph(o)` | digits melting into their new ones |
+| `busy(size, color, props)`, `busy_bar(width, thickness, color)` | a spinner, a busy bar's slug |
+| `stretch(kind)` | how a moving body squashes and stretches |
+
+With motion reduced, `travel` lands at once whichever skin brings it; the
+others take the reduced durations.
+
 ### The contract
 
 `library/lib/kit/contract.lua` is the contract every theme is held to:

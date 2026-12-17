@@ -1,11 +1,10 @@
--- The default kit's liquid motion: a body drawn as one distance field
--- that, moving between two boxes, stretches out of the one like a drop,
--- thins as it goes and pools into the other. Selections' plates, a
--- switch's knob and anything else that travels between places share it.
+-- The base skin's flow verbs (lib.kit.motion): `travel` carries a node
+-- between two boxes as a drop; `body` is a liquid body that travels and
+-- rests; `hover` a liquid plate running between places under the pointer.
 local morf = require("morf")
 local ui = require("morf.ui")
 
-return function(_, theme, draw)
+return function(theme, draw, verbs)
   local P = theme.P
 
   local function ease_out(u, power) return 1 - (1 - u) ^ (power or 3) end
@@ -16,7 +15,7 @@ return function(_, theme, draw)
   --- across the way it mostly goes the body thins as it stretches, keeping
   --- its area, to no less than half nor by more than 24 px; it is never
   --- more than `reach` longer than it rests, so a long way is a drop.
-  function draw.travel(node, a, b, duration)
+  function verbs.travel(node, a, b, duration)
     local dx = math.abs((b[1] + b[3] / 2) - (a[1] + a[3] / 2))
     local dy = math.abs((b[2] + b[4] / 2) - (a[2] + a[4] / 2))
     local main = dx >= dy and 1 or 2
@@ -59,6 +58,7 @@ return function(_, theme, draw)
     return morf.animation.play { { parallel = tracks } }
   end
 
+
   --- A liquid body: one field in `o.color` of three boxes of `o.radius`
   --- (a number, or a function of the track's height for a shape that
   --- keeps its own): the body riding `o.track` (made when not given), a
@@ -68,9 +68,9 @@ return function(_, theme, draw)
   --- a plain box's corners round off on the way. `o.stroke` (a colour)
   --- and `o.depth` (a shadow) dress the field; `o.extra` nodes ride the
   --- track. Returns `{ node, track, go(box[, duration]), place(box) }`.
-  function draw.liquid(o)
+  function verbs.body(o)
     local track = o.track or ui.Item { visible = o.visible }
-    track.stretch = { stiffness = 300, damping = 18, scale = 0.1, max = 0.2 }
+    track.stretch = draw.motion.stretch("body")
     for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
     local radius, round = o.radius, type(o.radius) ~= "function"
     local function r(h) if round then return radius end return radius(h or track.height or 0) end
@@ -105,7 +105,7 @@ return function(_, theme, draw)
       if theme.reduced then return h.place(b) end
       stop()
       duration = duration or math.floor(math.min(520, 280 + (math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])) * 0.5))
-      moving = draw.travel(track, a, b, duration)
+      moving = draw.motion.travel(track, a, b, duration)
       cups[1].x, cups[1].y, cups[1].width, cups[1].height = a[1], a[2], a[3], a[4]
       cups[1].opacity, cups[2].opacity = 1, 0
       local seam = math.max(6, math.min(20, math.min(b[3], b[4]) * 0.55))
@@ -147,8 +147,8 @@ return function(_, theme, draw)
   --- them all), settles when only the box changes, and fades a moment
   --- after nothing is under the pointer, so passing between two places is
   --- one journey. Faded out, it is hidden, so an idle one costs nothing to draw.
-  function draw.hover(o)
-    local plate = draw.liquid { radius = o.radius, color = o.color }
+  function verbs.hover(o)
+    local plate = draw.motion.body { radius = o.radius, color = o.color }
     local node = ui.Item { anchors = { fill = true }, opacity = 0, visible = false,
       behavior = { opacity = { duration = theme.reduced and 0 or 150 } }, plate.node }
     local was, leaving, hiding
@@ -171,52 +171,5 @@ return function(_, theme, draw)
       node.visible, node.opacity, was = true, 1, key
     end, { owner = node })
     return node
-  end
-
-  --- A press pouring out of where it went down (`t.press_x`, `t.press_y`,
-  --- the middle for a key's): a disc of the pressed tone that grows to
-  --- cover a control of `radius` (a function) and fades once it is let go.
-  --- `down()` is the pressed tone and `up()` the one under it, so the
-  --- disc adds only the difference. Made at the first press, hidden at rest.
-  function draw.press_pour(t, radius, down, up)
-    local holder = ui.Item { anchors = { fill = true } }
-    local node, frame, disc
-    local function make()
-      frame = ui.SdfShape { shape = "box" }
-      disc = ui.SdfShape { shape = "circle", operation = "intersect" }
-      node = ui.Sdf { anchors = { fill = true }, visible = false, frame, disc,
-        fill_color = function()
-          local top, under = down(), up()
-          if top.a >= 0.999 or under.a >= 0.999 then return top end
-          return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
-        end }
-      ui.reparent(node, holder)
-    end
-    local was, running = false, nil
-    morf.effect("kit.default.press_pour." .. tostring(holder), function()
-      local on = t.down == true
-      if on == was then return end
-      was = on
-      if running then running:stop() running = nil end
-      if not node then make() end
-      local W, H = t.width or 0, t.height or 0
-      if on then
-        local x, y = t.press_x or -1, t.press_y or -1
-        if x < 0 or y < 0 then x, y = W / 2, H / 2 end
-        local reach = 2 * math.sqrt(math.max(x, W - x) ^ 2 + math.max(y, H - y) ^ 2) + 2
-        frame.x, frame.y, frame.width, frame.height, frame.radius = 0, 0, W, H, radius()
-        disc.x, disc.y, disc.width, disc.height = x, y, 1e-3, 1e-3
-        node.opacity, node.visible = 1, true
-        running = morf.animation.play { { parallel = {
-          { node = disc, property = "x", to = x - reach / 2, duration = 300, easing = "out_cubic" },
-          { node = disc, property = "y", to = y - reach / 2, duration = 300, easing = "out_cubic" },
-          { node = disc, property = "width", to = reach, duration = 300, easing = "out_cubic" },
-          { node = disc, property = "height", to = reach, duration = 300, easing = "out_cubic" } } } }
-      else
-        running = morf.animation.play { { node = node, property = "opacity", to = 0, duration = 220, easing = "out_quad" },
-          on_finished = function() if not was then node.visible = false end end }
-      end
-    end, { owner = holder })
-    return holder
   end
 end

@@ -57,7 +57,7 @@ return function(S, theme, draw)
           if running then running:stop() end
           local from = { track.x or last[1], track.y or last[2], track.width or last[3], track.height or last[4] }
           duration = math.floor(math.min(520, 280 + (math.abs(box[1] - last[1]) + math.abs(box[2] - last[2])) * 0.5))
-          running = draw.travel(track, from, box, duration)
+          running = draw.motion.travel(track, from, box, duration)
         end
         if on_move and duration then on_move(duration) end
         if journey then journey:cancel() end
@@ -77,22 +77,22 @@ return function(S, theme, draw)
     end
   end
 
-  --- The moving layer: a liquid body (draw.liquid) riding `track`, boxes
+  --- The moving layer: a liquid body (draw.motion.body) riding `track`, boxes
   --- of `radius` in `color`; `look` may give a `stroke` and a `depth`,
   --- `extra` nodes (a check) ride the track.
   local function plate(track, radius, color, extra, look)
     look = look or {}
-    local body = draw.liquid { track = track, radius = radius, color = color, extra = extra,
+    local body = draw.motion.body { track = track, radius = radius, color = color, extra = extra,
       stroke = look.stroke, depth = look.depth }
     bodies[track] = body
     return body.node
   end
 
-  --- One wash for all the entries, a liquid plate (draw.hover) that runs
+  --- One wash for all the entries, a liquid plate (draw.motion.hover) that runs
   --- from the entry under the pointer to the next; `fit` (the box a look
   --- wants in an entry) and `radius` as `plate`'s; none on the current one.
   local function flowing_hover(t, fit, radius)
-    return draw.hover {
+    return draw.motion.hover {
       radius = radius,
       color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
       at = function()
@@ -242,7 +242,7 @@ return function(S, theme, draw)
     local function on_pill() return P().accent_fg or P().window_bg end
     local digits, drawn
     if type(value) == "table" and value.badge ~= nil then
-      digits, drawn = draw.morph_digits { text = function() return tostring(count()) end, font_size = 9,
+      digits, drawn = draw.motion.morph { text = function() return tostring(count()) end, font_size = 9,
         font_weight = 700, align = "center", width = pill, height = 14, max = 3, color = on_pill }
     end
     local badge = ui.Rect { x = x, y = y, height = 14, radius = 7, color = function() return P().accent_bg end,
@@ -403,7 +403,7 @@ return function(S, theme, draw)
   end
 
   --- AdwCarouselIndicatorDots: small grey dots, and one larger dark dot that
-  --- runs to the current slide as a liquid drop (draw.liquid). Under it the
+  --- runs to the current slide as a liquid drop (draw.motion.body). Under it the
   --- dots are one grey field with a shape that follows the drop, so while it
   --- moves the dots it passes reach out and melt into it.
   function S.carousel_indicator_dots(t, spec)

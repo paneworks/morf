@@ -29,7 +29,7 @@ return function(S, theme, draw)
       x = function() return x() - K / 2 end, y = function() return y() - K / 2 end,
       scale = function() return t.down and 1.15 or 1 end,
       behavior = { scale = draw.spring(500) },
-      stretch = not theme.reduced and { stiffness = 420, damping = 14, scale = 0.08, max = 0.3 } or nil,
+      stretch = draw.motion.stretch("knob"),
       color = function() local p = P() return t.down and p.knob:mix(p.window_fg, 0.03) or p.knob end,
       border_width = 1, border_color = knob_edge, shadow_color = shadow, shadow_blur = 4, shadow_offset_y = 1 }
   end
@@ -143,7 +143,7 @@ return function(S, theme, draw)
     -- typed into, it is the input's own text.
     spins = spins + 1
     local editing = morf.signal("kit.default.spin.editing." .. spins, false)
-    local digits, drawn = draw.morph_digits { text = shown, width = w, height = h, align = align or "left" }
+    local digits, drawn = draw.motion.morph { text = shown, width = w, height = h, align = align or "left" }
     digits.x, digits.visible = 10, function() return not editing:get() end
     local function give()
       if input.text ~= shown() then send("typed", input.text) end

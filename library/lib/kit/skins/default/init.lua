@@ -26,8 +26,10 @@ local contract = require("lib.kit.contract")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 
--- In order: the helpers the later files draw with come first.
-local FILES = { "text", "liquid", "containers", "display", "press", "range", "plane", "selection", "popup", "text_field",
+-- In order: the helpers the motion verbs and later files draw with come
+-- first; the motion verbs (library/skins/base/motion) load after them.
+local HELPERS = { "text", "containers" }
+local FILES = { "display", "press", "range", "plane", "selection", "popup", "text_field",
   "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
 
 --- The palette reader of a tokens table: `(variant, accent)` to a variant's
@@ -112,6 +114,8 @@ function M.make(options)
   end
 
   local S, draw = {}, {}
+  for _, file in ipairs(HELPERS) do require("lib.kit.skins.default." .. file)(S, theme, draw) end
+  require("lib.kit.motion").attach(theme, draw)
   for _, file in ipairs(FILES) do require("lib.kit.skins.default." .. file)(S, theme, draw) end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
   local press = {}
@@ -129,7 +133,7 @@ function M.make(options)
       or function() return theme.P()[from] end
   end
   local kit = {
-    skins = S, theme = theme, variant = fixed or "auto", palette = palette,
+    skins = S, theme = theme, variant = fixed or "auto", palette = palette, motion = draw.motion,
     tokens = { colors = colors, roles = roles, space = tok.space, type = tok.type, shape = tok.shape,
       motion = theme.motion },
   }

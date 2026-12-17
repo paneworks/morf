@@ -1,8 +1,8 @@
 -- The default kit's display widgets besides `label`, `box` and `frame`
 -- (text.lua, containers.lua): image, avatar, spinner, progress_bar,
 -- level_bar, separator, status_page, shortcut_label, window_title and
--- button_content, as libadwaita draws them. `draw.spinner` is the spinner
--- the presses and lists that wait draw too.
+-- button_content, as libadwaita draws them; the spinner and the busy
+-- bar's slug are motion verbs (`draw.motion.busy`, `busy_bar`).
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -26,116 +26,14 @@ local function place(spec, extra)
   return out
 end
 
--- SVG path data for an arc of `sweep` degrees clockwise from `from` (0 at
--- twelve o'clock), radius `r` about `(cx, cy)`.
-local function arc(cx, cy, r, from, sweep)
-  local function at(deg)
-    local a = math.rad(deg)
-    return cx + r * math.sin(a), cy - r * math.cos(a)
-  end
-  local x, y = at(from)
-  local d = { ("M%.3f %.3f"):format(x, y) }
-  local pieces = math.max(1, math.ceil(sweep / 90))
-  for i = 1, pieces do
-    local ex, ey = at(from + sweep * i / pieces)
-    d[#d + 1] = ("A%.3f %.3f 0 0 1 %.3f %.3f"):format(r, r, ex, ey)
-  end
-  return table.concat(d, " ")
-end
-
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
   local get = draw.get
   local press = require("lib.kit.archetypes.press")
-
-  -- The spinner's liquid: one field of an arc of the ring (a ring cut by
-  -- a sector), a round tail and a drop at its head melted on. Each turn the
-  -- head runs three quarters of the way ahead and the tail follows; the arc
-  -- keeps its volume, so drawn out it is a thin thread behind the drop and
-  -- gathered a short fat one.
-  local PERIOD, SAMPLES, LEAD, REST = 1600, 48, 270, 20
-  local function in_out(u) return u < 0.5 and 4 * u ^ 3 or 1 - (-2 * u + 2) ^ 3 / 2 end
-  local function ends(u)
-    return 90 * u + LEAD * in_out(math.min(1, u / 0.55)), 90 * u + LEAD * in_out(math.max(0, (u - 0.45) / 0.55)) - REST
-  end
-  local function liquid_arc(size, stroke, color, rc)
-    local c, D = size / 2, stroke * 1.4
-    local ring = ui.SdfShape { shape = "ring" }
-    local pie = ui.SdfShape { shape = "pie", operation = "intersect", x = 0, y = 0, width = size, height = size }
-    local tail = ui.SdfShape { shape = "circle", operation = "union" }
-    local drop = ui.SdfShape { shape = "circle", operation = "smooth_union", width = D, height = D }
-    local keys = {}
-    local function key(node, property, u, value)
-      keys[node] = keys[node] or {}
-      keys[node][property] = keys[node][property] or {}
-      table.insert(keys[node][property], { at = u, value = value })
-    end
-    local function on_ring(theta, d)
-      local a = math.rad(theta - 90)
-      return c + rc * math.cos(a) - d / 2, c + rc * math.sin(a) - d / 2
-    end
-    for s = 0, SAMPLES do
-      local u = s / SAMPLES
-      local head, back = ends(u)
-      local t = stroke * math.max(0.6, math.min(1.3, math.sqrt(110 / (head - back))))
-      local o = rc + t / 2
-      for property, value in pairs { x = c - o, y = c - o, width = 2 * o, height = 2 * o, thickness = t } do
-        key(ring, property, u, value)
-      end
-      key(pie, "rotation", u, (head + back) / 2)
-      key(pie, "angle", u, head - back)
-      local tx, ty = on_ring(back, t)
-      for property, value in pairs { x = tx, y = ty, width = t, height = t } do key(tail, property, u, value) end
-      local hx, hy = on_ring(head, D)
-      key(drop, "x", u, hx)
-      key(drop, "y", u, hy)
-    end
-    local tracks = {}
-    for node, properties in pairs(keys) do
-      for property, list in pairs(properties) do
-        node[property] = list[1].value
-        tracks[#tracks + 1] = { node = node, property = property, duration = PERIOD, keyframes = list }
-      end
-    end
-    return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = stroke * 0.8, ring, pie, tail, drop }, tracks
-  end
-
-  --- libadwaita's spinner, `size` across, in `color` (the window's ink): an arc
-  --- of liquid on a faint ring that draws out and gathers as it turns
-  --- (with motion reduced, a still arc). `props.active()` runs it; stopped,
-  --- it rests as the faint ring.
-  function draw.spinner(size, color, props)
-    props = props or {}
-    local active = props.active or function() return true end
-    local stroke = math.max(2, size / 9)
-    local r = size / 2 - stroke * 0.7
-    color = color or function() return P().window_fg end
-    local node = ui.Item { id = props.id, x = props.x, y = props.y, anchors = props.anchors, width = size, height = size,
-      visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading",
-      ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = arc(size / 2, size / 2, r, 0, 360),
-        fill_color = "transparent", stroke_width = stroke, stroke_color = function() return draw.fade(get(color), 0.15) end } }
-    if theme.reduced then
-      ui.reparent(ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = arc(size / 2, size / 2, r, 0, 100),
-        visible = function() return active() end,
-        fill_color = "transparent", stroke_width = stroke, stroke_cap = "round", stroke_color = color }, node)
-      return node
-    end
-    local sdf, tracks = liquid_arc(size, stroke, color, r)
-    sdf.visible = function() return active() end
-    ui.reparent(sdf, node)
-    local running
-    morf.effect("kit.default.spinner." .. tostring(sdf), function()
-      local on = active() and (props.visible == nil or get(props.visible) ~= false)
-      if on and not running then
-        running = morf.animation.play { loops = "forever", { parallel = tracks } }
-      elseif not on and running then
-        running:stop() running = nil
-      end
-    end, { owner = sdf })
-    return node
-  end
+  -- The spinner and busy bar are verbs; a kit that loads this file alone gets the base ones.
+  require("lib.kit.motion").attach(theme, draw)
 
   --- GtkImage / GtkPicture: `icon` (a symbolic name) at `pixel_size` (16)
   --- in `color`, or `source` (a file) fitted by `fit` ("cover", "contain",
@@ -330,62 +228,7 @@ return function(S, theme, draw)
 
   --- AdwSpinner: `size` (32), `active` (a binding; on by default).
   function S.spinner(spec)
-    return draw.spinner(spec.size or 32, spec.color, spec)
-  end
-
-  -- A busy bar's slug of liquid, `W` along a track `th` thick: it runs to
-  -- the far end and back, drawing out as it sets off with its tail lagging
-  -- and gathering against the end, thinner the longer it is; a bead lags
-  -- behind on a thread and runs back in as it stops.
-  local SLUG_PERIOD, SLUG_SAMPLES = 1800, 36
-  local function slug(W, th, color)
-    local L = math.max(24, W * 0.22)
-    local travel = math.max(0, W - L)
-    local body = ui.SdfShape { shape = "capsule" }
-    local thread = ui.SdfShape { shape = "capsule", operation = "smooth_union" }
-    local bead = ui.SdfShape { shape = "circle", operation = "smooth_union" }
-    local keys = {}
-    local function key(node, property, u, value)
-      keys[node] = keys[node] or {}
-      keys[node][property] = keys[node][property] or {}
-      table.insert(keys[node][property], { at = u, value = value })
-    end
-    for s = 0, SLUG_SAMPLES do
-      local u = s / SLUG_SAMPLES
-      local back = u * 2 > 1
-      local half = back and u * 2 - 1 or u * 2
-      local lead = in_out(math.min(1, half / 0.94))
-      local tail = in_out(math.max(0, (half - 0.06) / 0.94))
-      local drag = in_out(math.max(0, (half - 0.15) / 0.85))
-      local left, right, bx
-      if back then
-        left, right, bx = travel * (1 - lead), L + travel * (1 - tail), L + travel * (1 - drag)
-      else
-        left, right, bx = travel * tail, L + travel * lead, travel * drag
-      end
-      local h = th * math.max(0.62, math.min(1, math.sqrt(L / math.max(1, right - left))))
-      for property, value in pairs { x = left, y = (th - h) / 2, width = right - left, height = h } do
-        key(body, property, u, value)
-      end
-      local cx = back and bx - th * 0.6 or bx + th * 0.6
-      local near = back and right or left
-      local out = math.max(0, math.min(1, (math.abs(near - cx) - th * 0.6) / (th * 1.5)))
-      local d, t = math.max(1e-3, th * 0.75 * out), math.max(1e-3, th * 0.3 * out)
-      for property, value in pairs { x = cx - d / 2, y = (th - d) / 2, width = d, height = d } do
-        key(bead, property, u, value)
-      end
-      for property, value in pairs { x = math.min(cx, near), y = (th - t) / 2, width = math.max(1e-3, math.abs(near - cx)), height = t } do
-        key(thread, property, u, value)
-      end
-    end
-    local tracks = {}
-    for node, properties in pairs(keys) do
-      for property, list in pairs(properties) do
-        node[property] = list[1].value
-        tracks[#tracks + 1] = { node = node, property = property, duration = SLUG_PERIOD, keyframes = list }
-      end
-    end
-    return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = th * 0.7, body, thread, bead }, tracks
+    return draw.motion.busy(spec.size or 32, spec.color, spec)
   end
 
   --- GtkProgressBar: `fraction` (0..1, a binding), `pulse` (a binding:
@@ -420,7 +263,7 @@ return function(S, theme, draw)
             local L = math.max(24, W * 0.22)
             built = { W = W, node = ui.Rect { x = (W - L) / 2, width = L, height = th, radius = th / 2, color = ink } }
           else
-            local sdf, tracks = slug(W, th, ink)
+            local sdf, tracks = draw.motion.busy_bar(W, th, ink)
             built = { W = W, node = sdf, tracks = tracks }
           end
           ui.reparent(built.node, lane)
