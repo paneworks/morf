@@ -2683,6 +2683,47 @@ directly. Most code uses `lib.kit.widgets` (`widgets.switch { ... }`,
 `widgets.scale { ... }`) and the archetype modules in
 `lib.kit.archetypes` named under each archetype below.
 
+### Appearance
+
+`lib.kit.appearance` is the person's choice of skin and how it is set,
+made once for every morf process: the desktop, each application's windows,
+a greeter. It is kept in `$XDG_CONFIG_HOME/morf/appearance.json`, over each
+`$XDG_CONFIG_DIRS/morf/appearance.json` (`/etc/xdg`'s for a system's
+defaults); every process watches those files, so a change reaches them all
+as it is written. `MORF_APPEARANCE` names a file to read in place of the
+user's (a greeter has no home of its own), and `MORF_SKIN`, `MORF_SCHEME`
+and `MORF_CONTRAST` set those fields for one process.
+
+| field | takes | default |
+|---|---|---|
+| `skin` | a skin's id | `base` |
+| `scheme` | `auto`, `light`, `dark` | `auto` |
+| `contrast` | `auto`, `normal`, `high` | `auto` |
+| `seed` | the colour a palette grows from, or `""` | `""` |
+| `palette_variant` | how it grows (`tonal_spot`, ...) | `tonal_spot` |
+| `accent` | `auto` or a named accent (`lib.kit.style.accent_colors`) | `auto` |
+| `density` | `compact`, `normal`, `roomy` | `normal` |
+| `corners` | a scale on every radius, 0 to 4 | `1` |
+| `text_scale` | a scale on every type size, 0.5 to 3 | `1` |
+| `font`, `font_file`, `mono` | a face, a font file, a monospace face | `""` |
+| `motion`, `speed`, `deform` | the motion's style, its speed, how far bodies stretch | `balanced`, `1`, `1` |
+| `reduce_motion` | `auto`, `true`, `false` | `auto` |
+
+`auto` follows the desktop (`morf.prefers`). A value of the wrong kind is
+ignored with a warning. Each field read in a binding is followed;
+`override` sets fields for this process only (an application pinning its
+scheme, a gallery previewing a skin) and `save` writes the user's file.
+
+```lua
+local appearance = require("lib.kit.appearance")
+local ui = require("morf.ui")
+ui.Text { text = function() return "Drawn in " .. appearance.get("skin") end }
+appearance.on_change(function(changed) morf.log("info", table.concat(changed, ", ")) end)
+appearance.override { scheme = "dark" }      -- this process only
+appearance.save { skin = "adwaita" }         -- every process
+morf.log("info", appearance.scheme() .. (appearance.reduced() and ", reduced" or ""))
+```
+
 ### Skins and slots
 
 A skin is a function of the live state returning slot trees, or a table of

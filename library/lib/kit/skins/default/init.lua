@@ -8,8 +8,9 @@
 --
 -- `make(options)`: `variant` ("dark", "light", "high_contrast"; left out,
 -- the style manager's, lib.kit.style, followed live), `accent` (a named
--- accent; left out, the style manager's), `reduced_motion` (default `morf.prefers.reduced_motion`: every
--- duration 0, springs instant), `font`, `name` (the skin theme's name,
+-- accent; left out, the style manager's), `reduced_motion` (default the
+-- appearance's, lib.kit.appearance: every duration 0, springs instant),
+-- `font`, `name` (the skin theme's name,
 -- "default"), `use` (false: define the skins without switching to them;
 -- `kit.use()` switches later), `tokens` (another tokens table in place of
 -- tokens.lua: a kit built on this one, lib.kit.skins.adwaita), `extend` (a
@@ -59,12 +60,6 @@ end
 --- A variant's palette of the default tokens (`M.palettes`).
 M.palette = M.palettes(tokens)
 
-local function prefers(field)
-  local ok, value = pcall(function() return morf.prefers and morf.prefers[field] end)
-  if ok then return value end
-  return nil
-end
-
 --- The variant the style manager resolves (lib.kit.style: the desktop's
 --- preference and the application's override; read in a binding, it is
 --- followed).
@@ -80,7 +75,7 @@ function M.make(options)
   local style = require("lib.kit.style")
   local function accent() return options.accent or style.accent() end
   local reduced = options.reduced_motion
-  if reduced == nil then reduced = prefers("reduced_motion") == true end
+  if reduced == nil then reduced = require("lib.kit.appearance").reduced() end
   local theme = {
     variant = fixed, reduced = reduced,
     size = tok.size, font = options.font or tok.font, mono = tok.mono, icon_font = tok.icon_font,

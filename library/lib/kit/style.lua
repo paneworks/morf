@@ -1,6 +1,7 @@
 -- AdwStyleManager: the colour scheme and the accent every skin draws in,
--- decided in Rust (morf-kit's style.rs) from the desktop's preferences
--- (`morf.prefers`) and the application's override.
+-- decided in Rust (morf-kit's style.rs) from the appearance
+-- (lib.kit.appearance: the person's choice, else the desktop's preferences)
+-- and the application's override.
 --
 --     local style = require("lib.kit.style")
 --     style.set_color_scheme("prefer_dark")   -- default, force_light, prefer_light, prefer_dark, force_dark
@@ -13,6 +14,7 @@
 --
 -- `color_schemes` and `accent_colors` list the names each takes.
 local native = require("morf.kit.native")
+local appearance = require("lib.kit.appearance")
 
 local M = {}
 
@@ -43,16 +45,14 @@ function M.set_color_scheme(name)
 end
 
 --- Whether the dark style applies.
-function M.dark() return native.style_dark(scheme:get(), prefers("color_scheme") or "none") end
+function M.dark() return native.style_dark(scheme:get(), appearance.system_scheme()) end
 
---- Whether the desktop asks for high contrast.
-function M.high_contrast() return prefers("contrast") == "high" end
+--- Whether high contrast is asked for (the appearance, else the desktop).
+function M.high_contrast() return appearance.high_contrast() end
 
---- Whether the desktop states a colour scheme at all.
-function M.system_supports_color_schemes()
-  local said = prefers("color_scheme")
-  return said == "dark" or said == "light"
-end
+--- Whether a colour scheme is stated at all: by the appearance, else by
+--- the desktop.
+function M.system_supports_color_schemes() return appearance.system_scheme() ~= "none" end
 
 --- The variant a skin draws: "high_contrast", "dark" or "light".
 function M.variant()
@@ -61,11 +61,13 @@ function M.variant()
 end
 
 local last_color, last_name
---- The accent's name: the application's, else the named accent nearest
---- the desktop's, else blue.
+--- The accent's name: the application's, else the appearance's, else the
+--- named accent nearest the desktop's, else blue.
 function M.accent()
   local own = chosen:get()
   if own ~= "" then return own end
+  local asked = appearance.get("accent")
+  if asked ~= "auto" and one_of(M.accent_colors, asked) then return asked end
   local desktop = prefers("accent_color")
   if desktop == nil then return "blue" end
   local key = tostring(desktop)
@@ -89,6 +91,6 @@ function M.rgba_to_standalone(color, dark) return native.rgba_to_standalone(colo
 function M.standalone_accent() return M.rgba_to_standalone(M.accent_color(), M.dark()) end
 
 --- Whether animations play (AdwStyleManager's `get_enable_animations`).
-function M.enable_animations() return prefers("reduced_motion") ~= true end
+function M.enable_animations() return not appearance.reduced() end
 
 return M
