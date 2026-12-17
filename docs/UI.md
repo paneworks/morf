@@ -3331,8 +3331,9 @@ Ids: `<id>`, `<id>-button`.
 
 Built from Press.
 
-AdwButtonRow: a row that is one centred press, its `title` in the
-accent; `start_icon`, `end_icon`, `on_activated`.
+AdwButtonRow: a row that is one centred press, its `title` in bold;
+`start_icon`, `end_icon`, `on_activated`. `variant` "suggested" fills
+it with the accent, "destructive" writes it in the destructive ink.
 
 #### calendar (GtkCalendar)
 
@@ -3472,7 +3473,8 @@ AdwEntryRow: the title over a text field, both in the row; `text`,
 text differs from what was last applied, which Return presses too.
 `prefix` and `suffix` (a node or a list, `suffix_width` px across)
 sit at its ends. `widget` names the field ("entry"; a password entry
-row says "password_entry"). The handle: `node`, `input`, `t`,
+row says "password_entry"). A pencil at the end says it can be edited
+while it is not. The handle: `node`, `input`, `t`,
 `text()`, `length()`, `set_text(s)`, `apply()`.
 
 #### expander_row (AdwExpanderRow)

@@ -6,7 +6,8 @@
 -- text differs from what was last applied, which Return presses too.
 -- `prefix` and `suffix` (a node or a list, `suffix_width` px across)
 -- sit at its ends. `widget` names the field ("entry"; a password entry
--- row says "password_entry"). The handle: `node`, `input`, `t`,
+-- row says "password_entry"). A pencil at the end says it can be edited
+-- while it is not. The handle: `node`, `input`, `t`,
 -- `text()`, `length()`, `set_text(s)`, `apply()`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
@@ -27,6 +28,7 @@ return function(spec)
   local prefixes, suffixes = list_of(spec.prefix), list_of(spec.suffix)
   local lead = #prefixes > 0 and (spec.prefix_width or 28) + 8 or 0
   local tail = (#suffixes > 0 and (spec.suffix_width or 34) + 6 or 0) + (spec.show_apply_button and 40 or 0)
+    + (password and 0 or 24)
   local field, input, t, ctl = text_field.make("entry_row", {
     id = spec.id and (spec.id .. "-entry") or nil, width = W, height = H, label = spec.title,
     inset = { 12 + lead, 24, (password and 44 or 12) + tail, 6 }, echo = password and "password" or nil,
@@ -50,6 +52,10 @@ return function(spec)
   function handle.text() return t.text end
   function handle.length() return t.length end
   function handle.set_text(s) input.text = s ctl.configure("text", s) end
+  if not password then
+    ui.reparent(widgets.image { icon = "edit", pixel_size = 16, color = require("lib.kit.tokens").color("window_fg", 0.55),
+      visible = function() return not t.focused and not handle.can_apply() end }, ends)
+  end
   if spec.show_apply_button then
     ui.reparent(widgets.button { id = spec.id and (spec.id .. "-apply") or nil, icon = "check", width = 34, height = 34,
       variant = "suggested circular", accessible_name = "Apply",
