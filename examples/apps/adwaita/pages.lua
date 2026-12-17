@@ -226,6 +226,12 @@ local toggles = page("toggles", "toggle_on", "Toggle Groups", "A group of exclus
     captioned("Labels", widgets.toggle_group { id = "gallery-toggle-labels", toggles = {
       widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
       widgets.toggle { name = "month", label = "Month" } }, active = 2, item_width = 90 }, w),
+    captioned("Round", widgets.toggle_group { id = "gallery-toggle-round", variant = "round", toggles = {
+      widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
+      widgets.toggle { name = "month", label = "Month" } }, active = 1, item_width = 90 }, w),
+    captioned("Flat", widgets.toggle_group { id = "gallery-toggle-flat", variant = "flat", toggles = {
+      widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
+      widgets.toggle { name = "month", label = "Month" } }, active = 3, item_width = 90 }, w),
     captioned("Icons", widgets.toggle_group { id = "gallery-toggle-icons",
       toggles = { widgets.toggle { name = "list", icon_name = "view_list", tooltip = "List" },
         widgets.toggle { name = "grid", icon_name = "grid_view", tooltip = "Grid" } },
@@ -251,6 +257,8 @@ local view_switcher = page("view_switcher", "view_week", "View Switcher",
   return {
     captioned("Wide", widgets.view_switcher(bound { id = "gallery-view-wide", item_width = 128, policy = "wide" }), w),
     captioned("Inline", widgets.inline_view_switcher(bound { id = "gallery-view-inline", item_width = 104 }), w),
+    captioned("Inline, round", widgets.inline_view_switcher(bound { id = "gallery-view-inline-round", variant = "round",
+      item_width = 104 }), w),
     captioned("Bar", widgets.view_switcher_bar(bound { id = "gallery-view-bar", item_width = 104 }), w),
   }
 end)
