@@ -129,7 +129,7 @@ return function(S, theme, draw)
       counter=draw.text { anchors = { right = true, bottom = true, right_margin = spec.supporting and 6 or 22,
         bottom_margin = spec.supporting and 0 or 2 }, height = 18,
         font_size = theme.size.small, color = tone,
-        text = function() return ("%d / %d"):format(t.length or 0, spec.max_length) end }
+        text = function() return ("%d / %d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
       ui.reparent(counter,node)
     end
     if spec.supporting then
@@ -258,7 +258,7 @@ return function(S, theme, draw)
       slots.counter = draw.text { anchors = { right = true, bottom = true, right_margin = 6, bottom_margin = 3 },
         font_size = theme.size.small - 2,
         color = function() local p = P() return bad(t) and p.error or p.dim_fg end,
-        text = function() return ("%d/%d"):format(t.length, spec.max_length) end }
+        text = function() return ("%d/%d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
     end
     return slots
   end

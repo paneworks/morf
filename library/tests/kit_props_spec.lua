@@ -53,6 +53,67 @@ test.it("a display widget's setters show at once", function()
   test.find("second")
 end)
 
+test.it("rows, groups and pages take their properties again", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local c = require("lib.kit.composites")
+    local action_node, action = c.action_row { id = "action", width = 300, title = "Title", subtitle = "Sub" }
+    local exp_node, exp = c.expander_row { id = "exp", y = 60, width = 300, title = "More" }
+    local button_node, button = c.button_row { id = "brow", y = 120, width = 300, title = "Go" }
+    local group_node, group = c.preferences_group { id = "group", x = 320, width = 300, title = "Group",
+      rows = { { kind = "action_row", title = "A" }, { kind = "action_row", title = "B" } } }
+    local page_node, page = c.preferences_page { id = "page", x = 320, y = 200, width = 300, height = 200 }
+    local spin_node, spin = c.spin_row { id = "spin", y = 180, width = 300, title = "N", value = 3 }
+    local entry_node, entry = c.entry_row { id = "entry", y = 240, width = 300, title = "E" }
+    ui.Item { width = 640, height = 420, action_node, exp_node, button_node, group_node, page_node, spin_node, entry_node }
+    morf.ipc.before = function() return group_node.layout_height, exp.get_subtitle() end
+    morf.ipc.set = function()
+      action.set_use_underline(true) action.set_title_lines(2)
+      exp.set_subtitle("Details") exp.set_show_enable_switch(true)
+      button.set_start_icon_name("go-next")
+      group.set_description("What the group holds") group.set_separate_rows(true)
+      page.set_description("About these settings")
+      spin.set_wrap(true) spin.set_numeric(true)
+      entry.set_max_length(4) entry.set_show_apply_button(true)
+      return action.get_title_lines(), exp.get_show_enable_switch(), spin.get_wrap(), entry.get_max_length(),
+        group.get_separate_rows(), page.get_description()
+    end
+    morf.ipc.after = function() return group_node.layout_height end
+  ]==], size = { 640, 420 } }
+  test.settle(30)
+  local h1, sub = test.ipc("before")
+  test.eq(sub, nil)
+  local lines, switch, wraps, most, separate, about = test.ipc("set")
+  test.eq(lines, 2) test.eq(switch, true) test.eq(wraps, true) test.eq(most, 4)
+  test.eq(separate, true) test.eq(about, "About these settings")
+  test.settle(30)
+  test.truthy(test.ipc("after") > h1, "the group grows with its description and gaps")
+  test.find("exp-switch")
+  test.find("page-description")
+end)
+
+test.it("a combo row's drop-down is made again by its setters, its choice kept", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local c = require("lib.kit.composites")
+    local node, combo = c.combo_row { id = "combo", width = 360, title = "Fruit", items = { "Apple", "Pear", "Plum" },
+      selected = 2 }
+    ui.Item { width = 400, height = 200, node }
+    morf.ipc.set = function()
+      combo.set_use_subtitle(true)
+      combo.set_enable_search(true)
+      combo.set_search_match_mode("substring")
+      return combo.get_selected(), combo.get_use_subtitle(), combo.get_enable_search(), combo.get_search_match_mode(),
+        combo.subtitle()
+    end
+  ]==], size = { 400, 200 } }
+  test.settle(30)
+  local selected, sub, search, mode, shown = test.ipc("set")
+  test.eq(selected, 2) test.eq(sub, true) test.eq(search, true) test.eq(mode, "substring") test.eq(shown, "Pear")
+end)
+
 test.it("what an effect reads untracked does not run it again", function()
   test.load { source = [==[
     local props = require("lib.kit.props")

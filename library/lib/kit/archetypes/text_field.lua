@@ -104,7 +104,9 @@ function M.make(widget, spec)
   settings.on_set_text = function(text) input.text = text end
   settings.on_accepted = function(text)
     if spec.on_accepted then spec.on_accepted(text) end
-    if spec.activates_default then require("lib.kit.archetypes.popup").activate_default() end
+    local default = spec.activates_default
+    if type(default) == "function" then default = default() end
+    if default then require("lib.kit.archetypes.popup").activate_default() end
   end
   settings.on_edited = spec.on_edited
   settings.on_invalid = spec.on_invalid

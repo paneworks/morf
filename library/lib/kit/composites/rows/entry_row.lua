@@ -54,19 +54,25 @@ return function(spec)
     + (pencil and 24 or 0)
   local hints = {}
   for _, h in ipairs(list_of(spec.input_hints)) do hints[h] = true end
+  -- What can be set again after it is made.
+  local opts = morf.state { max_length = spec.max_length or 0, activates_default = spec.activates_default == true,
+    input_purpose = spec.input_purpose or "free_form", show_apply_button = spec.show_apply_button == true,
+    enable_emoji_completion = spec.enable_emoji_completion == true }
+  local validator = spec.validator
   local handle
   local field, input, t, ctl = text_field.make("entry_row", {
     id = spec.id and (spec.id .. "-entry") or nil, width = W, height = H, label = spec.title,
     inset = { 12 + lead, 24, (password and 44 or 12) + tail, 6 }, echo = password and "password" or nil,
     reveal = password or nil, text = spec.text, placeholder = spec.placeholder,
-    validator = spec.validator or PURPOSE[spec.input_purpose or ""], max_length = spec.max_length,
+    validator = validator or PURPOSE[spec.input_purpose or ""],
+    max_length = spec.max_length and function() return opts.max_length end or nil,
     show_apply_button = spec.show_apply_button, accessible_name = spec.title,
-    activates_default = spec.activates_default,
+    activates_default = function() return opts.activates_default end,
     on_edited = function(text)
       local fixed = hinted(text, hints)
       if hints.no_emoji then fixed = strip_emoji(fixed) end
       if fixed ~= text and handle then handle.set_text(fixed) text = fixed end
-      if handle and handle.complete_emoji then handle.complete_emoji(text) end
+      if handle and handle.complete_emoji and opts.enable_emoji_completion then handle.complete_emoji(text) end
       if spec.on_changed then spec.on_changed(text) end
     end,
     on_accepted = function(text)
@@ -79,12 +85,34 @@ return function(spec)
   local ends = ui.Row { gap = 6, align = "center",
     anchors = { right = true, right_margin = password and 44 or 10, vertical_center = true } }
   handle = { node = node, input = input, t = t }
-  for k, v in pairs(spec.attributes or {}) do
-    local prop = ATTRIBUTES[k] or k
-    if prop == "font_size" and k == "size" and type(v) == "number" and v > 200 then v = v / 1024 end
-    pcall(function() input[prop] = v end)
+  local attributes
+  -- Pango's attributes on the text; set again, what the last ones changed goes back.
+  local plain = {}
+  local function dress(list)
+    for prop, v in pairs(plain) do pcall(function() input[prop] = v end) end
+    plain = {}
+    attributes = list
+    for k, v in pairs(list or {}) do
+      local prop = ATTRIBUTES[k] or k
+      if prop == "font_size" and k == "size" and type(v) == "number" and v > 200 then v = v / 1024 end
+      pcall(function() plain[prop] = input[prop] input[prop] = v end)
+    end
   end
-  function handle.get_attributes() return spec.attributes end
+  dress(spec.attributes)
+  function handle.get_attributes() return attributes end
+  function handle.set_attributes(list) dress(list) end
+  -- Set again: the field's own settings told at once.
+  local SETTING = { max_length = function(v) return v end, show_apply_button = function(v) return v end,
+    input_purpose = function(v) return validator or PURPOSE[v] end }
+  for _, field in ipairs { "max_length", "activates_default", "input_purpose", "show_apply_button",
+    "enable_emoji_completion" } do
+    handle["get_" .. field] = function() return opts[field] end
+    handle["set_" .. field] = function(v)
+      opts[field] = v
+      local told = SETTING[field]
+      if told then ctl.configure(field == "input_purpose" and "validator" or field, told(v)) end
+    end
+  end
   function handle.get_input_hints() local out = {} for h in pairs(hints) do out[#out + 1] = h end table.sort(out) return out end
   function handle.set_input_hints(list) hints = {} for _, h in ipairs(list_of(list)) do hints[h] = true end end
   function handle.get_text_length() return t.length or 0 end
@@ -92,7 +120,10 @@ return function(spec)
   function handle.grab_focus_without_selecting() morf.focus.set(input, true) end
   function handle.grab_focus() morf.focus.set(input, true) if input.select_all then pcall(input.select_all, input) end end
   -- GtkText's emoji completion: `:name` offers the emoji it names.
-  if spec.enable_emoji_completion then
+  local emoji_ready = false
+  local function emoji_setup()
+    if emoji_ready then return end
+    emoji_ready = true
     local popup = require("lib.kit.archetypes.popup")
     local found, rev = {}, morf.signal(require("lib.kit.composites.rows").key(spec, "emoji"), 0)
     local revs = 0
@@ -130,6 +161,11 @@ return function(spec)
     end
     handle.emoji_menu = menu
   end
+  if opts.enable_emoji_completion then emoji_setup() end
+  function handle.set_enable_emoji_completion(on)
+    opts.enable_emoji_completion = on == true
+    if on then emoji_setup() end
+  end
   function handle.can_apply() return t.can_apply == true end
   function handle.apply() ctl.send("apply") end
   function handle.text() return t.text end
@@ -139,12 +175,10 @@ return function(spec)
     ui.reparent(widgets.image { icon = "edit", pixel_size = 18, color = require("lib.kit.tokens").color("window_fg"),
       visible = function() return not t.focused and not handle.can_apply() end }, ends)
   end
-  if spec.show_apply_button then
-    ui.reparent(widgets.button { id = spec.id and (spec.id .. "-apply") or nil, icon = "check", width = 34, height = 34,
-      variant = "suggested circular", accessible_name = "Apply",
-      visible = function() return handle.can_apply() end,
-      on_clicked = function() handle.apply() end }, ends)
-  end
+  ui.reparent(widgets.button { id = spec.id and (spec.id .. "-apply") or nil, icon = "check", width = 34, height = 34,
+    variant = "suggested circular", accessible_name = "Apply",
+    visible = function() return opts.show_apply_button and handle.can_apply() end,
+    on_clicked = function() handle.apply() end }, ends)
   for _, n in ipairs(suffixes) do ui.reparent(n, ends) end
   ui.reparent(ends, node)
   local starts = ui.Row { gap = 6, align = "center", x = 12, anchors = { vertical_center = true } }

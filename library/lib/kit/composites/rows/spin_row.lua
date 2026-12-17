@@ -25,22 +25,25 @@ return function(spec)
   spec = spec or {}
   adjusted(spec)
   local value = morf.signal(rows.key(spec, "spin"), tonumber(rows.get(spec.value)) or spec.from or 0)
+  local wraps = spec.wrap
+  if wraps == nil then wraps = spec.wrapped end
   local bounds = morf.state { from = spec.from or 0, to = spec.to or 100, step = spec.step or 1,
-    page_step = spec.page_step or 10, digits = spec.digits or 0, climb_rate = spec.climb_rate or 0 }
+    page_step = spec.page_step or 10, digits = spec.digits or 0, climb_rate = spec.climb_rate or 0,
+    numeric = spec.numeric == true, wrap = wraps == true, update_policy = spec.update_policy or "always",
+    snap_to_ticks = spec.snap_to_ticks ~= false }
   local function current()
     if type(spec.value) == "function" then return tonumber(spec.value()) or 0 end
     return value:get()
   end
   local SW = spec.spin_width or 150
-  local wraps = spec.wrap
-  if wraps == nil then wraps = spec.wrapped end
   local spin = widgets.spin_button { id = spec.id and (spec.id .. "-value") or nil, width = SW, height = 34,
     variant = "row",
     from = function() return bounds.from end, to = function() return bounds.to end,
     step = function() return bounds.step end, page_step = function() return bounds.page_step end,
     digits = function() return bounds.digits end, climb_rate = function() return bounds.climb_rate end,
-    numeric = spec.numeric, wrap = wraps,
-    update_policy = spec.update_policy, snap = spec.snap_to_ticks == false and "none" or "always",
+    numeric = function() return bounds.numeric end, wrap = function() return bounds.wrap end,
+    update_policy = function() return bounds.update_policy end,
+    snap = function() return bounds.snap_to_ticks and "always" or "none" end,
     format = spec.on_output or spec.output or spec.format, input = spec.on_input or spec.input,
     value = current, accessible_name = spec.title,
     on_wrapped = spec.on_wrapped,
@@ -77,6 +80,11 @@ return function(spec)
   function frame.get_digits() return bounds.digits end
   function frame.set_climb_rate(r) bounds.climb_rate = r end
   function frame.get_climb_rate() return bounds.climb_rate end
+  -- GtkSpinButton's switches, read and set.
+  for _, field in ipairs { "numeric", "wrap", "update_policy", "snap_to_ticks" } do
+    frame["get_" .. field] = function() return bounds[field] end
+    frame["set_" .. field] = function(v) bounds[field] = v end
+  end
   function frame.set_increments(step, page) bounds.step, bounds.page_step = step, page or bounds.page_step end
   --- adw_spin_row_update: the value again, from what was typed, as Return would.
   function frame.update()

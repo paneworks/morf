@@ -59,74 +59,101 @@ return function(spec)
   local count = 0
   local function changed() rebuild() count = count + 1 changes:set(count) end
   local W = spec.width or 360
-  local longest = 0
-  for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
-  local DW = spec.drop_width or ((spec.use_subtitle or factory) and 44
-    or math.max(80, math.min(math.floor(W * 0.55), math.ceil(longest * 7.4) + 46)))
-  local LW = spec.list_width or ((spec.use_subtitle or spec.enable_search or spec.search or factory) and 220 or nil)
-  local delegate
-  if list_factory or header_factory then
-    delegate = function(index, value, s)
-      local IW = (LW or DW) - 8
-      if type(value) == "table" and value.header ~= nil then
-        return ui.Item { width = IW, height = 36, accessible_hidden = true,
-          header_factory(value.header) or widgets.label { text = tostring(value.header), variant = "heading", x = 10,
-            anchors = { vertical_center = true } } }
+  -- What the drop-down is made from: set again, it is made again, the
+  -- choice kept.
+  local opt = { use_subtitle = spec.use_subtitle == true, search = (spec.enable_search or spec.search) == true,
+    match = spec.search_match_mode }
+  local made, settings = 0, morf.signal(rows.key(spec, "combo.settings"), 0)
+  local drop, drop_node, face
+  local function chosen() settings:get() if not drop then return 0 end return to_item[drop.selected()] or 0 end
+  local suffix = ui.Row { gap = 0, align = "center" }
+  local function make_drop(selected)
+    local longest = 0
+    for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
+    local DW = spec.drop_width or ((opt.use_subtitle or factory) and 44
+      or math.max(80, math.min(math.floor(W * 0.55), math.ceil(longest * 7.4) + 46)))
+    local LW = spec.list_width or ((opt.use_subtitle or opt.search or factory) and 220 or nil)
+    local delegate
+    if list_factory or header_factory then
+      local lf, hf = list_factory, header_factory
+      delegate = function(index, value, s)
+        local IW = (LW or DW) - 8
+        if type(value) == "table" and value.header ~= nil then
+          return ui.Item { width = IW, height = 36, accessible_hidden = true,
+            hf and hf(value.header) or widgets.label { text = tostring(value.header), variant = "heading", x = 10,
+              anchors = { vertical_center = true } } }
+        end
+        local i = to_item[index] or index
+        local wash = ui.Rect { anchors = { fill = true }, radius = 6, color = function()
+          return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)() end }
+        local body = lf and lf(items[i], i)
+          or widgets.label { text = label_of(labels[i]), x = 10, anchors = { vertical_center = true } }
+        return ui.Item { width = IW, height = 36, wash, body }
       end
-      local i = to_item[index] or index
-      local wash = ui.Rect { anchors = { fill = true }, radius = 6, color = function()
-        return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)() end }
-      local body = list_factory and list_factory(items[i], i)
-        or widgets.label { text = label_of(labels[i]), x = 10, anchors = { vertical_center = true } }
-      return ui.Item { width = IW, height = 36, wash, body }
     end
+    return require("lib.kit.composites").drop_down {
+      id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
+      items = function() changes:get() return entries end, selected = selected,
+      search = opt.search, delegate = delegate,
+      search_match_mode = opt.match, search_in_popup = true,
+      label_visible = not opt.use_subtitle and not factory, label_align = "end",
+      passive = true,
+      list_width = LW, placement = "bottom-end",
+      on_changed = function(index)
+        local i = to_item[index]
+        if not i then return end
+        if spec.on_changed then spec.on_changed(i, items[i]) end
+      end,
+      accessible_name = spec.title, item_id = spec.item_id, placeholder = spec.placeholder,
+    }
   end
-  local selected = spec.selected
-  if type(selected) == "function" then
-    local given = selected
-    selected = function() return to_entry[tonumber(given()) or 0] or 0 end
-  elseif selected then selected = to_entry[selected] or selected end
-  local drop_node, drop = require("lib.kit.composites").drop_down {
-    id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
-    items = function() changes:get() return entries end, selected = selected,
-    search = spec.enable_search or spec.search, delegate = delegate,
-    search_match_mode = spec.search_match_mode, search_in_popup = true,
-    label_visible = not spec.use_subtitle and not factory, label_align = "end",
-    passive = true,
-    list_width = LW, placement = "bottom-end",
-    on_changed = function(index)
-      local i = to_item[index]
-      if not i then return end
-      if spec.on_changed then spec.on_changed(i, items[i]) end
-    end,
-    accessible_name = spec.title, item_id = spec.item_id, placeholder = spec.placeholder,
-  }
+  local function remake()
+    local selected
+    if drop then
+      local i = chosen()
+      selected = i > 0 and to_entry[i] or 0
+    else
+      selected = spec.selected
+      if type(selected) == "function" then
+        local given = selected
+        selected = function() return to_entry[tonumber(given()) or 0] or 0 end
+      elseif selected then selected = to_entry[selected] or selected end
+    end
+    if face then ui.destroy(face, true) face = nil end
+    if drop_node then ui.destroy(drop_node, true) end
+    if factory then
+      face = ui.Row { gap = 6, align = "center" }
+      ui.reparent(face, suffix)
+      local shown
+      morf.effect(rows.key(spec, "face"), function()
+        changes:get()
+        local i = chosen()
+        require("lib.kit.props").untracked(function()
+          if shown then ui.destroy(shown, true) shown = nil end
+          shown = items[i] ~= nil and factory(items[i], i) or nil
+          if shown then ui.reparent(shown, face) end
+        end)
+      end, { owner = face })
+    end
+    drop_node, drop = make_drop(selected)
+    ui.reparent(drop_node, suffix)
+    made = made + 1
+    settings:set(made)
+  end
+  remake()
   local s = {}
   for k, v in pairs(spec) do s[k] = v end
-  local function chosen() return to_item[drop.selected()] or 0 end
-  if spec.use_subtitle then
-    s.subtitle = function() return label_of(labels[chosen()]) end
+  local given_subtitle = spec.subtitle
+  s.subtitle = function()
+    settings:get()
+    if opt.use_subtitle then return label_of(labels[chosen()]) end
+    if type(given_subtitle) == "function" then return given_subtitle() end
+    return given_subtitle
   end
-  local suffix = drop_node
-  local face
-  if factory then
-    face = ui.Row { gap = 6, align = "center" }
-    suffix = ui.Row { gap = 0, align = "center", face, drop_node }
-  end
-  local node, frame = rows.frame(s, { suffix = suffix, on_clicked = function() drop.open() end })
+  local node, frame = rows.frame(s, { suffix = suffix, on_clicked = function() if drop then drop.open() end end })
   -- A model given as a binding: the list follows it.
   if type(model) == "function" then
     morf.effect(rows.key(spec, "combo.follow"), function() model() changed() end, { owner = node })
-  end
-  if factory then
-    local shown
-    morf.effect(rows.key(spec, "face"), function()
-      changes:get()
-      local i = chosen()
-      if shown then ui.destroy(shown, true) shown = nil end
-      shown = items[i] ~= nil and factory(items[i], i) or nil
-      if shown then ui.reparent(shown, face) end
-    end, { owner = node })
   end
   frame.drop = drop
   frame.selected = chosen
@@ -135,11 +162,19 @@ return function(spec)
   frame.get_selected, frame.get_selected_item = frame.selected, frame.selected_item
   frame.get_factory, frame.get_list_factory, frame.get_header_factory = function() return factory end,
     function() return list_factory end, function() return header_factory end
+  local function again(f) return function(v) f(v) remake() frame.drop = drop end end
+  frame.set_factory = again(function(f) factory = f end)
+  frame.set_list_factory = again(function(f) list_factory = f end)
+  frame.set_header_factory = again(function(f) header_factory = f changed() end)
+  frame.set_use_subtitle = again(function(on) opt.use_subtitle = on == true end)
+  frame.set_enable_search = again(function(on) opt.search = on == true end)
+  frame.set_search_match_mode = again(function(m) opt.match = m end)
+  function frame.get_use_subtitle() return opt.use_subtitle end
+  function frame.get_enable_search() return opt.search end
+  function frame.get_search_match_mode() return opt.match or "prefix" end
   function frame.get_model() return items end
   function frame.set_model(m) model = m changed() end
   function frame.get_expression() return expression end
   function frame.set_expression(e) expression = e changed() end
-  function frame.get_use_subtitle() return spec.use_subtitle == true end
-  function frame.get_enable_search() return (spec.enable_search or spec.search) == true end
   return node, frame
 end
