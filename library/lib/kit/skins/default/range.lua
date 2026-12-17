@@ -21,11 +21,16 @@ return function(S, theme, draw)
   --- Where a position is drawn: right to left flips it.
   local function vis(t, at) return t.mirrored and 1 - at or at end
 
-  --- The round white knob, `K` across, centred on (`x`, `y`) (bindings).
+  --- The round white knob, `K` across, centred on (`x`, `y`) (bindings):
+  --- a drop that squashes and stretches with its own speed and swells a
+  --- little while it is held.
   local function knob(t, K, x, y, id)
     return ui.Rect { id = id, width = K, height = K, radius = K / 2,
       x = function() return x() - K / 2 end, y = function() return y() - K / 2 end,
-      color = function() local p = P() return t.down and p.knob:mix(p.window_fg, 0.08) or p.knob end,
+      scale = function() return t.down and 1.15 or 1 end,
+      behavior = { scale = draw.spring(500) },
+      stretch = not theme.reduced and { stiffness = 420, damping = 14, scale = 0.08, max = 0.3 } or nil,
+      color = function() local p = P() return t.down and p.knob:mix(p.window_fg, 0.03) or p.knob end,
       border_width = 1, border_color = knob_edge, shadow_color = shadow, shadow_blur = 4, shadow_offset_y = 1 }
   end
 
