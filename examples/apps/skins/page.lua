@@ -7,6 +7,7 @@ local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local appearance = require("lib.kit.appearance")
 local packages = require("lib.kit.skin_package")
+local skin = require("lib.kit.skin")
 
 local M = {}
 
@@ -27,14 +28,18 @@ local function pill(text, role)
       vertical_alignment = "center", color = tokens.role(role .. "_text") } }
 end
 
--- A bordered set with a header band, as halo's `section.set`.
-local function section(id, title, note, width, body_height, body)
+-- A bordered set with a header band, as halo's `section.set`: the skin's
+-- `section_mark` at its right, `caption` the words it may show.
+local function section(id, title, caption, note, width, body_height, body)
   local head = ui.Row { x = 16, height = 40, gap = 6, align = "center",
     widgets.label { text = title, variant = "caption_heading" } }
   if note then ui.reparent(widgets.label { text = function() return "· " .. note() end, variant = "caption dim" }, head) end
-  return widgets.box { id = id, variant = "card", width = width, height = 40 + body_height,
-    ui.Rect { width = width, height = 40, color = tokens.role("surface_side"), head,
-      ui.Rect { y = 39, width = width, height = 1, color = tokens.role("line") } },
+  local band = ui.Rect { width = width, height = 40, color = tokens.role("surface_side"), head,
+    ui.Rect { y = 39, width = width, height = 1, color = tokens.role("line") } }
+  local mark = skin.find("section_mark")
+  mark = type(mark) == "function" and mark { width = width, height = 39, title = title, caption = caption }
+  if mark then ui.reparent(mark, band) end
+  return widgets.box { id = id, variant = "card", width = width, height = 40 + body_height, band,
     ui.Item { y = 40, width = width, height = body_height, body } }
 end
 
@@ -75,7 +80,7 @@ function M.build(width)
   local cw = math.floor((W - 32 - 16 * (#entries - 1)) / math.max(1, #entries))
   local cards = ui.Row { x = 16, y = 16, gap = 16 }
   for _, e in ipairs(entries) do ui.reparent(card(e, cw), cards) end
-  ui.reparent(section("skins-style", "Style", nil, W, 242, cards), root)
+  ui.reparent(section("skins-style", "Style", "設定", nil, W, 242, cards), root)
 
   local function row(y, label, control)
     return ui.Row { x = 16, y = y, gap = 16, align = "center", height = 34,
@@ -106,7 +111,7 @@ function M.build(width)
     row(18, "Color mode", schemes), row(66, "Accent hue", hues),
     row(114, "Interface zoom", (widgets.spin_button { value = 100, from = 70, to = 200, step = 5, width = 130,
       accessible_name = "Interface zoom" })) }
-  ui.reparent(section("skins-display", "Display", nil, W, 170, display), root)
+  ui.reparent(section("skins-display", "Display", "表示", nil, W, 170, display), root)
 
   local preview = ui.Row { x = 16, y = 16, gap = 10, align = "center",
     widgets.button { id = "skins-primary", label = "Primary", icon = "palette", variant = "suggested" },
@@ -121,8 +126,14 @@ function M.build(width)
     local skin = appearance.get("skin")
     return ("%s · %s · %d°"):format(skin, appearance.scheme(), math.floor(hue:get() + 0.5))
   end
-  ui.reparent(section("skins-preview", "Preview", note, W, 66, preview), root)
+  ui.reparent(section("skins-preview", "Preview", "操作", note, W, 66, preview), root)
   return root, 52 + 282 + 210 + 106 + 22 * 3
+end
+
+--- The header's navigation, as halo's: Hive and Theme, Theme shown.
+function M.nav()
+  return (widgets.inline_view_switcher { id = "skins-nav", item_width = 96, current = 2,
+    items = { { label = "Hive", icon = "grid_view" }, { label = "Theme", icon = "palette" } } })
 end
 
 --- For scripts and tests: the skin, scheme and hue, set at once.

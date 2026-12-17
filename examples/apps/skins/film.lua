@@ -19,8 +19,7 @@ local root = ui.Rect { width = 1440, height = 900, color = tokens.role("surface"
 local body, header
 local function draw_page()
   if body then ui.destroy(body, true) ui.destroy(header, true) end
-  header = w.header_bar { width = 1440, height = 51, title = "skins", controls = false,
-    start = { w.button { label = "Hive", variant = "flat" }, w.button { label = "Theme", variant = "suggested" } } }
+  header = w.header_bar { width = 1440, height = 51, title = "skins", controls = false, start = { page.nav() } }
   body = page.build(1440)
   body.y = 71
   ui.reparent(header, root)
