@@ -222,10 +222,11 @@ function M.make(archetype, widget, spec, extra)
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
   state.width, state.height = 0, 0
-  -- Where a press went down on a press control, for a skin that draws from
-  -- there (-1 for a key's press, or none).
+  -- Where a press went down on a press control, and where the pointer is
+  -- over it, for a skin that draws from there (-1 for a key's press, or
+  -- none).
   local pressable = archetype == "Press"
-  if pressable then state.press_x, state.press_y = -1, -1 end
+  if pressable then state.press_x, state.press_y, state.pointer_x, state.pointer_y = -1, -1, -1, -1 end
   for field, v in pairs(extra.state or {}) do state[field] = v end
   local t = morf.state(state)
   local slots, waiting, builders
@@ -311,7 +312,15 @@ function M.make(archetype, widget, spec, extra)
     focus_policy = POLICY[archetype] or "none",
     drag_axis = axis or nil,
     on_entered = function(...) send("entered") also("on_entered", ...) end,
-    on_exited = function(...) send("exited") also("on_exited", ...) end,
+    on_exited = function(...)
+      if pressable then t.pointer_x, t.pointer_y = -1, -1 end
+      send("exited")
+      also("on_exited", ...)
+    end,
+    on_position_changed = pressable and function(sx, sy, dx, dy, x, y, ...)
+      t.pointer_x, t.pointer_y = x or -1, y or -1
+      also("on_position_changed", sx, sy, dx, dy, x, y, ...)
+    end or nil,
     on_touch_pressed = finger and function(...) finger.touched() also("on_touch_pressed", ...) end or nil,
     on_touch_canceled = finger and function(...) finger.cancel() also("on_touch_canceled", ...) end or nil,
     -- (With the button and the modifiers held: a canvas pans with the
