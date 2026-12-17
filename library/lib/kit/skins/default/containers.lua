@@ -82,8 +82,15 @@ return function(S, theme, draw)
     local orientation = spec.orientation or ((toolbar and "horizontal") or (boxed and "vertical") or nil)
     if not orientation then
       for i, child in ipairs(children) do props[i] = child end
-      if grounded then return ui.Rect(props) end
-      return draw.holds(ui.Item(props), children)
+      if not grounded then return draw.holds(ui.Item(props), children) end
+      -- A card holds what it is given inside its corners, its outline over it.
+      if press.has(spec, "card") then
+        if props.clip == nil then props.clip = true end
+        props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
+          border_width = props.border_width, border_color = props.border_color }
+        props.border_width, props.border_color = nil, nil
+      end
+      return ui.Rect(props)
     end
     local flex = { direction = orientation == "vertical" and "column" or "row",
       gap = (linked or boxed) and 0 or (spec.spacing or (toolbar and 6 or 0)),
