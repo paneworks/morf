@@ -31,9 +31,11 @@ end
 local fallback
 -- The installed kit; else the default one, put in use only when no skin is.
 local function kit()
+  -- Read first: a binding follows every skin put in use.
+  local current = require("lib.kit.skin").current()
   local ok, k = pcall(require, "kit")
   if ok and type(k) == "table" and k.tokens then return k end
-  if require("lib.kit.skin").current() == "" then return require("lib.kit.skins.default").kit end
+  if current == "" then return require("lib.kit.skins.default").kit end
   fallback = fallback or require("lib.kit.skins.default").make { use = false }
   return fallback
 end

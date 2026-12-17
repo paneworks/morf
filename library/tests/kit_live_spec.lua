@@ -36,6 +36,8 @@ local HOST = [==[
   }
   local field, input = w.entry { id = "en", x = 10, y = 200, width = 220, height = 34 }
   ui.reparent(field, root)
+  local plate = ui.Rect { id = "plate", x = 300, y = 300, width = 40, height = 40, color = tokens.role("surface_side") }
+  ui.reparent(plate, root)
   live.surface(root)
   morf.ipc.skin = function(id) appearance.override { skin = id } return skin.current(), live.refused() or "" end
   morf.ipc.look = function(field_name, value) appearance.override { [field_name] = value } end
@@ -43,6 +45,10 @@ local HOST = [==[
   morf.ipc.text = function() return input.text end
   morf.ipc.package = function() return live.active().package.id end
   morf.ipc.ground = function() local c = tokens.role("surface") return tostring(type(c) == "function" and c() or c) end
+  morf.ipc.plate = function()
+    local c = tokens.role("surface_side")
+    return tostring(plate.color), tostring(type(c) == "function" and c() or c)
+  end
   morf.ipc.later = function() ui.reparent(w.button { id = "later", x = 300, y = 10, width = 80, height = 30, label = "Later" }, root) end
 ]==]
 
@@ -225,6 +231,17 @@ test.it("gives a label the face of each skin switched to", function()
   test.ipc("skin", "base")
   test.settle(1000)
   test.eq(test.ipc("face"), before)
+end)
+
+test.it("moves a token binding to each skin switched to", function()
+  load()
+  test.settle(300)
+  for _, id in ipairs { "pixel", "base", "adwaita" } do
+    test.ipc("skin", id)
+    test.settle(4000)
+    local shown, role = test.ipc("plate")
+    test.eq(shown, role, id)
+  end
 end)
 
 test.it("leaves no packages behind", function()
