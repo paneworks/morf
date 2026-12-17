@@ -42,8 +42,9 @@
 -- A toggle group (AdwToggleGroup) takes `toggles` (records from
 -- `widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by
 -- `active` (an index) or `active_name`, told with
--- `on_active_changed(index, name)`; `homogeneous = false` makes each toggle
--- as wide as what it shows, `can_shrink = false` keeps labels whole. A
+-- `on_active_changed(index, name)`. As AdwToggleGroup, each toggle is as
+-- wide as what it shows unless `homogeneous = true` or an `item_width`
+-- says otherwise; `can_shrink = false` keeps labels whole. A
 -- disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
@@ -156,7 +157,10 @@ function M.make(widget, spec)
   for k, v in pairs(DEFAULTS[widget] or {}) do full[k] = v end
   for k, v in pairs(spec or {}) do full[k] = v end
   if full.stack then follow_stack(full) end
-  if widget == "toggle_group" then toggle_names(full) end
+  if widget == "toggle_group" then
+    toggle_names(full)
+    if spec and spec.homogeneous == nil then full.homogeneous = spec.item_width ~= nil end
+  end
   local reveal = full.reveal
   full.reveal = nil
   spec = full

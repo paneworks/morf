@@ -139,13 +139,13 @@ return function(S, theme, draw)
   -- A skin's own linked choices (`tokens.extra.group`): `inset` of the plate,
   -- `trough` "lines" or "soft", `plate` and `ink` (the chosen one's) roles,
   -- `radius`, `round`, `bar` (an accent edge on the plate), `weight`,
-  -- `hairlines` "always".
+  -- `size` (a `theme.size` name, "small" unless given), `hairlines` "always".
   local G = X.group or {}
 
   local function caption(text, s, props)
     props = props or {}
     props.text = text
-    props.font_size = props.font_size or theme.size.small
+    props.font_size = props.font_size or theme.size[G.size or "small"] or theme.size.small
     props.font_weight = props.font_weight or G.weight or 700
     props.color = props.color or function()
       local p = P()
@@ -264,7 +264,12 @@ return function(S, theme, draw)
             elide = spec.can_shrink ~= false and "right" or nil })
         end
         ui.reparent(content, look)
-        if own then s.area.width = function() return math.max(34, (content.layout_width or 0) + 24) end end
+        if own then
+          s.area.width = function()
+            if glyph and label == "" then return 34 end
+            return math.max(24, (content.layout_width or 0) + 16)
+          end
+        end
         return look
       end,
     })
