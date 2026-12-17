@@ -2951,8 +2951,22 @@ round skins laying the ink over the ground as Material's state layer);
 `skins.halo.marks` adds `ticks` or `blocks` on a card
 and the header bar's `header` mark, "rule", "ruler" or "wave". A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
-height }`), laid on its ground. The rest is base's, turned by the extras
-below.
+height }`), laid on its ground; a preferences group's title (with no
+`header_suffix`) asks for a `section_mark` (`{ width, height, title,
+caption }`), laid at its right. `skins.halo.details` draws that mark as
+`section` says ("grip": pixel's dotted grip under a wash; "caption":
+tsugumori's hatch and the group's `caption`, Japanese words, `"目次"` when it
+gives none), and adds `numbered` (view switchers count their views, read
+upwards at each one's left), `decode` (headings flicker in from 8 px
+left as they are drawn and as their words change) and `bloom` (a check
+swells from two thirds past its size as it is checked). With `sprites`,
+`skins.halo.sprites` draws halo's 12 x 12 pixel sprites, at whole pixels,
+for the icons they stand for (`check`, `close`, `add`, `search`,
+`settings`, `lock`, `person`, `folder`, ...). The motion verbs are
+`skins.halo.motion`'s: pixel's `change_skin` wipes the old look down in
+15 steps behind a dither of blocks; material's `appear` opens a menu or a
+popover from 0.87 x 0.72 of itself. The rest is base's, turned by the
+extras below.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
 
 ### Switching skins live
