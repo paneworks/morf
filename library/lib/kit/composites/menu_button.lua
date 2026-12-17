@@ -15,7 +15,7 @@
 -- to the button. Items are a popover menu's (lib.kit.archetypes.popup:
 -- `label`, `icon`, `on_clicked`, `checked`/`on_toggled`, `group`, `id`;
 -- `<id>-item-<index>` otherwise). Other fields: `x`, `y`, `height` (34),
--- `menu_width` (200), `placement` ("bottom-start"), `on_opened`,
+-- `menu_width` (200), `placement` ("bottom"), `on_opened`,
 -- `on_closed(reason)`, `accessible_name`. `menu(spec, anchor)` is the
 -- menu half alone, for a split button.
 local ui = require("morf.ui")
@@ -40,7 +40,7 @@ function M.menu(spec, anchor)
     if menu then return menu end
     menu = popup.make("popover_menu", {
       id = id and (id .. "-menu") or nil, items = spec.items, item_id = spec.item_id, width = MW, padding = 4,
-      placement = spec.placement or "bottom-start",
+      placement = spec.placement or "bottom",
       on_opened = spec.on_opened,
       on_closed = function(reason) open:set(false) if spec.on_closed then spec.on_closed(reason) end end,
     })
