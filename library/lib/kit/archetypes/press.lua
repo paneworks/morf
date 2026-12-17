@@ -21,6 +21,10 @@ local M = {}
 --- dialog it opens comes out of.
 M.last = nil
 
+--- Rows that leave their hover to the list holding them: node → `set(on)`,
+--- which a list that draws one hover for its rows calls with true.
+M.listed = setmetatable({}, { __mode = "k" })
+
 -- What each widget sets unless its spec says otherwise.
 local DEFAULTS = {
   toggle_button = { checkable = true },

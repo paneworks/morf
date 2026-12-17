@@ -16,7 +16,8 @@ local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
-local has = require("lib.kit.archetypes.press").has
+local press = require("lib.kit.archetypes.press")
+local has = press.has
 
 local M = {}
 
@@ -121,10 +122,13 @@ function M.frame(spec, parts)
   for _, extra in ipairs(parts.extra or {}) do children[#children + 1] = extra end
   local node
   if parts.on_clicked then
+    local listed = morf.signal(M.key(spec, "listed"), false)
     node = (control.make("Press", "action_row", { widget = "action_row", id = spec.id, width = W, height = H,
       cursor = "pointer", on_clicked = parts.on_clicked,
+      listed = function() return listed:get() end,
       accessible_name = spec.accessible_name or title },
       { children = children }))
+    press.listed[node] = function(on) listed:set(on == true) end
   else
     local props = { id = spec.id, width = W, height = H, accessible_role = "group",
       accessible_name = title }

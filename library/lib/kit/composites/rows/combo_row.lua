@@ -2,8 +2,8 @@
 -- `selected`, `on_changed(index, item)`, `enable_search` (a search entry
 -- over the list), `label(item)` (the text an item shows, in place of a GTK
 -- expression), `use_subtitle` (the chosen item as the subtitle, the
--- drop-down a chevron alone, a press on the row opening it), `drop_width`,
--- `list_width`. The handle adds `drop`, `selected()`, `selected_item()`
+-- drop-down a chevron alone), `drop_width`,
+-- `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
 -- and `set_selected(index)` to the frame's.
 local rows = require("lib.kit.composites.rows")
 
@@ -35,8 +35,7 @@ return function(spec)
   if spec.use_subtitle then
     s.subtitle = function() return label_of(labels[drop.selected()]) end
   end
-  local node, frame = rows.frame(s, { suffix = drop_node,
-    on_clicked = spec.use_subtitle and function() drop.open() end or nil })
+  local node, frame = rows.frame(s, { suffix = drop_node, on_clicked = function() drop.open() end })
   frame.drop = drop
   frame.selected = function() return drop.selected() end
   frame.selected_item = function() return items[drop.selected()] end

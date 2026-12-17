@@ -141,4 +141,30 @@ return function(_, theme, draw)
     end
     return h
   end
+
+  --- A liquid hover in `o.color` of `o.radius`: a plate that runs to the
+  --- box `o.at()` gives ({x, y, w, h} and a key for the place; nil off
+  --- them all), settles when only the box changes, and fades a moment
+  --- after nothing is under the pointer, so passing between two places is
+  --- one journey.
+  function draw.hover(o)
+    local plate = draw.liquid { radius = o.radius, color = o.color }
+    local node = ui.Item { anchors = { fill = true }, opacity = 0,
+      behavior = { opacity = { duration = theme.reduced and 0 or 150 } }, plate.node }
+    local was, leaving
+    morf.effect("kit.default.hover." .. tostring(node), function()
+      local box, key = o.at()
+      if leaving then leaving:cancel() leaving = nil end
+      if not box then
+        if was ~= nil then
+          leaving = morf.time.timer(80, function() leaving, was = nil, nil node.opacity = 0 end, false)
+        end
+        return
+      end
+      key = key or true
+      if was ~= nil and was ~= key then plate.go(box) else plate.place(box) end
+      node.opacity, was = 1, key
+    end, { owner = node })
+    return node
+  end
 end

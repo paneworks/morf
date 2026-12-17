@@ -185,23 +185,12 @@ return function(S, theme, draw)
   local function hover_plate(spec)
     local liquid = spec.liquid
     if not liquid then return nil end
-    local plate = draw.liquid { radius = R.small,
-      color = function() local p = P() return fade(p.window_fg, p.wash.hover) end }
-    local node = ui.Item { anchors = { fill = true }, opacity = 0,
-      behavior = { opacity = { duration = theme.duration.small or 150 } }, plate.node }
-    local was, leaving
-    morf.effect("kit.default.menu.plate." .. tostring(plate.track), function()
-      local i = liquid.hovered()
-      if leaving then leaving:cancel() leaving = nil end
-      if i == 0 then
-        leaving = morf.time.timer(80, function() leaving, was = nil, nil node.opacity = 0 end, false)
-        return
-      end
-      local box = liquid.box(i)
-      if was then plate.go(box) else plate.place(box) end
-      node.opacity, was = 1, i
-    end, { owner = node })
-    return node
+    return draw.hover { radius = R.small,
+      color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
+      at = function()
+        local i = liquid.hovered()
+        if i ~= 0 then return liquid.box(i), i end
+      end }
   end
   -- The archetype's dim slot would lay a shade over the popup itself; the
   -- layer's own scrim dims what is under it.

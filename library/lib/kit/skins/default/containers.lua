@@ -109,10 +109,28 @@ return function(S, theme, draw)
       else props.height = function() return inner.layout_height or 0 end end
     end
     if boxed and props.clip == nil then props.clip = true end
-    props[1] = inner
+    -- A boxed list's rows that can be activated share one liquid hover
+    -- under them, which runs from row to row with the pointer.
+    local rows = {}
+    for _, child in ipairs(boxed and children or {}) do
+      local set = press.listed[child]
+      if set then set(true) rows[#rows + 1] = child end
+    end
+    if #rows > 0 then
+      props[#props + 1] = draw.hover { radius = 0,
+        color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
+        at = function()
+          for i, row in ipairs(rows) do
+            if row.contains_pointer and row.enabled ~= false then
+              return { row.layout_x or 0, row.layout_y or 0, row.layout_width or 0, row.layout_height or 0 }, i
+            end
+          end
+        end }
+    end
+    props[#props + 1] = inner
     -- A card's outline lies over its rows, whatever ground they paint.
     if props.border_width ~= nil then
-      props[2] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
+      props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
         border_width = props.border_width, border_color = props.border_color }
       props.border_width, props.border_color = nil, nil
     end
