@@ -21,6 +21,24 @@
 --     }
 --     side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
 --     side.collapse(true) ; side.current() ; side.expanded(2)
+--     side.append(section) ; side.insert(section, 2) ; side.remove(section) ; side.remove_all()
+--     side.get_item(3) ; side.get_section(1) ; side.set_filter(fn) ; side.setup_drop_target({ "text" })
+--
+-- `prefix` and `suffix` are nodes before and after the items; a
+-- section's `suffix` ends its heading. `menu_model` (a section's, else
+-- the sidebar's: items, or `function(item)` giving them) is an item's
+-- right-click menu, `on_setup_menu(item)` running as it opens and
+-- `on_setup_menu(nil)` once it closes. `setup_drop_target(keys)` (or
+-- `drop_keys`) takes drops on the items: `on_drop_enter(index, x, y)`,
+-- `on_drop(index, value)` and, with `drop_preload`,
+-- `on_drop_value_loaded(index, value)`; an item with
+-- `drag_motion_activate` is chosen when a drag rests on it. An item may
+-- carry a `prefix` node, an `icon_paintable` (a node, or a builder)
+-- instead of its icon, and `title_lines` / `subtitle_lines` (unset: one,
+-- elided; 0: as many as it takes). Sections from `widgets.sidebar_section`
+-- and items from `widgets.sidebar_item` change in place: `append`,
+-- `prepend`, `insert`, `remove`, `remove_all`, `bind_model`;
+-- `item.get_index()` and `item.get_section_index()` place an item.
 --
 -- Laid out as AdwSidebar: 42 px rows 2 px apart, 6 px in from the sides,
 -- 6 px above the first and 4 below the last; a 16 px icon 14 px in, the
@@ -47,9 +65,17 @@ local tokens = require("lib.kit.tokens")
 
 local function get(v) if type(v) == "function" then return v() end return v end
 
+local serial = 0
+
 return function(spec)
   spec = spec or {}
+  serial = serial + 1
   local id = spec.id
+  -- Items added or taken away (a bump re-gathers); sections, a rebuild.
+  local revision = morf.signal("kit.sidebar.revision." .. serial, 0)
+  local revisions = 0
+  local function bump() revisions = revisions + 1 revision:set(revisions) end
+  local filter, drop_keys = spec.filter, spec.drop_keys
   local W, H = spec.width or 240, spec.height or 340
   -- The height may be a binding (a window's, as it resizes).
   local Hn = function() return get(H) end
@@ -65,12 +91,22 @@ return function(spec)
 
   -- Every item shown, in order across the sections: the archetype's list.
   local flat, index_of, section_of, shown = {}, {}, {}, {}
+  local handle
   local function gather()
     flat, index_of, section_of, shown = {}, {}, {}, {}
     for s_index, section in ipairs(sections) do
       shown[s_index] = {}
-      for _, item in ipairs(section.items or {}) do
-        if get(item.visible) ~= false and (not spec.filter or spec.filter(item) ~= false) then
+      section.sidebar = handle
+      if section.attach then section.attach(bump) end
+      for at, item in ipairs(section.items or {}) do
+        item.section = section
+        item.get_section = function() return item.section end
+        item.get_section_index = function()
+          for i, it in ipairs(item.section and item.section.items or {}) do if it == item then return i end end
+          return 0
+        end
+        item.get_index = function() return index_of[key_of(item)] or 0 end
+        if get(item.visible) ~= false and (not filter or filter(item) ~= false) then
           local list = shown[s_index]
           list[#list + 1] = item
           flat[#flat + 1] = item
@@ -119,6 +155,57 @@ return function(spec)
     if spec.on_collapsed then spec.on_collapsed(on) end
   end
 
+  -- An item's right-click menu: its section's, else the sidebar's.
+  local root
+  local function open_menu(item, at)
+    local model = item.section and item.section.menu_model or spec.menu_model
+    if type(model) == "function" then model = model(item) end
+    if not model then return end
+    if spec.on_setup_menu then spec.on_setup_menu(item) end
+    local items = {}
+    for i, entry in ipairs(model) do
+      local enabled = entry.enabled
+      if type(enabled) == "function" then enabled = enabled(item) end
+      items[i] = { label = entry.label, icon = entry.icon, enabled = enabled,
+        on_clicked = function() if entry.on_clicked then entry.on_clicked(item) end end }
+    end
+    require("lib.kit.archetypes.popup").make("popover_menu", { id = sid("menu"), items = items, width = 220,
+      padding = 6, root = root, on_closed = function() if spec.on_setup_menu then spec.on_setup_menu(nil) end end })
+      .open(at)
+  end
+  -- Drops on an item, and a drag resting on it choosing it.
+  local function drop_target(item, look)
+    local motion = get(item.drag_motion_activate) == true
+    if not drop_keys and not motion then return end
+    local wait
+    ui.reparent(ui.DropArea { anchors = { fill = true }, keys = drop_keys or { "x-morf/none" },
+      on_entered = function(info)
+        local i = index_of[key_of(item)] or 0
+        if motion then
+          wait = morf.time.timer(500, function() wait = nil choose(key_of(item)) end, false)
+        end
+        if info and info.accepted and spec.on_drop_enter then spec.on_drop_enter(i, info.x, info.y) end
+        if info and info.accepted and spec.drop_preload and spec.on_drop_value_loaded and info.read then
+          info:read(info.accepted, function(bytes) spec.on_drop_value_loaded(i, bytes) end)
+        end
+      end,
+      on_exited = function() if wait then wait:stop() wait = nil end end,
+      on_dropped = function(d)
+        local i = index_of[key_of(item)] or 0
+        if not drop_keys or not spec.on_drop then return end
+        local value = d.text or d.uris or d.paths
+        if value ~= nil then spec.on_drop(i, value) return end
+        d:read(drop_keys[1], function(bytes) spec.on_drop(i, bytes) end)
+      end }, look)
+  end
+  -- A title's or subtitle's lines: one, elided, unless `n` says otherwise.
+  local function lines(props, n)
+    if n == nil then props.elide = "right" return props end
+    props.wrap = true
+    if n > 0 then props.max_lines = n end
+    return props
+  end
+
   -- One entry's look: icon, title and subtitle, suffix, badge. The wash
   -- over the skin's plate: 7% hovered, 16% pressed; 3% and 9% more on the
   -- chosen one.
@@ -133,11 +220,25 @@ return function(spec)
           return c:alpha((c.a or 1) * a)
         end, behavior = { color = { duration = 120 } } } }
     local ink = tokens.color("window_fg")
-    local icon = icon_of(item)
-    if icon then
-      ui.reparent(widgets.image { icon = icon, pixel_size = 16, color = ink,
-        anchors = rail and { center_in = true } or { left = true, left_margin = 14, vertical_center = true } }, look)
+    local lead = 14
+    if item.prefix and not rail then
+      local p = type(item.prefix) == "function" and item.prefix() or item.prefix
+      p.anchors = { left = true, left_margin = lead, vertical_center = true }
+      ui.reparent(p, look)
+      lead = lead + (p.width or 16) + 12
     end
+    local icon = icon_of(item)
+    local paint = item.icon_paintable
+    if paint then
+      paint = type(paint) == "function" and paint() or paint
+      paint.width, paint.height = paint.width or 16, paint.height or 16
+      paint.anchors = rail and { center_in = true } or { left = true, left_margin = lead, vertical_center = true }
+      ui.reparent(paint, look)
+    elseif icon then
+      ui.reparent(widgets.image { icon = icon, pixel_size = 16, color = ink,
+        anchors = rail and { center_in = true } or { left = true, left_margin = lead, vertical_center = true } }, look)
+    end
+    if (paint or icon) then lead = lead + 28 end
     local badge = item.badge
     local function has_badge()
       local v = get(badge)
@@ -146,16 +247,21 @@ return function(spec)
     local suffix = not rail and item.suffix and (type(item.suffix) == "function" and item.suffix() or item.suffix) or nil
     local tail = (page_mode and 34 or 14) + (suffix and ((suffix.width or 24) + 12) or 0) + (badge ~= nil and 30 or 0)
     if not rail then
-      local x = icon and 42 or 14
+      local x = lead
       local words = ui.Column { anchors = { left = true, left_margin = x, vertical_center = true }, gap = 0,
-        widgets.label { width = width - x - tail, elide = "right", text = title_of(item),
-          use_underline = item.use_underline, color = ink } }
+        widgets.label(lines({ width = width - x - tail, color = ink,
+          text = item.use_underline and (title_of(item):gsub("_(.)", "%1")) or title_of(item) }, item.title_lines)) }
       if item.subtitle then
-        ui.reparent(widgets.label { width = width - x - tail, elide = "right", text = item.subtitle,
-          variant = "caption", color = tokens.color("window_fg", 0.55) }, words)
+        ui.reparent(widgets.label(lines({ width = width - x - tail, text = item.subtitle,
+          variant = "caption", color = tokens.color("window_fg", 0.55) }, item.subtitle_lines)), words)
       end
       ui.reparent(words, look)
+      local area
+      area = ui.MouseArea { anchors = { fill = true }, accepted_buttons = { "right" },
+        on_pressed = function() open_menu(item, area) end }
+      ui.reparent(area, look)
     end
+    drop_target(item, look)
     if suffix then
       suffix.anchors = { right = true, right_margin = (page_mode and 34 or 14) + (badge ~= nil and 30 or 0),
         vertical_center = true }
@@ -181,16 +287,49 @@ return function(spec)
 
   -- Expanded: a list per section under its heading, separator or fold.
   local column = ui.Column { gap = 0, width = W, ui.Item { width = 1, height = 6 } }
-  local folds, lists = {}, {}
+  local function own(node)
+    if not node then return end
+    node = type(node) == "function" and node() or node
+    ui.reparent(ui.Item { width = W, height = function() return node.layout_height or node.height or 0 end, node }, column)
+  end
+  own(spec.prefix)
+  local parts = ui.Column { gap = 0, width = W }
+  ui.reparent(parts, column)
+  own(spec.suffix)
+  local folds, lists, built_parts = {}, {}, {}
   local function items_of(s_index) local _ = st.shown return shown[s_index] or {} end
   local function first_shown(s_index)
     for i = 1, s_index - 1 do if #items_of(i) > 0 then return false end end
     return true
   end
+  -- A row's height: two more lines of words where an item asks for them.
+  local function row_height(section)
+    local extra = 0
+    local function more(text, n)
+      if n == nil or text == nil then return 0 end
+      if n == 0 then return math.min(3, math.floor(#tostring(text) * 7.5 / math.max(1, W - 80))) end
+      return n - 1
+    end
+    for _, item in ipairs(section.items or {}) do
+      extra = math.max(extra, more(title_of(item), item.title_lines) + more(item.subtitle, item.subtitle_lines))
+    end
+    return ROW + extra * 17
+  end
+  -- Nodes the caller owns leave before a rebuild tears the old parts down.
+  local stash = ui.Item { visible = false }
+  local function keep(node) if node and type(node) ~= "function" then ui.reparent(node, stash) end end
+  local function build()
+  for _, section in ipairs(sections) do
+    keep(section.suffix)
+    for _, item in ipairs(section.items or {}) do keep(item.prefix) keep(item.suffix) keep(item.icon_paintable) end
+  end
+  for _, node in ipairs(built_parts) do ui.destroy(node, true) end
+  built_parts, folds, lists = {}, {}, {}
   for s_index, section in ipairs(sections) do
+    local RH = row_height(section)
     local function items() return items_of(s_index) end
     local list = selection.make("sidebar_list", { id = sid("list-" .. s_index), accessible_name = section.title,
-      x = 6, items = items, item_width = W - 12, item_height = ROW, gap = 2, orientation = "vertical",
+      x = 6, items = items, item_width = W - 12, item_height = RH, gap = 2, orientation = "vertical",
       item_id = function(_, item) return sid("item-" .. key_of(item)) end, plate = true,
       current = function()
         for i, item in ipairs(items()) do if key_of(item) == st.current then return i end end
@@ -201,31 +340,42 @@ return function(spec)
       delegate = function(_, item, s) return entry(item, s, false) end })
     lists[s_index] = list
     local function any() return #items() > 0 end
-    local holder = ui.Item { width = W, height = function() return #items() * (ROW + 2) end, list }
+    local holder = ui.Item { width = W, height = function() return #items() * (RH + 2) end, list }
     local titled = (section.title or "") ~= ""
     if titled and section.collapsible then
       local fold, t = widgets.expander { id = sid("section-" .. s_index), title = section.title,
         width = W, header_height = HEAD, expanded = section.expanded ~= false, content = holder,
         on_toggled = section.on_toggled, visible = any }
       folds[s_index] = t
-      ui.reparent(fold, column)
+      built_parts[#built_parts + 1] = fold
+      ui.reparent(fold, parts)
     else
       folds[s_index] = { expanded = true }
       local part = ui.Column { id = sid("section-" .. s_index), gap = 0, width = W, visible = any }
       if titled then
         local top = function() return first_shown(s_index) and 0 or 12 end
-        ui.reparent(ui.Item { width = W, height = function() return top() + 29 end,
-          widgets.label { x = 12, y = top, width = W - 24, elide = "right", text = section.title, variant = "heading",
-            accessible_role = "heading", color = tokens.color("window_fg") } }, part)
+        local tail = section.suffix and ((section.suffix.width or 24) + 8) or 0
+        local head = ui.Item { width = W, height = function() return top() + 29 end,
+          widgets.label { x = 12, y = top, width = W - 24 - tail, elide = "right", text = section.title, variant = "heading",
+            accessible_role = "heading", color = tokens.color("window_fg") } }
+        if section.suffix then
+          section.suffix.anchors = { right = true, right_margin = 12 }
+          section.suffix.y = function() return top() - 4 end
+          ui.reparent(section.suffix, head)
+        end
+        ui.reparent(head, part)
       elseif s_index > 1 then
         ui.reparent(ui.Item { width = W, height = function() return first_shown(s_index) and 0 or 13 end,
           visible = function() return not first_shown(s_index) end,
           ui.Rect { x = 6, y = 6, width = W - 12, height = 1, color = tokens.color("window_fg", 0.15) } }, part)
       end
       ui.reparent(holder, part)
-      ui.reparent(part, column)
+      built_parts[#built_parts + 1] = part
+      ui.reparent(part, parts)
     end
   end
+  end
+  build()
   ui.reparent(ui.Item { width = 1, height = 2 }, column)
   if spec.placeholder then
     local hold = spec.placeholder
@@ -275,7 +425,7 @@ return function(spec)
       return true
     end
   end
-  local root = ui.Item { id = id, height = H, clip = true, anchor,
+  root = ui.Item { id = id, height = H, clip = true, anchor, stash,
     shortcuts = { Down = walk("Down"), Up = walk("Up"), Home = walk("Home"), End = walk("End") },
     width = function() return st.collapsed and RAIL or W end,
     behavior = { width = { duration = 220, easing = "out_cubic" } },
@@ -302,6 +452,7 @@ return function(spec)
   -- Shown again when an item's `visible` or `enabled`, or what the filter
   -- reads, changes.
   morf.effect("kit.sidebar.shown." .. tostring(root), function()
+    revision:get()
     gather()
     local recs = records()
     side.configure("items", recs)
@@ -310,7 +461,9 @@ return function(spec)
     st.shown = shown_count
     side.configure("selected", index_of[current_key] or 0)
   end, { owner = root })
-  local handle = { node = root, t = side.t }
+  handle = handle or {}
+  handle.node, handle.t = root, side.t
+  for _, section in ipairs(sections) do section.sidebar = handle end
   function handle.select(key) choose(tostring(key)) end
   function handle.select_index(i) local item = flat[i] if item then choose(key_of(item)) end end
   function handle.selected() return index_of[st.current] or 0 end
@@ -321,5 +474,41 @@ return function(spec)
   function handle.collapse(on) collapse(on) end
   function handle.collapsed() return st.collapsed end
   function handle.expanded(index) return folds[index] and folds[index].expanded or false end
+  -- AdwSidebar's sections and items, changed in place.
+  local function restructure() build() bump() end
+  function handle.insert(section, position)
+    local n = #sections
+    position = (position == nil or position < 1 or position > n + 1) and n + 1 or position
+    table.insert(sections, position, section)
+    section.sidebar = handle
+    restructure()
+  end
+  function handle.append(section) handle.insert(section) end
+  function handle.prepend(section) handle.insert(section, 1) end
+  function handle.remove(section)
+    for i, s in ipairs(sections) do
+      if s == section then
+        keep(section.suffix)
+        for _, item in ipairs(section.items or {}) do keep(item.prefix) keep(item.suffix) keep(item.icon_paintable) end
+        table.remove(sections, i)
+        section.sidebar = nil
+        break
+      end
+    end
+    restructure()
+  end
+  function handle.remove_all() for i = #sections, 1, -1 do sections[i].sidebar = nil sections[i] = nil end restructure() end
+  function handle.get_section(i) return sections[i] end
+  function handle.get_sections() return sections end
+  function handle.get_item(i) return flat[i] end
+  handle.get_items = handle.items
+  handle.get_selected = handle.selected
+  handle.set_selected = handle.select_index
+  handle.get_selected_item = handle.selected_item
+  function handle.set_filter(fn) filter = fn bump() end
+  function handle.get_filter() return filter end
+  function handle.setup_drop_target(keys) drop_keys = keys build() bump() end
+  function handle.get_mode() return spec.mode or "sidebar" end
+  handle.relayout = restructure
   return root, handle
 end

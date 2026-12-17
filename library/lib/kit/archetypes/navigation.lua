@@ -48,12 +48,26 @@ function M.stack_pages(stack)
   function model.get_item(i) return list()[i] end
   function model.is_selected(i) local p = list()[i] return p ~= nil and p.name == stack.t.current end
   function model.select_item(i) local p = list()[i] if p then stack.go(p.name) end return p ~= nil end
+  --- GtkSectionModel: the first and one-past-last positions of the
+  --- section `i` is in; a page with `starts_section` opens one.
+  function model.get_section(i)
+    local pages = list()
+    local first, last = 1, #pages + 1
+    for j = 1, #pages do
+      if pages[j].starts_section then
+        if j <= i then first = j elseif j < last then last = j break end
+      end
+    end
+    return first, last
+  end
+  model.selected_page = function() for _, p in ipairs(list()) do if p.name == stack.t.current then return p end end end
   return model
 end
 
 --- AdwNavigationPage and AdwViewStackPage: a page's `child` (a builder or
 --- a node) with its `title`, `can_pop` and, in a view stack, `icon_name`,
---- `badge_number`, `needs_attention`, `visible` and `use_underline`.
+--- `badge_number`, `needs_attention`, `visible`, `use_underline`,
+--- `starts_section` and `section_title`.
 function M.page(spec) return setmetatable(spec or {}, PAGE) end
 
 local function get(v) if type(v) == "function" then return v() end return v end
@@ -263,12 +277,16 @@ function M.make(widget, spec)
     })
   end
   local handle = { node = root, t = t }
+  local pages_rev = morf.signal("kit.navigation.pages." .. tostring(area), 0)
+  local page_changes = 0
+  local function pages_changed() page_changes = page_changes + 1 pages_rev:set(page_changes) end
   local function record(name)
     if not name or name == "" or not builders[name] then return nil end
     local i = info[name]
     return { tag = name, name = name, title = get(i.title) or name, can_pop = i.can_pop ~= false,
       icon_name = get(i.icon_name), badge_number = get(i.badge_number), needs_attention = get(i.needs_attention),
-      visible = get(i.visible) ~= false, use_underline = i.use_underline == true }
+      visible = get(i.visible) ~= false, use_underline = i.use_underline == true,
+      starts_section = get(i.starts_section) == true, section_title = get(i.section_title) }
   end
   local function tag_of(page) return type(page) == "table" and page.tag or page end
   function handle.push(name) ctl.send("push", tag_of(name)) end
@@ -292,11 +310,49 @@ function M.make(widget, spec)
     return out
   end
   function handle.pages()
+    pages_rev:get()
     local out = {}
     for _, name in ipairs(full.pages) do out[#out + 1] = record(name) end
     return out
   end
   function handle.go(name) ctl.send("go", tag_of(name)) end
+  --- Adds a page after the stack was made: `child` a builder, a node or a
+  --- `navigation.page`, under `name` (the page's tag by default).
+  function handle.add(child, name, title, icon_name)
+    local p = getmetatable(child) == PAGE and child or M.page { child = child, title = title, icon_name = icon_name }
+    name = name or p.tag or p.name or ("page" .. (#full.pages + 1))
+    builders[name], info[name] = p.child, p
+    records[name] = { title = get(p.title) or name, can_pop = p.can_pop ~= false, visible = get(p.visible) ~= false }
+    local known = false
+    for _, n in ipairs(full.pages) do if n == name then known = true end end
+    if not known then full.pages[#full.pages + 1] = name end
+    ctl.configure("records", records)
+    ctl.configure("pages", full.pages)
+    pages_changed()
+    return record(name)
+  end
+  function handle.add_named(child, name) return handle.add(child, name) end
+  function handle.add_titled(child, name, title) return handle.add(child, name, title) end
+  function handle.add_titled_with_icon(child, name, title, icon_name) return handle.add(child, name, title, icon_name) end
+  --- Takes a page out; the one shown gives way to the first left.
+  function handle.remove(name)
+    name = tag_of(name)
+    if not builders[name] then return false end
+    for i, n in ipairs(full.pages) do if n == name then table.remove(full.pages, i) break end end
+    if t.current == name and full.pages[1] and full.mode ~= "stack" then ctl.send("go", full.pages[1]) end
+    builders[name], info[name], records[name] = nil, nil, nil
+    if built[name] then
+      if shown == built[name] then shown, shown_name = nil, nil end
+      ui.destroy(built[name], true)
+      built[name] = nil
+    end
+    ctl.configure("records", records)
+    ctl.configure("pages", full.pages)
+    pages_changed()
+    return true
+  end
+  function handle.get_child_by_name(name) return builders[name] and page(name) or nil end
+  handle.get_page = handle.find_page
   function handle.visible_page_tag() return t.current end
   function handle.visible_child() return built[t.current] end
   handle.visible_child_name = handle.visible_page_tag

@@ -90,11 +90,12 @@ function M.tab_view(spec)
   serial = serial + 1
   local revision = morf.signal("kit.tabs.revision." .. serial, 0)
   -- The order as last seen, so a page gone or moved can say where it was.
-  local seen, order_now = {}, nil
+  local seen, order_now, revisions = {}, nil, 0
   local function touch()
     seen = {}
     if order_now then for i, key in ipairs(order_now()) do seen[i] = key end end
-    revision:set(revision:get() + 1)
+    revisions = revisions + 1
+    revision:set(revisions)
   end
   local function seen_at(key) for i, k in ipairs(seen) do if k == key then return i end end end
   local records, builders = {}, {}

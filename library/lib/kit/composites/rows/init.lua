@@ -55,7 +55,7 @@ end
 local function lines(props, n)
   if n == nil then props.elide = "right" return props end
   props.wrap = true
-  if n > 0 then props.max_lines, props.elide = n, "right" end
+  if n > 0 then props.max_lines = n end
   return props
 end
 

@@ -23,7 +23,12 @@ local MAKE = {
   Press = function(widget, spec) return archetype("press").make(widget, spec) end,
   Range = function(widget, spec) return archetype("range").make(widget, spec) end,
   Plane = function(widget, spec) return archetype("plane").make(widget, spec) end,
-  Selection = function(widget, spec) return archetype("selection").make(widget, spec) end,
+  Selection = function(widget, spec)
+    if widget == "view_switcher_sidebar" and spec and spec.stack then
+      return require("lib.kit.composites.view_switcher_sidebar")(spec)
+    end
+    return archetype("selection").make(widget, spec)
+  end,
   Popup = function(widget, spec)
     if widget == "alert_dialog" and spec and spec.responses then return archetype("dialog").alert_dialog(spec) end
     if widget == "bottom_sheet" and spec and spec.sheet then return archetype("dialog").bottom_sheet(spec) end
@@ -110,9 +115,54 @@ function M.sidebar_item(spec)
   item.icon = item.icon or item.icon_name
   return item
 end
+--- AdwSidebarSection: `title`, `items`, `suffix`, `menu_model`; its
+--- items change in place (`append`, `prepend`, `insert`, `remove`,
+--- `remove_all`, `bind_model(list, create)`), and the sidebar it is in
+--- shows them.
 function M.sidebar_section(spec)
   local section = {}
   for k, v in pairs(spec or {}) do section[k] = v end
+  section.items = section.items or {}
+  local changed
+  function section.attach(bump) changed = bump end
+  local function touch() if changed then changed() end end
+  local function bound() assert(not section.model, "sidebar_section: a model is bound") end
+  function section.insert(item, position)
+    bound()
+    local n = #section.items
+    position = (position == nil or position < 1 or position > n + 1) and n + 1 or position
+    table.insert(section.items, position, item)
+    touch()
+  end
+  function section.append(item) section.insert(item) end
+  function section.prepend(item) section.insert(item, 1) end
+  function section.remove(item)
+    bound()
+    for i, it in ipairs(section.items) do if it == item then table.remove(section.items, i) break end end
+    touch()
+  end
+  function section.remove_all() bound() section.items = {} touch() end
+  function section.get_item(i) return section.items[i] end
+  function section.get_items() return section.items end
+  function section.get_sidebar() return section.sidebar end
+  --- Items made from `list` (a table, or a function read as a binding) by
+  --- `create(entry)`, again whenever the list changes; nil unbinds.
+  function section.bind_model(list, create)
+    section.model = list
+    if list == nil then return end
+    morf.effect("kit.sidebar.section." .. tostring(section), function()
+      local entries = type(list) == "function" and list() or list
+      local items = {}
+      for i, e in ipairs(entries or {}) do items[i] = create and create(e) or e end
+      section.items = items
+      touch()
+    end)
+  end
+  if spec and spec.model then
+    local list = spec.model
+    section.model = nil
+    section.bind_model(list, spec.create)
+  end
   return section
 end
 M.sidebar_modes = { "sidebar", "page" }
