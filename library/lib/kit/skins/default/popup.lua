@@ -223,9 +223,31 @@ return function(S, theme, draw)
   function LOOK.alert_dialog(t, spec) return dialog(t, spec, ALERT) end
   LOOK.preferences_dialog, LOOK.shortcuts_dialog = dialog, dialog
 
-  -- AdwBottomSheet: flush with the bottom, a drag handle at its top.
-  function LOOK.bottom_sheet()
-    return { background = ground { corners = { R.window, R.window, 0, 0 }, depth = 2 }, content = handle() }
+  -- AdwBottomSheet: flush with the bottom, a drag handle at its top. Its
+  -- ground is one field with a strip under the root's foot: rising, the
+  -- seam is wide and the sheet flares into the edge as it leaves it; up,
+  -- the seam and the strip are gone.
+  function LOOK.bottom_sheet(t, spec)
+    if not spec.root then
+      return { background = ground { corners = { R.window, R.window, 0, 0 }, depth = 2 }, content = handle() }
+    end
+    local body = ui.Item { anchors = { fill = true } }
+    local lower = ui.Item { anchors = { left = true, right = true, bottom = true },
+      height = function() return (t.height or 0) / 2 end }
+    local floor = ui.Item { anchors = { left = true, right = true, bottom = true, bottom_margin = -14 }, height = 12,
+      accessible_hidden = true }
+    ui.reparent(floor, spec.root)
+    local up = function() return t.open or theme.reduced end
+    local settle = theme.reduced and { duration = 0 } or { duration = 400, easing = "in_out_quad" }
+    local field = ui.Sdf(shadow({ anchors = { fill = true, margins = -96 }, fill_color = raised,
+      stroke_color = hairline, stroke_width = edge,
+      blend = function() return up() and 0 or 56 end, behavior = { blend = settle },
+      ui.SdfShape { shape = "box", track = body, radius = R.window },
+      ui.SdfShape { shape = "box", track = lower },
+      ui.SdfShape { shape = "box", track = floor, operation = "smooth_union",
+        opacity = function() return up() and 0 or 1 end, behavior = { opacity = settle } } }, 2))
+    return { background = ui.Item { anchors = { fill = true },
+      on_destroyed = function() ui.destroy(floor, true) end, body, lower, field }, content = handle() }
   end
 
   -- AdwToast: words alone on the dark pill, which rises out of the
