@@ -16,11 +16,6 @@ local window_root
 --- Hands the pages the node their dialogs and toasts cover.
 function M.overlay(root) window_root = root end
 
--- The page's opening: the icon, the title and the words the demo has.
-local function intro(width, icon, title, description)
-  return widgets.status_page { width = width, height = 250, icon_name = icon, title = title, description = description }
-end
-
 -- A row of nodes that wraps, centred lines apart.
 local function flow(width, list, gap)
   local f = ui.Flex { direction = "row", wrap = true, gap = gap or 12, width = width, justify = "center" }
@@ -34,14 +29,23 @@ local function captioned(text, node, width)
     widgets.label { text = text, variant = "heading", width = width, horizontal_alignment = "center" }, node }
 end
 
--- A scrolled page of `groups` (nodes, or group specs) under its opening.
+-- A page as the demo has it: a status page with the widget's icon, name
+-- and purpose over `groups` (nodes, or group specs), 24 px apart.
 local function page(key, icon, title, description, groups)
   return function(width, height)
-    local col = math.max(1, math.min(600, width - 24))
-    local list = { intro(col, icon, title, description) }
-    for _, g in ipairs(groups(col)) do list[#list + 1] = g end
+    local col = math.max(1, math.min(400, width - 24))
+    local list = { gap = 24, width = col }
+    for _, g in ipairs(groups(col)) do
+      if type(g) == "table" and g.kind == nil and (g.rows or g.title) then
+        local s = { width = col }
+        for k, v in pairs(g) do s[k] = v end
+        g = composites.preferences_group(s)
+      end
+      list[#list + 1] = g
+    end
     return ui.Item { id = "gallery-" .. key, width = width, height = height,
-      (composites.preferences_page { width = width, height = height, groups = list }) }
+      widgets.status_page { width = width, height = height, icon_name = icon, title = title,
+        description = description, ui.Column(list) } }
   end
 end
 
@@ -56,9 +60,9 @@ end
 
 local welcome = function(width, height)
   return ui.Item { id = "gallery-welcome", width = width, height = height,
-    widgets.status_page { anchors = { center_in = true }, width = math.min(width, 560), height = 360,
-      icon_name = "waving_hand", title = "Welcome to the Adwaita gallery",
-      description = "A tour of the libadwaita widgets in morf's widget kit, page for page after the Adwaita Demo." } }
+    widgets.status_page { width = width, height = height,
+      icon_name = "waving_hand", title = "Welcome to Adwaita Gallery",
+      description = "This is a tour of the features the widget kit has to offer" } }
 end
 
 local navigation_view = page("navigation_view", "arrow_forward", "Navigation View",
@@ -148,7 +152,7 @@ local toasts_page = page("toasts", "notifications", "Toasts", "Small messages, s
   return { holder }
 end)
 
-local banners = page("banners", "campaign", "Banners", "A bar with contextual information.", function(w)
+local banners = page("banners", "campaign", "Banner", "A bar with contextual information.", function(w)
   local shown = morf.signal("gallery.banner", true)
   local banner = composites.banner { id = "gallery-banner", width = w, title = "Metered connection — updates paused",
     button_label = "Network settings", button_style = "suggested", revealed = function() return shown:get() end }
@@ -165,30 +169,52 @@ local carousel = page("carousel", "view_carousel", "Carousel", "A widget for pag
   return { captioned("Dots", node, w), captioned("Lines", lines, w) }
 end)
 
-local lists = page("lists", "list", "Lists", "Rows and groups of preferences.", function()
-  local group = function(spec) return spec end
+-- The demo's boxed lists, row for row.
+local lists = page("lists", "list", "Boxed Lists", "Rows for the boxed list pattern", function()
+  local function radio(on)
+    return widgets.check_button { group = "gallery-lists-radio", checked = on, width = 24, height = 24,
+      accessible_name = "Prefix" }
+  end
+  local function flat_icon(icon, name)
+    return widgets.button { icon = icon, variant = "flat circular", width = 34, height = 34, accessible_name = name }
+  end
   return {
-    group { title = "Rows", rows = {
-      { kind = "action_row", id = "gallery-row-action", title = "Action row", subtitle = "With a subtitle", icon = "info" },
-      { kind = "action_row", title = "Property row", subtitle = "Its value, under the title", variant = "property" },
-      { kind = "switch_row", id = "gallery-row-switch", title = "Switch row", active = true },
-      { kind = "combo_row", title = "Combo row", items = { "Fish", "Fowl", "Fruit" }, selected = 1 },
-      { kind = "spin_row", title = "Spin row", value = 50, from = 0, to = 100, step = 5 },
-    } },
-    group { title = "Entries", rows = {
-      { kind = "entry_row", title = "Entry row", text = "Some text" },
-      { kind = "entry_row", title = "With an apply button", show_apply_button = true },
-      { kind = "password_entry_row", title = "Password entry row", text = "hunter2" },
-    } },
-    group { title = "Expanders", rows = {
-      { kind = "expander_row", title = "Expander row", subtitle = "With rows inside", expanded = true,
-        rows = { { kind = "action_row", title = "Nested row" }, { kind = "switch_row", title = "Nested switch" } } },
-      { kind = "expander_row", title = "With an enable switch", show_enable_switch = true,
-        rows = { { kind = "action_row", title = "Enabled with the switch" } } },
-    } },
-    group { rows = { { kind = "button_row", title = "Button row", start_icon = "add" } } },
-    group { rows = { { kind = "button_row", title = "Suggested", variant = "suggested" } } },
-    group { rows = { { kind = "button_row", title = "Destructive", variant = "destructive" } } },
+    { rows = {
+      { kind = "action_row", id = "gallery-row-action", title = "Rows Have a Title", subtitle = "They also have a subtitle" },
+      { kind = "action_row", title = "Rows Can Have Suffix Widgets",
+        suffix = widgets.button { label = "Action", width = 70, height = 34 } } } },
+    { rows = {
+      { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(true) },
+      { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(false) } } },
+    { title = "Entry Rows", separate_rows = true, rows = {
+      { kind = "entry_row", title = "Entry Row" },
+      { kind = "entry_row", title = "Entry With Confirmation", show_apply_button = true },
+      { kind = "entry_row", title = "Entry With Suffix", suffix = flat_icon("content_copy", "Copy") },
+      { kind = "password_entry_row", title = "Password Entry" } } },
+    { title = "Spin Rows", rows = {
+      { kind = "spin_row", title = "Spin Row", value = 50, from = 0, to = 100, step = 1 } } },
+    { title = "Switch Rows", rows = {
+      { kind = "switch_row", id = "gallery-row-switch", title = "Switch Row" } } },
+    { title = "Combo Rows", rows = {
+      { kind = "combo_row", title = "Combo Row", items = { "Foo", "Bar", "Baz" }, selected = 1 },
+      { kind = "combo_row", title = "Enumeration Combo Row", subtitle = "This combo row was created from an enumeration",
+        items = { "None", "Start", "End", "Center" }, selected = 1 } } },
+    { title = "Expander Rows", rows = {
+      { kind = "expander_row", title = "Expander Row", rows = { { kind = "action_row", title = "Nested Row" } } },
+      { kind = "expander_row", title = "Expander Row With an Action", suffix = flat_icon("content_copy", "Copy"),
+        rows = { { kind = "action_row", title = "Nested Row" } } },
+      { kind = "expander_row", title = "Toggleable Expander Row", show_enable_switch = true,
+        rows = { { kind = "action_row", title = "Nested Row" } } } } },
+    { title = "Property Rows", rows = {
+      { kind = "action_row", title = "Property Row", subtitle = "Value", variant = "property" } } },
+    { title = "Groups With Suffix", header_suffix = widgets.button { variant = "flat", height = 34, width = 92,
+      child = widgets.button_content { icon_name = "add", label = "Suffix" } }, rows = {
+      { kind = "action_row", title = "Groups Can Have a Header Suffix" } } },
+    { title = "Button Rows", separate_rows = true, rows = {
+      { kind = "button_row", title = "Add Input Source", start_icon_name = "add" },
+      { kind = "button_row", title = "Add Calendar", end_icon_name = "chevron_right" },
+      { kind = "button_row", title = "Delete Event", variant = "destructive" },
+      { kind = "button_row", title = "Search", variant = "suggested" } } },
   }
 end)
 
@@ -325,7 +351,7 @@ local wrap_box = page("wrap_box", "wrap_text", "Wrap Box", "Children in lines th
   return { (widgets.wrap_box(tags)) }
 end)
 
-local styles = page("styles", "palette", "Styles", "The stylesheet's type, colours and surfaces.", function(w)
+local styles = page("styles", "palette", "Style Classes", "The stylesheet's type, colours and surfaces.", function(w)
   local type_rows = { variant = "boxed_list", width = w }
   for _, class in ipairs { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption_heading", "caption",
     "monospace" } do
@@ -354,12 +380,21 @@ local styles = page("styles", "palette", "Styles", "The stylesheet's type, colou
   }
 end)
 
-local dialogs = page("dialogs", "chat", "Dialogs", "Adaptive dialogs, alerts and sheets.", function(w)
-  local alert = widgets.alert_dialog { id = "gallery-alert", root = window_root, heading = "Save changes?",
+-- A pill under a page's status page that opens what the page shows.
+local function run(id, label, fn)
+  return widgets.button { id = id, label = label, variant = "pill", width = 200, height = 44, on_clicked = fn }
+end
+
+local alert_dialog = page("alert_dialog", "chat_info", "Alert Dialog", "Adaptive alert dialog", function(w)
+  local alert = widgets.alert_dialog { id = "gallery-alert", root = window_root, heading = "Save Changes?",
     body = "Open document contains unsaved changes. Changes which are not saved will be permanently lost.",
-    responses = { { id = "cancel", label = "Cancel" }, { id = "discard", label = "Discard", appearance = "destructive" },
-      { id = "save", label = "Save", appearance = "suggested" } },
+    responses = { { id = "cancel", label = "_Cancel" }, { id = "discard", label = "_Discard", appearance = "destructive" },
+      { id = "save", label = "_Save", appearance = "suggested" } },
     default_response = "save", close_response = "cancel" }
+  return { flow(w, { run("gallery-open-alert", "Alert Dialog", function() alert.open() end) }) }
+end)
+
+local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, preferences and shortcuts.", function(w)
   local dialog = widgets.dialog { id = "gallery-dialog", root = window_root, title = "Dialog", width = 360,
     body = "A dialog floats over the window, or rises from the bottom as a sheet when the window is narrow.",
     buttons = { { label = "Close" } } }
@@ -376,19 +411,10 @@ local dialogs = page("dialogs", "chat", "Dialogs", "Adaptive dialogs, alerts and
         { keys = "Ctrl+?", description = "Keyboard shortcuts" } } },
       { title = "Tabs", shortcuts = { { keys = "Ctrl+T", description = "New tab" },
         { keys = "Ctrl+W", description = "Close tab" } } } } }
-  local sheet = widgets.bottom_sheet { id = "gallery-sheet", root = window_root, width = 420, height = 200,
-    content = ui.Item { width = 420, height = 180, z = 1,
-      widgets.label { text = "A sheet from the bottom.", anchors = { center_in = true } } } }
-  local function open(id, label, fn)
-    return widgets.button { id = id, label = label, width = 200, on_clicked = fn }
-  end
-  return { flow(w, {
-    open("gallery-open-alert", "Alert Dialog", function() alert.open() end),
-    open("gallery-open-dialog", "Dialog", function() dialog.open() end),
-    open("gallery-open-preferences", "Preferences Dialog", function() prefs.open() end),
-    open("gallery-open-shortcuts", "Shortcuts Dialog", function() keys.open() end),
-    open("gallery-open-sheet", "Bottom Sheet", function() sheet.open() end),
-  }) }
+  return { ui.Column { gap = 12, align = "center", width = w,
+    run("gallery-open-dialog", "Dialog", function() dialog.open() end),
+    run("gallery-open-preferences", "Preferences Dialog", function() prefs.open() end),
+    run("gallery-open-shortcuts", "Shortcuts Dialog", function() keys.open() end) } }
 end)
 
 local about = page("about", "info", "About Dialog", "A dialog showing information about the application.",
@@ -398,29 +424,150 @@ local about = page("about", "info", "About Dialog", "A dialog showing informatio
     comments = "A tour of the libadwaita widgets in morf's widget kit.",
     developers = { "The morf authors" }, designers = { "GNOME Design Team" }, license_type = "mit_x11",
     copyright = "© 2026 The morf authors" }
-  return { flow(w, { widgets.button { id = "gallery-open-about", label = "About Dialog", variant = "pill",
-    width = 200, height = 44, on_clicked = function() dialog.open() end } }) }
+  return { flow(w, { run("gallery-open-about", "About Dialog", function() dialog.open() end) }) }
 end)
 
+-- AdwBottomSheet: the page is the sheet's content, the bar at its foot
+-- pulls the sheet up.
+local bottom_sheet = function(width, height)
+  local H = math.max(240, math.floor(height))
+  local bar = ui.Item { width = width, height = 46,
+    ui.Rect { anchors = { fill = true }, color = tokens.color("window_bg") },
+    ui.Rect { width = width, height = 1, color = tokens.color("window_fg", 0.12) },
+    widgets.label { text = "Pull Up Here", anchors = { center_in = true } } }
+  local sheet = widgets.status_page { width = width, height = math.floor(H * 0.6) - 36, icon_name = "bottom_panel_open",
+    title = "Bottom Sheet", description = "Drag it down, press outside it or Escape to close it.", variant = "compact" }
+  local node = widgets.bottom_sheet { id = "gallery-bottom-sheet", width = width, height = H, sheet = sheet,
+    bottom_bar = bar, bottom_bar_height = 46,
+    content = widgets.status_page { width = width, height = H - 46, icon_name = "bottom_panel_open",
+      title = "Bottom Sheet", description = "A bottom sheet with an optional bottom bar" } }
+  return ui.Item { id = "gallery-bottom_sheet", width = width, height = H, node }
+end
+
+-- AdwMultiLayoutView: the same two children in a row when wide and a
+-- column when narrow, by the toggle or the card's width.
+local multi_layout_view = page("multi_layout_view", "dashboard", "Multi-Layout View",
+  "A widget for switching between different layouts", function(w)
+  local adaptive = require("lib.kit.archetypes.adaptive")
+  local which = morf.signal("gallery.mlv", "wide")
+  local function pane(text, color)
+    return ui.Rect { radius = 9, color = tokens.color(color, 0.18), border_width = 1,
+      border_color = tokens.color(color, 0.5), widgets.label { text = text, variant = "heading", anchors = { center_in = true } } }
+  end
+  local view, mlv = adaptive.multi_layout_view { id = "gallery-mlv", width = w - 24, height = 220,
+    layouts = {
+      adaptive.layout("wide", function(slot)
+        return ui.Row { gap = 12, slot("list", { width = 140, height = 220, fill = true }),
+          slot("detail", { width = w - 176, height = 220, fill = true }) }
+      end),
+      adaptive.layout("narrow", function(slot)
+        return ui.Column { gap = 12, slot("detail", { width = w - 24, height = 136, fill = true }),
+          slot("list", { width = w - 24, height = 72, fill = true }) }
+      end) },
+    children = { list = pane("Sidebar", "accent_bg"), detail = pane("Content", "success_bg") },
+    layout_name = which:get() }
+  morf.effect("gallery.mlv", function() mlv.layout_name = which:get() end, { owner = view })
+  view.x, view.y = 12, 12
+  return {
+    flow(w, { (widgets.toggle_group { id = "gallery-mlv-layout", toggles = {
+      widgets.toggle { name = "wide", label = "Wide" }, widgets.toggle { name = "narrow", label = "Narrow" } },
+      active_name = function() return which:get() end, on_active_changed = function(_, name) which:set(name) end,
+      item_width = 100 }) }),
+    widgets.box { variant = "card", width = w, height = 244, view },
+  }
+end)
+
+-- AdwTimedAnimation and AdwSpringAnimation moving a ball across, as the
+-- demo's page does.
+local animations = function(width, height)
+  local animation = require("lib.kit.animation")
+  local col = math.max(1, math.min(400, width - 24))
+  local cfg = morf.state { kind = "timed", easing = 7, duration = 500, repeats = 1, reverse = false,
+    alternate = false, damping = 1, mass = 1, stiffness = 100, clamp = false }
+  local p = morf.signal("gallery.anim.p", 0)
+  local ball = ui.Rect { width = 24, height = 24, radius = 12, color = tokens.color("success_bg"), y = 0,
+    x = function() return math.floor(p:get() * (col - 24)) end }
+  local running
+  local easings = animation.easings
+  local function make()
+    if running then running.reset() end
+    local target = animation.callback_target(function(v) p:set(v) end)
+    if cfg.kind == "timed" then
+      running = animation.timed { target = target, value_from = 0, value_to = 1, duration = cfg.duration,
+        easing = easings[cfg.easing], repeat_count = cfg.repeats, reverse = cfg.reverse, alternate = cfg.alternate }
+    else
+      running = animation.spring { target = target, value_from = 0, value_to = 1, clamp = cfg.clamp,
+        spring_params = animation.spring_params(cfg.damping, cfg.mass, cfg.stiffness) }
+    end
+    return running
+  end
+  local function playing() local _ = p:get() return running ~= nil and running.state() == "playing" end
+  local controls = ui.Row { gap = 12, align = "center",
+    widgets.button { id = "gallery-anim-reset", icon = "skip_previous", variant = "flat circular",
+      accessible_name = "Reset", on_clicked = function() if running then running.reset() end p:set(0) end },
+    widgets.button { id = "gallery-anim-play", variant = "circular suggested", width = 48, height = 48,
+      icon = function() return playing() and "pause" or "play_arrow" end, accessible_name = "Play",
+      on_clicked = function()
+        if running and running.state() == "playing" then running.pause()
+        elseif running and running.state() == "paused" then running.resume()
+        else make().play() end
+      end },
+    widgets.button { id = "gallery-anim-skip", icon = "skip_next", variant = "flat circular", accessible_name = "Skip",
+      on_clicked = function() (running or make()).skip() end } }
+  local names = {}
+  for i, e in ipairs(easings) do names[i] = e:gsub("_", " "):gsub("^%l", string.upper) end
+  local function num(key) return function(v) cfg[key] = v end end
+  local timed = composites.preferences_group { width = col, rows = {
+    { kind = "combo_row", title = "Easing", items = names, selected = cfg.easing, on_changed = function(i) cfg.easing = i end },
+    { kind = "spin_row", title = "Duration", value = cfg.duration, from = 0, to = 5000, step = 50, on_changed = num("duration") },
+    { kind = "spin_row", title = "Repeat Count", value = cfg.repeats, from = 0, to = 100, step = 1, on_changed = num("repeats") },
+    { kind = "switch_row", title = "Reverse", active = false, on_toggled = function(on) cfg.reverse = on end },
+    { kind = "switch_row", title = "Alternate", active = false, on_toggled = function(on) cfg.alternate = on end } } }
+  local spring = composites.preferences_group { width = col, rows = {
+    { kind = "spin_row", title = "Damping Ratio", value = 1, from = 0, to = 10, step = 0.1, digits = 1, on_changed = num("damping") },
+    { kind = "spin_row", title = "Mass", value = 1, from = 1, to = 100, step = 1, on_changed = num("mass") },
+    { kind = "spin_row", title = "Stiffness", value = 100, from = 1, to = 1000, step = 10, on_changed = num("stiffness") },
+    { kind = "switch_row", title = "Clamp", active = false, on_toggled = function(on) cfg.clamp = on end } } }
+  timed.visible = function() return cfg.kind == "timed" end
+  spring.visible = function() return cfg.kind == "spring" end
+  local kinds = widgets.toggle_group { id = "gallery-anim-kind", toggles = {
+    widgets.toggle { name = "timed", label = "Timed" }, widgets.toggle { name = "spring", label = "Spring" } },
+    active_name = function() return cfg.kind end, item_width = 120,
+    on_active_changed = function(_, name) cfg.kind = name if running then running.reset() end p:set(0) end }
+  return ui.Item { id = "gallery-animations", width = width, height = height,
+    widgets.status_page { width = width, height = height, title = "Animations", description = "Simple transitions",
+      ui.Column { gap = 24, align = "center", width = col, ui.Item { width = col, height = 24, ball }, controls, kinds,
+        ui.Item { width = col, height = function()
+          return ((cfg.kind == "timed" and timed or spring).layout_height or 0)
+        end, timed, spring } } } }
+end
+
+-- The sidebar's sections, as the demo has them; each page's `section`.
+M.SECTIONS = { "", "Navigation", "Controls", "Display", "Dialogs", "Layout", "Miscellaneous" }
+
 M.PAGES = {
-  { key = "welcome", title = "Welcome", icon = "waving_hand", build = welcome },
-  { key = "navigation_view", title = "Navigation View", icon = "arrow_forward", build = navigation_view },
-  { key = "split_views", title = "Split Views", icon = "view_sidebar", build = split_views },
-  { key = "tab_view", title = "Tab View", icon = "tab", build = tab_view },
-  { key = "toasts", title = "Toasts", icon = "notifications", build = toasts_page },
-  { key = "banners", title = "Banners", icon = "campaign", build = banners },
-  { key = "carousel", title = "Carousel", icon = "view_carousel", build = carousel },
-  { key = "lists", title = "Lists", icon = "list", build = lists },
-  { key = "buttons", title = "Buttons", icon = "smart_button", build = buttons },
-  { key = "toggles", title = "Toggle Groups", icon = "toggle_on", build = toggles },
-  { key = "view_switcher", title = "View Switcher", icon = "view_week", build = view_switcher },
-  { key = "avatar", title = "Avatar", icon = "account_circle", build = avatar },
-  { key = "spinner", title = "Spinner", icon = "progress_activity", build = spinner },
-  { key = "clamp", title = "Clamp", icon = "fit_width", build = clamp },
-  { key = "wrap_box", title = "Wrap Box", icon = "wrap_text", build = wrap_box },
-  { key = "styles", title = "Styles", icon = "palette", build = styles },
-  { key = "dialogs", title = "Dialogs", icon = "chat", build = dialogs },
-  { key = "about", title = "About Dialog", icon = "info", build = about },
+  { key = "welcome", section = 1, title = "Welcome", icon = "waving_hand", build = welcome },
+  { key = "navigation_view", section = 2, title = "Navigation View", icon = "arrow_forward", build = navigation_view },
+  { key = "split_views", section = 2, title = "Split Views", icon = "view_sidebar", build = split_views },
+  { key = "view_switcher", section = 2, title = "View Switcher", icon = "view_week", build = view_switcher },
+  { key = "tab_view", section = 2, title = "Tab View", icon = "tab", build = tab_view },
+  { key = "bottom_sheet", section = 2, title = "Bottom Sheet", icon = "bottom_panel_open", build = bottom_sheet },
+  { key = "carousel", section = 2, title = "Carousel", icon = "view_carousel", build = carousel },
+  { key = "lists", section = 3, title = "Boxed Lists", icon = "list", build = lists },
+  { key = "toggles", section = 3, title = "Toggle Groups", icon = "toggle_on", build = toggles },
+  { key = "buttons", section = 3, title = "Buttons", icon = "smart_button", build = buttons },
+  { key = "banners", section = 4, title = "Banner", icon = "campaign", build = banners },
+  { key = "toasts", section = 4, title = "Toasts", icon = "notifications", build = toasts_page },
+  { key = "spinner", section = 4, title = "Spinner", icon = "progress_activity", build = spinner },
+  { key = "avatar", section = 4, title = "Avatar", icon = "account_circle", build = avatar },
+  { key = "alert_dialog", section = 5, title = "Alert Dialog", icon = "chat_info", build = alert_dialog },
+  { key = "about", section = 5, title = "About Dialog", icon = "info", build = about },
+  { key = "dialogs", section = 5, title = "More Dialogs", icon = "chat", build = dialogs },
+  { key = "clamp", section = 6, title = "Clamp", icon = "fit_width", build = clamp },
+  { key = "wrap_box", section = 6, title = "Wrap Box", icon = "wrap_text", build = wrap_box },
+  { key = "multi_layout_view", section = 6, title = "Multi-Layout View", icon = "dashboard", build = multi_layout_view },
+  { key = "styles", section = 7, title = "Style Classes", icon = "palette", build = styles },
+  { key = "animations", section = 7, title = "Animations", icon = "animation", build = animations },
 }
 
 return M

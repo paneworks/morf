@@ -22,29 +22,37 @@ local composites = require("lib.kit.composites")
 local widgets = require("lib.kit.widgets")
 local pages = require("pages")
 
-local SIDEBAR, HEADER = 240, 47
+local SIDEBAR, HEADER = 275, 47
 local state = morf.state { page = "welcome" }
 local area = morf.state { width = 980, height = 600 }
 
-local NAMES, ORDER, ITEMS = {}, {}, {}
+local NAMES, ORDER, SECTIONS = {}, {}, {}
+for i, title in ipairs(pages.SECTIONS) do SECTIONS[i] = { title = title, items = {} } end
 for _, p in ipairs(pages.PAGES) do
   NAMES[p.key] = p.title
   ORDER[#ORDER + 1] = p.key
-  ITEMS[#ITEMS + 1] = { key = p.key, label = p.title, icon = p.icon }
+  local items = SECTIONS[p.section or 1].items
+  items[#items + 1] = { key = p.key, title = p.title, icon_name = p.icon }
 end
 
--- A page as the stack holds it: rebuilt when the page area's width moves by
--- a step, not on every pixel; its height follows the area's.
+-- A page as the stack holds it: rebuilt when the page area's size moves by
+-- a step, not on every pixel.
 local function holder_of(build)
   return function()
     local holder = ui.Item { width = function() return area.width end, height = function() return area.height end }
-    local built, built_w
+    local built, built_size
     morf.effect("gallery.page." .. tostring(holder), function()
-      local w = math.floor(area.width / 16) * 16
-      if w == built_w and built then return end
+      local w, h = math.floor(area.width / 16) * 16, math.floor(area.height / 16) * 16
+      if built and built_size == w .. "x" .. h then return end
       if built then ui.destroy(built, true) end
-      built_w = w
-      built = build(w, function() return area.height end)
+      built_size = w .. "x" .. h
+      local ok, made = pcall(build, math.floor(area.width), area.height)
+      if not ok then
+        print("gallery: page failed: " .. tostring(made))
+        made = widgets.status_page { width = w, height = area.height, icon_name = "error", title = "This page failed",
+          description = tostring(made) }
+      end
+      built = made
       ui.reparent(built, holder)
     end, { owner = holder })
     return holder
@@ -77,8 +85,8 @@ app.application {
           on_toggled = function(on) if on then appearance.override { skin = p.id } end end }
       end
     end
-    local scheme = composites.menu_button { id = "gallery-style", icon = "contrast", variant = "flat", width = 34,
-      accessible_name = "Style", items = items }
+    local scheme = composites.menu_button { id = "gallery-style", icon = "menu", variant = "flat", width = 34,
+      accessible_name = "Main Menu", items = items }
     local installed, toggles = {}, {}
     for _, p in ipairs(packages.list()) do if not p.problem then installed[p.id] = p end end
     for _, id in ipairs(SHOWN) do
@@ -90,13 +98,27 @@ app.application {
       on_active_changed = function(_, name)
         if name and name ~= appearance.get("skin") then appearance.override { skin = name } end
       end } or nil
+    -- Search over the pages, under the sidebar's header.
+    local query = morf.signal("gallery.query", "")
+    local search_node, search = composites.search_bar { id = "gallery-search", y = HEADER, width = SIDEBAR,
+      placeholder = "Search pages", on_search = function(text) query:set(text or "") end }
+    local find = widgets.toggle_button { id = "gallery-search-toggle", width = 34, height = 34, icon = "search",
+      variant = "flat", accessible_name = "Search", checked = function() return search.revealed() end,
+      on_clicked = function() if search.revealed() then search.hide() else search.reveal() end end }
     local side_header = widgets.header_bar { id = "gallery-sidebar-header", width = SIDEBAR, height = HEADER,
-      window = win, variant = "flat", title = "Adwaita Gallery", controls = false, ["end"] = { scheme } }
+      window = win, variant = "flat", title = "Adwaita Gallery", controls = false, start = { find }, ["end"] = { scheme } }
     local page_header = widgets.header_bar { id = "gallery-header", width = function() return area.width end,
-      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end,
+      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end, show_title = false,
       start = { toggle }, ["end"] = skins and { skins } or nil }
-    local side = composites.sidebar { id = "gallery-sidebar", y = HEADER, width = SIDEBAR, toggle = false,
-      height = function() return H() - HEADER end, sections = { { items = ITEMS } },
+    local function top() return HEADER + (search_node.layout_height or 0) end
+    local side = composites.sidebar { id = "gallery-sidebar", y = top, width = SIDEBAR, toggle = false,
+      height = function() return H() - top() end, sections = SECTIONS,
+      filter = function(item)
+        local q = query:get():lower()
+        return q == "" or item.title:lower():find(q, 1, true) ~= nil
+      end,
+      placeholder = widgets.status_page { width = SIDEBAR, icon_name = "search_off", title = "No Results Found",
+        variant = "compact" },
       current = function() return state.page end,
       on_changed = function(key)
         state.page = key
@@ -109,7 +131,7 @@ app.application {
     stack, nav = widgets.view_stack { id = "gallery-pages", y = HEADER,
       width = function() return area.width end, height = function() return area.height end,
       current = state.page or "welcome", order = ORDER, pages = builders }
-    local sidebar = ui.Item { width = SIDEBAR, height = H, side_header, side }
+    local sidebar = ui.Item { width = SIDEBAR, height = H, side_header, search_node, side }
     local content = ui.Item { width = function() return area.width end, height = H, page_header, stack }
     layout_node, layout = widgets.overlay_split_view { id = "gallery-layout", width = W, height = H,
       sidebar = sidebar, sidebar_width = SIDEBAR, content = content,
