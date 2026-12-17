@@ -110,8 +110,8 @@ return function(S, theme, draw)
         -- The two masks, and the front itself: a wash of the accent with a
         -- rim, inside the new page, gone by the time it has landed.
         local wet = ui.Sdf { anchors = { fill = true }, z = 1000, blend = seam,
-          fill_color = function() return fade(P().accent_bg, 0.08) end,
-          stroke_color = function() return fade(P().accent_bg, 0.45) end, stroke_width = 3 }
+          fill_color = function() return fade(P().accent_bg, 0.06) end,
+          stroke_color = function() return fade(P().accent_bg, 0.3) end, stroke_width = 2 }
         local masks = { ui.Sdf { fill_color = "#ffffff", blend = seam }, ui.Sdf { fill_color = "#ffffff", blend = seam }, wet }
         for _, mask in ipairs(masks) do
           for k, along in ipairs { 0.5, 0.12, 0.88 } do
@@ -133,7 +133,7 @@ return function(S, theme, draw)
         owner[to], owner[from] = mine, mine
         ui.reparent(wet, to)
         steps[#steps + 1] = { node = wet, property = "opacity", duration = d + 60,
-          keyframes = { { at = 0, value = 1 }, { at = 0.4, value = 1 }, { at = 0.85, value = 0 }, { at = 1, value = 0 } } }
+          keyframes = { { at = 0, value = 1 }, { at = 0.3, value = 1 }, { at = 0.7, value = 0 }, { at = 1, value = 0 } } }
         morf.animation.play { { parallel = steps }, on_finished = function()
           ui.destroy(wet)
           for _, node in ipairs { to, from } do
