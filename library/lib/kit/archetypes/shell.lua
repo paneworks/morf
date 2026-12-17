@@ -220,13 +220,12 @@ function M.make(widget, spec)
     holders.sidebar = side
     -- A ground under it, so as a drawer it covers the page it slides over:
     -- the configuration's colour, else the kit's sidebar tone.
-    local ok, kit = pcall(require, "kit")
-    local P = ok and type(kit) == "table" and kit.theme and kit.theme.P
-    local ground = spec.sidebar_color or (P and function() return P().sidebar_bg end)
-    if ground then ui.reparent(ui.Rect { anchors = { fill = true }, z = -1, color = ground }, side) end
+    local ground = spec.sidebar_color or require("lib.kit.tokens").color("sidebar_bg")
+    ui.reparent(ui.Rect { anchors = { fill = true }, z = -1, color = ground }, side)
     -- The scrim fades in and out; only an open drawer's takes the press.
     local function drawer() return live() ~= nil and not pages and t.collapsed and t.sidebar_open end
-    parts[#parts + 1] = ui.Rect { y = top, width = W, height = body_h, z = 19, color = "#00000052",
+    parts[#parts + 1] = ui.Rect { y = top, width = W, height = body_h, z = 19,
+      color = require("lib.kit.tokens").role("scrim"),
       opacity = function() return drawer() and 1 or 0 end,
       behavior = { opacity = { duration = 220, easing = "out_cubic" } } }
     scrim = ui.MouseArea { y = top, width = W, height = body_h, z = 19,
@@ -291,44 +290,10 @@ function M.make(widget, spec)
     pcall(morf.animation.play, { { node = node, property = "translate_x", from = offset, to = 0,
       duration = motion.duration + 160, easing = easing } })
   end
-  -- A drawer's leading edge as it slides: a distance-field mask whose
-  -- middle runs ahead of its corners, flattening as it lands and bowing
-  -- again as it leaves.
-  local lips = 0
+  -- A drawer's leading edge bows as it slides (the kit's `edge` verb).
   local function lip(node, opening)
-    local ok, kit = pcall(require, "kit")
-    if ok and type(kit) == "table" and kit.theme and kit.theme.reduced then return end
-    local w, h = sidebar_w(), body_h()
-    if w <= 0 or h <= 0 then return end
-    local c = math.max(16, math.min(36, w * 0.14))
-    local lead_left = at_end ~= (root.effective_direction == "rtl")
-    local mask = ui.Sdf { fill_color = "#ffffff", blend = c * 0.8 }
-    local box = ui.SdfShape { shape = "box", y = -40, height = h + 80 }
-    local lens = ui.SdfShape { shape = "ellipse", operation = "smooth_union", y = h * 0.06, height = h * 0.88 }
-    ui.reparent(box, mask)
-    ui.reparent(lens, mask)
-    local from, to = opening and c or 0, opening and 0 or c
-    local d, easing = motion.duration + 160, opening and "in_out_cubic" or "out_cubic"
-    local steps = {}
-    local function go(shape, property, a, b)
-      shape[property] = a
-      steps[#steps + 1] = { node = shape, property = property, from = a, to = b, duration = d, easing = easing }
-    end
-    if lead_left then
-      go(box, "x", from, to)
-      go(lens, "x", 0, 0)
-    else
-      box.x = -40
-      go(lens, "x", w - 2 * from, w - 2 * to)
-    end
-    go(box, "width", w + 40 - from, w + 40 - to)
-    go(lens, "width", 2 * from, 2 * to)
-    lips = lips + 1
-    local mine = lips
-    node.mask, node.mask_invert = mask, false
-    pcall(morf.animation.play, { { parallel = steps }, on_finished = function()
-      if lips == mine then node.mask = nil end
-    end })
+    require("lib.kit.motion").current().edge(node, { width = sidebar_w(), height = body_h(), opening = opening,
+      lead_left = at_end ~= (root.effective_direction == "rtl"), duration = motion.duration + 160 })
   end
   -- (From the start edge, so a window resized right to left, where the
   -- regions' x follows the width, slides nothing.)
@@ -465,7 +430,7 @@ function M.header_bar(spec)
     end
     if name == "maximize" then
       return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = 1.5, color = "#00000000",
+        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = 1.5, color = "transparent",
           border_width = 1.5, border_color = ink } }
     end
   end

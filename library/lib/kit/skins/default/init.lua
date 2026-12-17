@@ -70,9 +70,9 @@ local function faint(c, share) return c:alpha((c.a or 1) * share) end
 local ROLES = {
   surface = "window_bg", surface_content = "view_bg", surface_side = "sidebar_bg", surface_raised = "card_bg",
   surface_float = "popover_bg", surface_top = "dialog_bg",
-  surface_inverse = function(p) return p.tooltip_bg or faint(p.window_fg, 0.82) end,
+  surface_inverse = function(p) return p.tooltip_bg or (p.strong and p.window_fg or morf.color("#000000"):alpha(0.82)) end,
   ink = "window_fg", ink_dim = "dim_fg", ink_faint = function(p) return faint(p.window_fg, 0.5) end,
-  ink_inverse = function(p) return p.tooltip_bg and morf.color("#ffffff") or p.window_bg end,
+  ink_inverse = function() return morf.color("#ffffff") end,
   line = "border", line_strong = function(p) return faint(p.window_fg, 0.5) end,
   track = "track", knob = "knob", focus = "focus",
   accent_fill = "accent_bg", accent_ink = "accent_fg", accent_text = "accent",

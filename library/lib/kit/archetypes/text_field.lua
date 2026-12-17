@@ -81,20 +81,17 @@ function M.make(widget, spec)
     if ctl then ctl.send("focus", on, input and input.visual_focus or false) end
     if spec.on_focus_changed then spec.on_focus_changed(on) end
   end
-  -- Unless the configuration gives them, the text takes the kit's ink,
-  -- font and size, and the selection its accent.
-  local ok, kit = pcall(require, "kit")
-  local theme = ok and type(kit) == "table" and kit.theme
-  local P = theme and theme.P
-  if P then
-    local ink = widget == "text_view" and "view_fg" or "window_fg"
-    if input_props.color == nil then input_props.color = function() return P()[ink] end end
-    if input_props.selection_color == nil then
-      input_props.selection_color = function() local c = P().accent_bg return c:alpha((c.a or 1) * 0.3) end
-    end
-    if input_props.font_family == nil and theme.font then input_props.font_family = theme.font end
-    if input_props.font_size == nil and theme.size and theme.size.normal then input_props.font_size = theme.size.normal end
+  -- Unless the configuration gives them, the text takes the kit's ink and
+  -- body face, and the selection its accent.
+  local tokens = require("lib.kit.tokens")
+  if input_props.color == nil then input_props.color = tokens.color(widget == "text_view" and "view_fg" or "window_fg") end
+  if input_props.selection_color == nil then
+    local accent = tokens.color("accent_bg")
+    input_props.selection_color = function() local c = accent() return c:alpha((c.a or 1) * 0.3) end
   end
+  local body = tokens.type("body") or {}
+  if input_props.font_family == nil then input_props.font_family = body.family end
+  if input_props.font_size == nil then input_props.font_size = body.size end
   input = ui.TextInput(input_props)
   local settings = { widget = widget }
   for k, v in pairs(spec) do if SETTINGS[k] ~= nil and type(k) == "string" then settings[k] = v end end

@@ -127,11 +127,12 @@ local function build_content(widget, spec, close)
   local width=content_width(360)
   local function inner() return math.max(1,width()-(alert and 48 or 40)) end
   local column = { gap = alert and 10 or 12, x = alert and 24 or 20, y = alert and 32 or 18, width = inner }
-  -- The ink that reads on its ground: white on a tooltip's or a toast's
-  -- dark one, the dialog's or the popover's foreground otherwise.
+  -- The ink that reads on its ground: the inverse ink on a tooltip's or a
+  -- toast's ground, the dialog's or the popover's foreground otherwise.
   local dialog = widget:match("dialog$") ~= nil
-  local ink = spec.ink or (OSD[widget] and "#ffffff") or tokens.color(dialog and "dialog_fg" or "popover_fg")
-  local ink_lo = spec.ink or (OSD[widget] and "#ffffffb8") or tokens.color(dialog and "dialog_fg" or "popover_fg", 0.72)
+  local ink = spec.ink or (OSD[widget] and tokens.role("ink_inverse")) or tokens.color(dialog and "dialog_fg" or "popover_fg")
+  local ink_lo = spec.ink or (OSD[widget] and tokens.role("ink_inverse", 0.72))
+    or tokens.color(dialog and "dialog_fg" or "popover_fg", 0.72)
   local function text(props) return kit.label(props) end
   -- Words alone (a tooltip, a toast): as wide as they are.
   if spec.text and not spec.title and not spec.body and not spec.buttons then

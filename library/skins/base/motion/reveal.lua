@@ -1,7 +1,8 @@
 -- The base skin's reveal verb (lib.kit.motion): content shown or hidden
 -- as a control grows or shrinks to it. `reveal(t, node, o)`: with
 -- `o.edge = "top"` the content pours down from its top edge in drops;
--- otherwise it fades under a header `o.header` px tall.
+-- otherwise it fades under a header `o.header` px tall. `edge(node, o)`: a
+-- drawer's leading edge bowing as it slides.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -88,5 +89,44 @@ return function(theme, draw, verbs)
     o = o or {}
     if o.edge == "top" then return pour(t, node) end
     return reveal(t, node, o.header or 0)
+  end
+
+  --- A drawer's leading edge as it slides: a distance-field mask on `node`
+  --- whose middle runs ahead of its corners, flattening as it lands and
+  --- bowing again as it leaves. `o`: `width`, `height`, `lead_left`,
+  --- `opening`, `duration`.
+  local lips = setmetatable({}, { __mode = "k" })
+  function verbs.edge(node, o)
+    if theme.reduced then return end
+    local w, h, opening = o.width, o.height, o.opening
+    if w <= 0 or h <= 0 then return end
+    local c = math.max(16, math.min(36, w * 0.14))
+    local mask = ui.Sdf { fill_color = "#ffffff", blend = c * 0.8 }
+    local box = ui.SdfShape { shape = "box", y = -40, height = h + 80 }
+    local lens = ui.SdfShape { shape = "ellipse", operation = "smooth_union", y = h * 0.06, height = h * 0.88 }
+    ui.reparent(box, mask)
+    ui.reparent(lens, mask)
+    local from, to = opening and c or 0, opening and 0 or c
+    local d, easing = o.duration, opening and "in_out_cubic" or "out_cubic"
+    local steps = {}
+    local function go(shape, property, a, b)
+      shape[property] = a
+      steps[#steps + 1] = { node = shape, property = property, from = a, to = b, duration = d, easing = easing }
+    end
+    if o.lead_left then
+      go(box, "x", from, to)
+      go(lens, "x", 0, 0)
+    else
+      box.x = -40
+      go(lens, "x", w - 2 * from, w - 2 * to)
+    end
+    go(box, "width", w + 40 - from, w + 40 - to)
+    go(lens, "width", 2 * from, 2 * to)
+    lips[node] = (lips[node] or 0) + 1
+    local mine = lips[node]
+    node.mask, node.mask_invert = mask, false
+    pcall(morf.animation.play, { { parallel = steps }, on_finished = function()
+      if lips[node] == mine then node.mask = nil end
+    end })
   end
 end

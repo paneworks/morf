@@ -4,8 +4,8 @@
 -- replaces first, else from the kit's own. Reduced, `travel` lands at once.
 local M = {}
 
-M.VERBS = { "travel", "body", "hover", "press", "focus", "appear", "pour", "reveal", "swap", "morph", "busy",
-  "busy_bar", "stretch" }
+M.VERBS = { "travel", "body", "hover", "press", "focus", "appear", "pour", "reveal", "edge", "swap", "morph",
+  "busy", "busy_bar", "stretch" }
 
 -- Verbs that land at once with motion reduced.
 local LAND = {}
@@ -38,6 +38,16 @@ function M.attach(theme, draw)
     draw.motion = M.bind(require("skins.base.motion")(theme, draw), function() return theme.reduced end)
   end
   return draw.motion
+end
+
+local fallback
+--- The installed kit's verbs (`require("kit").motion`), else the default
+--- kit's, for what is built the same in every kit.
+function M.current()
+  local ok, kit = pcall(require, "kit")
+  if ok and type(kit) == "table" and type(kit.motion) == "table" then return kit.motion end
+  fallback = fallback or require("lib.kit.skins.default").make { use = false }
+  return fallback.motion
 end
 
 return M

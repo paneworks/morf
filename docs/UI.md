@@ -2789,6 +2789,7 @@ skin.define("calm", { motion = {
 | `appear(widget, spec, state)` | a popup's pose coming in and going, and its springs |
 | `pour(t, spec, o)` | a dialog poured out of the press that opened it |
 | `reveal(t, node, o)` | content shown as its control grows: fading, or pouring down in drops |
+| `edge(node, o)` | a drawer's leading edge bowing as it slides |
 | `swap(t, spec, o)` | a page giving way to the next |
 | `morph(o)` | digits melting into their new ones |
 | `busy(size, color, props)`, `busy_bar(width, thickness, color)` | a spinner, a busy bar's slug |

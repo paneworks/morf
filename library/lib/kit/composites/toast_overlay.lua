@@ -20,6 +20,7 @@ local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
 local control = require("lib.kit.control")
 local widgets = require("lib.kit.widgets")
+local tokens = require("lib.kit.tokens")
 
 local M = {}
 M.priorities = { "normal", "high" }
@@ -52,7 +53,7 @@ function M.make(spec)
 
   local function card(toast)
     local key = toast.key
-    local white = "#ffffff"
+    local white = tokens.role("ink_inverse")
     local button = toast.button_label and widgets.button { id = sid("button", key), variant = "toast",
       label = toast.button_label, height = 34,
       on_clicked = function() q.send("button", key) end } or nil

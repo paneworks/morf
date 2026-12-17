@@ -11,29 +11,59 @@
 -- desktop's light or dark preference is followed; the others return the
 -- value. A colour is asked for by role (contract.lua, `roles`) or by a
 -- vocabulary's name (`vocabularies`): a kit's own colour of that name,
--- else the role the name stands for.
+-- else the role the name stands for. A kit with no roles answers each
+-- with its colour standing for it, else the base palette's.
 local contract = require("lib.kit.contract")
 
 local M = {}
 
 local WINDOWS = contract.vocabularies.windows.colors
+local ROLE = {}
+for _, name in ipairs(contract.tokens.roles) do ROLE[name] = true end
+-- A role's colour in a kit with no roles: the first contract colour the
+-- windows vocabulary maps onto it.
+local FROM = {}
+for _, name in ipairs(contract.tokens.colors) do
+  local role = WINDOWS[name]
+  if role and not FROM[role] then FROM[role] = name end
+end
 
+local fallback
+-- The installed kit; else the default one, put in use only when no skin is.
 local function kit()
   local ok, k = pcall(require, "kit")
   if ok and type(k) == "table" and k.tokens then return k end
-  return require("lib.kit.skins.default").kit
+  if require("lib.kit.skin").current() == "" then return require("lib.kit.skins.default").kit end
+  fallback = fallback or require("lib.kit.skins.default").make { use = false }
+  return fallback
 end
 
 local function value(v) if type(v) == "function" then return v() end return v end
 
+local bases = {}
+-- The base palette's roles for the scheme in use.
+local function base_roles()
+  local style = require("lib.kit.style")
+  local key = (style.dark() and "dark" or "light") .. (style.high_contrast() and "+" or "")
+  bases[key] = bases[key] or require("skins.base.palette") { dark = style.dark(), strong = style.high_contrast() }
+  return bases[key]
+end
+
+-- A role: the kit's, else (a kit with none) its colour standing for it,
+-- else the base palette's.
+local function role_of(tokens, name)
+  if tokens.roles then return value(tokens.roles[name]) end
+  local from = FROM[name] and tokens.colors and value(tokens.colors[FROM[name]])
+  if from ~= nil then return from end
+  return base_roles()[name]
+end
+
 -- A colour by vocabulary name or role, nil when the kit has neither.
 local function resolve(tokens, name)
-  local c = tokens.colors and tokens.colors[name]
-  if c == nil and tokens.roles then
-    c = tokens.roles[name]
-    if c == nil and WINDOWS[name] then c = tokens.roles[WINDOWS[name]] end
-  end
-  return value(c)
+  local c = value(tokens.colors and tokens.colors[name])
+  if c ~= nil then return c end
+  if ROLE[name] then return role_of(tokens, name) end
+  if WINDOWS[name] then return role_of(tokens, WINDOWS[name]) end
 end
 
 --- The installed theme's tokens table.
@@ -53,9 +83,8 @@ end
 --- A colour role as a binding: `tokens.role("ink_dim")`.
 function M.role(name, alpha)
   return function()
-    local roles = kit().tokens.roles
-    local c = roles and value(roles[name])
-    if c == nil then error("no colour role " .. tostring(name), 2) end
+    local c = ROLE[name] and role_of(kit().tokens, name)
+    if not c then error("no colour role " .. tostring(name), 2) end
     if alpha then return c:alpha(alpha) end
     return c
   end

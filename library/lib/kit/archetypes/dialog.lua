@@ -147,8 +147,8 @@ function M.bottom_sheet(spec)
   local scrim = ui.MouseArea { id = sid("scrim"), width = W, height = H, z = 19,
     visible = function() return spec.modal ~= false and p:get() > 0.001 end,
     on_clicked = function() set(false) end,
-    ui.Rect { anchors = { fill = true }, color = "#000000",
-      opacity = function() return 0.32 * p:get() end } }
+    ui.Rect { anchors = { fill = true }, color = tokens.role("scrim"),
+      opacity = function() return p:get() end } }
   local bar = spec.bottom_bar and ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = H - BAR, z = 18,
     opacity = function() return 1 - p:get() end, visible = function() return p:get() < 0.999 end,
     on_clicked = function() set(true) end, spec.bottom_bar } or nil
