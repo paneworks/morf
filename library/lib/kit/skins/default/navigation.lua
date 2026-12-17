@@ -35,10 +35,45 @@ return function(S, theme, draw)
 
   -- -------------------------------------------------------- transitions --
 
+  --- The edge of a page sliding over another as a meniscus: a box with a
+  --- lens melted onto its leading side, the middle ahead of the corners
+  --- while the page is still on its way and flat once it has landed. The
+  --- page behind gets the same front in its own box, inverted.
+  local function meniscus(front, back, push, W, H, under, d, go)
+    local B, c0 = 40, math.max(24, math.min(64, W * 0.1))
+    local p0, p1 = push and 1 or 0, push and 0 or 1
+    local s0, s1 = push and W or under * W, push and under * W or W
+    local function shade() return fade(morf.color("#000006"), P().dark and 0.25 or 0.07) end
+    -- The front's mask, the inverted one behind it, and the front's shadow
+    -- cast over the page behind, which darkens under the shade.
+    local edge = ui.Sdf { anchors = { fill = true }, z = 1001, fill_color = "#00000000", blend = c0 * 0.7,
+      shadow_color = function() return fade(morf.color("#000006"), P().dark and 0.5 or 0.16) end, shadow_blur = 14 }
+    local dim = ui.Rect { anchors = { fill = true }, z = 1000, color = shade }
+    local masks = {}
+    for i, shift in ipairs { { 0, 0 }, { s0, s1 }, { s0, s1 } } do
+      local mask = i == 3 and edge or ui.Sdf { fill_color = "#ffffff", blend = c0 * 0.7 }
+      local box = ui.SdfShape { shape = "box", y = -B, height = H + 2 * B }
+      local lens = ui.SdfShape { shape = "ellipse", operation = "smooth_union", y = H * 0.1, height = H * 0.8 }
+      ui.reparent(box, mask)
+      ui.reparent(lens, mask)
+      go(box, "x", shift[1] + c0 * p0, shift[2] + c0 * p1, d)
+      go(box, "width", W + B - c0 * p0, W + B - c0 * p1, d)
+      go(lens, "x", shift[1], shift[2], d)
+      go(lens, "width", 2 * c0 * p0, 2 * c0 * p1, d)
+      masks[i] = mask
+    end
+    front.mask, front.mask_invert = masks[1], false
+    back.mask, back.mask_invert = masks[2], true
+    ui.reparent(dim, back)
+    ui.reparent(edge, back)
+    go(dim, "opacity", 1 - p0, 1 - p1, d)
+    return { edge, dim }
+  end
+
   --- A transition from `o`: `to` comes from (`in_x` widths along the
   --- direction, `in_y` px, `in_opacity`, `in_scale`), `from` leaves to the
-  --- `out_*` values; `over`, the page in front slides the full width while
-  --- the one behind drifts `under` widths and fades to `dim`; `pour`, the
+  --- `out_*` values; `over`, the page in front slides the full width behind
+  --- a meniscus while the one behind drifts `under` widths; `pour`, the
   --- new page floods over the old from the side it comes from, through a
   --- mask of drops melted into one front, the middle one leading; the old
   --- one is shown only past the front.
@@ -109,19 +144,23 @@ return function(S, theme, draw)
         end }
         return
       end
+      local marks = {}
       if o.over then
         local front, back = to, from
         if direction < 0 then front, back = from, to end
         front.z, back.z = 1, 0
+        local extra = meniscus(front, back, direction > 0, W, front.layout_height or t.height or 400, o.under or 0.3, d, go)
+        pours = pours + 1
+        marks = { front, back, mine = pours, extra = extra }
+        owner[front], owner[back] = pours, pours
         if direction > 0 then
           go(to, "translate_x", W, 0, d)
           go(from, "translate_x", 0, -W * (o.under or 0.3), d)
-          go(from, "opacity", 1, o.dim or 0.5, d)
-          to.opacity = 1
+          to.opacity, from.opacity = 1, 1
         else
           go(from, "translate_x", 0, W, d)
           go(to, "translate_x", -W * (o.under or 0.3), 0, d)
-          go(to, "opacity", o.dim or 0.5, 1, d)
+          to.opacity, from.opacity = 1, 1
         end
       else
         go(to, "translate_x", direction * W * (o.in_x or 0), 0, d, o.easing)
@@ -136,6 +175,10 @@ return function(S, theme, draw)
         steps[#steps + 1] = { node = from, property = "scale", to = o.out_scale or 1, duration = d, easing = "out_cubic" }
       end
       morf.animation.play { { parallel = steps }, on_finished = function()
+        for _, node in ipairs(marks.extra or {}) do ui.destroy(node) end
+        for _, node in ipairs(marks) do
+          if owner[node] == marks.mine then node.mask, node.mask_invert, owner[node] = nil, false, nil end
+        end
         if from ~= latest then from.visible = false reset(from) end
         if to == latest then to.z = 0 end
       end }
@@ -196,7 +239,7 @@ return function(S, theme, draw)
   --- AdwNavigationView: the new page slides over the old.
   function S.navigation_view(t, spec, _, send)
     return {
-      transition = mover(t, spec, { over = true, under = 0.3, dim = 0.4 }),
+      transition = mover(t, spec, { over = true, under = 0.3 }),
       background = spec.chrome and ground() or nil,
       page = spec.chrome and header(t, spec, send) or nil,
     }

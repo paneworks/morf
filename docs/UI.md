@@ -2024,8 +2024,12 @@ tooltip buds off what it tells of: it swells out through a short neck,
 which lets go once it is out. A view stack's new page pours over the old
 one from the side it comes from. It shows through a mask of drops melted
 into one front with an accent rim, and the old page shows only past the
-front. The hover of a sidebar, a toggle group, a view switcher and an
-emoji grid runs from entry to entry like a menu's. A button's press pours
+front. A navigation view's pushed page slides in behind a meniscus: its
+edge bulges ahead in the middle and flattens as it lands, with a shadow
+along the curve. The page under it darkens and shows only past that
+edge; a pop runs the same front back out. The hover of a sidebar, a
+toggle group, a view switcher and an emoji grid runs from entry to entry
+like a menu's. A button's press pours
 out from where it went down until it fills the button, and fades as it is
 let go. A busy
 progress bar (`pulse`) runs a slug of liquid to and fro.
