@@ -19,14 +19,23 @@ return function(spec)
   if style ~= "default" and style ~= "suggested" then error("no banner button style " .. tostring(style), 2) end
   local clicked = spec.on_button_clicked or spec.on_button
   local button = spec.button_label and widgets.button { id = spec.id and (spec.id .. "-button") or nil,
-    label = spec.button_label, variant = style == "suggested" and "pill suggested" or "pill", height = 30,
-    anchors = { right = true, right_margin = 12, vertical_center = true },
+    label = spec.button_label, variant = style == "suggested" and "suggested" or nil, height = 34,
+    anchors = { right = true, right_margin = 6, vertical_center = true },
     on_clicked = function() if clicked then clicked() end end } or nil
-  local strip = ui.Rect { width = W, height = H, color = tokens.color("accent_bg", 0.16),
-    widgets.label { anchors = { center_in = true }, variant = "heading", elide = "right",
-      text = not spec.use_markup and (spec.title or "") or nil, markup = spec.use_markup and spec.title or nil,
-      width = W - (button and 160 or 32), horizontal_alignment = "center" },
-    button }
+  -- The title centred on the whole strip, kept clear of the button on
+  -- both sides; a long one wraps and the strip grows to hold it.
+  local function room()
+    local side = button and ((button.layout_width or 0) + 12) or 12
+    return math.max(80, W - 2 * side)
+  end
+  local title = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
+    text = not spec.use_markup and (spec.title or "") or nil, markup = spec.use_markup and spec.title or nil,
+    width = room, horizontal_alignment = "center" }
+  local strip = ui.Rect { width = W, height = function() return math.max(H, (title.layout_height or 0) + 24) end,
+    color = function()
+      return tokens.color("window_fg")():alpha(tokens.color("window_bg")():is_light() and 0.15 or 0.12)
+    end,
+    title, button }
   local revealed = spec.revealed
   if revealed == nil then revealed = true end
   local node = widgets.revealer { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
