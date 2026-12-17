@@ -1,7 +1,6 @@
--- The default kit's widget gallery: every widget of the contract -- the
--- archetypes', the display widgets, the composites, the shell group and
--- the editor group -- drawn by the default kit (library/lib/kit/skins/
--- default) from its sample (library/tests/gallery/<group>.lua), with
+-- The widget gallery: every widget of the contract -- the archetypes',
+-- the display widgets, the composites, the shell group and the editor
+-- group -- drawn by the default (base) and adwaita kits from its sample (library/tests/gallery/<group>.lua), with
 -- every variant, in each of the kit's three variants. A cell passes when
 -- everything visible it draws stays inside it and nothing logs an error.
 -- GALLERY="Press display" draws only those groups.
@@ -15,7 +14,7 @@ local function env(name) local v = morf.env(name) if v == false or v == "" then 
 local SOURCE = [[
   local function env(name) local v = morf.env(name) if v == false or v == "" then return nil end return v end
   morf.surface.width, morf.surface.height = 1920, 1080
-  local kit = require("lib.kit.skins.default").make { variant = env("MORF_KIT_VARIANT") or "light" }
+  local kit = require("lib.kit.skins." .. (env("GALLERY_KIT") or "default")).make { variant = env("MORF_KIT_VARIANT") or "light" }
   package.loaded.kit = kit
 ]] .. require("gallery").SOURCE
 
@@ -75,10 +74,11 @@ local function spills()
   return out
 end
 
+for _, kit in ipairs { "default", "adwaita" } do
 for _, variant in ipairs { "light", "dark", "high_contrast" } do
-  test.it(("the default kit (%s) draws every contract widget inside its cell"):format(variant), function()
+  test.it(("the %s kit (%s) draws every contract widget inside its cell"):format(kit, variant), function()
     test.load { source = SOURCE, size = { 1920, 1080 },
-      env = { MORF_KIT_VARIANT = variant, GALLERY = env("GALLERY") or "" } }
+      env = { MORF_KIT_VARIANT = variant, GALLERY = env("GALLERY") or "", GALLERY_KIT = kit } }
     test.settle(1500)
     test.eq(test.ipc("missing"), "", "widgets with no gallery sample")
     local problems = spills()
@@ -86,6 +86,7 @@ for _, variant in ipairs { "light", "dark", "high_contrast" } do
     local errors = {}
     for _, e in ipairs(test.logs("error")) do errors[#errors + 1] = tostring(e.message or e.text or e) end
     test.eq(#errors, 0, "errors were logged:\n" .. table.concat(errors, "\n"))
-    if env("KIT_GALLERY_SNAPSHOTS") then test.snapshot("widgets-default-" .. variant .. ".png") end
+    if env("KIT_GALLERY_SNAPSHOTS") then test.snapshot(("widgets-%s-%s.png"):format(kit, variant)) end
   end)
+end
 end

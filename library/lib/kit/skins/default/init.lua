@@ -21,7 +21,7 @@
 -- function of `(S, theme, draw)` that adds skins to `S`; `draw` is the skin's
 -- own drawing helpers, shared between the files and given to no one else.
 local morf = require("morf")
-local tokens = require("lib.kit.skins.default.tokens")
+local tokens = require("skins.base.tokens")
 local contract = require("lib.kit.contract")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
@@ -98,7 +98,7 @@ function M.make(options)
   if fixed == "auto" or fixed == "" then fixed = nil end
   if fixed then palette(fixed) end
   local style = require("lib.kit.style")
-  local function accent() return options.accent or style.accent() end
+  local function accent() return options.accent or style.accent_asked() or tok.default_accent end
   local reduced = options.reduced_motion
   if reduced == nil then reduced = require("lib.kit.appearance").reduced() end
   local theme = {
@@ -129,7 +129,7 @@ function M.make(options)
     colors[name] = function() return theme.P()[name] end
   end
   for _, name in ipairs(contract.tokens.roles) do
-    local from = ROLES[name]
+    local from = tok.palette_has_roles and name or ROLES[name]
     roles[name] = type(from) == "function" and function() return from(theme.P()) end
       or function() return theme.P()[from] end
   end

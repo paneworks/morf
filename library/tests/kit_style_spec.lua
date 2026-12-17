@@ -18,6 +18,9 @@ local HOST = [[
     w.button { id = "go", x = 120, label = "Go", variant = "suggested" } }
   morf.ipc.scheme = function(name) style.set_color_scheme(name) return style.dark(), style.variant() end
   morf.ipc.ground = function() return hex(kit.tokens.colors.window_bg()) end
+  morf.ipc.luma = function() return kit.tokens.colors.window_bg():luminance() end
+  morf.ipc.hue = function() return (kit.tokens.colors.accent_bg():hct()) end
+  morf.ipc.legible = function() return kit.tokens.colors.accent():contrast(kit.tokens.colors.window_bg()) >= 4.5 end
   morf.ipc.accent = function() return style.accent(), hex(kit.tokens.colors.accent_bg()), hex(kit.tokens.colors.accent()) end
   morf.ipc.choose = function(name) style.set_accent(name ~= "" and name or nil) return style.accent() end
   morf.ipc.standalone = function(name, dark) return hex(style.rgba_to_standalone(style.accent_color(name), dark)) end
@@ -44,13 +47,14 @@ end)
 
 test.it("rebuilds the default kit's skins when the desktop turns dark", function()
   load()
-  test.eq(test.ipc("ground"), "#fafafb")
+  local light = test.ipc("ground")
+  test.eq(test.ipc("luma") > 0.5, true)
   test.prefer("color_scheme", "dark")
   test.settle(50)
-  test.eq(test.ipc("ground"), "#222226")
+  test.eq(test.ipc("luma") < 0.1, true)
   test.ipc("scheme", "force_light")
   test.settle(50)
-  test.eq(test.ipc("ground"), "#fafafb")
+  test.eq(test.ipc("ground"), light)
 end)
 
 test.it("takes the desktop's accent as the nearest named one, unless one is chosen", function()
@@ -59,10 +63,13 @@ test.it("takes the desktop's accent as the nearest named one, unless one is chos
   test.prefer("accent_color", "#2ec27e")
   local name, bg, fg = test.ipc("accent")
   test.eq(name, "green")
-  test.eq(bg, "#3a944a")
-  test.ne(fg, bg)
+  local hue = test.ipc("hue")
+  test.eq(hue > 100 and hue < 160, true)
+  test.eq(type(fg) == "string" and type(bg) == "string", true)
+  test.eq(test.ipc("legible"), true)
   test.eq(test.ipc("choose", "purple"), "purple")
-  test.eq(select(2, test.ipc("accent")), "#9141ac")
+  hue = test.ipc("hue")
+  test.eq(hue > 280 and hue < 340, true)
   test.eq(test.ipc("choose", ""), "green")
 end)
 

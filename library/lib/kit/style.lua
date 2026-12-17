@@ -61,19 +61,22 @@ function M.variant()
 end
 
 local last_color, last_name
---- The accent's name: the application's, else the appearance's, else the
---- named accent nearest the desktop's, else blue.
-function M.accent()
+--- The accent's name when one is asked for: the application's, else the
+--- appearance's, else the named accent nearest the desktop's; nil if none.
+function M.accent_asked()
   local own = chosen:get()
   if own ~= "" then return own end
   local asked = appearance.get("accent")
   if asked ~= "auto" and one_of(M.accent_colors, asked) then return asked end
   local desktop = prefers("accent_color")
-  if desktop == nil then return "blue" end
+  if desktop == nil then return nil end
   local key = tostring(desktop)
   if key ~= last_color then last_color, last_name = key, native.accent_nearest(desktop) end
   return last_name
 end
+
+--- The accent's name: the one asked for, else blue.
+function M.accent() return M.accent_asked() or "blue" end
 
 --- Sets the accent by name (`accent_colors`); nil follows the desktop.
 function M.set_accent(name)

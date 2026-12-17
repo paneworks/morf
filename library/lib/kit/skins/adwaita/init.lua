@@ -10,7 +10,7 @@
 -- "srgb": its inks carry alpha and mix as GTK mixes them, so a surface it
 -- draws on wants `blend = kit.blend` (lib.kit.app's windows take it).
 local default = require("lib.kit.skins.default")
-local tokens = require("lib.kit.skins.adwaita.tokens")
+local tokens = require("skins.adwaita.tokens")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 

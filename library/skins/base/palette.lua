@@ -50,7 +50,7 @@ function M.make(inputs)
     accent_soft = a.primaryContainer, accent_soft_ink = a.onPrimaryContainer,
     bad = s.error, bad_ink = s.onError, bad_text = s.error,
     shade = s.shadow:alpha(dark and 0.4 or 0.12), scrim = s.scrim:alpha(0.32),
-    dark = dark, strong = strong,
+    tertiary = s.tertiary, dark = dark, strong = strong,
   }
   for name in pairs(STATUS) do status(r, name, dark) end
   if strong then

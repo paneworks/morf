@@ -30,6 +30,10 @@ local HOST = [[
   morf.ipc.ground = function(variant)
     return default.make { variant = variant, use = false }.tokens.colors.window_bg():hex()
   end
+  morf.ipc.base = function(variant)
+    local inputs = { dark = variant == "dark", strong = variant == "high_contrast" }
+    return require("skins.base.palette")(inputs).surface:hex()
+  end
   morf.ipc.motion = function(reduced)
     local m = default.make { variant = "light", use = false, reduced_motion = reduced == "yes" }.tokens.motion
     return m.duration_normal, m.spring.duration
@@ -52,10 +56,12 @@ test.it("gives every contract token in each variant", function()
   end
 end)
 
-test.it("keeps its variants apart", function()
+test.it("keeps its variants apart, each the base skin's ground", function()
   load()
-  test.eq(test.ipc("ground", "light"), "#fafafb")
-  test.eq(test.ipc("ground", "dark"), "#222226")
+  for _, variant in ipairs { "light", "dark", "high_contrast" } do
+    test.eq(test.ipc("ground", variant), test.ipc("base", variant), variant)
+  end
+  test.ne(test.ipc("ground", "light"), test.ipc("ground", "dark"))
   test.eq(test.ipc("ground", "high_contrast"), "#ffffff")
 end)
 
