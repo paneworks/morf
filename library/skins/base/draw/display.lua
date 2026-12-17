@@ -351,31 +351,57 @@ return function(S, theme, draw)
       end }))
   end
 
-  --- AdwStatusPage: an `icon_name` large and dim (or `paintable`, a node in
-  --- its place), `title`, `description`,
-  --- and a child below; `compact` smaller, for a sidebar or a popover.
+  --- AdwStatusPage: an `icon_name` at 128 px and dim (or `paintable`, a
+  --- node in its place) 24 px over `title` in title-1 and `description`,
+  --- clamped to 600 px, and its children 36 px below; 36 px margins, centred
+  --- in a given `height` and scrolled when taller, else as tall as they are.
+  --- `compact` takes a 96 px icon 12 px over a title-2 title and 24 px
+  --- margins, for a sidebar or a popover.
   function S.status_page(spec)
     local compact = press.has(spec, "compact")
-    local column = { anchors = { center_in = true }, gap = compact and 6 or 12, align = "center" }
-    if spec.paintable then
-      column[#column + 1] = spec.paintable
-    elseif spec.icon_name then
-      column[#column + 1] = draw.icon(spec.icon_name, compact and 32 or 96, function() return fade(P().window_fg, 0.55) end)
+    local margin = compact and 24 or 36
+    local function inner()
+      local w = get(spec.width)
+      return math.max(1, math.min(600, (type(w) == "number" and w or 424) - 24))
     end
-    local width = spec.width and function() return math.max(1, (get(spec.width) or 0) - 48) end or 360
+    local head = { gap = 12, align = "center" }
+    local worded = spec.title ~= nil or spec.description ~= nil
+    if spec.paintable then
+      head[#head + 1] = spec.paintable
+    elseif spec.icon_name then
+      local size = compact and 96 or 128
+      local icon = draw.icon(spec.icon_name, size, function() return fade(P().window_fg, 0.55) end)
+      head[#head + 1] = worded and ui.Item { width = size, height = size + (compact and 12 or 24), icon } or icon
+    end
     if spec.title then
       local face = theme.type[compact and "title_2" or "title_1"]
-      column[#column + 1] = draw.text { text = spec.title, font_size = face.size, font_weight = face.weight,
-        horizontal_alignment = "center", wrap = true, width = width, accessible_role = "heading" }
+      head[#head + 1] = draw.text { text = spec.title, font_size = face.size,
+        font_weight = face.weight, horizontal_alignment = "center", wrap = true, width = inner,
+        accessible_role = "heading" }
     end
     if spec.description then
-      column[#column + 1] = draw.text { text = spec.description, horizontal_alignment = "center", wrap = true,
-        width = width }
+      head[#head + 1] = draw.text { text = spec.description, horizontal_alignment = "center", wrap = true,
+        width = inner }
     end
-    for _, child in ipairs(spec) do column[#column + 1] = child end
-    local node = ui.Item(place(spec, { width = 400, height = 320 }))
-    ui.reparent(ui.Column(column), node)
-    return draw.holds(node, column)
+    local body = { gap = margin, align = "center", ui.Column(head) }
+    for _, child in ipairs(spec) do body[#body + 1] = child end
+    local column = ui.Column(body)
+    column.x = function() return math.floor(((get(spec.width) or 424) - (column.layout_width or 0)) / 2) end
+    local function tall() return (column.layout_height or 0) + 2 * margin end
+    local node
+    if spec.height == nil then
+      node = ui.Item(place(spec, { width = 424, height = tall }))
+      column.y = margin
+      ui.reparent(column, node)
+    else
+      local function room() return get(spec.height) or 0 end
+      column.y = function() return math.max(margin, math.floor((room() - (column.layout_height or 0)) / 2)) end
+      local content = ui.Item { width = spec.width or 424, height = function() return math.max(room(), tall()) end, column }
+      node = ui.Item(place(spec, { width = 424 }))
+      ui.reparent((require("lib.kit.archetypes.scroll").make("scrolled_window", { width = spec.width or 424,
+        height = spec.height, clip = true, focus_policy = "none", content })), node)
+    end
+    return draw.holds(node, head)
   end
 
   --- GtkShortcutLabel: `accelerator` ("Ctrl+Shift+T"), each key a keycap.
