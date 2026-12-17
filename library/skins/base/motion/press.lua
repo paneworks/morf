@@ -46,7 +46,7 @@ return function(theme, draw, verbs)
           { node = disc, property = "height", to = reach, duration = 300, easing = "out_cubic" } } } }
       else
         running = morf.animation.play { { node = node, property = "opacity", to = 0, duration = 220, easing = "out_quad" },
-          on_finished = function() if not was then node.visible = false end end }
+          on_finished = function(reason) if reason == "completed" and not was then node.visible = false end end }
       end
     end, { owner = holder })
     return holder
