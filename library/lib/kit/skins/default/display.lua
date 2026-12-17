@@ -102,7 +102,7 @@ return function(S, theme, draw)
     return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = stroke * 0.8, ring, pie, tail, drop }, tracks
   end
 
-  --- libadwaita's spinner, `size` across, in `color` (the dim ink): an arc
+  --- libadwaita's spinner, `size` across, in `color` (the window's ink): an arc
   --- of liquid on a faint ring that draws out and gathers as it turns
   --- (with motion reduced, a still arc). `props.active()` runs it; stopped,
   --- it rests as the faint ring.
@@ -111,11 +111,11 @@ return function(S, theme, draw)
     local active = props.active or function() return true end
     local stroke = math.max(2, size / 9)
     local r = size / 2 - stroke * 0.7
-    color = color or function() return P().dim_fg end
+    color = color or function() return P().window_fg end
     local node = ui.Item { id = props.id, x = props.x, y = props.y, anchors = props.anchors, width = size, height = size,
       visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading",
       ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = arc(size / 2, size / 2, r, 0, 360),
-        fill_color = "transparent", stroke_width = stroke, stroke_color = function() return get(color):alpha(0.2) end } }
+        fill_color = "transparent", stroke_width = stroke, stroke_color = function() return draw.fade(get(color), 0.15) end } }
     if theme.reduced then
       ui.reparent(ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = arc(size / 2, size / 2, r, 0, 100),
         visible = function() return active() end,
