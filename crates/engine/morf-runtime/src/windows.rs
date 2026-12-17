@@ -197,8 +197,20 @@ pub struct WindowSurfaceConfig {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WindowSurfaceAction {
-    Move { id: u64 },
-    Resize { id: u64, edge: String },
+    Move {
+        id: u64,
+    },
+    Resize {
+        id: u64,
+        edge: String,
+    },
+    /// Holds the frame a surface shows as `gpu:<name>` (`hold`), or lets it
+    /// go: a window's by `id`, the configuration's own surface with none.
+    Snapshot {
+        id: Option<u64>,
+        name: String,
+        hold: bool,
+    },
 }
 
 impl Default for LayerSurfaceConfig {

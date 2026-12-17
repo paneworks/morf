@@ -1,0 +1,179 @@
+-- The live skin (lib.kit.live): the appearance's skin followed, controls
+-- keeping their state across a switch, a refused skin leaving the current
+-- one, each surface covered while it changes, and nothing left behind.
+local test = morf.test
+
+local ROOT = "/tmp/morf-live-spec-" .. tostring(morf.process_id)
+
+local function write(path, text) assert(morf.fs.write(path, text, { parents = true })) end
+
+morf.fs.remove(ROOT, { recursive = true })
+write(ROOT .. "/skins/marked/skin.lua", [[return { api = 1, id = "marked", name = "Marked", draw = { "skins.marked.draw" } }]])
+write(ROOT .. "/skins/marked/draw.lua", [[
+  local ui = require("morf.ui")
+  return function(S)
+    S.Press = function(t, spec) return { background = ui.Rect { id = "marked-" .. tostring(spec.id), anchors = { fill = true },
+      color = function() return t.checked and "#00ff00" or "#333333" end } } end
+  end
+]])
+
+local HOST = [==[
+  local ui = require("morf.ui")
+  local w = require("lib.kit.widgets")
+  local live = require("lib.kit.live")
+  local appearance = require("lib.kit.appearance")
+  local skin = require("lib.kit.skin")
+  local tokens = require("lib.kit.tokens")
+  live.start()
+  local log = {}
+  local function note(s) log[#log + 1] = s end
+  local root = ui.Item { width = 600, height = 400,
+    w.switch { id = "sw", x = 10, y = 10, on_toggled = function(on) note("switch:" .. tostring(on)) end },
+    w.check_button { id = "r1", x = 10, y = 60, group = "g", checked = true, on_toggled = function(on) note("r1:" .. tostring(on)) end },
+    w.check_button { id = "r2", x = 50, y = 60, group = "g", on_toggled = function(on) note("r2:" .. tostring(on)) end },
+    w.scale { id = "sl", x = 10, y = 120, width = 200, height = 24, step = 0.1,
+      on_moved = function(v) note(("moved:%.1f"):format(v)) end },
+  }
+  local field, input = w.entry { id = "en", x = 10, y = 200, width = 220, height = 34 }
+  ui.reparent(field, root)
+  live.surface(root)
+  morf.ipc.skin = function(id) appearance.override { skin = id } return skin.current(), live.refused() or "" end
+  morf.ipc.look = function(field_name, value) appearance.override { [field_name] = value } end
+  morf.ipc.log = function() local s = table.concat(log, ","); log = {}; return s end
+  morf.ipc.text = function() return input.text end
+  morf.ipc.package = function() return live.active().package.id end
+  morf.ipc.ground = function() local c = tokens.role("surface") return tostring(type(c) == "function" and c() or c) end
+  morf.ipc.later = function() ui.reparent(w.button { id = "later", x = 300, y = 10, width = 80, height = 30, label = "Later" }, root) end
+]==]
+
+local function load(env)
+  test.load { source = HOST, size = { 600, 400 }, runtime_path = { ROOT }, env = env }
+  test.settle(200)
+end
+
+local function has(id)
+  for _, node in ipairs(test.nodes()) do if node.id == id then return true end end
+  return false
+end
+
+local function count()
+  local n = 0
+  for _ in ipairs(test.nodes()) do n = n + 1 end
+  return n
+end
+
+test.it("starts in the appearance's skin and follows a switch", function()
+  load()
+  test.eq(test.ipc("package"), "base")
+  local current, refused = test.ipc("skin", "adwaita")
+  test.eq(current, "adwaita")
+  test.eq(refused, "")
+  test.settle(1000)
+  test.eq(test.ipc("package"), "adwaita")
+end)
+
+test.it("keeps each control's state across a switch", function()
+  load()
+  test.click("sw") test.settle(30)
+  test.click("r2") test.settle(30)
+  local scale = test.get("sl")
+  test.click(scale.x + scale.width * 0.3, scale.y + scale.height / 2) test.settle(30)
+  local before = tonumber(test.ipc("log"):match("moved:([%d.]+)[^,]*$"))
+  test.click("en") test.settle(30)
+  test.type("abc") test.settle(30)
+  test.ipc("log")
+  test.ipc("skin", "marked")
+  test.settle(1000)
+  test.truthy(test.get("marked-sw"))
+  test.eq(test.ipc("text"), "abc")
+  test.click("sw") test.settle(30)
+  test.eq(test.ipc("log"), "switch:false")
+  test.click("r1") test.settle(30)
+  test.eq(test.ipc("log"), "r1:true,r2:false")
+  test.click("en") test.settle(30)
+  test.key("Tab", { "shift" }) test.settle(30)
+  test.key("Right") test.settle(30)
+  test.eq(test.ipc("log"), ("moved:%.1f"):format(before + 0.1))
+end)
+
+test.it("draws a control built after a switch in the new skin", function()
+  load()
+  test.ipc("skin", "marked")
+  test.settle(1000)
+  test.ipc("later")
+  test.settle(50)
+  test.truthy(test.get("marked-later"))
+end)
+
+test.it("keeps the current skin when the new one is refused", function()
+  load()
+  test.ipc("skin", "adwaita")
+  test.settle(1000)
+  local current, refused = test.ipc("skin", "nowhere")
+  test.eq(current, "adwaita")
+  test.eq(refused:find("nowhere", 1, true) ~= nil, true, refused)
+  test.eq(test.ipc("package"), "adwaita")
+end)
+
+test.it("covers the surface while it changes, and takes the cover away", function()
+  load()
+  test.ipc("skin", "adwaita")
+  test.advance(100)
+  test.eq(has("kit-change-skin"), true)
+  test.advance(1000)
+  test.eq(has("kit-change-skin"), false)
+  test.ipc("look", "scheme", "dark")
+  test.advance(100)
+  test.eq(has("kit-change-skin"), true)
+  test.advance(1000)
+  test.eq(has("kit-change-skin"), false)
+end)
+
+test.it("grows the base palette again from a new seed", function()
+  load()
+  local before = test.ipc("ground")
+  test.ipc("look", "seed", "#c0392b")
+  test.settle(1000)
+  test.eq(test.ipc("ground") ~= before, true)
+end)
+
+test.it("leaks no nodes over three switches", function()
+  load()
+  test.ipc("skin", "adwaita")
+  test.settle(1000)
+  local first = count()
+  for _, id in ipairs { "base", "adwaita", "base", "adwaita" } do
+    test.ipc("skin", id)
+    test.settle(1000)
+  end
+  test.eq(count(), first)
+end)
+
+test.it("switches a crowd of controls without running out", function()
+  test.load { source = [=[
+    local ui = require("morf.ui")
+    local w = require("lib.kit.widgets")
+    local live = require("lib.kit.live")
+    local appearance = require("lib.kit.appearance")
+    live.start()
+    local root = ui.Item { width = 800, height = 600 }
+    for i = 1, 300 do
+      ui.reparent(w.switch { id = "crowd-" .. i, x = (i % 20) * 40, y = math.floor(i / 20) * 30 }, root)
+    end
+    live.surface(root)
+    local done = 0
+    live.on_switch(function() done = done + 1 end)
+    morf.ipc.skin = function(id) appearance.override { skin = id } return true end
+    morf.ipc.done = function() return done end
+  ]=], size = { 800, 600 }, runtime_path = { ROOT } }
+  test.settle(200)
+  test.eq(test.ipc("skin", "marked"), true)
+  test.settle(2000)
+  test.eq(test.ipc("done"), 1)
+  test.eq(has("marked-crowd-300"), true)
+end)
+
+test.it("leaves no packages behind", function()
+  morf.fs.remove(ROOT, { recursive = true })
+  test.eq(morf.fs.exists(ROOT), false)
+end)

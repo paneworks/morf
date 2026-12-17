@@ -152,14 +152,39 @@ end
 function M.track(control, rebuild) live[control] = rebuild end
 function M.untrack(control) live[control] = nil end
 
---- Switches theme: every live control rebuilds its slots.
-function M.use(name)
+--- Switches theme: every live control rebuilds its slots (`again`: even
+--- when it is the theme in use, redefined). `spread`: `batch` controls a
+--- timer apart, so no one handler runs out, then `done()`.
+function M.use(name, again, spread)
   if themes[name] == nil then error("no skins defined for theme `" .. tostring(name) .. "`", 2) end
-  if current:get() == name then return end
+  local done = spread and spread.done or function() end
+  if current:get() == name and not again then return done() end
   current:set(name)
-  local rebuilds = {}
-  for control, rebuild in pairs(live) do rebuilds[#rebuilds + 1] = rebuild end
-  for _, rebuild in ipairs(rebuilds) do rebuild() end
+  local controls = {}
+  for control in pairs(live) do controls[#controls + 1] = control end
+  if not spread then
+    for _, control in ipairs(controls) do live[control]() end
+    return done()
+  end
+  local i = 0
+  local function batch()
+    local last = math.min(#controls, i + (spread.batch or 16))
+    while i < last do
+      i = i + 1
+      local rebuild = live[controls[i]]
+      local ok, problem = pcall(rebuild or function() end)
+      if not ok then morf.log("warn", "kit.skin: a control did not rebuild: " .. tostring(problem)) end
+    end
+    if i < #controls then morf.time.timer(1, batch, false) else done() end
+  end
+  batch()
+end
+
+--- How many live controls a switch rebuilds.
+function M.tracked()
+  local n = 0
+  for _ in pairs(live) do n = n + 1 end
+  return n
 end
 
 return M

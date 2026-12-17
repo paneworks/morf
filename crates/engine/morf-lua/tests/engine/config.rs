@@ -225,6 +225,10 @@ fn general_window_models_validate_popup_and_floating_state() {
                 assert(floating:start_system_move())
                 assert(floating:start_system_resize("bottom_right"))
                 assert(not pcall(floating.start_system_resize, floating, "middle"))
+                assert(floating:snapshot("held"))
+                assert(floating:snapshot("held", false))
+                assert(not floating:snapshot(""))
+                assert(morf.window.snapshot("own"))
             "##,
         )
         .unwrap();
@@ -272,6 +276,21 @@ fn general_window_models_validate_popup_and_floating_state() {
             WindowSurfaceAction::Resize {
                 id: 1,
                 edge: "bottom_right".to_owned(),
+            },
+            WindowSurfaceAction::Snapshot {
+                id: Some(1),
+                name: "held".to_owned(),
+                hold: true,
+            },
+            WindowSurfaceAction::Snapshot {
+                id: Some(1),
+                name: "held".to_owned(),
+                hold: false,
+            },
+            WindowSurfaceAction::Snapshot {
+                id: None,
+                name: "own".to_owned(),
+                hold: true,
             },
         ]
     );

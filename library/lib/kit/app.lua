@@ -1,21 +1,8 @@
--- Applications: a configuration run as a program with windows rather than
--- as a shell (`morf app <app.lua>`; Stage 16 of the plan).
---
---     local app = require("lib.kit.app")
---     local kit = app.kit()                         -- the theme, or the default look
---     app.application {
---       title = "Settings", app_id = "dev.morf.Settings",
---       width = 960, height = 640, minimum_width = 360, minimum_height = 480,
---       build = function(win) return root end,      -- the window's content
---     }
---
--- `application` opens the main window, decorated by the application itself
--- (client-side: a header bar, `lib.kit.widgets.header_bar`, edges
--- that resize, a press on the header that moves), and ends the process
--- when it closes. Under `morf app` the configuration's own surface is
--- shrunk to nothing on the background layer -- the windows are the
--- application -- and only one runtime runs; under `morf check`, `render`
--- and `test` the window is an ordinary floating surface.
+-- Applications: a configuration run as a program with windows (`morf app
+-- <app.lua>`). `application { title, app_id, width, height, build }` opens
+-- the main window, decorated client-side, and ends the process when it
+-- closes; under `morf app` the configuration's own surface shrinks to
+-- nothing. docs/UI.md has the rest.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -24,10 +11,8 @@ local M = {}
 --- Whether this configuration runs as an application (`morf app`).
 function M.is_app() return morf.env("MORF_APP") == "1" end
 
---- The kit an application draws with: the configuration's own `kit`
---- module when it has one, else the default look
---- (lib.kit.skins.default), installed as `require("kit")` so composites
---- find it. `options` go to the default look's `make`.
+--- The application's kit: the configuration's own `kit` module, else the
+--- default look made with `options`, installed as `require("kit")`.
 function M.kit(options)
   local loaded = package.loaded.kit
   if type(loaded) == "table" then return loaded end
@@ -35,8 +20,7 @@ function M.kit(options)
   if ok and type(own) == "table" then return own end
   package.loaded.kit = nil
   options = options or {}
-  -- `MORF_KIT_VARIANT` (dark, light, high_contrast) picks a variant over
-  -- the desktop's preference.
+  -- `MORF_KIT_VARIANT` picks a variant over the desktop's.
   if options.variant == nil then
     local asked = morf.env("MORF_KIT_VARIANT")
     if asked and asked ~= "" then options.variant = asked end
@@ -48,8 +32,7 @@ end
 
 local initialized = false
 
---- adw_init: installs the application's kit (`M.kit(options)`; the kit
---- already installed, when there is one) and returns it.
+--- adw_init: installs the application's kit and returns it.
 function M.init(options)
   local kit = M.kit(options)
   initialized = true
@@ -71,20 +54,10 @@ local EDGES = {
   { "bottom_left", { bottom = true, left = true }, "nesw_resize" },
 }
 
---- A window: `title`, `app_id`, `width`, `height`, `minimum_width`,
---- `minimum_height`, `decorated` (true: resize edges), `build(win)`
---- returning its content, `on_closed`, `breakpoints` (AdwBreakpoint's, on
---- the window's size: lib.kit.archetypes.adaptive), `blend` (how the surface
---- mixes translucent colours; the installed kit's `blend` when it names one,
---- "srgb" for lib.kit.skins.adwaita). The content is laid out at the
---- window's size as the compositor configures it (`win.width`,
---- `win.height`). Returns the window.
 -- The kit's windows, for finding where a node is drawn.
 local windows = setmetatable({}, { __mode = "v" })
 
---- Where `node` is drawn as `{ x, y, width, height }` from the top left
---- of `root`, both in one of the kit's windows; nil while either is not
---- laid out in one.
+--- Where `node` is drawn, `{ x, y, width, height }` from `root`'s top left, or nil.
 function M.rect_in(node, root)
   for _, win in pairs(windows) do
     local ok, a = pcall(win.item_rect, win, node)
@@ -93,8 +66,13 @@ function M.rect_in(node, root)
   end
 end
 
+--- A window: `title`, `app_id`, size and minimum size, `decorated`, `build(win)`
+--- its content, `on_closed`, `breakpoints` (lib.kit.archetypes.adaptive),
+--- `blend` (default the kit's), `rebuild_on_switch` (true: content built
+--- again after lib.kit.live switches skin). Returns the window.
 function M.window(spec)
   local holder = ui.Item {}
+  local following = {}
   local win
   win = morf.window.toplevel {
     root = holder, title = spec.title or "morf", app_id = spec.app_id or "morf",
@@ -102,13 +80,25 @@ function M.window(spec)
     minimum_width = spec.minimum_width, minimum_height = spec.minimum_height,
     visible = spec.visible ~= false,
     blend = spec.blend or (type(package.loaded.kit) == "table" and package.loaded.kit.blend) or nil,
-    on_closed = function() if spec.on_closed then spec.on_closed() end end,
+    on_closed = function()
+      for _, stop in ipairs(following) do stop() end
+      if spec.on_closed then spec.on_closed() end
+    end,
   }
   windows[#windows + 1] = win
   holder.width = function() return win.width end
   holder.height = function() return win.height end
   local content = spec.build and spec.build(win)
   if content then ui.reparent(content, holder) end
+  local live = require("lib.kit.live")
+  following[#following + 1] = live.surface(holder, win)
+  if spec.build and spec.rebuild_on_switch then
+    following[#following + 1] = live.on_switch(function()
+      if content then ui.destroy(content, true) end
+      content = spec.build(win)
+      if content then ui.reparent(content, holder) end
+    end)
+  end
   if spec.breakpoints then
     require("lib.kit.archetypes.adaptive").breakpoints(holder, { breakpoints = spec.breakpoints,
       text_scale = spec.text_scale, size = function() return win.width, win.height end })
@@ -129,8 +119,7 @@ function M.window(spec)
   return win
 end
 
---- The main window of an application (see the head); its closing ends
---- the process. Returns the window.
+--- The main window, whose closing ends the process. Returns the window.
 function M.application(spec)
   if M.is_app() then
     -- The configuration's own surface is no part of an application.
@@ -139,9 +128,7 @@ function M.application(spec)
     morf.surface.exclusive_zone = 0
     morf.surface.keyboard_focus = "none"
   end
-  -- The configuration's own surface needs a root, though an application
-  -- draws nothing there: an empty one (its windows are surfaces of their
-  -- own).
+  -- An empty root for the configuration's own surface.
   ui.Item { width = 1, height = 1 }
   local given = spec.on_closed
   local options = {}

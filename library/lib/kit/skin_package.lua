@@ -124,8 +124,8 @@ function M.load(id)
     if m.id ~= "base" then
       if m.tokens then tokens = over(tokens, require(m.tokens)) end
       if m.palette then
-        local palettes, finish = base_tokens.grown(require(m.palette))
-        tokens = over(tokens, { palettes = palettes, finish = finish, palette_has_roles = true })
+        local palettes, finish, key = base_tokens.grown(require(m.palette))
+        tokens = over(tokens, { palettes = palettes, finish = finish, palette_key = key, palette_has_roles = true })
       end
       for _, file in ipairs(m.draw or {}) do draw[#draw + 1] = require(file) end
     end
@@ -205,6 +205,15 @@ function M.make(id, options)
   end
   if options.use ~= false then kit.use() end
   return kit
+end
+
+--- A kit of package `id`, or nil and why; nothing stands in.
+function M.try(id, options)
+  options = options or {}
+  local kit, why = build(id, options)
+  refusals[id] = why
+  if kit and options.use ~= false then kit.use() end
+  return kit, why
 end
 
 --- Why package `id` was last refused, or nil.

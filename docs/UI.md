@@ -395,7 +395,12 @@ screens as they are. When an output turns, its shell's own surface holds
 the frame it showed last, still where it stood on the panel, until the
 configuration has laid itself out the new way up -- a reload it asked for
 as the screens changed, or at once -- and then turns that frame upright
-and fades it into the new one.
+and fades it into the new one. `morf.window.snapshot(name)` holds the
+configuration's own surface's frame the same way, as the image
+`gpu:<name>` taken before the next paint, and `win:snapshot(name)` a
+window's; each returns whether it was asked, and `false` after the name
+lets the picture go. Without a GPU there is no picture, and an image of
+it never turns `ready`.
 
 Work the primary does for every screen hands its answer over with
 `morf.shared(name, initial)`: a signal like `morf.signal`'s (`get`, `set`,
@@ -2794,6 +2799,7 @@ skin.define("calm", { motion = {
 | `morph(o)` | digits melting into their new ones |
 | `busy(size, color, props)`, `busy_bar(width, thickness, color)` | a spinner, a busy bar's slug |
 | `stretch(kind)` | how a moving body squashes and stretches |
+| `change_skin(root, o)` | a surface's old look, held over it (`o.picture`), drained through a liquid hole that opens from `o.x`, `o.y` as a new skin or scheme comes in; `o.on_done()` when it is gone |
 
 With motion reduced, `travel` lands at once whichever skin brings it; the
 others take the reduced durations.
@@ -2848,6 +2854,31 @@ module name or a function `(S, theme, draw)`, run for every kit made after
 it. morf registers `core` and `windows`; a desktop registers its own.
 `check.fallbacks(kit)` lists the widgets of other vocabularies a package
 left to their defaults: information, not problems.
+
+### Switching skins live
+
+`lib.kit.live` installs the appearance's skin as `require("kit")` and
+follows it. A new skin is built before anything changes; one that is
+refused leaves the current one and `live.refused()` says why. Then every
+control rebuilds its slots in place -- a switch stays on, a scale where it
+was, typed text typed -- and over each registered surface the new skin's
+`change_skin` drains the old look away from its held frame. A change of
+scheme, contrast, seed, palette variant or accent is covered the same way,
+the colours following their bindings underneath.
+
+```lua
+local live = require("lib.kit.live")
+local kit = live.start()                  -- the appearance's skin, followed
+local stop = live.surface(root)           -- covered on each change; a window's: live.surface(root, win)
+live.on_switch(function(new, old) end)    -- after each switch
+live.switch("adwaita", { x = 40, y = 20 }) -- what appearance.override { skin = "adwaita" } does
+```
+
+`lib.kit.app` windows register themselves; one with `rebuild_on_switch =
+true` builds its content again after a switch, for content that reads the
+kit's numbers once. The controls are rebuilt 16 a timer apart, each batch
+with a handler's own budget, while the old look is held; the drain starts
+once the last is done.
 
 ### The contract
 

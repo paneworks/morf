@@ -364,3 +364,19 @@ library elsewhere         3.35 ms: the engine's library installed at another pat
 The approval store is read once per load and an imported module is hashed
 only when the store holds an entry for it, over its own tree: a single
 file and its manifest, or a directory module's folder.
+
+# Live skin switch (skin PLAN.md M7)
+
+Taken on `develop` after M6, 2026-12-17, `morf test` (no GPU target),
+the widget gallery open under `lib.kit.live` (218 live controls, about
+4900 nodes), switching adwaita, base, adwaita:
+
+```
+switch handler          11-12 ms   kit built and checked, first 16 controls, covers placed
+controls rebuilt        14 batches of 16, a 1 ms timer apart, done within one 16 ms frame
+held, switch to done    250-270 ms wall clock, rebuild and layout included
+nodes                   4902 at adwaita each time, 4891 at base: nothing left behind
+```
+
+Rebuilding every control in one handler runs past its 1M-instruction
+budget with the gallery open; batches of 16 keep each well inside it.

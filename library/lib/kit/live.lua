@@ -1,0 +1,142 @@
+-- The live skin (PLAN.md §3.9): the appearance's skin as `require("kit")`,
+-- followed. A new skin is built first (a refused one leaves the current);
+-- each registered surface is held under its `change_skin` while controls
+-- rebuild a batch a timer apart, then the old look drains away.
+local morf = require("morf")
+local appearance = require("lib.kit.appearance")
+local packages = require("lib.kit.skin_package")
+
+local M = {}
+
+local LOOK = { scheme = true, contrast = true, seed = true, palette_variant = true, accent = true }
+-- Controls per batch, and the longest the old look is held.
+local BATCH, HOLD = 16, 3000
+
+local active, held, following, refused
+local surfaces, listeners, serial = {}, {}, 0
+
+local function copy(t, more)
+  local out = {}
+  for k, v in pairs(t or {}) do out[k] = v end
+  for k, v in pairs(more or {}) do out[k] = v end
+  return out
+end
+
+local function remove(list, item)
+  for i, each in ipairs(list) do
+    if each == item then table.remove(list, i) return end
+  end
+end
+
+--- The installed kit: whichever skin is active.
+M.kit = setmetatable({}, {
+  __index = function(_, key) return active and active[key] end,
+  __newindex = function(_, key, value) if active then active[key] = value end end,
+})
+
+--- Installs and follows the appearance's skin; `options` go to skins.base.kit.
+function M.start(options)
+  if active then return M.kit end
+  held = copy(options)
+  active = packages.make(appearance.get("skin"), copy(held))
+  refused = packages.refused(appearance.get("skin"))
+  package.loaded.kit = M.kit
+  following = appearance.on_change(M.changed)
+  return M.kit
+end
+
+--- Stops following; the kit stays.
+function M.stop()
+  if following then following() following = nil end
+end
+
+--- The kit in use, or nil before `start`.
+function M.active() return active end
+
+--- Why the last skin asked for was refused, or nil.
+function M.refused() return refused end
+
+--- Covers `root` on each change (`window`, nil for the own surface); returns a stop.
+function M.surface(root, window)
+  serial = serial + 1
+  local entry = { root = root, window = window, name = "morf.skin." .. serial }
+  surfaces[#surfaces + 1] = entry
+  return function() remove(surfaces, entry) end
+end
+
+--- Calls `fn(kit, old)` after each skin switch; returns a stop.
+function M.on_switch(fn)
+  listeners[#listeners + 1] = fn
+  return function() remove(listeners, fn) end
+end
+
+local function hold(entry, on)
+  if entry.window then return entry.window:snapshot(entry.name, on) end
+  return morf.window.snapshot(entry.name, on)
+end
+
+--- The active skin's `change_skin` over every surface from its held frame
+--- (`how.x`, `how.y`, `how.held`); returns the handles.
+function M.cover(how)
+  how = how or {}
+  local motion = require("lib.kit.motion").current()
+  local handles = {}
+  for _, entry in ipairs(copy(surfaces)) do
+    local ok_held, took = pcall(hold, entry, true)
+    took = ok_held and took
+    local ok, handle = pcall(motion.change_skin, entry.root, {
+      picture = took and ("gpu:" .. entry.name) or nil, x = how.x, y = how.y, held = how.held,
+      on_done = function() if took then pcall(hold, entry, false) end end,
+    })
+    if ok and type(handle) == "table" then
+      handles[#handles + 1] = handle
+    elseif not ok then
+      morf.log("warn", "kit.live: change_skin failed: " .. tostring(handle))
+    end
+  end
+  return handles
+end
+
+--- Switches to package `id`, covered (`how` as for `cover`); nil and why if refused.
+function M.switch(id, how)
+  local kit, why = packages.try(id, copy(held, { use = false }))
+  if not kit then
+    refused = why
+    local now = active and active.package and active.package.id or "the current skin"
+    morf.log("warn", ("kit.live: skin %s is refused, %s stays: %s"):format(id, now, why))
+    return nil, why
+  end
+  refused = nil
+  local old = active
+  active = kit
+  local handles, ready, released
+  local function release()
+    if released or not handles or not ready then return end
+    released = true
+    for _, handle in ipairs(handles) do if handle.go then handle.go() end end
+  end
+  kit.use { batch = BATCH, done = function()
+    ready = true
+    for _, fn in ipairs(copy(listeners)) do
+      local ok, problem = pcall(fn, kit, old)
+      if not ok then morf.log("warn", "kit.live: a switch listener failed: " .. tostring(problem)) end
+    end
+    release()
+  end }
+  handles = M.cover(copy(how, { held = true }))
+  release()
+  morf.time.timer(HOLD, function() ready = true release() end, false)
+  return kit
+end
+
+--- An appearance change: a new skin switched to, another look change covered.
+function M.changed(changed)
+  local look = false
+  for _, name in ipairs(changed) do
+    if name == "skin" then return M.switch(appearance.get("skin")) end
+    if LOOK[name] then look = true end
+  end
+  if look then M.cover() end
+end
+
+return M

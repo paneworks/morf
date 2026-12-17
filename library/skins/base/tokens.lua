@@ -23,9 +23,13 @@ local function expand(r)
   return p
 end
 
---- The lazy palettes and `finish` (regrown from an accent) of a palette
---- maker, `maker(inputs)` to every role, fed the appearance's seed.
+--- The palettes (grown per seed), `finish` (regrown from an accent) and
+--- `palette_key` of a palette maker, `maker(inputs)` to every role.
 function M.grown(maker)
+  local function key()
+    local appearance = require("lib.kit.appearance")
+    return tostring(appearance.get("seed")) .. "/" .. tostring(appearance.get("palette_variant"))
+  end
   local function grow(variant, accent_bg)
     local appearance = require("lib.kit.appearance")
     local inputs = { seed = appearance.get("seed") ~= "" and appearance.get("seed") or nil,
@@ -33,20 +37,21 @@ function M.grown(maker)
     for k, v in pairs(INPUT[variant]) do inputs[k] = v end
     return expand(maker(inputs))
   end
-  local palettes = setmetatable({}, { __index = function(t, variant)
+  local grown = {}
+  local palettes = setmetatable({}, { __index = function(_, variant)
     if not INPUT[variant] then return nil end
-    local p = grow(variant)
-    rawset(t, variant, p)
-    return p
+    local k = variant .. "|" .. key()
+    grown[k] = grown[k] or grow(variant)
+    return grown[k]
   end })
   local function finish(p, accent_bg)
     if not accent_bg or p.strong then return end
     for name, v in pairs(grow(p.dark and "dark" or "light", accent_bg)) do p[name] = v end
   end
-  return palettes, finish
+  return palettes, finish, key
 end
 
-M.palettes, M.finish = M.grown(require("skins.base.palette"))
+M.palettes, M.finish, M.palette_key = M.grown(require("skins.base.palette"))
 
 M.palette_has_roles = true
 

@@ -222,7 +222,8 @@ impl Host {
         crate::host::actions::apply_window_surface_actions(
             runtime,
             &*self.backend,
-            &self.state.windows,
+            &mut self.state.windows,
+            &mut self.state.painter,
         );
         advance_without_callbacks(runtime, &*self.backend, &mut self.state)?;
         self.frame(runtime, repaint)

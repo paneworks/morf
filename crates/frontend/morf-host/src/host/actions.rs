@@ -11,7 +11,8 @@ use morf_app::WindowId;
 pub fn apply_window_surface_actions(
     runtime: &mut Runtime,
     client: &dyn Backend,
-    windows: &Windows,
+    windows: &mut Windows,
+    painter: &mut crate::paint::painter::Painter,
 ) {
     for action in runtime.take_window_surface_actions() {
         match action {
@@ -31,6 +32,29 @@ pub fn apply_window_surface_actions(
                     _ => continue,
                 };
                 client.start_resize(WindowId::Toplevel(id), edge);
+            }
+            WindowSurfaceAction::Snapshot { id, name, hold } => {
+                let renderer = match id {
+                    Some(id) => {
+                        let kind = if windows.contains(Kind::Toplevel, id) {
+                            Kind::Toplevel
+                        } else {
+                            Kind::Popup
+                        };
+                        windows
+                            .get_mut(kind, id)
+                            .and_then(|window| window.renderer.as_mut())
+                    }
+                    None => painter.gpu(),
+                };
+                if let Some(renderer) = renderer {
+                    let backend = renderer.backend_mut();
+                    if hold {
+                        backend.snapshot(&name);
+                    } else {
+                        backend.forget_texture(&name);
+                    }
+                }
             }
             WindowSurfaceAction::Move { .. } | WindowSurfaceAction::Resize { .. } => {}
         }

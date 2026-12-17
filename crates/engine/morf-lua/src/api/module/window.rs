@@ -259,6 +259,33 @@ pub(super) fn window_metatable<'gc>(
         Ok(CallbackReturn::Return)
     });
     window_methods.set_field(ctx, "start_system_resize", start_system_resize);
+    // `win:snapshot(name [, hold])`: the frame the window shows, held as
+    // `gpu:<name>` from before the next paint; `hold` false lets it go.
+    let snapshot_state = Rc::clone(state);
+    let snapshot = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let (surface, name, hold): (UserRef<WindowSurfaceToken>, String, Option<bool>) =
+            stack.consume(ctx)?;
+        let mut state = snapshot_state.borrow_mut();
+        let valid = !name.is_empty()
+            && state
+                .windows()
+                .window_surfaces
+                .get(&surface.id)
+                .is_some_and(|surface| surface.visible);
+        if valid {
+            state
+                .windows_mut()
+                .window_surface_actions
+                .push(WindowSurfaceAction::Snapshot {
+                    id: Some(surface.id),
+                    name,
+                    hold: hold.unwrap_or(true),
+                });
+        }
+        stack.replace(ctx, valid);
+        Ok(CallbackReturn::Return)
+    });
+    window_methods.set_field(ctx, "snapshot", snapshot);
     window_methods.set_field(
         ctx,
         "configure",

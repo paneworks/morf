@@ -509,6 +509,7 @@
 ---@field primary fun(...): any
 ---@field region fun(...): any
 ---@field screens_revision fun(...): any
+---@field snapshot fun(...): any
 ---@field toplevel fun(...): any
 
 ---@class Morf.Windows

@@ -148,6 +148,27 @@ pub(crate) fn install_shell_api<'gc>(
         Ok(CallbackReturn::Return)
     });
     crate::api::namespace::table(ctx, morf, "window").set_field(ctx, "density", density);
+    // `morf.window.snapshot(name [, hold])`: the configuration's own surface's
+    // frame, held as `gpu:<name>` from before the next paint, or let go.
+    let snapshot_state = Rc::clone(&state);
+    let snapshot = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let (name, hold): (String, Option<bool>) = stack.consume(ctx)?;
+        let valid = !name.is_empty();
+        if valid {
+            snapshot_state
+                .borrow_mut()
+                .windows_mut()
+                .window_surface_actions
+                .push(crate::runtime::host_types::WindowSurfaceAction::Snapshot {
+                    id: None,
+                    name,
+                    hold: hold.unwrap_or(true),
+                });
+        }
+        stack.replace(ctx, valid);
+        Ok(CallbackReturn::Return)
+    });
+    crate::api::namespace::table(ctx, morf, "window").set_field(ctx, "snapshot", snapshot);
     let env = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
         let name: String = stack.consume(ctx)?;
         if name.is_empty() || name.len() > 256 || name.as_bytes().contains(&0) {

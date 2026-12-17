@@ -19,7 +19,7 @@ local FILES = { "display", "press", "range", "plane", "selection", "popup", "tex
 function M.palettes(tok)
   local converted = {}
   return function(variant, accent)
-    local key = variant .. ":" .. (accent or "")
+    local key = variant .. ":" .. (accent or "") .. ":" .. (tok.palette_key and tok.palette_key() or "")
     if not converted[key] then
       local src = assert(tok.palettes[variant], "unknown variant " .. tostring(variant))
       local out = {}
@@ -137,10 +137,10 @@ function M.make(options)
   }
 
   local name = options.name or "default"
-  function kit.use()
+  function kit.use(spread)
     local skin = require("lib.kit.skin")
     skin.define(name, { skins = kit.skins, motion = options.motion })
-    skin.use(name)
+    skin.use(name, true, spread)
   end
   if options.use ~= false then kit.use() end
   return kit

@@ -2,7 +2,7 @@
 -- a function of the kit's theme, its drawing helpers and the verbs table.
 --
 --     local verbs = require("skins.base.motion")(theme, draw)
-local GROUPS = { "flow", "press", "popup", "reveal", "swap", "change" }
+local GROUPS = { "flow", "press", "popup", "reveal", "swap", "change", "cover" }
 
 return function(theme, draw)
   local verbs = {}
