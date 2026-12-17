@@ -296,11 +296,17 @@ local wrap_box = page("wrap_box", "wrap_text", "Wrap Box", "Children in lines th
 end)
 
 local styles = page("styles", "palette", "Styles", "The stylesheet's type, colours and surfaces.", function(w)
-  local type_list = ui.Column { gap = 4, width = w }
+  local type_rows = { variant = "boxed_list", width = w }
   for _, class in ipairs { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption_heading", "caption",
     "monospace" } do
-    ui.reparent(widgets.label { text = class:gsub("_", " "), variant = class }, type_list)
+    local name = class:gsub("_", " ")
+    type_rows[#type_rows + 1] = ui.Item { width = w, height = class == "title_1" and 56 or 44,
+      widgets.label { text = name:sub(1, 1):upper() .. name:sub(2), variant = class, x = 14, width = w - 140,
+        elide = "right", anchors = { vertical_center = true } },
+      widgets.label { text = "." .. class:gsub("_", "-"), variant = "caption dim", width = 110,
+        horizontal_alignment = "right", anchors = { right = true, right_margin = 14, vertical_center = true } } }
   end
+  local type_list = widgets.box(type_rows)
   local colors = require("kit").tokens.colors
   local swatches = {}
   for _, name in ipairs { "accent_bg", "destructive_bg", "success_bg", "warning_bg", "error_bg" } do
