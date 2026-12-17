@@ -12,6 +12,7 @@ pub(crate) use morf_host::process::supervisor::LoadPolicy;
 use morf_host::process::supervisor::*;
 
 use paths::carry_fonts;
+pub(crate) use paths::carry_skin_fonts;
 pub(crate) use paths::{config_root, default_config_path, followed, named_config_path};
 
 pub(crate) fn usage() -> &'static str {
@@ -57,6 +58,7 @@ pub(crate) fn run() -> Result<(), String> {
             detach()?;
         }
         carry_fonts(&config);
+        carry_skin_fonts(&config, false);
         let source = fs::read(&config)
             .map_err(|error| format!("could not read {}: {error}", config.display()))?;
         // Nothing outside the bundle: that is what a bundle is for.
@@ -84,6 +86,7 @@ pub(crate) fn run() -> Result<(), String> {
             morf_lua::arguments::install(arguments);
             let path = followed(path);
             carry_fonts(&path);
+            carry_skin_fonts(&path, policy.external_roots);
             let source = fs::read(&path)
                 .map_err(|error| format!("could not read {}: {error}", path.display()))?;
             supervise(path, source, policy)?;

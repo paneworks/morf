@@ -130,6 +130,15 @@
           rustc = pkgs.rust-bin.stable.latest.minimal;
         };
 
+        # The faces the shipped skins name (pixel carries Goku in its package):
+        # Adwaita Sans; IBM Plex Mono, Sans and Sans JP; Victor Mono; Roboto.
+        skinFonts = pkgs.lib.makeSearchPath "share/fonts" [
+          pkgs.adwaita-fonts
+          (pkgs.ibm-plex.override { families = [ "mono" "sans" "sans-jp" ]; })
+          pkgs.victor-mono
+          pkgs.roboto
+        ];
+
         # `nix build` -- the `morf` binary, and the Lua library it ships with
         # under share/morf/library, where morf finds it through XDG_DATA_DIRS
         # (a NixOS system profile and a user profile both put their share/
@@ -173,7 +182,7 @@
             wrapProgram $out/bin/morf \
               --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath runtimeLibs} \
               --suffix XDG_DATA_DIRS : $out/share \
-              --suffix MORF_FONT_PATH : ${pkgs.adwaita-fonts}/share/fonts
+              --suffix MORF_FONT_PATH : ${skinFonts}
           '';
           doInstallCheck = true;
           installCheckPhase = ''
@@ -268,8 +277,8 @@
           MUSL_CLANG = pkgs.musl.dev;
 
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath guiLibs;
-          # The default kit's face, Adwaita Sans, wherever the machine lacks it.
-          MORF_FONT_PATH = "${pkgs.adwaita-fonts}/share/fonts";
+          # The shipped skins' faces, wherever the machine lacks them.
+          MORF_FONT_PATH = skinFonts;
           WGPU_VALIDATION = "0";
           WGPU_DEBUG = "0";
         };

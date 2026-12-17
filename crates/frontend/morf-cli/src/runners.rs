@@ -17,6 +17,9 @@ pub(crate) fn run(args: RunnerArgs) -> Result<(), String> {
         isolate_home(&scratch)?;
         made_scratch = true;
     }
+    for file in &args.files {
+        crate::config::carry_skin_fonts(file, true);
+    }
     // Declared after the scratch folder is decided and before anything
     // runs, so it is stopped when the run ends however it ends.
     let bus = if args.private_bus && !args.no_dbus {

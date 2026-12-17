@@ -87,6 +87,38 @@ pub(crate) fn default_config_path() -> Result<PathBuf, String> {
     named_config_path("default/shell")
 }
 
+/// Puts the `fonts` directory of every skin package under the module roots
+/// `config` sees (`<root>/skins/<id>/fonts`) on the font path, after what is
+/// there, so a skin brings its faces wherever it is installed. Set before
+/// any thread, as `carry_fonts` is.
+pub(crate) fn carry_skin_fonts(config: &Path, external: bool) {
+    let mut paths = morf_value::env::paths("MORF_FONT_PATH");
+    let before = paths.len();
+    for root in morf_lua::runtimepath_roots(config, external) {
+        let Ok(entries) = std::fs::read_dir(root.join("skins")) else {
+            continue;
+        };
+        let mut found: Vec<_> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path().join("fonts"))
+            .filter(|fonts| fonts.is_dir())
+            .collect();
+        found.sort();
+        for fonts in found {
+            if !paths.contains(&fonts) {
+                paths.push(fonts);
+            }
+        }
+    }
+    if paths.len() == before {
+        return;
+    }
+    if let Ok(joined) = env::join_paths(paths) {
+        // SAFETY: called before the supervisor or a runner starts a thread.
+        unsafe { env::set_var("MORF_FONT_PATH", joined) };
+    }
+}
+
 /// Puts a `fonts` directory beside the configuration, if there is one, on
 /// the font path, ahead of whatever was there. A bundle carries its faces
 /// this way, and a configuration on disk may keep its own beside it too.
