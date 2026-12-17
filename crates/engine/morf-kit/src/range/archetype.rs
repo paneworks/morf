@@ -288,6 +288,13 @@ impl Archetype for Range {
                 self.fields_into(&mut effects);
             }
             "wrap" => self.wrap = expect_boolean(Some(value), field)?,
+            "wrap_mode" => {
+                self.wrap_ends = match text(Some(value)) {
+                    Some("angle") => false,
+                    Some("ends") => true,
+                    _ => return Err("wrap_mode is angle or ends".into()),
+                }
+            }
             "climb_rate" => self.climb_rate = n()?.max(0.0),
             "numeric" => self.numeric = expect_boolean(Some(value), field)?,
             "update_policy" => {

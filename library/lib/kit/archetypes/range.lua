@@ -12,7 +12,7 @@ local control = require("lib.kit.control")
 local M = {}
 
 local DEFAULTS = {
-  spin_button = { step = 1, snap = "always", from = 0, to = 100, drag_mode = "vertical" },
+  spin_button = { step = 1, snap = "always", from = 0, to = 100, drag_mode = "vertical", wrap_mode = "ends" },
   scrollbar = { wheel = false },
 }
 

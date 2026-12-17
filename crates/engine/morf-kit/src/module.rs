@@ -255,8 +255,9 @@ fn functions(registry: Rc<RefCell<Registry>>) -> Vec<(&'static str, NativeFuncti
             {
                 // Bounds and modes before the values they bound.
                 let rank = |field: &str| match field {
-                    "from" | "to" | "range" | "orientation" | "logarithmic" | "wrap" | "step"
-                    | "tristate" | "checkable" | "group" | "exclusive" | "allow_none" => 0,
+                    "from" | "to" | "range" | "orientation" | "logarithmic" | "wrap"
+                    | "wrap_mode" | "step" | "tristate" | "checkable" | "group" | "exclusive"
+                    | "allow_none" => 0,
                     "mode" | "axis" | "pages" | "extent" | "minimum" | "maximum" | "layout"
                     | "columns_spec" | "tree_rows" | "count" | "labels" | "columns" | "x_from"
                     | "x_to" | "y_from" | "y_to" | "disabled" => 0,

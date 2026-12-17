@@ -163,7 +163,7 @@ return function(S, theme, draw)
   --- The value as text that can be typed over: Return or leaving it gives
   --- the range the text, which shows the value again.
   local spins = 0
-  local function typed_value(t, send, format, w, h, align)
+  local function typed_value(t, send, format, w, h, align, parse)
     local input
     local function shown() return format(t.value or 0) end
     -- Shown, the value's digits are one field that morphs as it steps;
@@ -173,7 +173,11 @@ return function(S, theme, draw)
     local digits, drawn = draw.motion.morph { text = shown, width = w, height = h, align = align or "left" }
     digits.x, digits.visible = 10, function() return not editing:get() end
     local function give()
-      if input.text ~= shown() then send("typed", input.text) end
+      if input.text ~= shown() then
+        local v = input.text
+        if parse then v = parse(v) v = v ~= nil and tostring(v) or nil end
+        if v then send("typed", v) end
+      end
       input.text = shown()
     end
     input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
@@ -195,14 +199,15 @@ return function(S, theme, draw)
   end
 
   --- GtkSpinButton: the value in an entry's well, minus and plus at its
-  --- end; `format(v)` writes the value (`digits` decimals otherwise). The
+  --- end; `format(v)` (or `output`) writes the value (`digits` decimals
+  --- otherwise) and `input(text)` reads typed text back (nil refuses it). The
   --- `row` variant (an AdwSpinRow's) has no well: the value against two
   --- round buttons.
   local function spin_button(t, spec, send)
     local W, Hh = num(spec.width, 150), num(spec.height, 34)
     local B = Hh - 4
     local digits = spec.digits or (num(spec.step, 1) >= 1 and 0 or 2)
-    local format = spec.format or function(v)
+    local format = spec.format or spec.output or function(v)
       if digits == 0 then return ("%d"):format(math.floor(v + 0.5)) end
       return trim(v)
     end
@@ -212,7 +217,7 @@ return function(S, theme, draw)
       return {
         track = ui.Item { width = W - 2 * C - gap, height = Hh },
         background = ui.Item { width = W, height = Hh },
-        value_label = typed_value(t, send, format, W - 2 * C - gap - 22, Hh, "right"),
+        value_label = typed_value(t, send, format, W - 2 * C - gap - 22, Hh, "right", spec.input),
         decrease = stepper(send, "remove", "decrease", W - 2 * C - gap, top, C, "circular"),
         increase = stepper(send, "add", "increase", W - C, top, C, "circular"),
         second_handle = ring(t, R.small),
@@ -223,7 +228,7 @@ return function(S, theme, draw)
       background = ui.Rect { width = W, height = Hh, radius = R.small,
         color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.07) end,
         border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end },
-      value_label = typed_value(t, send, format, W - 2 * B - 14, Hh),
+      value_label = typed_value(t, send, format, W - 2 * B - 14, Hh, nil, spec.input),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
       ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16, color = function() return P().border end },

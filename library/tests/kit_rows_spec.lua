@@ -36,6 +36,10 @@ local HOST = [[
     on_changed = function(i, item) note("combo:" .. i .. ":" .. item.name) end })
   keep("spin", c.spin_row { id = "spin", width = 400, title = "Spin", from = 0, to = 100, step = 1, page_step = 10,
     climb_rate = 1, update_policy = "if_valid", numeric = true, on_changed = function(v) note(("spin:%g"):format(v)) end })
+  keep("hours", c.spin_row { id = "hours", width = 400, title = "Hour", from = 0, to = 23, wrap = true,
+    output = function(v) return ("%02d:00"):format(math.floor(v + 0.5)) end,
+    input = function(s) return tonumber(s:match("^%s*(%d+)")) end,
+    on_wrapped = function() note("wrapped") end, on_changed = function(v) note(("hours:%g"):format(v)) end })
   handles.entry_node, handles.entry = c.entry_row { id = "entry", width = 400, title = "Name", text = "a",
     show_apply_button = true, on_apply = function(text) note("apply:" .. text) end }
   add(handles.entry_node, right)
@@ -101,6 +105,20 @@ test.it("a spin row takes a typed value and refuses one out of range", function(
   test.eq(test.ipc("log"), "spin:42")
   test.key("a", { "ctrl" }) test.type("400\n") test.settle(50)
   test.eq(test.ipc("log"), "", "if_valid refuses it")
+end)
+
+test.it("a spin row writes its value by output, reads typed text by input and says when it wraps", function()
+  load()
+  test.contains(test.text_of(test.get("hours")), "00:00")
+  local field = test.get("hours-value")
+  test.click(field.x + 50, field.y + field.height / 2) test.settle(20)
+  test.key("a", { "ctrl" }) test.type("23:15\n") test.settle(50)
+  test.eq(test.ipc("log"), "hours:23", "input reads the hour")
+  test.contains(test.text_of(test.get("hours")), "23:00")
+  test.click(field.x + field.width - 15, field.y + field.height / 2) test.settle(50)
+  test.eq(test.ipc("log"), "hours:0 wrapped", "a step past the end goes round")
+  test.key("a", { "ctrl" }) test.type("noon\n") test.settle(50)
+  test.eq(test.ipc("log"), "", "input refuses what it cannot read")
 end)
 
 test.it("an entry row's apply button follows its text", function()

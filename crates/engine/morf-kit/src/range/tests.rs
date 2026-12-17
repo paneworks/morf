@@ -247,3 +247,31 @@ fn typed_values_follow_numeric_and_the_update_policy() {
     assert_eq!(spin.values[0], 2.5, "a comma is a point");
     assert!(spin.configure("update_policy", &"never".into()).is_err());
 }
+
+#[test]
+fn a_spin_button_wraps_past_its_ends() {
+    let mut spin = range(&[
+        ("to", 23.0.into()),
+        ("wrap", true.into()),
+        ("wrap_mode", "ends".into()),
+        ("step", 1.0.into()),
+        ("page_step", 10.0.into()),
+    ]);
+    spin.handle("typed", &["23".into()]).unwrap();
+    assert_eq!(spin.values[0], 23.0, "a typed end is kept");
+    let effects = spin.handle("increase", &[0.0.into()]).unwrap();
+    assert_eq!(spin.values[0], 0.0);
+    assert!(signal(&effects, "wrapped").is_some());
+    spin.handle("typed", &["18".into()]).unwrap();
+    let effects = spin.handle("key", &["Page_Up".into(), "".into()]).unwrap();
+    assert_eq!(spin.values[0], 23.0, "a page past the end stops at it");
+    assert!(signal(&effects, "wrapped").is_none());
+    spin.handle("typed", &["0".into()]).unwrap();
+    spin.handle("decrease", &[0.0.into()]).unwrap();
+    assert_eq!(spin.values[0], 23.0);
+    spin.handle("typed", &["30".into()]).unwrap();
+    assert_eq!(
+        spin.values[0], 23.0,
+        "a typed value past the end is clamped"
+    );
+}

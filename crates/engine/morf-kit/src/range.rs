@@ -6,7 +6,9 @@
 //! `"on_release"`), `live` (true: the value follows a drag; false: only
 //! the position does until release), `orientation` (`"horizontal"`,
 //! `"vertical"`), `inverted`, `logarithmic`, `wrap` (an angle: past one
-//! end is the other), `range` (two values, `first` and `second`), and
+//! end is the other; with `wrap_mode = "ends"`, as GtkSpinButton, both
+//! ends are values, a step past one lands on it and the next goes round,
+//! raising `wrapped`), `range` (two values, `first` and `second`), and
 //! `handle_size` (px: the travel a pointer maps onto is the length less
 //! the handle), `drag_mode` (`"linear"` along the track; `"vertical"`:
 //! a knob turned by dragging up and down `drag_travel` pixels (200) for
@@ -69,6 +71,9 @@ pub(crate) struct Range {
     inverted: bool,
     logarithmic: bool,
     wrap: bool,
+    /// Wrapping as GtkSpinButton: both ends are values, and a step past
+    /// one end goes first to it, then round to the other.
+    wrap_ends: bool,
     handle_size: f64,
     /// The handle a drag moves, and the position it has reached.
     dragging: Option<(usize, f64)>,
@@ -101,6 +106,7 @@ impl Range {
             inverted: false,
             logarithmic: false,
             wrap: false,
+            wrap_ends: false,
             handle_size: 0.0,
             dragging: None,
             last_along: 0.0,
@@ -191,7 +197,7 @@ impl Range {
     /// A value brought into range: wrapped round for an angle, clamped
     /// otherwise.
     fn bounded(&self, value: f64) -> f64 {
-        if self.wrap && self.high() > self.low() {
+        if self.wrap && !self.wrap_ends && self.high() > self.low() {
             let span = self.high() - self.low();
             self.low() + (value - self.low()).rem_euclid(span)
         } else {
@@ -354,8 +360,25 @@ impl Range {
     }
 
     fn by(&mut self, amount: f64) -> Effects {
-        let value = self.values[0] + amount;
-        self.set_value(0, value, true)
+        let old = self.values[0];
+        let mut value = old + amount;
+        let mut wrapped = false;
+        if self.wrap && self.wrap_ends {
+            let (low, high) = (self.low(), self.high());
+            let near = |a: f64, b: f64| (a - b).abs() <= f64::EPSILON * 16.0 * a.abs().max(1.0);
+            if value > high && !near(value, high) {
+                wrapped = near(old, high);
+                value = if wrapped { low } else { high };
+            } else if value < low && !near(value, low) {
+                wrapped = near(old, low);
+                value = if wrapped { high } else { low };
+            }
+        }
+        let mut effects = self.set_value(0, value, true);
+        if wrapped {
+            effects.raise("wrapped", vec![]);
+        }
+        effects
     }
 }
 
