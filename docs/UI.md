@@ -2824,8 +2824,9 @@ by libadwaita's names, `window_bg`, `card_bg`, `accent_fg` -- and each name
 stands for a role (`contract.vocabularies`) unless the skin gives it a
 colour of its own. `tokens.role(name)` reads a role and `tokens.color(name)`
 either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
-`xl`) or a height (`control_height`, `row_height`, `header_height`). The
-base skin's palette (`skins.base.palette`) grows every role from one seed
+`xl`) or a height (`control_height`, `row_height`, `header_height`);
+`tokens.extra(name)` one of the skin's own choices (a tinted destructive
+button, the icon weight), nil when it makes none. The base skin's palette (`skins.base.palette`) grows every role from one seed
 colour.
 
 ### Focus, keys, popups, lists, channels

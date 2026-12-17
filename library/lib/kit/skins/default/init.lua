@@ -105,7 +105,7 @@ function M.make(options)
     variant = fixed, reduced = reduced,
     size = tok.size, font = options.font or tok.font, mono = tok.mono, icon_font = tok.icon_font,
     radius = tok.radius, PAD = tok.PAD, GAP = tok.GAP, type = tok.type, shape = tok.shape,
-    control_height = tok.control_height, ease = tok.ease, duration = tok.duration(reduced),
+    control_height = tok.control_height, ease = tok.ease, duration = tok.duration(reduced), extra = tok.extra or {},
     motion = tok.motion(reduced),
   }
   if fixed then
@@ -136,7 +136,7 @@ function M.make(options)
   local kit = {
     skins = S, theme = theme, variant = fixed or "auto", palette = palette, motion = draw.motion,
     tokens = { colors = colors, roles = roles, space = tok.space, type = tok.type, shape = tok.shape,
-      motion = theme.motion },
+      motion = theme.motion, extra = theme.extra },
   }
 
   local name = options.name or "default"

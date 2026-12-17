@@ -190,7 +190,8 @@ return function(theme, draw, verbs)
     local active = props.active or function() return true end
     local stroke = math.max(2, size / 9)
     local r = size / 2 - stroke * 0.7
-    color = color or function() return P().window_fg end
+    local ink = (theme.extra or {}).spinner_ink or "window_fg"
+    color = color or function() return P()[ink] end
     local node = ui.Item { id = props.id, x = props.x, y = props.y, anchors = props.anchors, width = size, height = size,
       visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading",
       ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = arc(size / 2, size / 2, r, 0, 360),

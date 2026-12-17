@@ -17,6 +17,7 @@ local held = setmetatable({}, { __mode = "k" })
 
 return function(S, theme, draw)
   local P = theme.P
+  local X = theme.extra or {}
 
   --- A palette colour at `a` of its own alpha: the same as `:alpha(a)` on
   --- an opaque palette, and libadwaita's mixing on one whose inks carry
@@ -46,7 +47,7 @@ return function(S, theme, draw)
     props.axes = function()
       local on = fill
       if type(fill) == "function" then on = fill() end
-      return { FILL = on and 1 or 0, wght = 500, GRAD = 0, opsz = math.max(20, math.min(48, size or 16)) }
+      return { FILL = on and 1 or 0, wght = X.icon_weight or 500, GRAD = 0, opsz = math.max(20, math.min(48, size or 16)) }
     end
     return ui.Text(props)
   end

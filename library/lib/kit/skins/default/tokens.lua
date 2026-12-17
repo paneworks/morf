@@ -124,6 +124,16 @@ M.PAD = 12
 M.GAP = 12
 M.control_height = 34
 
+-- The look's own choices (`theme.extra`, `tokens.extra`), each left out
+-- meaning Adwaita's: a destructive button tinted rather than filled, the
+-- icon face's weight, the ink of the spinner and a carousel's current dot,
+-- a beak on a drop-down, the view switcher's plate height (false: the
+-- row's), hairlines between linked toggles, an entry row's pencil, a
+-- hairline along an undershoot.
+M.extra = { destructive_tint = false, icon_weight = 400, spinner_ink = "accent_bg", dot_ink = "accent_bg",
+  dropdown_beak = false, switcher_plate = false, toggle_hairlines = false, entry_pencil = false,
+  undershoot_line = false }
+
 -- Spacing steps and heights (contract.lua, `space`).
 M.space = { xxs = 2, xs = 4, s = 6, m = 12, l = 18, xl = 24, control_height = 34, row_height = 50,
   header_height = 47 }

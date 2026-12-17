@@ -102,6 +102,12 @@ function M.space(name)
   return space and space[name]
 end
 
+--- One of the kit's own choices (`tokens.extra`), nil when it makes none.
+function M.extra(name)
+  local extra = kit().tokens.extra
+  return extra and extra[name]
+end
+
 --- A motion token: a spring's `{ mass, damping, stiffness }`, a duration
 --- in ms, or the easing's name.
 function M.motion(name) return kit().tokens.motion[name] end

@@ -16,6 +16,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local get, quick, wash = draw.get, draw.quick, draw.wash
   local has = require("lib.kit.archetypes.press").has
   local function label_of(v)
@@ -178,7 +179,7 @@ return function(S, theme, draw)
     }
     -- The hairline between two toggles neither of which is chosen.
     function look.hairline(s, parent)
-      if flat then return end
+      if flat or X.toggle_hairlines == false then return end
       ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
         color = function() return fade(P().window_fg, 0.15) end,
         opacity = function()
@@ -269,7 +270,8 @@ return function(S, theme, draw)
   --- chosen one under the selected wash, which slides between them.
   function S.view_switcher(t, spec)
     local function wide() return get(spec.policy) == "wide" end
-    local function tall(h) return math.max(0, wide() and math.min(34, h - 8) or h - 8) end
+    local cap = X.switcher_plate == nil and 34 or X.switcher_plate
+    local function tall(h) return math.max(0, (wide() and cap) and math.min(cap, h - 8) or h - 8) end
     local function fit(x, y, w, h) return x + 4, y + (h - tall(h)) / 2, math.max(0, w - 8), tall(h) end
     local track = glide(t, fit)
     return delegated(spec, {
@@ -416,7 +418,12 @@ return function(S, theme, draw)
     local grey = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end
     field = ui.Sdf { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
       ui.SdfShape { shape = "box", radius = 4, track = track, operation = "smooth_union", fill_color = grey } }
-    local pill = plate(track, 4, function() local p = P() return fade(p.window_fg, p.strong and 1 or 0.85) end)
+    local dot = X.dot_ink or "window_fg"
+    local pill = plate(track, 4, function()
+      local p = P()
+      if dot ~= "window_fg" then return p[dot] end
+      return fade(p.window_fg, p.strong and 1 or 0.85)
+    end)
     local dots = {}
     return delegated(spec, {
       background = nothing(),

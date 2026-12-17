@@ -114,6 +114,10 @@ M.type = {
 -- popovers and windows 15; alert dialogs 18.
 M.radius = { small = 9, medium = 9, large = 12, window = 15, popover = 15, alert = 18, tooltip = 9, group = 9,
   toggle = 6 }
+-- Adwaita's own choices (the default kit's `extra`).
+M.extra = { destructive_tint = true, icon_weight = 500, spinner_ink = "window_fg", dot_ink = "window_fg",
+  dropdown_beak = true, switcher_plate = 34, toggle_hairlines = true, entry_pencil = true, undershoot_line = true }
+
 M.control_height = 34
 M.heights = { control = 34, row = 50, header_bar = 47, toolbar = 46 }
 

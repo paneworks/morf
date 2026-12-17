@@ -7,6 +7,7 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local P = theme.P
+  local X = theme.extra or {}
   local has = require("lib.kit.archetypes.press").has
 
   local function undershoot(t, top)
@@ -18,8 +19,8 @@ return function(S, theme, draw)
           local c = P().shade
           return { angle = top and 180 or 0, stops = { c, c:alpha(0) } }
         end },
-      ui.Rect { anchors = { left = true, right = true, [edge] = true }, height = 1,
-        color = function() local p = P() return p.headerbar_shade or p.shade end } }
+      X.undershoot_line ~= false and ui.Rect { anchors = { left = true, right = true, [edge] = true }, height = 1,
+        color = function() local p = P() return p.headerbar_shade or p.shade end } or nil }
   end
 
   function S.Scroll(t, spec)

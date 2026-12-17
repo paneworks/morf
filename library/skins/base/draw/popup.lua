@@ -17,6 +17,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local get = draw.get
   local function shade(a) return morf.color("#000000"):alpha(a) end
 
@@ -154,7 +155,7 @@ return function(S, theme, draw)
     return { background = stack(ground { corners = { R.small / 2, R.small / 2, POP, POP } }, hover_plate(spec)) }
   end
   function LOOK.dropdown(t, spec)
-    if spec.has_arrow == false then return { background = ground { corners = R.medium } } end
+    if spec.has_arrow == false or X.dropdown_beak == false then return { background = ground { corners = R.medium } } end
     return { background = beaked(t, { radius = POP }) }
   end
   function LOOK.popover(t, spec)

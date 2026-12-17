@@ -11,6 +11,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local get, quick, ring = draw.get, draw.quick, draw.ring
   local has = require("lib.kit.archetypes.press").has
   local caption = require("lib.kit.archetypes.press").caption
@@ -26,7 +27,7 @@ return function(S, theme, draw)
     local round = has(spec, "pill") or has(spec, "circular")
     local titlebutton = has(spec, "titlebutton")
     local on_toast = has(spec, "toast")
-    local tinted = has(spec, "tinted") or (destructive and not opaque)
+    local tinted = has(spec, "tinted") or (destructive and not opaque and X.destructive_tint ~= false)
     local filled = (suggested or destructive or opaque) and not tinted
     local icon_only = spec.icon and not spec.label
     local function radius() return round and height(t) / 2 or (has(spec, "response") and R.large or R.small) end

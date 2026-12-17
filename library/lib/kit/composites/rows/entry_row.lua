@@ -52,7 +52,7 @@ return function(spec)
   function handle.text() return t.text end
   function handle.length() return t.length end
   function handle.set_text(s) input.text = s ctl.configure("text", s) end
-  if not password then
+  if not password and require("lib.kit.tokens").extra("entry_pencil") ~= false then
     ui.reparent(widgets.image { icon = "edit", pixel_size = 16, color = require("lib.kit.tokens").color("window_fg"),
       visible = function() return not t.focused and not handle.can_apply() end }, ends)
   end
