@@ -235,7 +235,6 @@ return function(S, theme, draw)
   end
 
   -- ------------------------------------------------------------ widgets --
-  -- ------------------------------------------------------------ widgets --
 
   --- AdwNavigationView: the new page slides over the old.
   function S.navigation_view(t, spec, _, send)
