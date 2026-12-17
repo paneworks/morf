@@ -37,12 +37,11 @@ end
 -- A scrolled page of `groups` (nodes, or group specs) under its opening.
 local function page(key, icon, title, description, groups)
   return function(width, height)
-    local inner = math.max(280, math.min(640, width - 48))
-    local list = { intro(inner, icon, title, description) }
-    for _, g in ipairs(groups(inner)) do list[#list + 1] = g end
+    local col = math.max(1, math.min(600, width - 24))
+    local list = { intro(col, icon, title, description) }
+    for _, g in ipairs(groups(col)) do list[#list + 1] = g end
     return ui.Item { id = "gallery-" .. key, width = width, height = height,
-      ui.Item { x = math.max(0, (width - inner) / 2), y = 0, width = inner, height = height,
-        (composites.preferences_page { width = inner, height = height, groups = list }) } }
+      (composites.preferences_page { width = width, height = height, groups = list }) }
   end
 end
 
