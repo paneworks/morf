@@ -325,7 +325,9 @@ return function(S, theme, draw)
   end
 
   --- AdwCarouselIndicatorDots: small dots, and one accent pill that runs to the
-  --- current slide -- the dots it passes melt into it while it moves.
+  --- current slide as a liquid drop (draw.liquid). Under it the dots are one
+  --- grey field with a shape that follows the pill, so while it moves the
+  --- dots it passes reach out and melt into it.
   function S.carousel_indicator_dots(t, spec)
     local field
     local track = glide(t, function(x, y, w, h) return x + w / 2 - 11, y + h / 2 - 4, 22, 8 end, function(duration)
@@ -333,13 +335,14 @@ return function(S, theme, draw)
       field.blend = 6
       morf.time.timer(duration, function() if field then field.blend = 0 end end, false)
     end)
+    local grey = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end
     field = ui.Sdf { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
-      ui.SdfShape { shape = "box", radius = 4, track = track, operation = "smooth_union",
-        fill_color = function() return P().accent_bg end } }
+      ui.SdfShape { shape = "box", radius = 4, track = track, operation = "smooth_union", fill_color = grey } }
+    local pill = plate(track, 4, function() return P().accent_bg end)
     local dots = {}
     return delegated(spec, {
       background = nothing(),
-      indicator = ui.Item { anchors = { fill = true }, field, track },
+      indicator = ui.Item { anchors = { fill = true }, field, pill },
       item = function(index, _, s)
         if index == 1 then
           for _, shape in ipairs(dots) do ui.destroy(shape, true) end

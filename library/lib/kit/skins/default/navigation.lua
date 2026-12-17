@@ -191,9 +191,16 @@ return function(S, theme, draw)
         ui.Rect { x = 4, y = 4, width = DOT, height = DOT, radius = DOT / 2,
           color = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end } }, dots)
     end
-    ui.reparent(ui.Rect { y = 12, height = DOT, radius = DOT / 2, width = 20,
-      x = function() return row_x() + (math.max(1, index_of(t, spec)) - 1) * (DOT + GAP) - 6 end,
-      color = function() return P().accent_bg end, behavior = { x = slide() }, stretch = (not theme.reduced) and { stiffness = 320, damping = 30, scale = 0.05, max = 0.1 } or nil }, dots)
+    -- The accent pill is a liquid drop (draw.liquid) that runs between dots.
+    local pill = draw.liquid { radius = DOT / 2, color = function() return P().accent_bg end }
+    ui.reparent(pill.node, dots)
+    local was
+    morf.effect("kit.default.carousel.pill." .. tostring(pill.track), function()
+      local at = math.max(1, index_of(t, spec))
+      local box = { row_x() + (at - 1) * (DOT + GAP) - 6, 12, 20, DOT }
+      if was and was ~= at then pill.go(box) else pill.place(box) end
+      was = at
+    end, { owner = pill.track })
     local function arrow(icon, x, event, show)
       return ui.MouseArea { x = x, y = function() return (t.height or 0) - 30 end, width = 28, height = 28,
         cursor = "pointer", accessible_role = "button", accessible_name = event,
