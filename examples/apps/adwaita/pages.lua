@@ -236,7 +236,7 @@ local view_switcher = page("view_switcher", "view_week", "View Switcher",
     return spec
   end
   return {
-    captioned("Wide", widgets.view_switcher(bound { id = "gallery-view-wide", item_width = 104 }), w),
+    captioned("Wide", widgets.view_switcher(bound { id = "gallery-view-wide", item_width = 128, policy = "wide" }), w),
     captioned("Inline", widgets.inline_view_switcher(bound { id = "gallery-view-inline", item_width = 104 }), w),
     captioned("Bar", widgets.view_switcher_bar(bound { id = "gallery-view-bar", item_width = 104 }), w),
   }
