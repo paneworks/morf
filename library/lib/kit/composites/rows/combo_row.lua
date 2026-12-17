@@ -2,8 +2,8 @@
 -- `selected`, `on_changed(index, item)`, `enable_search` (a search entry
 -- over the list), `label(item)` (the text an item shows, in place of a GTK
 -- expression), `use_subtitle` (the chosen item as the subtitle, the
--- drop-down a chevron alone), `drop_width`,
--- `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
+-- drop-down a chevron alone), `drop_width` (as wide as the longest label
+-- unless given, at most 55% of the row), `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
 -- and `set_selected(index)` to the frame's.
 local rows = require("lib.kit.composites.rows")
 
@@ -21,7 +21,10 @@ return function(spec)
     for i, item in ipairs(items) do labels[i] = spec.label(item) end
   end
   local W = spec.width or 360
-  local DW = spec.drop_width or (spec.use_subtitle and 44 or math.min(200, math.floor(W * 0.45)))
+  local longest = 0
+  for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
+  local DW = spec.drop_width or (spec.use_subtitle and 44
+    or math.max(80, math.min(math.floor(W * 0.55), math.ceil(longest * 7.4) + 46)))
   local drop_node, drop = require("lib.kit.composites").drop_down {
     id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
     items = labels, selected = spec.selected, search = spec.enable_search or spec.search,
