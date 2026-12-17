@@ -151,6 +151,15 @@ return function(S, theme, draw)
         local own = get(spec.homogeneous) == false
         local look = ui.Item { anchors = { fill = true }, hover(t, s, R.toggle or R.small, { margins = 3 }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
+        -- The hairline between two toggles neither of which is chosen.
+        ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
+          color = function() return fade(P().window_fg, 0.15) end,
+          opacity = function()
+            local now, at = t.current, s.index and s.index()
+            if not at or at <= 1 or now == at or now == at - 1 then return 0 end
+            return 1
+          end,
+          behavior = { opacity = { duration = theme.reduced and 0 or 180 } } }, look)
         local content
         if glyph and label == "" then
           content = draw.icon(glyph, 16, ink, { anchors = { center_in = true } })

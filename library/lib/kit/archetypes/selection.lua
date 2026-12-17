@@ -208,6 +208,7 @@ function M.make(widget, spec)
       local area
       local slot = { index = index }
       local s = {
+        index = function() return slot.index end,
         current = function() return live.current == slot.index end,
         selected = function() return control.has(live.selected, slot.index) end,
         hovered = function() return area and area.hovered or false end,
