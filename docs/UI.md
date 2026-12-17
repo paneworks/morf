@@ -3660,6 +3660,9 @@ libadwaita's names work too: `application_name`, `application_icon`,
 `developer_name`, `release_notes` and `release_notes_version` (a "What's
 New" page), `support_url` and `issue_url` (links), `debug_info` (a
 "Troubleshooting" page), `documenters`, `translator_credits`,
+`appdata_resource_path` (a metainfo file's fields, under the given ones),
+`other_apps` (`{ appid, name, summary }`, under `other_apps_title`,
+"Other Apps by <developer>" by default; `add_other_app`),
 `license_type`, `acknowledgements` and `legal_sections` (`{ title,
 copyright, license_type, license }`). Sections added after it first
 opens are not shown. A link opens through lib.kit.uri_launcher unless
@@ -3791,7 +3794,10 @@ AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 over the list, filtering by `search_match_mode`), `label(item)` (the text an item shows, in place of a GTK
 expression), `use_subtitle` (the chosen item as the subtitle, the
 drop-down a chevron alone), `drop_width` (as wide as the longest label
-unless given, at most 55% of the row), `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
+unless given, at most 55% of the row), `list_width`, `factory(item, index)`
+(the chosen item's node on the row), `list_factory(item, index)` (an
+entry's node in the list), `header_factory(section)` (a heading before
+each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
 and `set_selected(index)` to the frame's.
 
 #### drop_down (GtkDropDown)
@@ -3869,7 +3875,12 @@ text differs from what was last applied, which Return presses too.
 sit at its ends. `widget` names the field ("entry"; a password entry
 row says "password_entry"). A pencil at the end says it can be edited
 while it is not. The handle: `node`, `input`, `t`,
-`text()`, `length()`, `set_text(s)`, `apply()`.
+`text()`, `length()`, `set_text(s)`, `apply()`, `grab_focus_without_selecting()`,
+`add_prefix`, `add_suffix`, `remove`. `attributes` (Pango's names:
+`weight`, `style`, `family`, `size`, `foreground`, `underline`) dress
+the text; `input_hints` (GtkInputHints: `lowercase`, `uppercase_chars`,
+`uppercase_words`, `uppercase_sentences`, `no_emoji`, ...) shape what is
+typed; `enable_emoji_completion` offers emoji for `:name`.
 
 #### expander_row (AdwExpanderRow)
 
@@ -4001,7 +4012,7 @@ keys walk it, Return runs an item, Escape closes it and focus goes back
 to the button. Items are a popover menu's (lib.kit.archetypes.popup:
 `label`, `icon`, `on_clicked`, `checked`/`on_toggled`, `group`, `id`;
 `<id>-item-<index>` otherwise). Other fields: `x`, `y`, `height` (34),
-`menu_width` (200), `placement` ("bottom-start"), `on_opened`,
+`menu_width` (200), `placement` ("bottom"), `on_opened`,
 `on_closed(reason)`, `accessible_name`. `menu(spec, anchor)` is the
 menu half alone, for a split button.
 
@@ -4041,7 +4052,11 @@ pages, and a result shows its page. A subpage (`{ title, content }`,
 content a node or a builder) slides over with a back button; Escape or
 Alt+Left goes back. Escape or the close button closes the dialog and
 focus goes back to what opened it. Other fields: `width` (560),
-`height` (520), `presentation`, `on_closed(reason)`. Ids:
+`height` (520), `presentation`, `on_closed(reason)`. A page's `title`
+(`use_underline`) and `icon_name` show it in the switcher, `name` names
+it, `banner` lies over it. `add(page)` and `remove(page or name)` change
+the pages (shown from its next opening); `get_visible_page_name`,
+`set_visible_page_name`, `get_visible_page` (its spec and handle). Ids:
 `<id>-close`, `<id>-switcher`, `<id>-pages`, `<id>-search`,
 `<id>-search-button`, `<id>-result-<n>`, `<id>-back`, `<id>-popup`, a toast's
 `<id>-toasts-toast-<key>`.
@@ -4053,7 +4068,10 @@ Built from Collection.
 AdwPreferencesGroup: a `title` and a `description` over `rows` (nodes,
 or row specs with `kind`) boxed on the card with hairlines between, or
 each on its own card with `separate_rows`; `header_suffix` a node at the
-title's end. The handle: `node`, `add(row)`, `remove(node)`.
+title's end, else the skin's `section_mark` (`caption` its words). The
+handle: `node`, `add(row)`, `remove(node)`, `get_row(i)`,
+`bind_model(list, create_row)` (rows made from a list or a binding of
+one, again when it changes; `model` and `create_row` in the spec too).
 
 #### preferences_page (AdwPreferencesPage)
 
@@ -4064,7 +4082,11 @@ column clamped to 600 px and centred, 12 px in from the sides; `gap`
 (24) between them and at the top and the foot. Scrolled, a shade lies
 along its top edge (`variant`, "undershoot_top" by default).
 `description` (`use_markup`) is a paragraph over the groups, from the
-start unless `description_centered`.
+start unless `description_centered`. `banner` (a node) lies across the
+top. `title`, `icon_name`, `name` and `use_underline` are what a
+preferences dialog shows it by. The handle: `node`, `flick`, `add(group)`,
+`insert(group, index)`, `remove(group)`, `get_group(i)`,
+`scroll_to_top()`, `set_banner(node)`.
 
 #### preferences_row (AdwPreferencesRow)
 
@@ -4120,6 +4142,9 @@ local node, keys = composites.shortcuts_dialog {
 keys.open() keys.close() keys.is_open() keys.filter("save")
 ```
 
+`sections` is the Adw form of `groups`: `{ title, items = { { title,
+accelerator } } }`, as lib.kit.composites.shortcuts_section takes.
+
 Each shortcut's `keys` is a chord (`"Ctrl+Shift+P"`), a sequence of
 chords apart by spaces, or a list of either (alternatives); every key is
 drawn as a shortcut label's keycap, and each group's shortcuts are a
@@ -4134,6 +4159,41 @@ search goes to it). `open_key` (e.g. `"ctrl+?"`) on `root` opens it.
 `width` (480), `height` (440), `placeholder`, `on_closed(reason)`. Ids:
 `<id>-search`, `<id>-list`, `<id>-row-<g>-<n>` (group, shortcut),
 `<id>-close`, `<id>-popup`.
+
+#### shortcuts_item (AdwShortcutsItem)
+
+AdwShortcutsItem: one shortcut as a row, its title (and subtitle) at
+the start and its keys as keycaps at the end.
+
+```lua
+local node = composites.shortcuts_item {
+  title = "Save", subtitle = "The open file", accelerator = "Ctrl+S",
+  width = 360,
+}
+```
+
+`accelerator` takes the shortcuts dialog's forms: a chord, a sequence
+of chords apart by spaces, alternatives apart by `|` or as a list.
+`direction` ("ltr", "rtl") keeps the item to one direction only;
+`action_name` without an accelerator shows the action's (lib.kit.actions).
+
+#### shortcuts_section (AdwShortcutsSection)
+
+Built from Collection.
+
+AdwShortcutsSection: a titled group of shortcuts, each an
+AdwShortcutsItem (lib.kit.composites.shortcuts_item), one under another.
+
+```lua
+local node = composites.shortcuts_section {
+  title = "General", width = 360,
+  items = { { title = "Save", accelerator = "Ctrl+S" }, { title = "Quit", accelerator = "Ctrl+Q" } },
+}
+```
+
+An entry of `items` is an item's spec or a node made already. The same
+sections, as `sections`, fill a shortcuts dialog. The handle: `add(item)`,
+`get_n_items()`, `get_item(i)`.
 
 #### sidebar (AdwSidebar)
 
@@ -4163,7 +4223,27 @@ local node, side = composites.sidebar {
 }
 side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
 side.collapse(true) ; side.current() ; side.expanded(2)
+local more = widgets.sidebar_section { title = "More", items = { { key = "trash", title = "Trash" } } }
+side.append(more) ; side.remove(more) ; side.insert(more, 2) ; side.remove_all()
+side.get_item(3) ; side.get_section(1) ; side.setup_drop_target({ "text" })
+side.set_filter(function(item) return item.key ~= "trash" end)
 ```
+
+`prefix` and `suffix` are nodes before and after the items; a
+section's `suffix` ends its heading. `menu_model` (a section's, else
+the sidebar's: items, or `function(item)` giving them) is an item's
+right-click menu, `on_setup_menu(item)` running as it opens and
+`on_setup_menu(nil)` once it closes. `setup_drop_target(keys)` (or
+`drop_keys`) takes drops on the items: `on_drop_enter(index, x, y)`,
+`on_drop(index, value)` and, with `drop_preload`,
+`on_drop_value_loaded(index, value)`; an item with
+`drag_motion_activate` is chosen when a drag rests on it. An item may
+carry a `prefix` node, an `icon_paintable` (a node, or a builder)
+instead of its icon, and `title_lines` / `subtitle_lines` (unset: one,
+elided; 0: as many as it takes). Sections from `widgets.sidebar_section`
+and items from `widgets.sidebar_item` change in place: `append`,
+`prepend`, `insert`, `remove`, `remove_all`, `bind_model`;
+`item.get_index()` and `item.get_section_index()` place an item.
 
 Laid out as AdwSidebar: 42 px rows 2 px apart, 6 px in from the sides,
 6 px above the first and 4 below the last; a 16 px icon 14 px in, the
@@ -4193,7 +4273,10 @@ binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
 (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
 `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
 `output(v)` (or `format`) writing the value and `input(text)` reading
-typed text (nil refuses it). The handle adds `value()` and `set(v)` to
+typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
+step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
+`set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
+climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to
 the frame's.
 
 #### split_button (AdwSplitButton)
@@ -4221,7 +4304,11 @@ Without a `width` the main half is as wide as its `label`, `icon` or
 divider between the halves.
 
 The menu is a menu button's (lib.kit.composites.menu_button: `items`,
-`menu_width`, `on_opened`, `on_closed`); `direction` (`"down"`, `"up"`,
+`menu_width`, `on_opened`, `on_closed`; `menu_model` is `items`' other
+name, `popover` a node shown instead of a menu); `icon_name` is
+`icon`'s other name and `can_shrink` lets the main half elide.
+`split.activate()` presses the main half as a click would, and
+`split.popup()` / `split.popdown()` open and close the menu. `direction` (`"down"`, `"up"`,
 `"left"`, `"right"`) sets where it opens and the arrow. Ids: `<id>`,
 `<id>-arrow`, `<id>-menu`.
 
@@ -4273,22 +4360,33 @@ shows the view's `default_icon`. Ids:
 Built from Collection, Popup.
 
 AdwTabOverview: the tabs of a tab view (lib.kit.archetypes.tabs) as a
-grid of cards over it while it is open, a search over their titles and
-keywords, and a new-tab button; a press or Return on a card opens that
-tab and closes the overview (Collection).
+grid of cards over it while it is open -- each the page itself, scaled
+down, live -- a search over their titles and keywords, and a new-tab
+button; a press or Return on a card opens that tab and closes the
+overview (Collection).
 
 ```lua
 local overview_node, overview = composites.tab_overview { id = "docs", view = view,
-  width = 520, height = 300, enable_search = true, enable_new_tab = true,
+  width = 520, height = 300, enable_search = true, enable_new_tab = true, child = content,
+  inverted = false, secondary_menu = { { label = "New Window", on_clicked = function() end } },
+  show_start_title_buttons = true, show_end_title_buttons = true,
+  extra_drag_keys = { "text" }, on_extra_drag_drop = function(page, value) return true end,
   on_create_tab = function() return view.add { title = "New" } end }
 overview.open() ; overview.close() ; overview.toggle() ; overview.is_open() ; overview.search("mail")
+overview.search_active() ; overview.setup_extra_drop_target({ "text" })
 ```
 
 `button(spec)` makes the button that toggles it (AdwTabButton: the count
 of open tabs, and a dot while one needs attention), for a tab bar's end
-or a header bar. Other fields: `columns` (3), `card_height` (96),
-`empty_text`. Ids: `<id>-grid`, `<id>-card-<i>`, `<id>-search`,
-`<id>-new`, `<id>-overview` (the button).
+or a header bar. A card shows its page as the view would, cropped to
+the card by the page's `thumbnail_xalign` and `thumbnail_yalign`
+(0.5 and 0), with a close button -- an unpin one for a pinned page --
+at its end, or its start when `inverted`. The header holds the search,
+the new-tab button, the `secondary_menu` and, with a `window`, its
+title buttons. `child` is the node under the overview. Other fields:
+`columns` (3), `card_height`, `empty_text`. Ids: `<id>-grid`,
+`<id>-card-<i>`, `<id>-close-<i>`, `<id>-search`, `<id>-new`,
+`<id>-menu`, `<id>-overview` (the button).
 
 #### toast_overlay (AdwToastOverlay)
 
@@ -4311,7 +4409,8 @@ toast.dismiss()  toasts.dismiss_all()
 
 A toast is `{ title, custom_title (a node), use_markup, button_label,
 action (a function), timeout (seconds; 0 until dismissed), priority
-("normal" or "high"), on_dismissed, on_button_clicked }`. `notify` takes
+("normal" or "high"), on_dismissed, on_button_clicked, action_name,
+action_target }` (`action_name` is lib.kit.actions'; `set_detailed_action_name`). `notify` takes
 the notification stack's toasts (`{ title, timeout (ms), actions }`).
 Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
 

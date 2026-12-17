@@ -85,6 +85,57 @@ function M.show_about_dialog_from_appdata(root, path, version, fields)
   return require("lib.kit.archetypes.dialog").show_about_dialog_from_appdata(root, path, version, fields)
 end
 
+--- adw_avatar_draw_to_texture: the avatar `spec` draws, made again at
+--- `scale_factor` times its size, for wherever an image goes.
+function M.avatar_texture(spec, scale_factor)
+  local s = {}
+  for k, v in pairs(spec or {}) do s[k] = v end
+  s.size, s.id = (s.size or 32) * (scale_factor or 1), nil
+  return skin.draw("avatar", s)
+end
+M.avatar_draw_to_texture = M.avatar_texture
+
+--- AdwCssClassBinding: `class` among a widget's variants while the
+--- source holds -- `source[property]` (a state table's field), a signal's
+--- value, or `source()` -- the other way with `invert`. Its `variant` is a
+--- binding to give the widget, after `base`:
+---
+---     local busy = widgets.bind_property_to_css_class(state, "busy", "dim", { base = "flat" })
+---     widgets.button { label = "Go", variant = busy.variant }
+---     busy.unbind()
+function M.bind_property_to_css_class(source, property, class, options)
+  options = options or {}
+  local bound = morf.signal("kit.css_class." .. tostring(options) .. "." .. tostring(class), true)
+  local b = {}
+  local function holds()
+    local v
+    if type(source) == "function" then v = source()
+    elseif type(source) == "table" and type(source.get) == "function" and property == nil then v = source:get()
+    elseif source ~= nil then v = source[property] end
+    if options.transform then v = options.transform(v) end
+    if options.invert then return not v end
+    return v and true or false
+  end
+  function b.variant()
+    local base = options.base
+    if type(base) == "function" then base = base() end
+    base = base or ""
+    if bound:get() and holds() then return base ~= "" and (base .. " " .. class) or class end
+    return base
+  end
+  function b.unbind() bound:set(false) end
+  function b.get_source() return source end
+  function b.get_source_property() return property end
+  function b.get_css_class() return class end
+  function b.get_invert() return options.invert == true end
+  return b
+end
+--- The _full form: a `transform(value)` and `invert`.
+function M.bind_property_to_css_class_full(source, property, class, invert, transform, base)
+  return M.bind_property_to_css_class(source, property, class, { invert = invert, transform = transform, base = base })
+end
+M.bind_property_to_css_class_with_closures = M.bind_property_to_css_class_full
+
 --- AdwSpinnerPaintable: the theme's spinner as a picture, for wherever an
 --- image goes (a status page's or an image's `paintable`, a button's
 --- child): `size` (16), `active`, `color`.

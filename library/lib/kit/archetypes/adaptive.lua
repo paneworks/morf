@@ -63,6 +63,9 @@ local function grouped(c) c = M.condition(c) return c:find(" or ", 1, true) and 
 --- `adw_breakpoint_condition_new_and` and `_or`: both, or either.
 function M.condition_and(a, b) return M.condition(grouped(a) .. " and " .. grouped(b)) end
 function M.condition_or(a, b) return M.condition(M.condition(a) .. " or " .. M.condition(b)) end
+--- A condition is its text: a copy is the same text, and nothing is freed.
+function M.condition_copy(c) return M.condition(c) end
+function M.condition_free() end
 
 --- AdwBreakpoint: `condition` (a condition's text) and its setters, given
 --- or added with `add_setter(target, property, value)` and
@@ -71,7 +74,16 @@ function M.breakpoint(spec)
   if type(spec) == "string" then spec = { condition = spec } end
   local b = { condition = spec.condition, set = spec.set or {}, on_apply = spec.on_apply, on_unapply = spec.on_unapply }
   function b.add_setter(target, property, value) b.set[#b.set + 1] = { target, property, value } end
-  function b.add_setters(list) for _, s in ipairs(list) do b.add_setter(s[1], s[2], s[3]) end end
+  function b.add_setters(list, ...)
+    -- (Also the C form: objects, names and values as three lists.)
+    local names, values = ...
+    if names then
+      for i, target in ipairs(list) do b.add_setter(target, names[i], values[i]) end
+      return
+    end
+    for _, s in ipairs(list) do b.add_setter(s[1], s[2], s[3]) end
+  end
+  b.add_settersv, b.add_setters_valist = b.add_setters, b.add_setters
   function b.get_condition() return b.condition end
   function b.set_condition(c) b.condition = c if b.changed then b.changed() end end
   return b

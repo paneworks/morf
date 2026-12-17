@@ -5,9 +5,9 @@
 -- overview (Collection).
 --
 --     local overview_node, overview = composites.tab_overview { id = "docs", view = view,
---       width = 520, height = 300, enable_search = true, enable_new_tab = true, child = pages_node,
---       inverted = false, secondary_menu = { { label = "New Window", on_clicked = fn } },
---       show_start_title_buttons = true, show_end_title_buttons = true, window = win,
+--       width = 520, height = 300, enable_search = true, enable_new_tab = true, child = content,
+--       inverted = false, secondary_menu = { { label = "New Window", on_clicked = function() end } },
+--       show_start_title_buttons = true, show_end_title_buttons = true,
 --       extra_drag_keys = { "text" }, on_extra_drag_drop = function(page, value) return true end,
 --       on_create_tab = function() return view.add { title = "New" } end }
 --     overview.open() ; overview.close() ; overview.toggle() ; overview.is_open() ; overview.search("mail")
@@ -47,6 +47,8 @@ return function(spec)
   local TOP = 48
   local inverted = spec.inverted == true
   local extra_keys = spec.extra_drag_keys
+  -- AdwTabOverview's extra_drag_preferred_action: what the drag over a card offers.
+  local preferred = "copy"
   local function matches(tab)
     local q = query:get():lower()
     if q == "" then return true end
@@ -147,6 +149,7 @@ return function(spec)
       if extra_keys then
         ui.reparent(ui.DropArea { anchors = { fill = true }, keys = extra_keys,
           on_entered = function(info)
+            preferred = info and info.action or "copy"
             if info and info.accepted and spec.extra_drag_preload and spec.on_extra_drag_value and info.read then
               info:read(info.accepted, function(bytes) spec.on_extra_drag_value(now(), bytes) end)
             end
@@ -166,7 +169,10 @@ return function(spec)
         end
       end
     end }
-  local root = ui.Rect { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
+  -- (Over a `child`, the holder takes the place given; the overview sits at its corner.)
+  local placed = spec.child == nil
+  local root = ui.Rect { id = id, x = placed and spec.x or 0, y = placed and spec.y or 0,
+    anchors = placed and spec.anchors or nil, width = W, height = H,
     color = tokens.color("window_bg"), visible = function() return open:get() end,
     grid_node,
     widgets.label { anchors = { center_in = true }, variant = "dim", visible = function() return view.count() == 0 end,
@@ -214,7 +220,6 @@ return function(spec)
   local holder = root
   if spec.child then
     holder = ui.Item { x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, spec.child }
-    root.x, root.y, root.anchors = 0, 0, nil
     ui.reparent(root, holder)
   end
   morf.effect("kit.tab_overview.open." .. tostring(root), function()
@@ -233,6 +238,8 @@ return function(spec)
   function handle.search_active() return query:get() ~= "" or focused:get() end
   function handle.setup_extra_drop_target(keys) extra_keys = keys refill() end
   function handle.get_view() return view end
+  function handle.get_extra_drag_preferred_action() return preferred end
+  handle.extra_drag_preferred_action = handle.get_extra_drag_preferred_action
   function handle.get_child() return spec.child end
   function handle.button(own)
     own = own or {}

@@ -137,6 +137,10 @@ function M.tab_view(spec)
     end
     builder(page)
     function page.invalidate_thumbnail() view.invalidate_thumbnails() end
+    -- AdwTabPage's live_thumbnail: the overview draws every page live, so
+    -- this is kept for what reads it.
+    function page.get_live_thumbnail() return page.live_thumbnail == true end
+    function page.set_live_thumbnail(on) page.live_thumbnail = on == true end
     local p = parent and parent.key or ""
     if how == "insert" then model.send("insert", page.key, position, page.pinned == true, p)
     else model.send(how, page.key, page.pinned == true, p) end
@@ -271,6 +275,28 @@ function M.tab_view(spec)
     if key then model.send("reorder", key, index + step) end
   end
   function view.reorder_page(page, position) return model.send("reorder", page.key, position).handled end
+  -- A step, or to the end of its part (pinned pages, or the rest).
+  local function part(page)
+    local pinned = t.n_pinned_pages or 0
+    if page.pinned == true then return 1, pinned end
+    return pinned + 1, t.n_pages or 0
+  end
+  function view.reorder_forward(page)
+    local i, _, last = index_of(page), part(page)
+    return i ~= nil and i < last and view.reorder_page(page, i + 1)
+  end
+  function view.reorder_backward(page)
+    local i, first = index_of(page), part(page)
+    return i ~= nil and i > first and view.reorder_page(page, i - 1)
+  end
+  function view.reorder_first(page)
+    local i, first = index_of(page), part(page)
+    return i ~= nil and i ~= first and view.reorder_page(page, first)
+  end
+  function view.reorder_last(page)
+    local i, _, last = index_of(page), part(page)
+    return i ~= nil and i ~= last and view.reorder_page(page, last)
+  end
   for _, how in ipairs { "forward", "backward", "first", "last" } do
     view["reorder_" .. how] = function(page) return model.send("reorder_" .. how, page.key).handled end
   end

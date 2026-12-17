@@ -21,8 +21,10 @@
 --     }
 --     side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
 --     side.collapse(true) ; side.current() ; side.expanded(2)
---     side.append(section) ; side.insert(section, 2) ; side.remove(section) ; side.remove_all()
---     side.get_item(3) ; side.get_section(1) ; side.set_filter(fn) ; side.setup_drop_target({ "text" })
+--     local more = widgets.sidebar_section { title = "More", items = { { key = "trash", title = "Trash" } } }
+--     side.append(more) ; side.remove(more) ; side.insert(more, 2) ; side.remove_all()
+--     side.get_item(3) ; side.get_section(1) ; side.setup_drop_target({ "text" })
+--     side.set_filter(function(item) return item.key ~= "trash" end)
 --
 -- `prefix` and `suffix` are nodes before and after the items; a
 -- section's `suffix` ends its heading. `menu_model` (a section's, else

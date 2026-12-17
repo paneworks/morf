@@ -157,6 +157,13 @@ enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.ada
 -- Functions.
 row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp" })
 row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
+class("CssClassBinding", "1.11", "css_class_binding", "done", { api = "lib.kit.widgets.bind_property_to_css_class" })
+row("function", "_bind_property_to_css_class", "1.11", "bind_property_to_css_class", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class" })
+row("function", "_bind_property_to_css_class_full", "1.11", "bind_property_to_css_class_full", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("function", "_bind_property_to_css_class_with_closures", "1.11", "bind_property_to_css_class_with_closures", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_with_closures" })
 row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done",
   { api = "lib.kit.style.enable_animations" })
 row("function", "_show_about_dialog", "1.5", "show_about_dialog", "done",
@@ -189,10 +196,6 @@ M.excluded = {
   { class = "AdwSqueezerTransitionType", why = "deprecated 1.4" },
   { class = "adw_show_about_window", why = "deprecated 1.6" },
   { class = "adw_show_about_window_from_appdata", why = "deprecated 1.6" },
-  { class = "AdwCssClassBinding", why = "a reactive binding on a variant does this" },
-  { class = "adw_bind_property_to_css_class", why = "a reactive binding on a variant does this" },
-  { class = "adw_bind_property_to_css_class_full", why = "a reactive binding on a variant does this" },
-  { class = "adw_bind_property_to_css_class_with_closures", why = "a reactive binding on a variant does this" },
 }
 
 for _, r in ipairs(rows) do

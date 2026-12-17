@@ -183,6 +183,10 @@ function M.dialogs(win)
 end
 function M.visible_dialog(win) local list = M.dialogs(win) return list[#list] end
 
+--- AdwApplication's style manager (lib.kit.style).
+function M.style_manager() return require("lib.kit.style") end
+M.get_style_manager = M.style_manager
+
 --- The main window, whose closing ends the process. Returns the window.
 function M.application(spec)
   if M.is_app() then

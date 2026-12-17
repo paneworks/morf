@@ -22,7 +22,11 @@
 --     }
 --
 -- `repeat_count` 0 repeats for ever. With animations off (lib.kit.style),
--- `play` skips to the end, as libadwaita does.
+-- `play` skips to the end, as libadwaita does, unless
+-- `follow_enable_animations_setting = false`. Each property has `get_` and
+-- `set_`; a spring's `calculate_value(ms)` and `calculate_velocity(ms)`
+-- read it at any time. `spring_params_full(damping, mass, stiffness)`,
+-- `timed_new` and `spring_new` take libadwaita's arguments.
 local native = require("morf.kit.native")
 local style = require("lib.kit.style")
 
@@ -44,11 +48,39 @@ local function engine_curve(name)
   return (name:gsub("^ease_", ""))
 end
 
-function M.property_target(node, property) return { kind = "property", node = node, property = property } end
+function M.property_target(node, property)
+  local t = { kind = "property", node = node, property = property }
+  function t.get_object() return node end
+  function t.get_property_name() return property end
+  function t.get_pspec() return { name = property } end
+  return t
+end
+M.property_target_new_for_pspec = function(node, pspec) return M.property_target(node, pspec.name or pspec) end
 function M.callback_target(callback) return { kind = "callback", callback = callback } end
 function M.none_target() return { kind = "none" } end
 function M.spring_params(damping_ratio, mass, stiffness)
-  return { damping_ratio = damping_ratio, mass = mass, stiffness = stiffness }
+  local p = { damping_ratio = damping_ratio, mass = mass, stiffness = stiffness }
+  p.damping = damping_ratio * 2 * math.sqrt(mass * stiffness)
+  function p.get_damping_ratio() return p.damping_ratio end
+  function p.get_damping() return p.damping end
+  function p.get_mass() return p.mass end
+  function p.get_stiffness() return p.stiffness end
+  -- (Reference counting is Lua's own.)
+  function p.ref() return p end
+  function p.unref() end
+  return p
+end
+--- adw_spring_params_new_full: by damping, not its ratio.
+function M.spring_params_full(damping, mass, stiffness)
+  return M.spring_params(damping / (2 * math.sqrt(mass * stiffness)), mass, stiffness)
+end
+--- The constructors by libadwaita's arguments.
+function M.timed_new(widget, value_from, value_to, duration, target)
+  return M.timed { widget = widget, value_from = value_from, value_to = value_to, duration = duration, target = target }
+end
+function M.spring_new(widget, value_from, value_to, spring_params, target)
+  return M.spring { widget = widget, value_from = value_from, value_to = value_to, spring_params = spring_params,
+    target = target }
 end
 
 --- AdwEasing's curve `name` at `t`.
@@ -66,18 +98,20 @@ end
 
 local function make(kind, spec)
   local target = spec.target or M.none_target()
-  local from, to = spec.value_from or 0, spec.value_to or 1
-  local easing = spec.easing or "ease_out_cubic"
-  local duration = spec.duration or 250
-  local count = spec.repeat_count or 1
-  local springy = kind == "spring" and spring_spec(spec) or nil
-  local total
-  if springy then
-    total = native.spring_duration(springy)
-    if total < 0 then total = math.huge end
-  else
-    total = count == 0 and math.huge or duration * count
+  local from, to, easing, duration, count, springy, total
+  -- What the spec says, read again after a setter changes it.
+  local function recompute()
+    from, to = spec.value_from or 0, spec.value_to or 1
+    easing, duration, count = spec.easing or "ease_out_cubic", spec.duration or 250, spec.repeat_count or 1
+    springy = kind == "spring" and spring_spec(spec) or nil
+    if springy then
+      total = native.spring_duration(springy)
+      if total < 0 then total = math.huge end
+    else
+      total = count == 0 and math.huge or duration * count
+    end
   end
+  recompute()
   local st = morf.state { state = "idle", value = from }
   local elapsed, ticker, group = 0, nil, nil
   local a = { t = st }
@@ -163,7 +197,9 @@ local function make(kind, spec)
     stop_driving()
     elapsed = 0
     deliver(value_at(0))
-    if not style.enable_animations() or total == 0 then return finish() end
+    if (spec.follow_enable_animations_setting ~= false and not style.enable_animations()) or total == 0 then
+      return finish()
+    end
     st.state = "playing"
     drive()
   end
@@ -195,7 +231,23 @@ local function make(kind, spec)
   function a.estimated_duration() return total == math.huge and M.duration_infinite or total end
   if springy then
     function a.velocity() return select(2, native.spring_value(springy, math.min(elapsed, total))) end
+    --- adw_spring_animation_calculate_value and _velocity: where the spring is, and how fast, at `ms`.
+    function a.calculate_value(ms) return (native.spring_value(springy, ms)) end
+    function a.calculate_velocity(ms) return select(2, native.spring_value(springy, ms)) end
   end
+  -- AdwAnimation's, AdwTimedAnimation's and AdwSpringAnimation's properties.
+  local FIELDS = { "value_from", "value_to", "duration", "easing", "repeat_count", "reverse", "alternate",
+    "spring_params", "initial_velocity", "epsilon", "clamp", "follow_enable_animations_setting", "widget" }
+  for _, field in ipairs(FIELDS) do
+    a["get_" .. field] = function()
+      if field == "follow_enable_animations_setting" then return spec[field] ~= false end
+      return spec[field]
+    end
+    a["set_" .. field] = function(v) spec[field] = v recompute() end
+  end
+  function a.get_target() return target end
+  function a.set_target(t) target = t or M.none_target() end
+  a.get_state, a.get_value = a.state, a.value
   return a
 end
 

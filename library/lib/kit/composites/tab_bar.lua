@@ -128,6 +128,7 @@ return function(spec)
         variant = "flat circular", accessible_name = page.indicator_tooltip or "Indicator",
         enabled = page.indicator_activatable == true,
         on_clicked = function() view.activate_indicator(page) end }
+      if page.indicator_tooltip then require("lib.kit.archetypes.popup").tooltip(ind, page.indicator_tooltip) end
       ind.anchors = inverted and { right = true, right_margin = 6, vertical_center = true }
         or { left = true, left_margin = lead - 2, vertical_center = true }
       ui.reparent(ind, node)

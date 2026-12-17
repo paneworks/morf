@@ -90,6 +90,13 @@ end
 
 --- A named accent's background colour (default: the current one).
 function M.accent_color(name) return native.accent_rgba(name or M.accent()) end
+--- AdwStyleManager's accent_color_rgba: the accent in use as a colour.
+function M.accent_color_rgba() return M.accent_color() end
+--- AdwStyleManager's display: the Wayland display it styles, and the
+--- manager for one (there is one, this).
+function M.display() return morf.env("WAYLAND_DISPLAY") or "wayland-0" end
+function M.get_default() return M end
+function M.get_for_display() return M end
 
 --- A colour made legible as text on the window, dark or light.
 function M.rgba_to_standalone(color, dark) return native.rgba_to_standalone(color, dark == true) end
