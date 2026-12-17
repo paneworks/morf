@@ -8,6 +8,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local composites = require("lib.kit.composites")
 local popup = require("lib.kit.archetypes.popup")
+local tokens = require("lib.kit.tokens")
 
 local M = {}
 
@@ -105,14 +106,23 @@ end)
 
 local tab_view = page("tab_view", "tab", "Tab View", "A dynamic tabbed container.", function(w)
   local count = 3
-  local function content(n) return function() return card(w - 40, 180, "Tab " .. n) end end
+  local function content(n)
+    return function()
+      return ui.Item { width = w, height = 220,
+        widgets.label { text = "Tab " .. n, variant = "title_2", anchors = { center_in = true } } }
+    end
+  end
   local pages, view = widgets.tab_view { id = "gallery-tabs", width = w, height = 220,
     tabs = { { title = "Tab 1", content = content(1) }, { title = "Tab 2", content = content(2) },
       { title = "Tab 3", content = content(3) } },
     on_add = function() count = count + 1 return { title = "Tab " .. count, content = content(count) } end }
   local bar = composites.tab_bar { id = "gallery-tab-bar", view = view, width = w }
   pages.y = 44
-  return { widgets.box { variant = "card", width = w, height = 264, bar, pages } }
+  -- The pages on the window's tone under the bar's hairline, as in a window.
+  local ground = ui.Rect { x = 1, y = 44, width = w - 2, height = 219, radius = 0, bottom_left_radius = 11,
+    bottom_right_radius = 11, color = tokens.color("window_bg"),
+    ui.Rect { width = w - 2, height = 1, color = tokens.color("headerbar_shade") } }
+  return { widgets.box { variant = "card", width = w, height = 264, bar, ground, pages } }
 end)
 
 local toasts_page = page("toasts", "notifications", "Toasts", "Small messages, shown at the bottom.", function(w)
