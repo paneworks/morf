@@ -44,7 +44,8 @@ function M.has(spec, name)
 end
 
 --- A press of `widget` (button, toggle_button, check_button, switch,
---- link_button, menu_item, tab_button) built from `spec`. A tab button
+--- link_button, menu_item, tab_button) built from `spec`; `active`, GTK's
+--- name, stands for `checked`. A tab button
 --- given a tab view (`view`) counts its pages and shows a dot while one
 --- needs attention.
 --- A label's mnemonic as runs: "_Save" is "Save" with its S underlined
@@ -74,6 +75,7 @@ function M.make(widget, spec)
   for k, v in pairs(DEFAULTS[widget] or {}) do merged[k] = v end
   for k, v in pairs(spec or {}) do merged[k] = v end
   merged.widget = widget
+  if merged.checked == nil and merged.active ~= nil then merged.checked = merged.active end
   if widget == "check_button" then
     if merged.group ~= nil then
       merged.exclusive, merged.tristate = true, false
