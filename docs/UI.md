@@ -2945,19 +2945,40 @@ names a skin (`base` stays the root every chain ends in, and
 
 | id | look | faces |
 |----|------|-------|
-| `pixel` | flat controls with 1 px tinted edges, radii 3 to 7, block meters, a thin bar for a scale's thumb, linear motion | Goku (bundled), Victor Mono, IBM Plex Mono |
-| `tsugumori` | square everywhere, an accent bar on what is chosen, hatched scale fill, uppercase accent headings | Victor Mono, IBM Plex Sans JP |
-| `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards | Roboto, IBM Plex Mono |
+| `pixel` | flat controls with 1 px tinted edges, radii 3 to 7, block meters, a thin bar for a scale's thumb; everything moves in held steps | Goku (bundled), Victor Mono, IBM Plex Mono |
+| `tsugumori` | square everywhere, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, glints and covers | Victor Mono, IBM Plex Sans JP |
+| `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards; SDF motion, ripples and springs | Roboto, IBM Plex Mono |
 
 Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
-way halo's CSS does). Their buttons are one drawing,
-`skins.halo.press`, switched by `tokens.extra.halo`: `lines` (1 px
-edges), `round` (pills), `bar` (the chosen one's accent edge), `square`
-(no circles), `weight`, `motion` ("tap": the label sinks a pixel while
-pressed; "ripple": the pressed tone poured from the press, `draw.motion.press`,
-round skins laying the ink over the ground as Material's state layer);
-`skins.halo.marks` adds `ticks` or `blocks` on a card
-and the header bar's `header` mark, "rule", "ruler" or "wave". A header
+way halo's CSS does). Each skin draws its own controls, popups and marks
+(`skins/<id>/draw/`) and moves them with its own verbs
+(`skins/<id>/motion.lua`, effects in `skins/<id>/fx.lua`):
+
+- **pixel** (halo's Pixel). Colours, edges and motion change in held steps
+  (`"steps(n)"`). Under the pointer a button shows specks banding its
+  edges, a glow line along its top and a shimmer. A press sinks the label
+  2 px and sweeps a checker scan from the press point, and five pixels fall
+  from the bottom edge. A popup or a page forms through a rain of blocks
+  from its top, inked at the drips, and leaves the same way in 12 steps. A
+  card's cells drop and ink under the pointer. Spinners are rings of
+  blocks.
+- **tsugumori** (halo's Tsugumori). Square buttons. Under the pointer they
+  close a reticle of glowing corner brackets and a glint crosses them. A
+  press flashes and runs a scan beam across. A destructive button is
+  hatched at -55°. The switch is a square block that snaps across. A panel
+  arrives as a unit: it is clipped in from the left under a cover of the
+  primary that names it (カゲロウ, コンゴウ, ...) and uncovers to the
+  right. Tooltips and toasts lock open from a band. A page is swapped
+  under three bands that carry its register. A card's corner ticks engage
+  as it is drawn. The shared easings are out `{ .33, 1, .68, 1 }` and
+  snap `{ .25, 1.4, .45, 1 }`.
+- **material** (halo's Material You). Pill buttons with a state layer. The
+  pressed tone ripples from the press, and the shape gives as it is
+  pressed: corners to 6 px, scale .97, both on the spatial spring. A menu
+  opens from 0.87 x 0.72 of itself. Every other verb is base's SDF
+  motion. The header bar carries two soft waves.
+
+A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
 height }`), laid on its ground; a preferences group's title (with no
 `header_suffix`) asks for a `section_mark` (`{ width, height, title,
@@ -2970,11 +2991,10 @@ left as they are drawn and as their words change) and `bloom` (a check
 swells from two thirds past its size as it is checked). With `sprites`,
 `skins.halo.sprites` draws halo's 12 x 12 pixel sprites, at whole pixels,
 for the icons they stand for (`check`, `close`, `add`, `search`,
-`settings`, `lock`, `person`, `folder`, ...). The motion verbs are
-`skins.halo.motion`'s: pixel's `change_skin` wipes the old look down in
-15 steps behind a dither of blocks; material's `appear` opens a menu or a
-popover from 0.87 x 0.72 of itself. The rest is base's, turned by the
-extras below.
+`settings`, `lock`, `person`, `folder`, ...). A skin's
+`change_skin` covers a live switch its own way: pixel wipes the old look
+down in 15 steps behind a dither of blocks, and tsugumori sweeps a band of
+the primary across.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
 
 ### Switching skins live
