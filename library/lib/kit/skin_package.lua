@@ -2,11 +2,12 @@
 -- root, its manifest `skin.lua`, made into a kit by the base skin's maker.
 --
 --     local packages = require("lib.kit.skin_package")
---     packages.list()                      -- { { id, name, path, problem }, ... }
+--     packages.list()                      -- { { id, name, about, path, problem }, ... }
 --     local kit = packages.make("adwaita", { variant = "dark" })
 --     packages.refused("broken")           -- why it fell back to base, or nil
 --
--- A manifest: `api` (1), `id` (its folder's name), `name`, `morf` (a
+-- A manifest: `api` (1), `id` (its folder's name), `name`, `about` (one
+-- line on its look), `morf` (a
 -- requirement on the engine), `extends` (default "base"), `palette` (a
 -- module: inputs to every role, as skins.base.palette), `tokens` (a module
 -- whose fields stand over its parent's; `extra`, `space`, `type` and
@@ -39,8 +40,8 @@ function M.manifest(id)
     if not fine then return nil, "its morf requirement does not read: " .. tostring(met) end
     if not met then return nil, ("it needs morf %s; this is %s"):format(m.morf, morf.version) end
   end
-  for field, kind in pairs { name = "string", extends = "string", palette = "string", tokens = "string",
-    motion = "string", draw = "table", names = "table", blend = "string" } do
+  for field, kind in pairs { name = "string", about = "string", extends = "string", palette = "string",
+    tokens = "string", motion = "string", draw = "table", names = "table", blend = "string" } do
     if not needs(m[field], kind) then return nil, ("its %s is a %s, not a %s"):format(field, type(m[field]), kind) end
   end
   for _, map in pairs(m.names or {}) do
@@ -77,7 +78,8 @@ function M.list()
       if id and not found[id] then
         found[id] = true
         local m, problem = M.chain(id)
-        out[#out + 1] = { id = id, name = m and m[1].name or id, path = path, problem = problem }
+        out[#out + 1] = { id = id, name = m and m[1].name or id, about = m and m[1].about, path = path,
+          problem = problem }
       end
     end
   end

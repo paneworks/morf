@@ -16,7 +16,7 @@ local INPUT = { light = {}, dark = { dark = true }, high_contrast = { strong = t
 local function expand(r)
   local p = {}
   for name, v in pairs(r) do p[name] = v end
-  for name, role in pairs(WINDOWS) do p[name] = r[role] end
+  for name, role in pairs(WINDOWS) do p[name] = r[name] or r[role] end
   p.dim_fg, p.info_bg, p.extra_bg = r.ink_dim, r.info, r.tertiary
   p.tooltip_bg, p.toast_bg = r.surface_inverse, r.surface_inverse
   p.wash = r.strong and STRONG_WASH or WASH

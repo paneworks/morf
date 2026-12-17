@@ -2855,6 +2855,29 @@ it. morf registers `core` and `windows`; a desktop registers its own.
 `check.fallbacks(kit)` lists the widgets of other vocabularies a package
 left to their defaults: information, not problems.
 
+**Fonts.** A package may carry its faces in `skins/<id>/fonts/`: the
+`morf` command puts every such folder on `MORF_FONT_PATH` before the
+configuration starts, so a skin's `tokens.font` resolves on a machine that
+lacks it. The Nix package puts the shipped skins' other faces there too.
+
+### Shipped skins
+
+Besides `base` and `adwaita`, morf ships three skins after halo's styles,
+each extending `base`:
+
+| id | look | faces |
+|----|------|-------|
+| `pixel` | flat controls with 1 px tinted edges, radii 3 to 7, block meters, a thin bar for a scale's thumb, linear motion | Goku (bundled), Victor Mono, IBM Plex Mono |
+| `tsugumori` | square everywhere, an accent bar on what is chosen, hatched scale fill, uppercase accent headings | Victor Mono, IBM Plex Sans JP |
+| `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards | Roboto, IBM Plex Mono |
+
+Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
+way halo's CSS does). Their buttons are one drawing,
+`skins.halo.press`, switched by `tokens.extra.halo`: `lines` (1 px
+edges), `round` (pills), `bar` (the chosen one's accent edge), `square`
+(no circles), `weight`. The rest is base's, turned by the extras below.
+`examples/apps/skins` shows them side by side, after halo's Theme page.
+
 ### Switching skins live
 
 `lib.kit.live` installs the appearance's skin as `require("kit")` and
@@ -2876,7 +2899,11 @@ live.switch("adwaita", { x = 40, y = 20 }) -- what appearance.override { skin = 
 
 `lib.kit.app` windows register themselves; one with `rebuild_on_switch =
 true` builds its content again after a switch, for content that reads the
-kit's numbers once. The controls are rebuilt 16 a timer apart, each batch
+kit's numbers once. A label takes the new skin's face for its class; a
+control's `child` is kept across its rebuild. Other display widgets
+(level and progress bars, separators, boxes) keep the drawing they were
+made with, their colours following: content that shows them in several
+skins rebuilds on a switch. The controls are rebuilt 16 a timer apart, each batch
 with a handler's own budget, while the old look is held; the drain starts
 once the last is done.
 
@@ -2912,7 +2939,13 @@ either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
 `spinner_ink` and `dot_ink` (a spinner's, a carousel's current dot),
 `dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
 the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
-entry row's) and `undershoot_line`; the adwaita skin turns each on. The
+entry row's) and `undershoot_line`; the adwaita skin turns each on.
+Base reads four more tables, which the shipped skins set: `group` (linked
+toggles: `inset`, `trough` "lines" or "soft", the chosen one's `plate`
+and `ink` roles, `radius`, `round`, `bar`, `weight`, `hairlines =
+"always"`), `scale` (`track` thickness, `radius`, `thumb = { w, h }` for
+a bar, `hatch` stripes' gap), `meter` (a level bar in cells: `block`,
+`gap`) and `label` (per type class: `caps`, the ink's `role`). The
 base skin's palette (`skins.base.palette`) grows every role from one seed
 colour.
 

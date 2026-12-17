@@ -78,14 +78,33 @@ return function(S, theme, draw)
     end
   end
 
+  -- A label is no control a switch rebuilds: on each skin switched to
+  -- after it was built, it takes that skin's face for its class.
+  local function follow(node, spec, class)
+    local skin, tokens = require("lib.kit.skin"), require("lib.kit.tokens")
+    local first = true
+    require("morf").effect("kit.label.face." .. tostring(node), function()
+      skin.current()
+      if first then first = false return end
+      local all = tokens.all() or {}
+      local face = class and all.type and all.type[class]
+      local family = face and face.family or all.font or (all.type and all.type.body and all.type.body.family)
+      if spec.font_family == nil and family then node.font_family = family end
+      if face and spec.font_size == nil then node.font_size = face.size end
+      if face and spec.font_weight == nil then node.font_weight = face.weight end
+    end, { owner = node })
+  end
+
   --- GtkLabel: `text` and a `ui.Text`'s props; `variant` its classes.
   function S.label(spec)
     local props = {}
     for k, v in pairs(spec) do
       if k ~= "variant" and k ~= "widget" then props[k] = v end
     end
+    local first_class
     for _, class in ipairs(TYPE) do
       if press.has(spec, class) then
+        first_class = first_class or class
         local face = theme.type[class]
         props.font_size = props.font_size or face.size
         props.font_weight = props.font_weight or face.weight
@@ -102,8 +121,22 @@ return function(S, theme, draw)
         tone = class
       end
     end
-    if props.color == nil then return draw.inked(draw.text(props)) end
-    if tone == "dim" then return draw.inked(draw.text(props), theme.shape.dim_opacity) end
-    return draw.text(props)
+    -- A skin's own look for a class (`tokens.extra.label`): `caps`, and the
+    -- `role` of its ink when the label sets none.
+    local own = first_class and X.label and X.label[first_class]
+    if own then
+      if own.caps and type(props.text) == "string" then props.text = props.text:upper()
+      elseif own.caps and type(props.text) == "function" then
+        local text = props.text
+        props.text = function() return tostring(text() or ""):upper() end
+      end
+      if own.role and props.color == nil then props.color = function() return P()[own.role] end tone = "own" end
+    end
+    local node
+    if props.color == nil then node = draw.inked(draw.text(props))
+    elseif tone == "dim" then node = draw.inked(draw.text(props), theme.shape.dim_opacity)
+    else node = draw.text(props) end
+    follow(node, spec, first_class)
+    return node
   end
 end

@@ -10,6 +10,11 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
+  -- A skin's own scale (`tokens.extra.scale`): `track` thickness, `radius`,
+  -- `thumb` { width, height } for a bar in place of the knob, `hatch` stripes
+  -- for the filled part.
+  local SC = X.scale
   local get, quick, ring = draw.get, draw.quick, draw.ring
   local has = require("lib.kit.archetypes.press").has
   local function clamp01(v) v = tonumber(v) or 0 return v < 0 and 0 or (v > 1 and 1 or v) end
@@ -61,8 +66,17 @@ return function(S, theme, draw)
   --- GtkScale: `orientation`, `digits` (the reading after it; left out,
   --- none), `marks`, `has_origin` (the accent from the start; false, none),
   --- `icon` before it; `osd` on its dark pill.
+  --- A thin upright bar for a thumb, `size` { width, height }, centred on (`x`, `y`).
+  local function bar(t, size, x, y, id)
+    return ui.Rect { id = id, width = size[1], height = size[2], radius = SC.thumb_radius or 1,
+      x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
+      scale = function() return t.down and 1.1 or 1 end, behavior = { scale = quick() },
+      color = function() local p = P() return t.hovered and p.accent_fill:mix(p.ink, 0.15) or p.accent_fill end }
+  end
+
   local function scale(t, spec)
-    local TR, K = 4, 20
+    local TR, K = SC and SC.track or 4, 20
+    local TRR = SC and SC.radius or TR / 2
     local osd = has(spec, "osd")
     if spec.orientation == "vertical" then
       local function VW() return get(spec.width) or 30 end
@@ -96,15 +110,25 @@ return function(S, theme, draw)
         osd and ui.Rect { anchors = { fill = true }, radius = function() return Hh() / 2 end,
           color = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
         ui.Rect { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
-          width = function() return travel() + TR end, height = TR, radius = TR / 2,
+          width = function() return travel() + TR end, height = TR, radius = TRR,
           color = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
       fill = ui.Rect { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
-        height = TR, radius = TR / 2, visible = spec.has_origin ~= false,
+        height = TR, radius = TRR, visible = spec.has_origin ~= false,
         width = function() return math.max(0, hx() - x0 + TR) end,
-        color = function() return osd and morf.color("#ffffff") or P().accent_bg end },
-      handle = knob(t, K, hx, cy, spec.id and spec.id .. "-handle"),
+        color = function()
+          if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
+          return osd and morf.color("#ffffff") or P().accent_bg
+        end },
+      handle = (SC and SC.thumb and not osd) and bar(t, SC.thumb, hx, cy, spec.id and spec.id .. "-handle")
+        or knob(t, K, hx, cy, spec.id and spec.id .. "-handle"),
       second_handle = ring(t, R.small),
     }
+    if SC and SC.hatch and not osd then
+      ui.reparent(ui.Item { clip = true, width = function() return math.max(0, hx() - x0 + TR / 2) end, height = TR,
+        ui.Path { width = function() return travel() + TR end, height = TR, fill_color = "transparent", stroke_width = 1.5,
+          stroke_color = function() return P().accent_fill end,
+          d = function() return morf.geometry.hatch(travel() + TR, TR, SC.hatch) end } }, slots.fill)
+    end
     if spec.marks then slots.ticks = marks_of(t, spec, x0, travel, function() return cy() + 10 end) end
     if spec.icon then
       slots.content = draw.icon(spec.icon, 18, function() return osd and morf.color("#ffffff") or P().window_fg end,

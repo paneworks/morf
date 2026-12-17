@@ -30,6 +30,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local get = draw.get
   local press = require("lib.kit.archetypes.press")
   -- The spinner and busy bar are verbs; a kit that loads this file alone gets the base ones.
@@ -297,6 +298,20 @@ return function(S, theme, draw)
       if offsets.low and f < offsets.low then return p.warning_bg end
       if offsets.high and f >= offsets.high then return p.success_bg end
       return p.accent_bg
+    end
+    -- A skin's block meter (`tokens.extra.meter`): cells `block` wide, `gap` apart.
+    local M = X.meter
+    if M and not vertical and spec.mode ~= "discrete" then
+      local function w() return node.layout_width or 0 end
+      local function cells()
+        return morf.geometry.segments(w(), th, math.max(1, math.floor((w() + M.gap) / (M.block + M.gap))), M.gap)
+      end
+      ui.reparent(ui.Path { width = w, height = th, d = cells, fill_color = function() return P().track end }, node)
+      ui.reparent(ui.Item { clip = true, height = th, width = function() return w() * fraction() end,
+        behavior = { width = draw.quick() },
+        ui.Path { width = w, height = th, d = cells, fill_color = tone } }, node)
+      node.accessible = { value = function() return tonumber(get(spec.value)) or 0 end, minimum = lo, maximum = hi }
+      return node
     end
     local blocks = spec.mode == "discrete" and math.max(1, math.floor(hi - lo)) or 1
     local gap = blocks > 1 and 2 or 0

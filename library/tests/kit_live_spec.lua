@@ -173,6 +173,60 @@ test.it("switches a crowd of controls without running out", function()
   test.eq(has("marked-crowd-300"), true)
 end)
 
+test.it("keeps a button's child across switches", function()
+  test.load { source = [=[
+    local ui = require("morf.ui")
+    local w = require("lib.kit.widgets")
+    local live = require("lib.kit.live")
+    local appearance = require("lib.kit.appearance")
+    live.start()
+    local root = ui.Item { width = 400, height = 300,
+      w.toggle_button { id = "holder", width = 200, height = 120, variant = "flat",
+        child = ui.Item { width = 200, height = 120, ui.Rect { id = "kept-child", width = 40, height = 40 } } } }
+    live.surface(root)
+    morf.ipc.skin = function(id) appearance.override { skin = id } return true end
+  ]=], size = { 400, 300 }, runtime_path = { ROOT } }
+  test.settle(200)
+  for _, id in ipairs { "adwaita", "base", "adwaita" } do
+    test.ipc("skin", id)
+    test.settle(1000)
+    test.eq(has("kept-child"), true, id)
+  end
+end)
+
+test.it("gives a label the face of each skin switched to", function()
+  write(ROOT .. "/skins/faced/skin.lua", [[return { api = 1, id = "faced", name = "Faced", tokens = "skins.faced.tokens" }]])
+  write(ROOT .. "/skins/faced/tokens.lua", [[
+    local M = setmetatable({}, { __index = require("skins.base.tokens") })
+    M.type = { heading = { size = 23, weight = 300, family = "Faced Mono" } }
+    return M
+  ]])
+  test.load { source = [=[
+    local ui = require("morf.ui")
+    local w = require("lib.kit.widgets")
+    local live = require("lib.kit.live")
+    local appearance = require("lib.kit.appearance")
+    live.start()
+    local label = w.label { id = "faced-label", text = "Faced", variant = "heading" }
+    local fixed = w.label { id = "fixed-label", text = "Fixed", variant = "heading", font_size = 9 }
+    live.surface(ui.Item { width = 300, height = 200, label, fixed })
+    morf.ipc.skin = function(id) appearance.override { skin = id } return true end
+    morf.ipc.face = function(which)
+      local node = which == "fixed" and fixed or label
+      return node.font_family .. "/" .. node.font_size .. "/" .. node.font_weight
+    end
+  ]=], size = { 300, 200 }, runtime_path = { ROOT } }
+  test.settle(200)
+  local before = test.ipc("face")
+  test.ipc("skin", "faced")
+  test.settle(1000)
+  test.eq(test.ipc("face"), "Faced Mono/23.0/300.0")
+  test.eq(test.ipc("face", "fixed"):match("/9%.0/") ~= nil, true)
+  test.ipc("skin", "base")
+  test.settle(1000)
+  test.eq(test.ipc("face"), before)
+end)
+
 test.it("leaves no packages behind", function()
   morf.fs.remove(ROOT, { recursive = true })
   test.eq(morf.fs.exists(ROOT), false)

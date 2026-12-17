@@ -136,12 +136,22 @@ return function(S, theme, draw)
       border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end }
   end
 
+  -- A skin's own linked choices (`tokens.extra.group`): `inset` of the plate,
+  -- `trough` "lines" or "soft", `plate` and `ink` (the chosen one's) roles,
+  -- `radius`, `round`, `bar` (an accent edge on the plate), `weight`,
+  -- `hairlines` "always".
+  local G = X.group or {}
+
   local function caption(text, s, props)
     props = props or {}
     props.text = text
     props.font_size = props.font_size or theme.size.small
-    props.font_weight = props.font_weight or 700
-    props.color = props.color or function() return P().window_fg end
+    props.font_weight = props.font_weight or G.weight or 700
+    props.color = props.color or function()
+      local p = P()
+      if G.ink and s and s.current and s.current() then return p[G.ink] end
+      return p.window_fg
+    end
     props.behavior = { color = quick() }
     return draw.text(props)
   end
@@ -167,24 +177,45 @@ return function(S, theme, draw)
   --- trough under a raised plate; pills with the `round` class; with
   --- `flat` no trough, a grey plate and no hairlines.
   local function linked(t, spec)
-    local round, flat = has(spec, "round"), has(spec, "flat")
-    local track = glide(t, inset(3))
-    local edge = round and function(h) return h / 2 end or (R.toggle or R.small)
+    local round, flat = has(spec, "round") or G.round, has(spec, "flat")
+    local d = G.inset or 3
+    local track = glide(t, inset(d))
+    local edge = round and function(h) return h / 2 end or (G.radius or R.toggle or R.small)
+    local ground = round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))
+    local chosen = plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })
+    if flat then
+      chosen = plate(track, edge, wash("selected"))
+    elseif G.plate then
+      chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
+        ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end },
+      } or nil)
+    end
+    local background = flat and nothing() or trough(ground)
+    if not flat and G.trough == "lines" then
+      background = ui.Rect { anchors = { fill = true }, radius = R.small, color = function() return P().surface_raised end,
+        border_width = 1, border_color = function() return P().line_strong end }
+    elseif not flat and G.trough == "soft" then
+      background = ui.Rect { anchors = { fill = true }, radius = ground,
+        color = function() local p = P() return p.field or p.surface_side end }
+    end
     local look = {
-      background = flat and nothing()
-        or trough(round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))),
-      indicator = beneath(t, inset(3), edge, flat and plate(track, edge, wash("selected"))
-        or plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })),
-      hover = round and function() return math.max(0, ((t.current_height or 0) - 6) / 2) end or (R.toggle or R.small),
+      background = background,
+      indicator = beneath(t, inset(d), edge, chosen),
+      hover = round and function() return math.max(0, ((t.current_height or 0) - 2 * d) / 2) end
+        or (G.radius or R.toggle or R.small),
     }
     -- The hairline between two toggles neither of which is chosen.
     function look.hairline(s, parent)
       if flat or X.toggle_hairlines == false then return end
-      ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
-        color = function() return fade(P().window_fg, 0.15) end,
+      local always = G.hairlines == "always"
+      ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1,
+        height = always and function() return t.height or 16 end or 16,
+        color = function() local p = P() return always and p.line_strong or fade(p.window_fg, 0.15) end,
         opacity = function()
           local now, at = t.current, s.index and s.index()
-          if not at or at <= 1 or now == at or now == at - 1 then return 0 end
+          if not at or at <= 1 then return 0 end
+          if always then return 1 end
+          if now == at or now == at - 1 then return 0 end
           return 1
         end,
         behavior = { opacity = { duration = theme.reduced and 0 or 180 } } }, parent)
@@ -209,7 +240,7 @@ return function(S, theme, draw)
         local ink = function() return P().window_fg end
         local own = get(spec.homogeneous) == false
         local look = ui.Item { anchors = { fill = true },
-          hover(t, s, linking.hover, { margins = 3, flowing = true }),
+          hover(t, s, linking.hover, { margins = G.inset or 3, flowing = true }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
         linking.hairline(s, look)
         local content
@@ -304,7 +335,7 @@ return function(S, theme, draw)
         local glyph = icon_of(value)
         local function ink() return P().window_fg end
         local look = ui.Item { anchors = { fill = true },
-          hover(t, s, linking.hover, { margins = 3, flowing = true }),
+          hover(t, s, linking.hover, { margins = G.inset or 3, flowing = true }),
           (function()
             local row = ui.Row { gap = 6, align = "center",
               glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
