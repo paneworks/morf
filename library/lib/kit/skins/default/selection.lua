@@ -98,6 +98,11 @@ return function(S, theme, draw)
     }
   end
 
+  --- `top` (the chosen entry's plate) over `flowing_hover`'s.
+  local function beneath(t, fit, radius, top)
+    return ui.Item { anchors = { fill = true }, flowing_hover(t, fit, radius), top }
+  end
+
   --- The pointer's wash and the keyboard's ring on one entry; `props.flowing`,
   --- with the wash drawn by `flowing_hover`, only a press's.
   local function hover(t, s, radius, props)
@@ -161,13 +166,15 @@ return function(S, theme, draw)
     local track = glide(t, inset(3))
     return delegated(spec, {
       background = trough(R.group or (R.medium + 2)),
-      indicator = plate(track, R.toggle or R.small, raised, nil, { stroke = raised_edge, depth = 1 }),
+      indicator = beneath(t, inset(3), R.toggle or R.small,
+        plate(track, R.toggle or R.small, raised, nil, { stroke = raised_edge, depth = 1 })),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local label = label_of(value)
         local ink = function() return P().window_fg end
         local own = get(spec.homogeneous) == false
-        local look = ui.Item { anchors = { fill = true }, hover(t, s, R.toggle or R.small, { margins = 3 }),
+        local look = ui.Item { anchors = { fill = true },
+          hover(t, s, R.toggle or R.small, { margins = 3, flowing = true }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
         -- The hairline between two toggles neither of which is chosen.
         ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
@@ -223,11 +230,11 @@ return function(S, theme, draw)
     local function wide() return get(spec.policy) == "wide" end
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, R.medium, wash("selected")),
+      indicator = beneath(t, inset(4), R.medium, plate(track, R.medium, wash("selected"))),
       item = function(_, value, s)
         local function ink() return P().window_fg end
         return ui.Item { anchors = { fill = true },
-          hover(t, s, R.medium, { margins = 4 }),
+          hover(t, s, R.medium, { margins = 4, flowing = true }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
             visible = function() return not wide() end,
             badged(value, 20, ink, s), caption(label_of(value), s, { color = ink }) },
@@ -247,12 +254,12 @@ return function(S, theme, draw)
         ui.Rect { anchors = { fill = true }, radius = function() return (t.height or 0) / 2 end,
           color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
           border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end } },
-      indicator = plate(track, pill, raised, nil, { stroke = raised_edge, depth = 1 }),
+      indicator = beneath(t, inset(3), pill, plate(track, pill, raised, nil, { stroke = raised_edge, depth = 1 })),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local function ink() return P().window_fg end
         return ui.Item { anchors = { fill = true },
-          hover(t, s, nil, { margins = 3 }),
+          hover(t, s, function() return math.max(0, ((t.current_height or 0) - 6) / 2) end, { margins = 3, flowing = true }),
           ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
             glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
               or nil,
@@ -268,8 +275,7 @@ return function(S, theme, draw)
     local track = glide(t, inset(0))
     return delegated(spec, {
       background = nothing(),
-      indicator = ui.Item { anchors = { fill = true }, flowing_hover(t, inset(0), R.small),
-        plate(track, R.small, wash("selected")) },
+      indicator = beneath(t, inset(0), R.small, plate(track, R.small, wash("selected"))),
       item = function(_, value, s)
         local glyph = icon_of(value)
         return ui.Item { anchors = { fill = true },
@@ -333,10 +339,10 @@ return function(S, theme, draw)
     local track = glide(t, inset(2))
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, R.medium, wash("checked")),
+      indicator = beneath(t, inset(2), R.medium, plate(track, R.medium, wash("checked"))),
       item = function(_, value, s)
         return ui.Item { anchors = { fill = true },
-          hover(t, s, R.medium, { margins = 2 }),
+          hover(t, s, R.medium, { margins = 2, flowing = true }),
           draw.text { anchors = { center_in = true }, text = type(value) == "table" and (value.emoji or value.label) or tostring(value),
             font_size = math.floor((spec.item_height or 40) * 0.55), color = function() return P().window_fg end } }
       end,

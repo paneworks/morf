@@ -2024,7 +2024,8 @@ tooltip buds off what it tells of: it swells out through a short neck,
 which lets go once it is out. A view stack's new page pours over the old
 one from the side it comes from. It shows through a mask of drops melted
 into one front with an accent rim, and the old page shows only past the
-front. A sidebar's hover runs from row to row like a menu's. A busy
+front. The hover of a sidebar, a toggle group, a view switcher and an
+emoji grid runs from entry to entry like a menu's. A busy
 progress bar (`pulse`) runs a slug of liquid to and fro.
 It draws out as it sets off, gathers against the end, and trails a drop
 on a thread that runs back in as it stops.
