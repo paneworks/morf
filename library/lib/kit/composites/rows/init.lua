@@ -115,7 +115,9 @@ function M.frame(spec, parts)
     local base = sub() ~= "" and 64 or 52
     return math.max(base, column and (column.layout_height or 0) + 20 or 0)
   end
-  local children = { prefix, column, suffix }
+  local children = { prefix }
+  if column then children[#children + 1] = column end
+  children[#children + 1] = suffix
   for _, extra in ipairs(parts.extra or {}) do children[#children + 1] = extra end
   local node
   if parts.on_clicked then
