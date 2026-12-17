@@ -34,20 +34,31 @@ return function(S, theme, draw)
   end
 
   --- A symbolic icon by name (`"wifi_off"`), in the icon face; `props.fill`
-  --- (a boolean or a binding) fills it in.
+  --- (a boolean or a binding) fills it in. The skin's `icon_scale` draws the
+  --- glyph that much larger in a `size` box, for an icon face whose glyphs
+  --- sit inset in their em.
   function draw.icon(name, size, color, props)
     props = props or {}
     props.text = name
     if props.accessible_name == nil and props.accessible_hidden == nil then props.accessible_hidden = true end
     props.font_family = theme.icon_font
-    props.font_size = size or 16
+    local box, scale = size or 16, X.icon_scale or 1
+    props.font_size = box * scale
+    if scale ~= 1 then
+      if props.anchors == nil then props.width, props.height = props.width or box, props.height or box end
+      if props.height == box and not (props.anchors and props.anchors.fill) then
+        props.horizontal_alignment = props.horizontal_alignment or "center"
+        props.vertical_alignment = props.vertical_alignment or "center"
+        if props.translate_y == nil then props.translate_y = -0.94 * (scale - 1) * box end
+      end
+    end
     props.color = color or function() return P().window_fg end
     local fill = props.fill
     props.fill = nil
     props.axes = function()
       local on = fill
       if type(fill) == "function" then on = fill() end
-      return { FILL = on and 1 or 0, wght = X.icon_weight or 500, GRAD = 0, opsz = math.max(20, math.min(48, size or 16)) }
+      return { FILL = on and 1 or 0, wght = X.icon_weight or 500, GRAD = 0, opsz = math.max(20, math.min(48, box * scale)) }
     end
     return ui.Text(props)
   end
