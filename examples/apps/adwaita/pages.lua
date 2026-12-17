@@ -183,6 +183,8 @@ local lists = page("lists", "list", "Lists", "Rows and groups of preferences.", 
         rows = { { kind = "action_row", title = "Enabled with the switch" } } },
     } },
     group { rows = { { kind = "button_row", title = "Button row", start_icon = "add" } } },
+    group { rows = { { kind = "button_row", title = "Suggested", variant = "suggested" } } },
+    group { rows = { { kind = "button_row", title = "Destructive", variant = "destructive" } } },
   }
 end)
 
