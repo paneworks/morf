@@ -60,6 +60,28 @@ end
 --- A variant's palette of the default tokens (`M.palettes`).
 M.palette = M.palettes(tokens)
 
+-- A colour at `share` of its own opacity.
+local function faint(c, share) return c:alpha((c.a or 1) * share) end
+
+-- Each colour role (contract.lua, `roles`) as these palettes hold it: a
+-- palette name, or a function of the palette.
+local ROLES = {
+  surface = "window_bg", surface_content = "view_bg", surface_side = "sidebar_bg", surface_raised = "card_bg",
+  surface_float = "popover_bg", surface_top = "dialog_bg",
+  surface_inverse = function(p) return p.tooltip_bg or faint(p.window_fg, 0.82) end,
+  ink = "window_fg", ink_dim = "dim_fg", ink_faint = function(p) return faint(p.window_fg, 0.5) end,
+  ink_inverse = function(p) return p.tooltip_bg and morf.color("#ffffff") or p.window_bg end,
+  line = "border", line_strong = function(p) return faint(p.window_fg, 0.5) end,
+  track = "track", knob = "knob", focus = "focus",
+  accent_fill = "accent_bg", accent_ink = "accent_fg", accent_text = "accent",
+  accent_soft = function(p) return p.accent_bg:alpha(0.25) end, accent_soft_ink = "accent",
+  good = "success_bg", good_ink = "success_fg", good_text = "success",
+  warn = "warning_bg", warn_ink = "warning_fg", warn_text = "warning",
+  bad = "destructive_bg", bad_ink = "destructive_fg", bad_text = "destructive",
+  info = "info_bg", info_ink = "accent_fg", info_text = "info",
+  shade = "shade", scrim = function() return morf.color("#00000052") end,
+}
+
 --- The variant the style manager resolves (lib.kit.style: the desktop's
 --- preference and the application's override; read in a binding, it is
 --- followed).
@@ -96,14 +118,20 @@ function M.make(options)
   for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end
   require("lib.kit.archetypes.press").fade(S, press, 0.5)
 
-  -- The contract's tokens: each colour a binding of the live palette.
-  local colors = {}
+  -- The contract's tokens: each colour and role a binding of the live palette.
+  local colors, roles = {}, {}
   for _, name in ipairs(contract.tokens.colors) do
     colors[name] = function() return theme.P()[name] end
   end
+  for _, name in ipairs(contract.tokens.roles) do
+    local from = ROLES[name]
+    roles[name] = type(from) == "function" and function() return from(theme.P()) end
+      or function() return theme.P()[from] end
+  end
   local kit = {
     skins = S, theme = theme, variant = fixed or "auto", palette = palette,
-    tokens = { colors = colors, type = tok.type, shape = tok.shape, motion = theme.motion },
+    tokens = { colors = colors, roles = roles, space = tok.space, type = tok.type, shape = tok.shape,
+      motion = theme.motion },
   }
 
   local name = options.name or "default"

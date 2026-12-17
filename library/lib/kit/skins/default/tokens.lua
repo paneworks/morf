@@ -124,6 +124,10 @@ M.PAD = 12
 M.GAP = 12
 M.control_height = 34
 
+-- Spacing steps and heights (contract.lua, `space`).
+M.space = { xxs = 2, xs = 4, s = 6, m = 12, l = 18, xl = 24, control_height = 34, row_height = 50,
+  header_height = 47 }
+
 M.shape = {
   window_radius = M.radius.window, dialog_radius = M.radius.window, card_radius = M.radius.large,
   button_radius = M.radius.small, popover_radius = M.radius.large,

@@ -29,7 +29,7 @@ function M.kit(kit, options)
   for group, names in pairs(contract.tokens) do
     local have = type(tokens[group]) == "table" and tokens[group] or {}
     for _, name in ipairs(names) do
-      if have[name] == nil and contract.due(name, stage) then
+      if have[name] == nil and contract.token_due(group, name, stage) then
         problems[#problems + 1] = ("token %s.%s is missing"):format(group, name)
       end
     end
@@ -76,8 +76,8 @@ function M.summary(kit, options)
       if contract.due(entry, stage) then due = due + 1 end
     end
   end
-  for _, names in pairs(contract.tokens) do
-    for _, name in ipairs(names) do if contract.due(name, stage) then due = due + 1 end end
+  for group, names in pairs(contract.tokens) do
+    for _, name in ipairs(names) do if contract.token_due(group, name, stage) then due = due + 1 end end
   end
   for _ in pairs(contract.archetypes) do due = due + 1 end
   local editor = 0

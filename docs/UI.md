@@ -2776,6 +2776,24 @@ archetype skin, display skin or composite is an error, a gap in the editor
 group a warning. The gallery draws every widget in each variant of the
 default kit and fails on anything that spills its cell or logs an error.
 
+Colours come two ways. A skin's palette gives the **roles**, named by what
+each colour is for: the grounds (`surface` the window's, `surface_content`
+lists' and fields', `surface_side`, `surface_raised` cards', `surface_float`
+popovers', `surface_top` dialogs', `surface_inverse` tooltips' and toasts'),
+the ink on them (`ink`, `ink_dim`, `ink_faint`, `ink_inverse`), `line` and
+`line_strong`, a control's `track`, `knob` and `focus` ring, the accent
+(`accent_fill`, `accent_ink` on it, `accent_text` on a ground, `accent_soft`
+and `accent_soft_ink`), each status as a fill, the ink on it and as text
+(`good`, `warn`, `bad`, `info`, each with `_ink` and `_text`), `shade` and
+`scrim`. A vocabulary names colours its own way -- the windows vocabulary
+by libadwaita's names, `window_bg`, `card_bg`, `accent_fg` -- and each name
+stands for a role (`contract.vocabularies`) unless the skin gives it a
+colour of its own. `tokens.role(name)` reads a role and `tokens.color(name)`
+either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
+`xl`) or a height (`control_height`, `row_height`, `header_height`). The
+base skin's palette (`skins.base.palette`) grows every role from one seed
+colour.
+
 ### Focus, keys, popups, lists, channels
 
 The pieces controls stand on are documented where the engine provides

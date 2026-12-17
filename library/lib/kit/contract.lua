@@ -7,7 +7,11 @@
 -- tokens and a skin for each archetype and display widget; the widgets
 -- themselves are built by `lib.kit.widgets` for every theme alike.
 --
---   tokens      the named colours, type, shape and motion a theme sets
+--   tokens      the named colours, type, shape and motion a theme sets;
+--               `roles`, the colours every skin names its own way, and
+--               `space`, its spacing steps and heights
+--   vocabularies each vocabulary's own token names and the role each
+--               stands for (`windows`: libadwaita's colour names)
 --   archetypes  behaviours with no look (crates/engine/morf-kit), each
 --               with the widgets made from it
 --   display     widgets that take no input
@@ -28,6 +32,9 @@ M.stage = 23
 
 --- Tokens added by a stage, by name.
 M.token_stages = {}
+
+--- Token groups added by a stage, every name in them.
+M.token_group_stages = { roles = 24, space = 24 }
 
 -- ----------------------------------------------------------------- tokens --
 --
@@ -60,7 +67,62 @@ M.tokens = {
     "border_opacity", "dim_opacity", "focus_ring_width" },
   motion = { "spring", "spring_snappy", "spring_gentle", "duration_short", "duration_normal", "duration_long",
     "easing" },
+  -- The colours a skin's palette gives, by what each is for: the grounds
+  -- (the window's, content's, side panels', cards', what floats, what
+  -- stands on top, and the inverse one tooltips and toasts take), the ink
+  -- on them, lines, a control's trough, knob and focus ring, the accent,
+  -- each status as a fill, the ink on it and as text, shadows and scrims.
+  roles = {
+    "surface", "surface_content", "surface_side", "surface_raised", "surface_float", "surface_top",
+    "surface_inverse",
+    "ink", "ink_dim", "ink_faint", "ink_inverse",
+    "line", "line_strong",
+    "track", "knob", "focus",
+    "accent_fill", "accent_ink", "accent_text", "accent_soft", "accent_soft_ink",
+    "good", "good_ink", "good_text", "warn", "warn_ink", "warn_text",
+    "bad", "bad_ink", "bad_text", "info", "info_ink", "info_text",
+    "shade", "scrim",
+  },
+  -- Spacing steps and the heights controls, rows and header bars stand.
+  space = { "xxs", "xs", "s", "m", "l", "xl", "control_height", "row_height", "header_height" },
 }
+
+--- Whether token `name` of `group` is due at `stage` (default `M.stage`).
+function M.token_due(group, name, stage)
+  stage = stage or M.stage
+  return M.due(name, stage) and (M.token_group_stages[group] or 0) <= stage
+end
+
+-- ----------------------------------------------------------- vocabularies --
+--
+-- A vocabulary's own colour names, each standing for a role unless a skin
+-- gives it a colour of its own.
+
+local function statuses(map, from, to)
+  map[from .. "_bg"], map[from .. "_fg"], map[from] = to, to .. "_ink", to .. "_text"
+end
+
+local windows = {
+  accent_bg = "accent_fill", accent_fg = "accent_ink", accent = "accent_text",
+  window_bg = "surface", window_fg = "ink", view_bg = "surface_content", view_fg = "ink",
+  headerbar_bg = "surface_raised", headerbar_fg = "ink", headerbar_border = "ink", headerbar_backdrop = "surface",
+  headerbar_shade = "shade",
+  sidebar_bg = "surface_side", sidebar_fg = "ink", sidebar_backdrop = "surface_side", sidebar_border = "line",
+  sidebar_shade = "shade",
+  secondary_sidebar_bg = "surface_side", secondary_sidebar_fg = "ink", secondary_sidebar_backdrop = "surface_side",
+  secondary_sidebar_border = "line", secondary_sidebar_shade = "shade",
+  card_bg = "surface_raised", card_fg = "ink", card_shade = "shade",
+  dialog_bg = "surface_top", dialog_fg = "ink",
+  popover_bg = "surface_float", popover_fg = "ink", popover_shade = "shade",
+  thumbnail_bg = "surface_raised", thumbnail_fg = "ink",
+  shade = "shade", border = "line", scrollbar_outline = "surface",
+}
+statuses(windows, "destructive", "bad")
+statuses(windows, "error", "bad")
+statuses(windows, "success", "good")
+statuses(windows, "warning", "warn")
+
+M.vocabularies = { windows = { colors = windows } }
 
 -- ------------------------------------------------------------- archetypes --
 --
