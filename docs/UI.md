@@ -3434,8 +3434,10 @@ Items are strings or tables (`label`, `icon`, ...). The button opens on a
 press, Space, Return and Alt+Down; the list's arrows move, Return or a
 click picks, Escape closes, and focus goes back to the button. Other
 fields: `x`, `y`, `height` (34), `icon` (leading), `item_height` (36),
-`visible_items` (8), `list_width`, `placement` ("bottom-start"),
-`header` (a node over the list), `label_visible = false` (the chevron
+`visible_items` (8), `list_width`, `placement` ("bottom"; the list
+hangs from a beak, `has_arrow = false` leaves it out), `header` (a node
+over the list), `passive = true` (the field drawn on no button, for a
+row that opens it), `label_visible = false` (the chevron
 alone), `item_id(index, item)` (each entry's
 id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
 does not close the list), `accessible_name`, `on_opened`,

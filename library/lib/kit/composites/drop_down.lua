@@ -16,8 +16,10 @@
 -- press, Space, Return and Alt+Down; the list's arrows move, Return or a
 -- click picks, Escape closes, and focus goes back to the button. Other
 -- fields: `x`, `y`, `height` (34), `icon` (leading), `item_height` (36),
--- `visible_items` (8), `list_width`, `placement` ("bottom-start"),
--- `header` (a node over the list), `label_align = "end"` (the chosen
+-- `visible_items` (8), `list_width`, `placement` ("bottom"; the list
+-- hangs from a beak, `has_arrow = false` leaves it out),
+-- `header` (a node over the list), `passive = true` (the field drawn on
+-- no button, for a row that opens it), `label_align = "end"` (the chosen
 -- item's name against the chevron), `label_visible = false` (the chevron
 -- alone), `item_id(index, item)` (each entry's
 -- id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
@@ -50,8 +52,9 @@ end
 
 --- The closed drop-down: a button (its `variant`) with its `text` (a
 --- binding) dim while `placeholder()` says so, and a chevron that turns
---- over while `open()`. `spec`: `id`, `x`, `y`, `width`, `height`, `icon`,
---- `text`, `placeholder`, `open`, `on_clicked`, `on_key_pressed`.
+--- over while `open()`; `passive`, the same drawn on no button, for a
+--- row that is the press. `spec`: `id`, `x`, `y`, `width`, `height`,
+--- `icon`, `text`, `placeholder`, `open`, `on_clicked`, `on_key_pressed`.
 local function field_of(spec)
   local W, H = spec.width or 220, spec.height or 34
   local pad = 12
@@ -74,9 +77,14 @@ local function field_of(spec)
     rotation = function() return spec.open and spec.open() and 180 or 0 end,
     behavior = { rotation = { duration = 200, easing = "out_cubic" } },
     widgets.image { icon = "expand_more", pixel_size = 20 } }
-  local node = press.make("button", { id = spec.id, x = spec.x, y = spec.y, width = W, height = H,
-    variant = spec.variant, on_clicked = spec.on_clicked, on_key_pressed = spec.on_key_pressed, anchors = spec.anchors,
-    accessible_name = spec.accessible_name or spec.text, cursor = "pointer", enabled = spec.enabled })
+  local node
+  if spec.passive then
+    node = ui.Item { id = spec.id, x = spec.x, y = spec.y, width = W, height = H, anchors = spec.anchors }
+  else
+    node = press.make("button", { id = spec.id, x = spec.x, y = spec.y, width = W, height = H,
+      variant = spec.variant, on_clicked = spec.on_clicked, on_key_pressed = spec.on_key_pressed, anchors = spec.anchors,
+      accessible_name = spec.accessible_name or spec.text, cursor = "pointer", enabled = spec.enabled })
+  end
   for _, child in ipairs(children) do ui.reparent(child, node) end
   return node
 end
@@ -139,7 +147,7 @@ local function make(spec)
     menu = popup.make("dropdown", {
       id = id and (id .. "-popup") or nil, content = content, padding = 4,
       width = (spec.list_width or W),
-      placement = spec.placement or "bottom-start", close_policy = "escape+outside",
+      placement = spec.placement or "bottom", has_arrow = spec.has_arrow, close_policy = "escape+outside",
       focus_on_open = not spec.search, except = spec.except,
       on_closed = function(reason)
         open:set(false)
@@ -283,7 +291,7 @@ local function make(spec)
     field = field_of {
       id = id, x = spec.x, y = spec.y, width = W, height = H, variant = spec.variant, icon = spec.icon,
       anchors = spec.anchors, enabled = spec.enabled, text_size = spec.text_size, label_visible = spec.label_visible,
-      label_align = spec.label_align,
+      label_align = spec.label_align, passive = spec.passive,
       text = function() local t = current_text() return t ~= "" and t or (spec.placeholder or "") end,
       placeholder = function() return current_text() == "" end,
       open = function() return open:get() end,

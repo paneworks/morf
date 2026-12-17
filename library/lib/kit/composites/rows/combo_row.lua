@@ -26,7 +26,8 @@ return function(spec)
     id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
     items = labels, selected = spec.selected, search = spec.enable_search or spec.search,
     label_visible = not spec.use_subtitle, label_align = "end",
-    list_width = spec.list_width or (spec.use_subtitle and 220 or nil),
+    passive = not (spec.enable_search or spec.search),
+    list_width = spec.list_width or (spec.use_subtitle and 220 or nil), placement = "bottom-end",
     on_changed = function(index) if spec.on_changed then spec.on_changed(index, items[index]) end end,
     accessible_name = spec.title, item_id = spec.item_id, placeholder = spec.placeholder,
   }

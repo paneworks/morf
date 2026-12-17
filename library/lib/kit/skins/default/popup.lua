@@ -87,7 +87,7 @@ return function(S, theme, draw)
       or pose(widget, spec.placement, known(spec.width, 280), known(spec.height, 280))
     local function now() return rest end
     local function shut(key, rest) return function() if state.open() then return rest end return now()[key] end end
-    local beak = (widget == "popover" or widget == "popover_menu") and spec.has_arrow ~= false
+    local beak = (widget == "popover" or widget == "popover_menu" or widget == "dropdown") and spec.has_arrow ~= false
     return {
       -- How long it stays in the layer once shut, while it goes.
       linger = (theme.reduced or (theme.duration.small or 0) <= 0) and 0 or (how == "drip" and 480 or 220),
@@ -224,7 +224,10 @@ return function(S, theme, draw)
     -- Hung from the bar: square where it meets it.
     return { background = stack(ground { corners = { R.small / 2, R.small / 2, POP, POP } }, hover_plate(spec)) }
   end
-  function LOOK.dropdown() return { background = ground { corners = R.medium } } end
+  function LOOK.dropdown(t, spec)
+    if spec.has_arrow == false then return { background = ground { corners = R.medium } } end
+    return { background = beaked(t, { radius = POP }) }
+  end
   function LOOK.popover(t, spec)
     if spec.has_arrow == false then return { background = ground { corners = POP } } end
     return { background = beaked(t, { radius = POP }) }
