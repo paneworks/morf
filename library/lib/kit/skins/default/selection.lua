@@ -206,20 +206,36 @@ return function(S, theme, draw)
     })
   end
 
-  --- A view's icon with its badge: a count in an accent pill, or a dot
-  --- when the page needs attention.
-  local function badged(value, size, ink, s)
+  --- A view's badge with its top left at (`x`, `y`), bindings: a count in
+  --- an accent pill whose digits morph as it changes, or a dot when the page
+  --- needs attention.
+  local function badge_of(value, x, y)
     local count = function() local n = type(value) == "table" and get(value.badge) or nil return tonumber(n) or 0 end
     local attention = function() return type(value) == "table" and get(value.needs_attention) == true end
-    return ui.Item { width = size, height = size,
-      draw.icon(icon_of(value) or "circle", size, ink, { fill = s.current }),
-      ui.Rect { x = size - 6, y = -4, height = 14, radius = 7, color = function() return P().accent_bg end,
-        width = function() return math.max(14, #tostring(count()) * 7 + 6) end,
-        visible = function() return count() > 0 end,
-        draw.text { anchors = { center_in = true }, text = function() return tostring(count()) end,
-          font_size = 9, font_weight = 700, color = function() return P().accent_fg or P().window_bg end } },
-      ui.Rect { x = size - 2, y = -2, width = 6, height = 6, radius = 3, color = function() return P().accent_bg end,
+    local function pill() return math.max(14, #tostring(count()) * 7 + 6) end
+    local function on_pill() return P().accent_fg or P().window_bg end
+    local digits, drawn
+    if type(value) == "table" and value.badge ~= nil then
+      digits, drawn = draw.morph_digits { text = function() return tostring(count()) end, font_size = 9,
+        font_weight = 700, align = "center", width = pill, height = 14, max = 3, color = on_pill }
+    end
+    local badge = ui.Rect { x = x, y = y, height = 14, radius = 7, color = function() return P().accent_bg end,
+      width = pill, behavior = { width = draw.quick() },
+      visible = function() return count() > 0 end,
+      draw.text { anchors = { center_in = true }, text = function() return tostring(count()) end,
+        visible = function() return not drawn or not drawn() end,
+        font_size = 9, font_weight = 700, color = on_pill } }
+    if digits then ui.reparent(digits, badge) end
+    return ui.Item { badge,
+      ui.Rect { x = function() return get(x) + 4 end, y = function() return get(y) + 2 end, width = 6, height = 6,
+        radius = 3, color = function() return P().accent_bg end,
         visible = function() return count() == 0 and attention() end } }
+  end
+
+  --- A view's icon with its badge on its shoulder.
+  local function badged(value, size, ink, s)
+    return ui.Item { width = size, height = size,
+      draw.icon(icon_of(value) or "circle", size, ink, { fill = s.current }), badge_of(value, size - 6, -4) }
   end
 
   --- AdwViewSwitcher: no trough; each view an icon over its name (the
@@ -260,11 +276,19 @@ return function(S, theme, draw)
         local function ink() return P().window_fg end
         return ui.Item { anchors = { fill = true },
           hover(t, s, function() return math.max(0, ((t.current_height or 0) - 6) / 2) end, { margins = 3, flowing = true }),
-          ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
-            glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
-              or nil,
-            caption(label_of(value), s, { color = ink,
-              visible = function() return not (glyph and get(spec.display_mode) == "icons") end }) } }
+          (function()
+            local row = ui.Row { gap = 6, align = "center",
+              glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
+                or nil,
+              caption(label_of(value), s, { color = ink,
+                visible = function() return not (glyph and get(spec.display_mode) == "icons") end }) }
+            local holder = ui.Item { anchors = { center_in = true }, width = function() return row.layout_width or 0 end,
+              height = function() return row.layout_height or 0 end, row }
+            if type(value) == "table" and (value.badge ~= nil or value.needs_attention ~= nil) then
+              ui.reparent(badge_of(value, function() return (row.layout_width or 0) - 7 end, -5), holder)
+            end
+            return holder
+          end)() }
       end,
     })
   end
