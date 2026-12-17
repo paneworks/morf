@@ -5,5 +5,5 @@ return {
   palette = "skins.material.palette",
   tokens = "skins.material.tokens",
   motion = "skins.material.motion",
-  draw = { "skins.halo.press", "skins.halo.marks", "skins.halo.details" },
+  draw = { "skins.material.draw.press", "skins.material.draw.marks", "skins.halo.details" },
 }

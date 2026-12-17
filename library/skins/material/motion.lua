@@ -1,2 +1,25 @@
--- The material skin's motion verbs: halo's (skins.halo.motion).
-return require("skins.halo.motion").material
+-- The material skin's motion verbs (lib.kit.motion), halo's Material You:
+-- a menu or a popover opens from 0.87 x 0.72 of itself about the side it
+-- hangs from on a spring that overshoots a little; every other verb is the
+-- base skin's SDF motion.
+local ui = require("morf.ui")
+
+local M = {}
+
+local ANCHORED = { popover_menu = true, popover_menu_bar = true, popover = true, dropdown = true }
+
+--- A menu or popover from 0.87 x 0.72 of itself; anything else as the base
+--- skin has it.
+function M.appear(base, widget, spec, state)
+  local out = base(widget, spec, state)
+  if not ANCHORED[widget] or require("lib.kit.appearance").reduced() then return out end
+  local spring = ui.spring { stiffness = 420, damping = 34 }
+  out.scale = 1
+  out.translate_x, out.translate_y = 0, 0
+  out.scale_x = function() return state.open() and 1 or 0.87 end
+  out.scale_y = function() return state.open() and 1 or 0.72 end
+  out.behavior.scale_x, out.behavior.scale_y = spring, spring
+  return out
+end
+
+return M
