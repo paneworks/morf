@@ -1,8 +1,8 @@
 -- The default kit's Scroll skin: a GtkScrolledWindow's overlay scroll bar
 -- along its right edge while there is somewhere to scroll, shown as the
 -- view moves or the pointer is on it and faded a second after, and with the
--- `undershoot_top` and `undershoot_bottom` classes a shade along the edge
--- the content goes on past.
+-- `undershoot_top` and `undershoot_bottom` classes a hairline and a short
+-- shade along the edge the content goes on past.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -10,13 +10,16 @@ return function(S, theme, draw)
   local has = require("lib.kit.archetypes.press").has
 
   local function undershoot(t, top)
-    return ui.Rect { anchors = top and { left = true, right = true, top = true } or { left = true, right = true, bottom = true },
-      height = 12, z = 5,
-      gradient = function()
-        local c = P().shade
-        return { angle = top and 180 or 0, stops = { c:alpha(P().dark and 0.6 or 0.4), c:alpha(0) } }
-      end,
-      visible = function() if top then return not t.at_start end return not t.at_end end }
+    local edge = top and "top" or "bottom"
+    return ui.Item { anchors = { left = true, right = true, [edge] = true }, height = 6, z = 5,
+      visible = function() if top then return not t.at_start end return not t.at_end end,
+      ui.Rect { anchors = { fill = true },
+        gradient = function()
+          local c = P().shade
+          return { angle = top and 180 or 0, stops = { c, c:alpha(0) } }
+        end },
+      ui.Rect { anchors = { left = true, right = true, [edge] = true }, height = 1,
+        color = function() local p = P() return p.headerbar_shade or p.shade end } }
   end
 
   function S.Scroll(t, spec)
