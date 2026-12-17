@@ -86,15 +86,15 @@ return function(S, theme, draw)
     }
   end
 
-  --- AdwExpanderRow's header: a boxed-list card holding the title, a dim
-  --- subtitle and the chevron, which grows round the content, a hairline
-  --- between them once open.
+  --- AdwExpanderRow's header: a boxed-list row holding the title, a dim
+  --- subtitle and the chevron, which grows round the content (laid on the
+  --- card's shade), a hairline between them once open.
   function S.expander_row(t, spec, node)
     local H = spec.header_height or 52
     local sub = spec.subtitle
     -- Room the row's own prefixes (`header_start`) and suffixes
     -- (`header_end`) take at the header's ends.
-    local function start() return 14 + (get(spec.header_start) or 0) end
+    local function start() return 12 + (get(spec.header_start) or 0) end
     local function width() return math.max(0, (t.width or 0) - 60 - (get(spec.header_start) or 0) - (get(spec.header_end) or 0)) end
     local function lines(props, n)
       if n then props.wrap, props.max_lines = true, n > 0 and n or nil end
@@ -102,9 +102,12 @@ return function(S, theme, draw)
     end
     return {
       background = ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().card_bg end,
-          border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end,
-          border_color = function() return P().border end },
+        ui.Rect { y = H, width = function() return t.width end,
+          height = function() return math.max(0, (t.height or 0) - H) end,
+          color = function()
+            local p = P()
+            return p.card_bg:mix(morf.color("#000006"), p.strong and 0 or (p.dark and 0.18 or 0.035))
+          end },
         ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
           behavior = { color = quick() } } },
       header = ui.Item { width = function() return t.width end, height = H,

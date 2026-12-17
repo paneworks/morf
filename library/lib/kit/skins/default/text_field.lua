@@ -180,16 +180,13 @@ return function(S, theme, draw)
     }
   end
 
-  --- AdwEntryRow's field: a boxed list row -- the card, its title floating, the
-  --- apply mark after it that lights once focused.
+  --- AdwEntryRow's field: a row of the boxed list it sits in (the list's
+  --- card and hairlines are its ground), its title floating, the apply mark
+  --- after it that lights once focused.
   function LOOK.entry_row(t, spec)
     return {
-      background = well(t, spec, { radius = R.large, color = function()
-          local p = P()
-          return t.hovered and not t.focused and p.card_bg:mix(p.window_fg, p.wash.hover) or p.card_bg
-        end,
-        edge = function() local p = P() return (p.dark and not p.strong) and p.card_bg or p.border end }),
-      placeholder = title(t, spec), error = ring(t, spec, R.large),
+      background = ui.Rect { anchors = { fill = true }, color = "transparent" },
+      placeholder = title(t, spec), error = ring(t, spec, R.small),
       trailing = spec.icon and ui.Rect { anchors = { right = true, right_margin = 12, vertical_center = true },
         width = 30, height = 30, radius = 15,
         color = function() local p = P() return t.focused and p.accent_bg or fade(p.window_fg, 0) end,

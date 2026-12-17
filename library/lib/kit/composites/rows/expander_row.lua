@@ -10,6 +10,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local disclosure = require("lib.kit.archetypes.disclosure")
 local rows = require("lib.kit.composites.rows")
+local tokens = require("lib.kit.tokens")
 
 local function list_of(v)
   if v == nil then return {} end
@@ -23,7 +24,16 @@ return function(spec)
   local H = rows.height_of(spec)
   local key = rows.key(spec, "expander")
   local list = ui.Column { gap = 0, width = W }
-  for _, row in ipairs(spec.rows or {}) do ui.reparent(rows.build(row, W), list) end
+  local count = 0
+  -- Each nested row after the first under a hairline in the card's shade.
+  local function add(row)
+    if count > 0 then ui.reparent(ui.Rect { width = W, height = 1, color = tokens.color("card_shade") }, list) end
+    count = count + 1
+    local node = rows.build(row, W)
+    ui.reparent(node, list)
+    return node
+  end
+  for _, row in ipairs(spec.rows or {}) do add(row) end
   local starts = ui.Row { x = 12, gap = 8, align = "center" }
   local ends = ui.Row { gap = 6, align = "center" }
   local start_w = morf.signal(key .. ".start", 0)
@@ -54,7 +64,7 @@ return function(spec)
     end_w:set(e > 0 and e + 12 or 0)
   end, { owner = node })
   local handle = { node = node, t = t }
-  function handle.add_row(row) ui.reparent(rows.build(row, W), list) end
+  handle.add_row = add
   function handle.add_prefix(n) ui.reparent(n, starts) end
   function handle.add_suffix(n) ui.reparent(n, ends) end
   handle.add_action = handle.add_suffix
