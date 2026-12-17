@@ -104,6 +104,8 @@ return function(S, theme, draw)
     local function travel() return math.max(1, W() - left - right - K) end
     local function cy() return math.floor(Hh() / 2) end
     local function hx() return x0 + travel() * clamp01(t.visual_position) end
+    -- A bar thumb is thinner than the trough: the fill ends at its middle.
+    local bars = SC and SC.thumb and not osd
     local slots = {
       track = ui.Item { x = x0, y = 0, width = travel, height = Hh },
       background = ui.Item { width = W, height = Hh,
@@ -113,13 +115,14 @@ return function(S, theme, draw)
           width = function() return travel() + TR end, height = TR, radius = TRR,
           color = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
       fill = ui.Rect { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
-        height = TR, radius = TRR, visible = spec.has_origin ~= false,
-        width = function() return math.max(0, hx() - x0 + TR) end,
+        height = TR, radius = TRR,
+        visible = function() return spec.has_origin ~= false and clamp01(t.position) > 0 end,
+        width = function() return math.max(0, hx() - x0 + (bars and TR / 2 or TR)) end,
         color = function()
           if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
           return osd and morf.color("#ffffff") or P().accent_bg
         end },
-      handle = (SC and SC.thumb and not osd) and bar(t, SC.thumb, hx, cy, spec.id and spec.id .. "-handle")
+      handle = bars and bar(t, SC.thumb, hx, cy, spec.id and spec.id .. "-handle")
         or knob(t, K, hx, cy, spec.id and spec.id .. "-handle"),
       second_handle = ring(t, R.small),
     }
