@@ -153,3 +153,25 @@ fn a_node_at_rest_drawn_with_noise_settles() {
     assert!(settled_at.is_some(), "noise kept the stretch moving");
     assert_eq!(scene.deformation(node), None);
 }
+
+// An input moves a node and a layout sees it before the next tick: the move
+// is still motion on that tick.
+#[test]
+fn a_move_seen_between_ticks_still_stretches() {
+    let mut scene = Scene::new();
+    let node = scene.create(Element::Item);
+    scene.set_stretch(node, Some(Stretch::default())).unwrap();
+    let identity = [1.0, 0.0, 0.0, 1.0];
+    let tick = |scene: &mut Scene| {
+        scene
+            .tick_animations(std::time::Duration::from_millis(16))
+            .unwrap();
+    };
+    tick(&mut scene);
+    scene.observe_stretch(node, [100.0, 100.0], identity);
+    scene.observe_stretch(node, [100.0, 180.0], identity);
+    tick(&mut scene);
+    scene.observe_stretch(node, [100.0, 180.0], identity);
+    let [_, _, _, d] = scene.deformation(node).expect("the move was lost");
+    assert!(d > 1.0, "taller along the move: {d}");
+}

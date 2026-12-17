@@ -191,15 +191,18 @@ impl StretchState {
     /// with `to_local` turning a surface-space velocity into the frame the
     /// deformation is applied in. Returns whether the deformation changed.
     pub(crate) fn observe(&mut self, centre: [f64; 2], now: f64, to_local: [f64; 4]) -> bool {
-        let previous = self.sample.replace((centre, now));
-        let Some((before, then)) = previous else {
+        let Some((before, then)) = self.sample else {
+            self.sample = Some((centre, now));
             return false;
         };
         let seconds = now - then;
         if seconds <= 0.0 {
-            // A second sighting on the same tick — another surface's paint.
+            // A second sighting on the same tick -- another surface's paint,
+            // or a layout between frames after an input moved it: the next
+            // tick measures from the last tick's sighting.
             return false;
         }
+        self.sample = Some((centre, now));
         let velocity = if seconds <= STRETCH_MAX_GAP {
             let surface = [
                 (centre[0] - before[0]) / seconds,
