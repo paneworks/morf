@@ -99,6 +99,13 @@ test.it("follows a file rewritten, made or removed while it runs", function()
   until_reads("skin", "base")
 end)
 
+test.it("saves into a folder that is not there yet", function()
+  morf.fs.remove(ROOT, { recursive = true })
+  load()
+  test.eq(test.ipc("save", "skin", "probe"), true)
+  test.eq(morf.json.decode(morf.fs.read(USER .. "/morf/appearance.json")).skin, "probe")
+end)
+
 test.it("says which fields are stated rather than defaulted", function()
   reset()
   write(USER .. "/morf/appearance.json", '{ "scheme": "auto" }')
