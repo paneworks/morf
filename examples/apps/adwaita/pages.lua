@@ -236,7 +236,7 @@ end)
 
 local view_switcher = page("view_switcher", "view_week", "View Switcher",
   "Widgets for switching between the views of a stack.", function(w)
-  local VIEWS = { { label = "World", icon = "public" }, { label = "Alarms", icon = "alarm" },
+  local VIEWS = { { label = "World", icon = "public" }, { label = "Alarms", icon = "alarm", badge = 3 },
     { label = "Stopwatch", icon = "timer" }, { label = "Timer", icon = "hourglass" } }
   local current = morf.signal("gallery.view", 1)
   local function bound(spec)
