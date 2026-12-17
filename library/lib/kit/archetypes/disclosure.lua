@@ -31,14 +31,15 @@ function M.make(widget, spec)
   local t
   local props = { width = spec.width, clip = true, focus_policy = spec.focus_policy or (revealer and "none" or "tab") }
   for _, k in ipairs { "id", "x", "y", "anchors", "visible", "z" } do props[k] = spec[k] end
-  props.height = header_h
+  props.height = math.max(1e-3, header_h)
   props.behavior = spec.animated == false and nil or { height = { duration = 240, easing = "out_cubic" } }
   local root, ctl
   root, t, ctl = control.make("Disclosure", widget, full, { children = { holder }, props = props })
-  holder.height = function() return t.expanded and (content.layout_height or 0) or 0 end
+  -- (Never quite 0 tall: a node asked for no height takes its content's.)
+  holder.height = function() return t.expanded and (content.layout_height or 0) or 1e-3 end
   -- (Bound once `t` is there: a binding that ran before it read nothing to
   -- follow.)
-  root.height = function() return header_h + (t.expanded and (content.layout_height or 0) or 0) end
+  root.height = function() return math.max(1e-3, header_h + (t.expanded and (content.layout_height or 0) or 0)) end
   return root, t, ctl
 end
 
