@@ -1999,6 +1999,15 @@ as GTK does. `morf check --kit library/lib/kit/skins/adwaita/check.lua`
 checks it, and `examples/apps/adwaita` is a gallery after the Adwaita
 Demo.
 
+What moves between places moves as a liquid (the skins'
+`draw.liquid`). A selection's plate -- a toggle group's, a view
+switcher's, a sidebar's -- and a switch's knob are each one distance field
+of three boxes: the moving body, and a cup at each end. The body pulls out
+of the place it leaves like a drop, thins as it stretches, and pools into
+the place it lands; at rest it is a plain box. A toast rises out of the
+window's bottom edge the same way: its pill and a strip under the edge
+are one field, and their seam lets go once the toast is up.
+
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without
 them it shows `icon_name`, and `custom_image` (a file or a node) replaces
