@@ -59,7 +59,7 @@ local ENV = { skin = "MORF_SKIN", scheme = "MORF_SCHEME", contrast = "MORF_CONTR
 
 local signals = {}
 for _, name in ipairs(M.FIELDS) do signals[name] = morf.signal("kit.appearance." .. name, M.DEFAULTS[name]) end
-local overrides, listeners, watches = {}, {}, {}
+local overrides, listeners = {}, {}
 
 local function env(name)
   local value = morf.env(name)
@@ -134,10 +134,12 @@ function M.reload()
   return changed
 end
 
--- Watches every file the appearance comes from.
+-- The watch on every file the appearance comes from, held by the module.
+M.watches = {}
 local function watch()
-  for _, handle in ipairs(watches) do handle:close() end
-  watches = {}
+  for _, handle in ipairs(M.watches) do handle:close() end
+  local watches = {}
+  M.watches = watches
   local files = M.files()
   local paths = { files.user }
   for _, path in ipairs(files.system) do paths[#paths + 1] = path end

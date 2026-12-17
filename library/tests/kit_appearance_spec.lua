@@ -27,6 +27,7 @@ local HOST = [[
   morf.ipc.save = function(name, value) return appearance.save { [name] = value } end
   morf.ipc.seen = function() return table.concat(seen, ";") end
   morf.ipc.bad = function() return pcall(appearance.override, "scheme", "sepia") end
+  morf.ipc.collect = function() collectgarbage("collect") return true end
 ]]
 
 local function write(path, text) assert(morf.fs.write(path, text, { parents = true })) end
@@ -95,6 +96,14 @@ test.it("follows a file rewritten, made or removed while it runs", function()
   test.eq(test.ipc("get", "corners"), 0)
   morf.fs.remove(USER .. "/morf/appearance.json")
   until_reads("skin", "base")
+end)
+
+test.it("follows the file after a garbage collection", function()
+  reset()
+  load()
+  test.ipc("collect")
+  write(USER .. "/morf/appearance.json", '{ "skin": "probe" }')
+  until_reads("skin", "probe")
 end)
 
 test.it("ignores a value of the wrong kind and a file that is not JSON", function()
