@@ -3237,8 +3237,9 @@ the pointer, 0 for none) and `hover_x`, `hover_y`, `hover_width`,
 A toggle group (AdwToggleGroup) takes `toggles` (records from
 `widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by
 `active` (an index) or `active_name`, told with
-`on_active_changed(index, name)`; `homogeneous = false` makes each toggle
-as wide as what it shows, `can_shrink = false` keeps labels whole. A
+`on_active_changed(index, name)`. As AdwToggleGroup, each toggle is as
+wide as what it shows unless `homogeneous = true` or an `item_width`
+says otherwise; `can_shrink = false` keeps labels whole. A
 disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
 `variant = "round"` makes the trough and the plate pills and `"flat"`
 leaves the trough out under a grey plate; an inline view switcher takes
@@ -3551,8 +3552,9 @@ sidebar to the window.
 `breakpoint_bin`, `clamp` and `multi_layout_view` are
 lib.kit.archetypes.adaptive's: a bin applying setters at its
 breakpoints, a clamp easing its child to `maximum_size` past
-`tightening_threshold`, and a view moving `children` between named
-`layouts` by their slots.
+`tightening_threshold` (either, and `unit`, a value or a binding;
+`adaptive.clamp_size(spec, room)` gives the width it would allow), and a
+view moving `children` between named `layouts` by their slots.
 
 Wide, the sidebar stands beside the content and the inspector beside it
 on the other side; under the first breakpoint the sidebar becomes a
@@ -3583,7 +3585,7 @@ No input, each drawn by the current theme's skin of its name
 | `progress_bar` | GtkProgressBar | osd |
 | `level_bar` | GtkLevelBar |  |
 | `separator` | GtkSeparator | spacer |
-| `status_page` | AdwStatusPage | compact |
+| `status_page` | AdwStatusPage | compact, spinner |
 | `shortcut_label` | GtkShortcutLabel |  |
 | `window_title` | AdwWindowTitle |  |
 | `button_content` | AdwButtonContent |  |
@@ -3668,7 +3670,9 @@ AdwBanner: a strip across the top of a page with a `title` (markup with
 `use_markup`) and, when given, a button -- `button_style` "default" or
 "suggested" (AdwBannerButtonStyle) -- that calls `on_button_clicked`; it
 pours into view while `revealed` (a binding) says so, and drains away
-again (Disclosure + Press).
+again (Disclosure + Press). `title`, `button_label` and `button_style`
+may be bindings: an empty or nil label hides the button. `use_underline`
+underlines the button's mnemonic letter.
 
 ```lua
 local node = composites.banner { id = "offline", width = 480, title = "You are offline",
@@ -3753,8 +3757,8 @@ AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 `selected`, `on_changed(index, item)`, `enable_search` (a search entry
 over the list), `label(item)` (the text an item shows, in place of a GTK
 expression), `use_subtitle` (the chosen item as the subtitle, the
-drop-down a chevron alone), `drop_width`, `list_width`. A press anywhere
-on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
+drop-down a chevron alone), `drop_width` (as wide as the longest label
+unless given, at most 55% of the row), `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
 and `set_selected(index)` to the frame's.
 
 #### drop_down (GtkDropDown)
@@ -4168,6 +4172,10 @@ local node, split = composites.split_button {
 }
 split.open() split.close() split.focus("arrow") split.direction()
 ```
+
+Without a `width` the main half is as wide as its `label`, `icon` or
+`child` (a button_content), and the arrow 24 px; a `flat` one draws a
+divider between the halves.
 
 The menu is a menu button's (lib.kit.composites.menu_button: `items`,
 `menu_width`, `on_opened`, `on_closed`); `direction` (`"down"`, `"up"`,
