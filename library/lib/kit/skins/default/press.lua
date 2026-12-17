@@ -132,7 +132,8 @@ return function(S, theme, draw)
   --- pulls out of its end of the trough, thins across it and pools into
   --- the other; moved by the layout alone, it is put there.
   local function knob(t, TW, TH, K, ox, oy)
-    local body = draw.liquid { radius = K / 2, color = function() return P().knob end, depth = 1,
+    local body = draw.liquid { radius = K / 2, depth = 1,
+      color = function() local p = P() return (t.checked and not p.strong) and morf.color("#ffffff") or p.knob end,
       stroke = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end }
     local was
     morf.effect("kit.default.switch." .. tostring(body.track), function()
