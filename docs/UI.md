@@ -2894,6 +2894,9 @@ A toggle group (AdwToggleGroup) takes `toggles` (records from
 `on_active_changed(index, name)`; `homogeneous = false` makes each toggle
 as wide as what it shows, `can_shrink = false` keeps labels whole. A
 disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
+`variant = "round"` makes the trough and the plate pills and `"flat"`
+leaves the trough out under a grey plate; an inline view switcher takes
+the same two.
 
 #### Popup (GtkPopover)
 

@@ -17,6 +17,7 @@ return function(S, theme, draw)
   local P = theme.P
   local R = theme.radius
   local get, quick, wash = draw.get, draw.quick, draw.wash
+  local has = require("lib.kit.archetypes.press").has
   local function label_of(v)
     if type(v) == "table" then return tostring(v.label or v.name or v.text or v.caption or v.title or "") end
     return tostring(v)
@@ -161,34 +162,55 @@ return function(S, theme, draw)
   end
 
   -- --------------------------------------------------- linked choices --
-  --- AdwToggleGroup (and GtkStackSwitcher): a trough, and a raised plate
-  --- that runs to the chosen toggle and stretches on the way. Each toggle
-  --- shows its icon, its label, or both; a disabled one is dimmed. Not
-  --- `homogeneous` (`spec.homogeneous == false`), each is as wide as what
-  --- it shows; `can_shrink = false` keeps labels whole.
-  function S.toggle_group(t, spec)
+  --- Linked toggles' trough, plate, hover radius and hairlines: a rounded
+  --- trough under a raised plate; pills with the `round` class; with
+  --- `flat` no trough, a grey plate and no hairlines.
+  local function linked(t, spec)
+    local round, flat = has(spec, "round"), has(spec, "flat")
     local track = glide(t, inset(3))
+    local edge = round and function(h) return h / 2 end or (R.toggle or R.small)
+    local look = {
+      background = flat and nothing()
+        or trough(round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))),
+      indicator = beneath(t, inset(3), edge, flat and plate(track, edge, wash("selected"))
+        or plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })),
+      hover = round and function() return math.max(0, ((t.current_height or 0) - 6) / 2) end or (R.toggle or R.small),
+    }
+    -- The hairline between two toggles neither of which is chosen.
+    function look.hairline(s, parent)
+      if flat then return end
+      ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
+        color = function() return fade(P().window_fg, 0.15) end,
+        opacity = function()
+          local now, at = t.current, s.index and s.index()
+          if not at or at <= 1 or now == at or now == at - 1 then return 0 end
+          return 1
+        end,
+        behavior = { opacity = { duration = theme.reduced and 0 or 180 } } }, parent)
+    end
+    return look
+  end
+
+  --- AdwToggleGroup (and GtkStackSwitcher): a trough, and a raised plate
+  --- that runs to the chosen toggle and stretches on the way (`round` and
+  --- `flat` as `linked` draws them). Each toggle shows its icon, its
+  --- label, or both; a disabled one is dimmed. Not `homogeneous`
+  --- (`spec.homogeneous == false`), each is as wide as what it shows;
+  --- `can_shrink = false` keeps labels whole.
+  function S.toggle_group(t, spec)
+    local linking = linked(t, spec)
     return delegated(spec, {
-      background = trough(R.group or (R.medium + 2)),
-      indicator = beneath(t, inset(3), R.toggle or R.small,
-        plate(track, R.toggle or R.small, raised, nil, { stroke = raised_edge, depth = 1 })),
+      background = linking.background,
+      indicator = linking.indicator,
       item = function(_, value, s)
         local glyph = icon_of(value)
         local label = label_of(value)
         local ink = function() return P().window_fg end
         local own = get(spec.homogeneous) == false
         local look = ui.Item { anchors = { fill = true },
-          hover(t, s, R.toggle or R.small, { margins = 3, flowing = true }),
+          hover(t, s, linking.hover, { margins = 3, flowing = true }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
-        -- The hairline between two toggles neither of which is chosen.
-        ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1, height = 16,
-          color = function() return fade(P().window_fg, 0.15) end,
-          opacity = function()
-            local now, at = t.current, s.index and s.index()
-            if not at or at <= 1 or now == at or now == at - 1 then return 0 end
-            return 1
-          end,
-          behavior = { opacity = { duration = theme.reduced and 0 or 180 } } }, look)
+        linking.hairline(s, look)
         local content
         if glyph and label == "" then
           content = draw.icon(glyph, 16, ink, { anchors = { center_in = true } })
@@ -264,22 +286,18 @@ return function(S, theme, draw)
     })
   end
 
-  --- AdwInlineViewSwitcher: a round trough, the icon beside the name,
-  --- and a pill plate.
+  --- AdwInlineViewSwitcher: a toggle group's trough and plate (`round`
+  --- and `flat` as `linked` draws them), the icon beside the name.
   function S.inline_view_switcher(t, spec)
-    local track = glide(t, inset(3))
-    local function pill(h) return h / 2 end
+    local linking = linked(t, spec)
     return delegated(spec, {
-      background = ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true }, radius = function() return (t.height or 0) / 2 end,
-          color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
-          border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end } },
-      indicator = beneath(t, inset(3), pill, plate(track, pill, raised, nil, { stroke = raised_edge, depth = 1 })),
+      background = linking.background,
+      indicator = linking.indicator,
       item = function(_, value, s)
         local glyph = icon_of(value)
         local function ink() return P().window_fg end
-        return ui.Item { anchors = { fill = true },
-          hover(t, s, function() return math.max(0, ((t.current_height or 0) - 6) / 2) end, { margins = 3, flowing = true }),
+        local look = ui.Item { anchors = { fill = true },
+          hover(t, s, linking.hover, { margins = 3, flowing = true }),
           (function()
             local row = ui.Row { gap = 6, align = "center",
               glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
@@ -293,6 +311,8 @@ return function(S, theme, draw)
             end
             return holder
           end)() }
+        linking.hairline(s, look)
+        return look
       end,
     })
   end
