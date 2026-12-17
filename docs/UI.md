@@ -3666,7 +3666,8 @@ title's end. The handle: `node`, `add(row)`, `remove(node)`.
 Built from Scroll.
 
 AdwPreferencesPage: `groups` (nodes, or group specs) scrolled in a
-clamped column; `gap` (24) between them.
+clamped column; `gap` (24) between them. Scrolled, a shade lies along
+its top edge (`variant`, "undershoot_top" by default).
 
 #### preferences_row (AdwPreferencesRow)
 

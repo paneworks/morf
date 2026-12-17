@@ -1,6 +1,7 @@
 -- AdwPreferencesPage: `groups` (nodes, or group specs) scrolled in a
 -- column clamped to 600 px and centred, 12 px in from the sides; `gap`
--- (24) between them and at the top and the foot.
+-- (24) between them and at the top and the foot. Scrolled, a shade lies
+-- along its top edge (`variant`, "undershoot_top" by default).
 local ui = require("morf.ui")
 local scroll = require("lib.kit.archetypes.scroll")
 
@@ -20,6 +21,6 @@ return function(spec)
   end
   col[#col + 1] = ui.Item { width = 1, height = 0 }
   local node, flick = scroll.make("scrolled_window", { id = spec.id, x = spec.x, y = spec.y, width = W, height = H,
-    clip = true, focus_policy = "none", ui.Column(col) })
+    clip = true, focus_policy = "none", variant = spec.variant or "undershoot_top", ui.Column(col) })
   return node, { node = node, flick = flick }
 end
