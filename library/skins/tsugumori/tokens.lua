@@ -38,7 +38,7 @@ M.ease = {
 
 -- halo's switches for the shared drawings (skins.halo).
 M.extra = {
-  halo = { lines = true, bar = true, square = true, weight = 400 },
+  halo = { ticks = true, header = "ruler", lines = true, bar = true, square = true, weight = 400 },
   group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 0, bar = true,
     hairlines = "always", weight = 400 },
   scale = { track = 8, radius = 0, thumb = { 3, 22 }, thumb_radius = 0, hatch = 5 },

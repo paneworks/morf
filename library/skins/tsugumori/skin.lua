@@ -4,5 +4,5 @@ return {
   about = "Instrument panels and precise markings",
   palette = "skins.tsugumori.palette",
   tokens = "skins.tsugumori.tokens",
-  draw = { "skins.halo.press" },
+  draw = { "skins.halo.press", "skins.halo.marks" },
 }

@@ -4,5 +4,5 @@ return {
   about = "Flat controls, pixel type and mosaic motion",
   palette = "skins.pixel.palette",
   tokens = "skins.pixel.tokens",
-  draw = { "skins.halo.press" },
+  draw = { "skins.halo.press", "skins.halo.marks" },
 }

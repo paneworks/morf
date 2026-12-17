@@ -4,5 +4,5 @@ return {
   about = "Material You colours and fluid shapes",
   palette = "skins.material.palette",
   tokens = "skins.material.tokens",
-  draw = { "skins.halo.press" },
+  draw = { "skins.halo.press", "skins.halo.marks" },
 }

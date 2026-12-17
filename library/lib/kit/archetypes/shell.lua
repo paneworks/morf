@@ -491,12 +491,17 @@ function M.header_bar(spec)
   local drag = ui.MouseArea { anchors = { fill = true },
     on_pressed = function() if win then win:start_system_move() end end,
     on_double_clicked = function() if win then win:maximized(not win:maximized()) end end }
+  local ground = ui.Rect { anchors = { fill = true }, color = spec.color or tokens.color("headerbar_bg"), visible = not flat }
   local node = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
     accessible_role = "toolbar", accessible_name = spec.accessible_name or "Header bar",
-    ui.Rect { anchors = { fill = true }, color = spec.color or tokens.color("headerbar_bg"), visible = not flat },
+    ground,
     ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("headerbar_shade"),
       visible = not flat },
     drag, start_row, title, end_row }
+  -- A skin's own mark on the bar's ground, under its contents.
+  local mark = not flat and skin.find("header_mark")
+  mark = type(mark) == "function" and mark { width = W, height = H } or nil
+  if mark then ui.reparent(mark, ground) end
   return node, { node = node }
 end
 

@@ -14,15 +14,16 @@ local tokens = require("lib.kit.tokens")
 local w = require("lib.kit.widgets")
 local page = require("page")
 local root = ui.Rect { width = 1440, height = 900, color = tokens.role("surface") }
-ui.reparent(w.header_bar { width = 1440, height = 51, title = "skins", controls = false,
-  start = { w.button { label = "Hive", variant = "flat" }, w.button { label = "Theme", variant = "suggested" } } }, root)
 -- Display widgets keep the skin they were drawn in: the page is drawn
 -- again in each skin switched to.
-local body
+local body, header
 local function draw_page()
-  if body then ui.destroy(body, true) end
+  if body then ui.destroy(body, true) ui.destroy(header, true) end
+  header = w.header_bar { width = 1440, height = 51, title = "skins", controls = false,
+    start = { w.button { label = "Hive", variant = "flat" }, w.button { label = "Theme", variant = "suggested" } } }
   body = page.build(1440)
   body.y = 71
+  ui.reparent(header, root)
   ui.reparent(body, root)
 end
 draw_page()

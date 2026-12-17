@@ -2875,7 +2875,11 @@ Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
 way halo's CSS does). Their buttons are one drawing,
 `skins.halo.press`, switched by `tokens.extra.halo`: `lines` (1 px
 edges), `round` (pills), `bar` (the chosen one's accent edge), `square`
-(no circles), `weight`. The rest is base's, turned by the extras below.
+(no circles), `weight`; `skins.halo.marks` adds `ticks` or `blocks` on a card
+and the header bar's `header` mark, "rule", "ruler" or "wave". A header
+bar asks its skin for an optional `header_mark` drawing (`{ width,
+height }`), laid on its ground. The rest is base's, turned by the extras
+below.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
 
 ### Switching skins live
