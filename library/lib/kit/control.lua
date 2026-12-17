@@ -374,7 +374,7 @@ function M.make(archetype, widget, spec, extra)
   end
   local padding, insets = sides(spec.padding), sides(spec.insets)
   -- Bumped once the slots are built, so the size binding reads the new ones.
-  local generation = morf.signal("kit.control.slots." .. id, 0)
+  local generation, built_count = morf.signal("kit.control.slots." .. id, 0), 0
   local function slot_size(name, axis)
     local node = slots and slots[name]
     if not node then return 0 end
@@ -471,7 +471,8 @@ function M.make(archetype, widget, spec, extra)
         ui.reparent(node, root)
       end
     end
-    generation:set(generation:get() + 1)
+    built_count = built_count + 1
+    generation:set(built_count)
     if extra.on_rebuild then extra.on_rebuild(builders, t, send) end
   end
   build()
