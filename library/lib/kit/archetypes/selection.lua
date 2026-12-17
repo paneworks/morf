@@ -47,6 +47,9 @@
 -- disabled toggle cannot be chosen; a toggle's tooltip shows on hover.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local feedback = require("lib.kit.feedback")
+-- Entries too small to wear the skin's feedback.
+local BARE = { carousel_indicator_dots = true, carousel_indicator_lines = true }
 
 local M = {}
 
@@ -279,8 +282,10 @@ function M.make(widget, spec)
       }
       for k, v in pairs(builders.place and builders.place(index, value) or {}) do props[k] = v end
       if type(value) == "table" and value.enabled == false then props.enabled = false end
+      local pointer = not BARE[widget] and feedback.track(props) or nil
       area = ui.MouseArea(props)
       s.area = area
+      if pointer then feedback.attach(area, pointer) end
       if type(value) == "table" and value.tooltip then require("lib.kit.archetypes.popup").tooltip(area, value.tooltip) end
       local look, moved = nil, nil
       if make_item then look, moved = make_item(index, value, s) end

@@ -28,6 +28,7 @@
 -- becomes a drag or a pan chooses nothing.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local feedback = require("lib.kit.feedback")
 
 local M = {}
 
@@ -234,7 +235,7 @@ function M.make(widget, spec)
     -- builder given as a table with `motion = { enter =, exit = }` and a
     -- `__call`.
     local motion = not spec.delegate and type(builders.row) == "table" and builders.row.motion or {}
-    area = ui.MouseArea { enter = motion.enter, exit = motion.exit,
+    local props = { enter = motion.enter, exit = motion.exit,
       width = (layout == "grid" or layout == "flow") and cell_w or W,
       height = (layout == "grid" or layout == "flow") and cell_h or (spec.size_field and row[spec.size_field] or row_h),
       cursor = "pointer",
@@ -242,6 +243,11 @@ function M.make(widget, spec)
         if ctl then ctl.send("item_pressed", index_signal:get(), modifiers or "") end
       end,
       on_double_clicked = function() if ctl then ctl.send("item_activated", index_signal:get()) end end }
+    -- A row that does nothing when pressed wears no feedback.
+    local inert = spec.activatable == false or (type(row) == "table" and row.activatable == false)
+    local pointer = not inert and feedback.track(props) or nil
+    area = ui.MouseArea(props)
+    if pointer then feedback.attach(area, pointer) end
     local s = row_state(index_signal, area)
     bound[area] = index_signal
     local look, update

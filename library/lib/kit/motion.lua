@@ -2,8 +2,8 @@
 -- current skin chain's, given the one it replaces, else the kit's own.
 local M = {}
 
-M.VERBS = { "travel", "body", "hover", "press", "focus", "appear", "pour", "reveal", "edge", "swap", "morph",
-  "busy", "busy_bar", "stretch", "change_skin" }
+M.VERBS = { "travel", "body", "hover", "press", "feedback", "focus", "appear", "pour", "reveal", "edge", "swap",
+  "morph", "busy", "busy_bar", "stretch", "change_skin" }
 
 -- Verbs that land at once with motion reduced.
 local LAND = {}

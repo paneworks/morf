@@ -5,6 +5,11 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(theme, draw, verbs)
+  --- What a control or an entry wears under the pointer and on a press
+  --- (`t` its live state, `o.ink` and `o.wash` its colours): nothing here,
+  --- where each drawing has its own hover and press.
+  function verbs.feedback() return nil end
+
   --- A press pouring out of where it went down (`t.press_x`, `t.press_y`,
   --- the middle for a key's): a disc of the pressed tone that grows to
   --- cover a control of `radius` (a function) and fades once it is let go.
