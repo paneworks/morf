@@ -17,7 +17,10 @@
 --
 -- Each shortcut's `keys` is a chord (`"Ctrl+Shift+P"`), a sequence of
 -- chords apart by spaces, or a list of either (alternatives); every key is
--- drawn as a shortcut label's keycap. The search ranks the shortcuts fuzzily by
+-- drawn as a shortcut label's keycap, and each group's shortcuts are a
+-- boxed list under its title, the search field above them in the header
+-- beside the close button (`title` names the dialog to assistive
+-- technology). The search ranks the shortcuts fuzzily by
 -- description and keys and keeps them under their groups. Escape closes
 -- the dialog and focus goes back to what opened it; the list scrolls with
 -- the wheel and walks with the arrows once it has focus (Down from the
@@ -70,10 +73,10 @@ local function make(spec)
   local key = "kit.composites.shortcuts_dialog." .. tostring(spec.id) .. "." .. serial
   local id = spec.id
   local W, H = spec.width or 480, spec.height or 440
-  local PAD, TITLE_H, FIELD_H = 12, 40, 40
-  local ROW_H, HEAD_H = 40, 32
+  local PAD, FIELD_H = 12, 36
+  local ROW_H, HEAD_H = 46, 40
   local LW = W - 2 * PAD
-  local LIST_Y = PAD + TITLE_H + FIELD_H + PAD
+  local LIST_Y = PAD + FIELD_H + PAD
   local LIST_H = H - LIST_Y - PAD
   local function groups()
     local sections = get(spec.sections)
@@ -119,6 +122,13 @@ local function make(spec)
           description = tostring(entry.sc.description or ""), keys = text_of(entry.sc.keys), height = ROW_H }
       end
     end
+    -- A shortcut first or last under its title rounds that end of the card.
+    for i, r in ipairs(rows) do
+      if r.kind == "shortcut" then
+        r.first = rows[i - 1] == nil or rows[i - 1].kind == "header"
+        r.last = rows[i + 1] == nil or rows[i + 1].kind == "header"
+      end
+    end
     model:replace(rows, "key")
     local shown = 0
     for _, r in ipairs(rows) do if r.kind == "shortcut" then shown = shown + 1 end end
@@ -132,15 +142,14 @@ local function make(spec)
 
   local function build()
     if content then return content end
-    local title = widgets.label { x = PAD + 4, variant = "title_4",
-      accessible_role = "heading", y = PAD, height = TITLE_H, vertical_alignment = "center",
-      text = spec.title or "Keyboard shortcuts", width = LW - 60, elide = "right" }
-    local close_button = not spec.inline and widgets.button { variant = "flat circular", icon = "close",
-      id = id and (id .. "-close") or nil, width = 34, height = 34,
-      x = W - PAD - 34, y = PAD + 3, accessible_name = "Close", on_clicked = function() close("closed") end } or nil
+    local close_button = not spec.inline and widgets.button { variant = "flat circular titlebutton", icon = "close",
+      id = id and (id .. "-close") or nil, width = 32, height = 32,
+      x = W - PAD - 32, y = PAD + (FIELD_H - 32) / 2, accessible_name = "Close",
+      on_clicked = function() close("closed") end } or nil
+    local FW = math.min(LW - 2 * 44, 400)
     local field
     field, input = widgets.search_entry {
-      id = id and (id .. "-search") or nil, x = PAD, y = PAD + TITLE_H, width = LW, height = FIELD_H,
+      id = id and (id .. "-search") or nil, x = (W - FW) / 2, y = PAD, width = FW, height = FIELD_H,
       icon = "search", placeholder = spec.placeholder or "Search shortcuts…",
       accessible_name = "Search shortcuts",
       on_edited = function(text) query:set(text) refilter(text) end,
@@ -165,11 +174,11 @@ local function make(spec)
       end
       if row.kind == "header" then
         return ui.Item { width = LW, height = HEAD_H,
-          widgets.label { x = 8, y = 10, width = LW - 16, elide = "right", variant = "heading",
-            text = function() return now().title or "" end },
+          widgets.label { x = 4, width = LW - 8, elide = "right", variant = "heading",
+            anchors = { bottom = true, bottom_margin = 8 }, text = function() return now().title or "" end },
         }, rebind
       end
-      local caps = ui.Row { gap = 4, align = "center", anchors = { right = true, right_margin = 8, vertical_center = true } }
+      local caps = ui.Row { gap = 4, align = "center", anchors = { right = true, right_margin = 12, vertical_center = true } }
       local built = {}
       local function draw(r)
         for _, n in ipairs(built) do ui.destroy(n, true) end
@@ -186,9 +195,15 @@ local function make(spec)
       local area = ui.Item { id = id and ("%s-row-%d-%d"):format(id, row.g, row.n) or nil, width = LW, height = ROW_H,
         accessible_role = "list_item",
         accessible_name = function() local r = now() return (r.description or "") .. ", " .. (r.keys or ""):gsub("|", " or ") end,
+        ui.Rect { width = LW, height = function() return ROW_H + (now().last and 0 or 1) end,
+          color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("card_shade"),
+          top_left_radius = function() return now().first and 12 or 0 end,
+          top_right_radius = function() return now().first and 12 or 0 end,
+          bottom_left_radius = function() return now().last and 12 or 0 end,
+          bottom_right_radius = function() return now().last and 12 or 0 end },
         ui.Rect { anchors = { fill = true, margins = 1 }, radius = 8,
           color = function() local t = list_handle and list_handle.t return tokens.color("accent_bg")():alpha((t and t.current == index_now() and t.focused) and 0.14 or 0) end },
-        widgets.label { x = 8, anchors = { vertical_center = true }, width = LW * 0.55, elide = "right",
+        widgets.label { x = 12, anchors = { vertical_center = true }, width = LW * 0.55, elide = "right",
           text = function() return now().description or "" end },
         caps }
       draw(row)
@@ -209,10 +224,11 @@ local function make(spec)
       end,
       delegate = delegate,
     })
-    local empty = widgets.label { id = id and (id .. "-empty") or nil, x = PAD + 8, y = LIST_Y + 12, width = LW - 16,
+    local empty = widgets.label { id = id and (id .. "-empty") or nil, x = PAD + 4, y = LIST_Y + 12, width = LW - 8,
       variant = "dim",
       text = spec.empty_text or "No matching shortcuts", visible = function() return count:get() == 0 end }
-    content = ui.Item { width = W, height = H, z = 1, title, close_button, field, list_node, empty }
+    content = ui.Item { width = W, height = H, z = 1, accessible_name = spec.title or "Keyboard Shortcuts",
+      close_button, field, list_node, empty }
     return content
   end
 

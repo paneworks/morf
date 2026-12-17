@@ -3716,7 +3716,10 @@ keys.open() keys.close() keys.is_open() keys.filter("save")
 
 Each shortcut's `keys` is a chord (`"Ctrl+Shift+P"`), a sequence of
 chords apart by spaces, or a list of either (alternatives); every key is
-drawn as a shortcut label's keycap. The search ranks the shortcuts fuzzily by
+drawn as a shortcut label's keycap, and each group's shortcuts are a
+boxed list under its title, the search field above them in the header
+beside the close button (`title` names the dialog to assistive
+technology). The search ranks the shortcuts fuzzily by
 description and keys and keeps them under their groups. Escape closes
 the dialog and focus goes back to what opened it; the list scrolls with
 the wheel and walks with the arrows once it has focus (Down from the
