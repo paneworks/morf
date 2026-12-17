@@ -12,6 +12,10 @@
 --     }
 --     split.open() split.close() split.focus("arrow") split.direction()
 --
+-- Without a `width` the main half is as wide as its `label`, `icon` or
+-- `child` (a button_content), and the arrow 24 px; a `flat` one draws a
+-- divider between the halves.
+--
 -- The menu is a menu button's (lib.kit.composites.menu_button: `items`,
 -- `menu_width`, `on_opened`, `on_closed`); `direction` (`"down"`, `"up"`,
 -- `"left"`, `"right"`) sets where it opens and the arrow. Ids: `<id>`,
@@ -24,8 +28,9 @@ local menu_button = require("lib.kit.composites.menu_button")
 
 return function(spec)
   spec = spec or {}
-  local W, H = spec.width or 150, spec.height or 34
-  local AW = spec.arrow_width or H
+  local H = spec.height or 34
+  local AW = spec.arrow_width or 24
+  local MW = spec.width and (spec.width - AW - 1) or nil
   local node, main, arrow, menu
   local model = control.headless("SplitButton", { direction = spec.direction, enabled = spec.enabled,
     on_clicked = function() if spec.on_clicked then spec.on_clicked() end end,
@@ -42,8 +47,8 @@ return function(spec)
     return function(_, _, modifiers, _, name) return model.send("key", part, name or "", modifiers or "").handled end
   end
   main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
-    use_underline = spec.use_underline,
-    width = W - AW - 1, height = H, on_clicked = function() model.send("click", "main") end,
+    use_underline = spec.use_underline, child = spec.child,
+    width = MW, height = H, on_clicked = function() model.send("click", "main") end,
     on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
     accessible_name = spec.accessible_name or spec.label })
   arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,
@@ -53,7 +58,10 @@ return function(spec)
     accessible_name = spec.dropdown_tooltip or "More options" })
   if spec.tooltip then popup.tooltip(main, spec.tooltip) end
   if spec.dropdown_tooltip then popup.tooltip(arrow, spec.dropdown_tooltip) end
-  node = ui.Row { x = spec.x, y = spec.y, gap = 1, main, arrow }
+  local flat = press.has(spec, "flat")
+  local divider = flat and ui.Rect { width = 1, height = H - 12, y = 6,
+    color = function() return require("lib.kit.tokens").color("window_fg")():alpha(0.3) end } or nil
+  node = ui.Row { x = spec.x, y = spec.y, gap = flat and 0 or 1, main, divider, arrow }
   local handle = { node = node, t = t, open = menu.open, close = menu.close, is_open = menu.is_open,
     toggle = menu.toggle, keys = menu.keys }
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end

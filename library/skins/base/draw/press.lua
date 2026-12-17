@@ -95,7 +95,9 @@ return function(S, theme, draw)
       shown = table.concat(plain)
     end
     if spec.child then
-      content = ui.Item { width = spec.width, height = function() return height(t) end, spec.child }
+      local child = spec.child
+      content = ui.Item { width = spec.width or function() return (child.layout_width or 0) + 20 end,
+        height = function() return height(t) end, child }
     elseif icon_only then
       local glyph = titlebutton and 16 or math.max(16, math.min(24, math.floor(height(t) * 0.5)))
       content = draw.icon(spec.icon, glyph, ink, { anchors = { center_in = true } })
