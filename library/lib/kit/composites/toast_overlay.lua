@@ -53,32 +53,44 @@ function M.make(spec)
   local function card(toast)
     local key = toast.key
     local white = "#ffffff"
-    local button = toast.button_label and widgets.button { id = sid("button", key), variant = "flat osd",
-      label = toast.button_label, height = 30,
+    local button = toast.button_label and widgets.button { id = sid("button", key), variant = "toast",
+      label = toast.button_label, height = 32,
       on_clicked = function() q.send("button", key) end } or nil
     local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular osd",
       width = 28, height = 28, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
-    local room = W - 18 - (button and 110 or 0) - 44
+    -- As wide as its words and buttons, up to the overlay's width.
+    local function tail() return 8 + 28 + (button and ((button.layout_width or 0) + 4) or 0) end
+    local function room() return math.max(1, W - 18 - 12 - tail()) end
+    local text = not toast.use_markup and tostring(toast.title or "") or nil
+    local markup = toast.use_markup and tostring(toast.title or "") or nil
+    local measure = not toast.custom_title and widgets.label { variant = "heading", text = text, markup = markup,
+      opacity = 0, accessible_hidden = true } or nil
+    local function natural()
+      if measure then return measure.layout_width or 0 end
+      return toast.custom_title.layout_width or room()
+    end
+    local function width() return math.min(W, 18 + math.min(natural(), room()) + 12 + tail()) end
     local title = toast.custom_title
-      or widgets.label { color = white, elide = "right", width = room,
-        text = not toast.use_markup and tostring(toast.title or "") or nil,
-        markup = toast.use_markup and tostring(toast.title or "") or nil }
-    local area = ui.MouseArea { id = sid("toast", key), width = W, height = H,
+      or widgets.label { color = white, variant = "heading", elide = "right", text = text, markup = markup,
+        width = function() return math.max(1, math.min(natural(), room())) end }
+    local area = ui.MouseArea { id = sid("toast", key), width = width, height = H,
       accessible_role = "alert", accessible_name = tostring(toast.title or ""),
       on_entered = function() q.send("hover", true) end,
       on_exited = function() q.send("hover", false) end,
-      ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title },
+      ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title,
+        measure },
       ui.Row { anchors = { right = true, right_margin = 8, vertical_center = true }, gap = 4, align = "center",
         button, close } }
     title.anchors = { vertical_center = true }
-    return area
+    return area, width
   end
 
   -- The shown toast's popup opens; the one before it leaves.
   local function show(key)
     local toast = toasts[key]
     if not toast then return end
-    local p = popup.make("toast", { content = card(toast), padding = 0, width = W, height = H, root = spec.root,
+    local content, width = card(toast)
+    local p = popup.make("toast", { content = content, padding = 0, width = width, height = H, root = spec.root,
       placement = spec.placement or "top", close_policy = "none", focus_on_open = false, modal = false })
     cards[key] = p
     p.open(spec.anchor or corner)

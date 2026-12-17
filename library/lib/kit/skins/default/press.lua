@@ -25,6 +25,7 @@ return function(S, theme, draw)
     local flat, raised, osd = has(spec, "flat"), has(spec, "raised"), has(spec, "osd")
     local round = has(spec, "pill") or has(spec, "circular")
     local titlebutton = has(spec, "titlebutton")
+    local on_toast = has(spec, "toast")
     local filled = suggested or destructive or opaque
     local icon_only = spec.icon and not spec.label
     local function radius() return round and height(t) / 2 or R.small end
@@ -37,7 +38,7 @@ return function(S, theme, draw)
     local function ink()
       local p = P()
       if filled then return get(spec.ink) or (destructive and p.destructive_fg or p.accent_fg) end
-      if osd then return morf.color("#ffffff") end
+      if osd or on_toast then return morf.color("#ffffff") end
       return get(spec.ink) or p.window_fg
     end
     local function ground()
@@ -50,6 +51,7 @@ return function(S, theme, draw)
         return c
       end
       if titlebutton then return fade(p.window_fg, t.down and 0.3 or (t.hovered and 0.15 or 0.1)) end
+      if on_toast then return morf.color("#ffffff"):alpha(t.down and 0.3 or (t.hovered and 0.2 or 0.1)) end
       if osd then
         if flat then return morf.color("#ffffff"):alpha(t.down and 0.25 or (t.hovered and 0.15 or 0)) end
         local a = t.down and 0.9 or (t.hovered and 0.78 or 0.65)
