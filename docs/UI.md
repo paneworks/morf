@@ -664,7 +664,9 @@ the exit's; taken back, they go where their claims say. `claims.open.remove()`
 takes a claim out, and a node's claims go with it.
 
 An `easing` is a name (`"out_cubic"`), a cubic Bézier `{ x1, y1, x2, y2 }` (four numbers in order, or those named fields),
-or a spline of several: `{ spline = { x1, y1, x2, y2, x, y, ... } }`, each
+`"steps(n)"` (`"steps(n, start)"`, or `{ steps = n, jump = "start" }`), which
+holds the value through `n` equal intervals and jumps between them as CSS's
+`steps()` does, or a spline of several: `{ spline = { x1, y1, x2, y2, x, y, ... } }`, each
 six numbers a segment's two control points and its end, from `(0, 0)` to a
 last end of `(1, 1)` — Qt's `BezierSpline`. `x` is time and keeps moving
 forwards; `y` is free, which is how a curve overshoots and settles in more

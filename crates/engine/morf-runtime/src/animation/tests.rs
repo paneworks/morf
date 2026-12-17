@@ -415,3 +415,32 @@ fn an_easing_is_a_name_a_bezier_or_a_spline() {
     );
     assert_eq!(easing::easing_from_scene(&Value::Nil), Ok(Easing::Linear));
 }
+
+#[test]
+fn a_stepped_easing_holds_between_its_jumps() {
+    let end = Easing::Steps {
+        count: 4,
+        start: false,
+    };
+    let start = Easing::Steps {
+        count: 4,
+        start: true,
+    };
+    assert_eq!(easing::easing_named("steps(4)"), Ok(end));
+    assert_eq!(easing::easing_named("steps(4, jump-start)"), Ok(start));
+    assert!(easing::easing_named("steps(0)").is_err());
+    assert!(easing::easing_named("steps(2, sideways)").is_err());
+    assert!(easing::easing_named("steps(2").is_err());
+    for (at, held) in [
+        (0.0, 0.0),
+        (0.24, 0.0),
+        (0.25, 0.25),
+        (0.99, 0.75),
+        (1.0, 1.0),
+    ] {
+        assert_eq!(end.value_at(at), held);
+    }
+    for (at, held) in [(0.0, 0.25), (0.5, 0.75), (0.8, 1.0), (1.0, 1.0)] {
+        assert_eq!(start.value_at(at), held);
+    }
+}

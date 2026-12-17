@@ -12,8 +12,34 @@ pub fn cubic_bezier(x1: f64, y1: f64, x2: f64, y2: f64) -> Result<Easing, String
     Ok(Easing::CubicBezier { x1, y1, x2, y2 })
 }
 
+/// CSS's stepped timing: `steps(n)`, `steps(n, end)` or `steps(n, start)`
+/// (`jump-end` and `jump-start` too).
+fn steps_named(text: &str) -> Result<Easing, String> {
+    let inner = text
+        .strip_suffix(')')
+        .ok_or_else(|| format!("easing `{text}` is missing its `)`"))?;
+    let mut parts = inner.split(',').map(str::trim);
+    let count = parts
+        .next()
+        .and_then(|n| n.parse::<u32>().ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "easing steps() takes a whole number of steps above 0".to_owned())?;
+    let start = match parts.next() {
+        None | Some("end" | "jump-end") => false,
+        Some("start" | "jump-start") => true,
+        Some(other) => return Err(format!("easing steps() does not take `{other}`")),
+    };
+    if parts.next().is_some() {
+        return Err("easing steps() takes a count and a side".to_owned());
+    }
+    Ok(Easing::Steps { count, start })
+}
+
 /// A timing curve by the name a behavior's `easing` takes.
 pub fn easing_named(name: &str) -> Result<Easing, String> {
+    if let Some(rest) = name.strip_prefix("steps(") {
+        return steps_named(rest);
+    }
     match name {
         "linear" => Ok(Easing::Linear),
         "in_quad" => Ok(Easing::InQuad),
@@ -54,6 +80,21 @@ pub fn easing_from_scene(value: &morf_scene::Value) -> Result<Easing, String> {
     match value {
         Value::Nil => Ok(Easing::Linear),
         Value::String(name) => easing_named(name),
+        Value::Map(fields) if fields.contains_key("steps") => {
+            let count = match fields.get("steps") {
+                Some(Value::Number(n)) if n.is_finite() && *n >= 1.0 && n.fract() == 0.0 => {
+                    *n as u32
+                }
+                _ => return Err("easing steps must be a whole number above 0".to_owned()),
+            };
+            let start = match fields.get("jump") {
+                None | Some(Value::Nil) => false,
+                Some(Value::String(side)) if side == "end" => false,
+                Some(Value::String(side)) if side == "start" => true,
+                _ => return Err("easing jump must be \"start\" or \"end\"".to_owned()),
+            };
+            Ok(Easing::Steps { count, start })
+        }
         Value::Map(fields) if fields.contains_key("spline") => {
             let Some(Value::List(points)) = fields.get("spline") else {
                 return Err("easing spline must be a list of numbers".to_owned());
@@ -89,8 +130,9 @@ pub fn easing_from_scene(value: &morf_scene::Value) -> Result<Easing, String> {
                 read(3, "y2")?,
             )
         }
-        _ => {
-            Err("easing must be a string, a cubic Bezier table or { spline = { ... } }".to_owned())
-        }
+        _ => Err(
+            "easing must be a string, a cubic Bezier table, { spline = { ... } } or { steps = n }"
+                .to_owned(),
+        ),
     }
 }

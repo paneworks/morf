@@ -70,7 +70,19 @@ impl Animation {
     }
 
     pub(crate) fn value(&self) -> Value {
-        let progress = if self.preserve_velocity {
+        let stepped = matches!(self.behavior.easing, Easing::Steps { .. });
+        let progress = if stepped {
+            // Steps hold whatever the path; a retarget keeps no speed.
+            let held = self
+                .behavior
+                .easing
+                .value_at(f64::from(self.clock.progress()));
+            if self.clock.is_ping_pong_reversed() {
+                1.0 - held
+            } else {
+                held
+            }
+        } else if self.preserve_velocity {
             self.progress()
         } else if let Easing::Spline(points) = self.behavior.easing {
             // The clock was built linear for a spline; the curve goes on here,
@@ -85,7 +97,7 @@ impl Animation {
         } else {
             f64::from(self.clock.value())
         };
-        if self.preserve_velocity {
+        if self.preserve_velocity && !stepped {
             interpolate_hermite(
                 &self.from,
                 &self.to,

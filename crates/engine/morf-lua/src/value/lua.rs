@@ -109,7 +109,10 @@ pub(crate) fn parse_easing<'gc>(ctx: Context<'gc>, value: LuaValue<'gc>) -> Resu
         // A spline is read through the scene value it becomes, so a curve
         // declared here and one a binding or a theme token hands back are
         // checked by the same code.
-        LuaValue::Table(table) if !matches!(table.get_value(ctx, "spline"), LuaValue::Nil) => {
+        LuaValue::Table(table)
+            if !matches!(table.get_value(ctx, "spline"), LuaValue::Nil)
+                || !matches!(table.get_value(ctx, "steps"), LuaValue::Nil) =>
+        {
             easing_from_scene(&lua_to_scene(ctx, value, 0)?)
         }
         // A theme token written as `{ spline = { ... } }`: a state keeps a

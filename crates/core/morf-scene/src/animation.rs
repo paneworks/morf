@@ -64,6 +64,15 @@ pub enum Easing {
         /// Second control point y coordinate.
         y2: f64,
     },
+    /// Time cut into `count` equal intervals the value holds through, as
+    /// CSS `steps()`: each jump at the start of its interval when `start`,
+    /// otherwise at its end.
+    Steps {
+        /// How many intervals.
+        count: u32,
+        /// Whether each jump comes at the start of its interval.
+        start: bool,
+    },
     /// Cubic segments end to end from `(0, 0)` to `(1, 1)`: `x1, y1, x2,
     /// y2, x, y` per segment, as Qt's `BezierSpline` takes them. `y` may
     /// leave `[0, 1]`, which is how a curve overshoots. Interned by
@@ -81,6 +90,9 @@ impl Easing {
     pub fn value_at(self, progress: f64) -> f64 {
         if let Self::Spline(points) = self {
             return crate::spline::spline_value(points, progress);
+        }
+        if let Self::Steps { count, start } = self {
+            return steps_value(count, start, progress);
         }
         f64::from(self.animato().apply(progress.clamp(0.0, 1.0) as f32))
     }
@@ -155,9 +167,20 @@ impl Easing {
             }
             // The clock runs straight and the curve is applied on top of it:
             // animato's own easings are function pointers and a spline is data.
-            Self::Spline(_) => animato::Easing::Linear,
+            Self::Spline(_) | Self::Steps { .. } => animato::Easing::Linear,
         }
     }
+}
+
+/// CSS `steps(count, start | end)` at `progress`.
+fn steps_value(count: u32, start: bool, progress: f64) -> f64 {
+    let p = progress.clamp(0.0, 1.0);
+    if p >= 1.0 {
+        return 1.0;
+    }
+    let n = f64::from(count.max(1));
+    let jumps = (p * n).floor() + if start { 1.0 } else { 0.0 };
+    (jumps / n).min(1.0)
 }
 
 /// Angular path used to interpolate rotation values.
