@@ -209,17 +209,20 @@ test.it("a bottom sheet rises by its own height and keeps its opacity", function
   test.falsy(shown("sheet"))
 end)
 
-test.it("a toast stretches in from a narrow strip", function()
+test.it("a toast rises from below its place, whole, and sinks back", function()
   load(DEFAULT)
   test.ipc("open", "toast")
-  samples("toast", {
-    { 0, { s = 0.9, sx = 0.55, ty = 14, op = 0, ox = 0.5, oy = 0.5 } },
-    { 48, { s = 0.93633, sx = 0.71349, ty = 9.85119, op = 0.66948 } },
-  })
+  samples("toast", { { 0, { s = 1, sx = 1, ty = 80, op = 1, ox = 0.5, oy = 0.5 } } })
+  test.advance(48)
+  local rising = test.ipc("pose", "toast").ty
+  test.truthy(rising > 0 and rising < 80, "not on its way up at 48 ms: " .. tostring(rising))
   test.settle()
   expect("toast", { s = 1, sx = 1, ty = 0, op = 1, box = { 300, 280, 200, 40 } }, "at rest")
   test.ipc("close", "toast")
-  samples("toast", { { 48, { s = 0.96367, sx = 0.83651, ty = 4.14881, op = 0.33052 } } })
+  test.advance(48)
+  local sinking = test.ipc("pose", "toast")
+  test.truthy(sinking.ty > 0 and sinking.ty < 80, "not on its way down at 48 ms: " .. tostring(sinking.ty))
+  test.near(sinking.op, 1, 1e-4, "a sinking toast faded")
 end)
 
 test.it("a dialog grows from its middle, modal while open and not as it leaves", function()

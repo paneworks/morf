@@ -103,7 +103,7 @@ test.it("a toast goes by itself", function()
   load()
   test.ipc("toast") test.settle(50)
   test.truthy(test.find { text = "Copied", visible = true })
-  test.advance(1200) test.settle(50)
+  test.advance(1200) test.settle(600)
   test.falsy(test.find { text = "Copied", visible = true })
 end)
 

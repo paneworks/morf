@@ -70,7 +70,7 @@ function M.make(spec)
       ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title },
       ui.Row { anchors = { right = true, right_margin = 8, vertical_center = true }, gap = 4, align = "center",
         button, close } }
-    if toast.custom_title then title.anchors = { vertical_center = true } end
+    title.anchors = { vertical_center = true }
     return area
   end
 

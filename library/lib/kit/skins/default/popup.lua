@@ -3,7 +3,8 @@
 -- filleted into their body (one distance field); dark translucent tooltips
 -- and toasts; dialogs with the window's 15 px corners; a bottom sheet flush
 -- with the edge it comes from. Each comes in from where it hangs -- a menu
--- grows out of its button, a sheet slides, a toast stretches -- on
+-- grows out of its button, a sheet slides, a toast rises out of the
+-- window's foot as a drop -- on
 -- critically damped springs (none with motion reduced). What a popup holds
 -- and how it behaves are not the skin's.
 --
@@ -29,13 +30,14 @@ return function(S, theme, draw)
   local ALONG = { start = 0, center = 0.5, ["end"] = 1 }
 
   -- How each comes in: grows out of its anchor's side, from the middle,
-  -- rises by its own size (a sheet), stretches (a toast), slides in from the
+  -- rises by its own size (a sheet), drips up from the window's foot (a
+  -- toast), slides in from the
   -- right (a notification), zooms (an about dialog).
   local HOW = {
     popover_menu = "anchored", popover_menu_bar = "anchored", popover = "anchored", tooltip = "anchored",
     dropdown = "anchored", dialog = "center", alert_dialog = "center", about_dialog = "zoom",
     preferences_dialog = "center", shortcuts_dialog = "center", bottom_sheet = "rise",
-    toast = "stretch", notification = "slide",
+    toast = "drip", notification = "slide",
   }
 
   --- The pose a popup comes in from (and is put back in while it is shut):
@@ -59,6 +61,7 @@ return function(S, theme, draw)
     elseif how == "from_start" then p.tx, p.op = -(w + 48), 1
     elseif how == "drop" then p.oy, p.ty, p.s = 0, -18, 0.96
     elseif how == "stretch" then p.sx, p.s, p.ty = 0.55, 0.9, 14
+    elseif how == "drip" then p.ty, p.op = h + 40, 1
     elseif how == "slide" then p.tx, p.s = 56, 0.98
     elseif how == "zoom" then p.s = 0.82 end
     return p
@@ -76,6 +79,7 @@ return function(S, theme, draw)
     local glide = draw.spring(how == "anchored" and 520 or 380)
     local pop = theme.reduced and { duration = 0 } or ui.spring { stiffness = 380, damping = 20 }
     local grow = (how == "stretch" or how == "zoom") and pop or glide
+    local rise = how == "drip" and (theme.reduced and { duration = 0 } or ui.spring { stiffness = 260, damping = 21 }) or glide
     -- (Its size as the spec gives it: a pose that read the node's own
     -- layout would chase itself.)
     local rest = pose(widget, spec.placement, known(spec.width, 280), known(spec.height, 280))
@@ -83,8 +87,8 @@ return function(S, theme, draw)
     local function shut(key, rest) return function() if state.open() then return rest end return now()[key] end end
     return {
       -- How long it stays in the layer once shut, while it goes.
-      linger = (theme.reduced or (theme.duration.small or 0) <= 0) and 0 or 220,
-      behavior = { scale = grow, scale_x = grow, translate_x = glide, translate_y = glide,
+      linger = (theme.reduced or (theme.duration.small or 0) <= 0) and 0 or (how == "drip" and 480 or 220),
+      behavior = { scale = grow, scale_x = grow, translate_x = glide, translate_y = rise,
         opacity = { duration = theme.duration.small, easing = theme.ease.decelerate } },
       transform_origin_x = function() return now().ox end, transform_origin_y = function() return now().oy end,
       scale = shut("s", 1), scale_x = shut("sx", 1), translate_x = shut("tx", 0), translate_y = shut("ty", 0),
@@ -199,11 +203,25 @@ return function(S, theme, draw)
     return { background = ground { corners = { R.window, R.window, 0, 0 }, depth = 2 }, content = handle() }
   end
 
-  -- AdwToast: words alone, the dark pill.
-  function LOOK.toast(t)
-    return { background = ui.Rect { anchors = { fill = true },
-      radius = function() return (t.height or 0) / 2 end,
-      color = function() local p = P() return p.toast_bg or (p.strong and p.window_fg or shade(0.84)) end } }
+  -- AdwToast: words alone on the dark pill, which rises out of the
+  -- window's bottom edge like a drop: the pill and a strip under that edge
+  -- are one field, its seam wide while the toast is shut and gone once it
+  -- is up, so the neck between them thins and lets go; shut, it sinks and
+  -- the edge takes it back. Without a window root, the pill alone.
+  local SEAM = 26
+  function LOOK.toast(t, spec)
+    local color = function() local p = P() return p.toast_bg or (p.strong and p.window_fg or shade(0.84)) end
+    local pill = ui.Item { anchors = { fill = true } }
+    local edge = spec.root and ui.Item { anchors = { left = true, right = true, bottom = true, bottom_margin = -6 },
+      height = 6, accessible_hidden = true } or nil
+    if edge then ui.reparent(edge, spec.root) end
+    local field = ui.Sdf { anchors = { fill = true, margins = -56 }, fill_color = color,
+      blend = function() return (t.open or theme.reduced) and 0 or SEAM end,
+      behavior = { blend = { duration = theme.reduced and 0 or 620, easing = "in_quad" } },
+      ui.SdfShape { shape = "box", track = pill, radius = 999 },
+      edge and ui.SdfShape { shape = "box", track = edge, operation = "smooth_union" } or nil }
+    return { background = ui.Item { anchors = { fill = true },
+      on_destroyed = function() if edge then ui.destroy(edge, true) end end, pill, field } }
   end
   -- A desktop notification: a raised card.
   function LOOK.notification() return { background = ground { corners = R.large, depth = 2 } } end
