@@ -293,8 +293,8 @@ return function(S, theme, draw)
     })
   end
 
-  --- A sidebar: an icon and a name per row, the chosen row's icon filled,
-  --- its name bold, under a plate of the selected wash.
+  --- A sidebar: an icon and a name per row, the chosen row's icon filled
+  --- under a plate of the selected wash.
   function S.sidebar_list(t, spec)
     local track = glide(t, inset(0))
     return delegated(spec, {
@@ -308,7 +308,7 @@ return function(S, theme, draw)
             { x = 12, anchors = { vertical_center = true }, fill = s.current }) or nil,
           draw.text { anchors = { fill = true, left_margin = glyph and 42 or 12, right_margin = 8 }, text = label_of(value),
             font_size = theme.size.normal, elide = "right", vertical_alignment = "center",
-            font_weight = function() return s.current() and 700 or 400 end, color = function() return P().window_fg end } }
+            color = function() return P().window_fg end } }
       end,
     })
   end
