@@ -1,5 +1,6 @@
 -- The default kit's Scroll skin: a GtkScrolledWindow's overlay scroll bar
--- along its right edge while there is somewhere to scroll, and with the
+-- along its right edge while there is somewhere to scroll, shown as the
+-- view moves or the pointer is on it and faded a second after, and with the
 -- `undershoot_top` and `undershoot_bottom` classes a shade along the edge
 -- the content goes on past.
 local ui = require("morf.ui")
@@ -21,16 +22,34 @@ return function(S, theme, draw)
   function S.Scroll(t, spec)
     local flick = spec.flick
     local function room() return math.max(0, t.content_height - t.viewport_height) end
-    local slots = {
-      scroll_bar_y = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
+    local awake = morf.signal("kit.default.scroll.awake." .. tostring(spec.id or flick), false)
+    local nap, last
+    local bar
+    bar = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
+        opacity = function()
+          if awake:get() or theme.reduced or (bar and bar.contains_pointer) then return 1 end
+          return 0
+        end,
+        behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "out_quad" } },
         inverted = true, accessible_name = "Scroll position",
         anchors = { right = true, top = true, bottom = true, right_margin = 2, top_margin = 4, bottom_margin = 4 },
         visible = function() return t.bar_y end,
         value = function() return t.position_y end,
         size = function() return t.size_y end,
         handle_size = function() return math.max(24, t.size_y * t.viewport_height) end,
-        on_moved = function(v) if flick then flick.content_y = v * room() end end }),
-    }
+        on_moved = function(v) if flick then flick.content_y = v * room() end end })
+    local function wake()
+      awake:set(true)
+      if nap then nap:cancel() end
+      nap = morf.time.timer(1000, function() nap = nil awake:set(false) end, false)
+    end
+    local inside = false
+    morf.effect("kit.default.scroll.wake." .. tostring(bar), function()
+      local at, over = t.position_y, flick and flick.contains_pointer or false
+      if (last ~= nil and at ~= last) or (over and not inside) then wake() end
+      last, inside = at, over
+    end, { owner = bar })
+    local slots = { scroll_bar_y = bar }
     local top, bottom = has(spec, "undershoot_top"), has(spec, "undershoot_bottom")
     if top or bottom then
       slots.edge_fade = ui.Item { anchors = { fill = true }, z = 5,
