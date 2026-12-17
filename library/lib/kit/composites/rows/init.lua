@@ -8,7 +8,8 @@
 -- What every row's spec can say (AdwPreferencesRow's and AdwActionRow's):
 -- `title` and `subtitle` (values or bindings), `use_markup`,
 -- `title_lines` and `subtitle_lines` (unset: one line, elided; 0: as many
--- as it takes; n: at most n), `subtitle_selectable`, `icon`, `prefix` and
+-- as it takes; n: at most n), `title_selectable` and `subtitle_selectable`
+-- (read-only text a pointer can select and copy), `icon`, `prefix` and
 -- `suffix` (a node or a list of them). A frame's handle: `set_title`,
 -- `set_subtitle`, `title()`, `subtitle()`, `add_prefix`, `add_suffix`,
 -- `remove`.
@@ -99,8 +100,14 @@ function M.frame(spec, parts)
   if not parts.no_titles then
     local property = has(spec, "property")
     local key = spec.use_markup and "markup" or "text"
-    local top = widgets.label(lines({ [key] = title, width = tw,
-      variant = property and "caption dim" or nil }, spec.title_lines))
+    local top
+    if spec.title_selectable then
+      top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 16 or 20,
+        font_size = property and 12 or tokens.type("body").size, color = tokens.color("window_fg", property and 0.55 or 1) }
+    else
+      top = widgets.label(lines({ [key] = title, width = tw,
+        variant = property and "caption dim" or nil }, spec.title_lines))
+    end
     local under
     if spec.subtitle_selectable then
       under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18, font_size = 12,

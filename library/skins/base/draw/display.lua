@@ -409,12 +409,19 @@ return function(S, theme, draw)
     return draw.holds(node, head)
   end
 
-  --- GtkShortcutLabel: `accelerator` ("Ctrl+Shift+T"), each key a keycap.
+  --- GtkShortcutLabel: `accelerator` ("Ctrl+Shift+T"), each key a keycap;
+  --- `disabled_text`, dim, when it has none.
   function S.shortcut_label(spec)
     local h = spec.height or 22
     local row = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible, gap = 4,
       align = "center", accessible_role = "label", accessible_name = spec.accelerator }
-    for key in tostring(get(spec.accelerator) or ""):gmatch("[^+]+") do
+    local keys = tostring(get(spec.accelerator) or "")
+    if keys == "" and spec.disabled_text then
+      row[#row + 1] = draw.text { text = spec.disabled_text, font_size = theme.size.normal,
+        color = function() return P().dim_fg end }
+      row.accessible_name = spec.disabled_text
+    end
+    for key in keys:gmatch("[^+]+") do
       local width = math.max(h + 2, utf8.len(key) * 8 + 14)
       row[#row + 1] = ui.Item { width = width, height = h,
         ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),

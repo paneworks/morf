@@ -48,7 +48,9 @@ return function(spec)
     local name = page.name or ("Page " .. i)
     order[i] = name
     pages[name] = function()
-      return (require("lib.kit.composites").preferences_page { width = W, height = H - HEAD, groups = page.groups })
+      return (require("lib.kit.composites").preferences_page { width = W, height = H - HEAD, groups = page.groups,
+        description = page.description, description_centered = page.description_centered,
+        use_markup = page.use_markup })
     end
   end
   -- Every row, for the search: its title and subtitle, and its page.
