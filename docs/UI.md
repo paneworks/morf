@@ -471,6 +471,22 @@ local panel = ui.Item {}
 morf.effect("panel.follow", function() panel.visible = open:get() end, { owner = panel })
 ```
 
+What an effect reads between `morf.untrack_begin()` and
+`morf.untrack_end()` is not kept as its dependencies: a change to it does
+not run the effect again. The two pair up and may nest; `untrack_end`
+returns false when no span was open. Outside an effect they do nothing.
+
+```lua
+local count, theme = morf.signal("rows.count", 3), morf.signal("rows.theme", "light")
+local made = {}
+morf.effect("rows.rebuild", function()
+  local n = count:get()                                  -- followed
+  morf.untrack_begin()
+  made[#made + 1] = n .. " rows, " .. theme:get()        -- not followed
+  morf.untrack_end()
+end)
+```
+
 ### Signals and state tables
 
 `morf.signal(name, value)` holds one value with `get`/`set`: a scalar, a

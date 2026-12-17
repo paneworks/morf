@@ -71,6 +71,8 @@
 ---@field transform_watcher fun(...): any
 ---@field udev Morf.Udev
 ---@field ui Morf.Ui
+---@field untrack_begin fun(...): any
+---@field untrack_end fun(...): any
 ---@field version string
 ---@field virtual_keyboard Morf.Virtual_keyboard
 ---@field window Morf.Window

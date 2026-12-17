@@ -125,6 +125,26 @@ pub(crate) fn install_signal_api<'gc>(
     });
 
     morf.set_field(ctx, "signal", signal);
+
+    // An untracked span: what an effect reads between the two is not kept
+    // as its dependencies.
+    let untrack_begin = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |_, _, _| {
+            state.borrow_mut().tracking_mut().begin_untrack();
+            Ok(CallbackReturn::Return)
+        }
+    });
+    let untrack_end = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |ctx, _, mut stack| {
+            let closed = state.borrow_mut().tracking_mut().end_untrack();
+            stack.replace(ctx, closed);
+            Ok(CallbackReturn::Return)
+        }
+    });
+    morf.set_field(ctx, "untrack_begin", untrack_begin);
+    morf.set_field(ctx, "untrack_end", untrack_end);
     morf.set_field(ctx, "reloadable", reloadable);
     let shared = Callback::from_fn(&ctx, {
         let state = Rc::clone(&state);

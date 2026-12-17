@@ -14,6 +14,13 @@ use crate::states::Capture;
 /// read the animation's target rather than the value on show.
 pub type PropertyKey = (NodeHandle, String, bool);
 
+/// The reads of an effect when an untracked span began.
+pub struct UntrackMark {
+    reads: HashSet<SignalId>,
+    property_reads: HashSet<PropertyKey>,
+    model_reads: usize,
+}
+
 #[derive(Default)]
 pub struct Tracking {
     /// How many handlers are on the stack. While one runs, a write marks the
@@ -23,6 +30,9 @@ pub struct Tracking {
     /// Whether something wrote while a handler was running.
     flush_pending: bool,
     capture: Option<Capture>,
+    /// What the running effect had read when each open untracked span
+    /// began; None for a span opened outside an effect.
+    untracked: Vec<Option<UntrackMark>>,
     effect_runs: u64,
     next_effect: u64,
     property_signals: HashMap<PropertyKey, SignalId>,
@@ -77,6 +87,31 @@ impl Tracking {
         self.capture.as_mut()
     }
 
+    /// An untracked span starts: what the effect reads from here until
+    /// `end_untrack` is not kept as its dependencies.
+    pub fn begin_untrack(&mut self) {
+        let mark = self.capture.as_ref().map(|c| UntrackMark {
+            reads: c.reads.clone(),
+            property_reads: c.property_reads.clone(),
+            model_reads: c.model_reads.len(),
+        });
+        self.untracked.push(mark);
+    }
+
+    /// The untracked span ends: the effect's reads go back to what they
+    /// were when it began. False when no span was open.
+    pub fn end_untrack(&mut self) -> bool {
+        let Some(mark) = self.untracked.pop() else {
+            return false;
+        };
+        if let (Some(mark), Some(capture)) = (mark, self.capture.as_mut()) {
+            capture.reads = mark.reads;
+            capture.property_reads = mark.property_reads;
+            capture.model_reads.truncate(mark.model_reads);
+        }
+        true
+    }
+
     /// Whether an effect is running.
     pub fn capturing(&self) -> bool {
         self.capture.is_some()
@@ -90,6 +125,7 @@ impl Tracking {
 
     /// The effect ends; what it read and wrote.
     pub fn end_capture(&mut self) -> Capture {
+        self.untracked.clear();
         self.capture.take().unwrap_or_default()
     }
 
