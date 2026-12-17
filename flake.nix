@@ -164,7 +164,7 @@
           ];
           postInstall = ''
             mkdir -p $out/share/morf/library/docs
-            cp -r library/lib library/README.md library/luarc.template.json $out/share/morf/library/
+            cp -r library/lib library/skins library/README.md library/luarc.template.json $out/share/morf/library/
             cp docs/UI.md docs/IO.md $out/share/morf/library/docs/
             $out/bin/morf --version | cut -d' ' -f2 > $out/share/morf/library/docs/VERSION
             substituteInPlace $out/share/morf/library/luarc.template.json \
