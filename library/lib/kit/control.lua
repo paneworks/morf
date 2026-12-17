@@ -445,10 +445,20 @@ function M.make(archetype, widget, spec, extra)
     voice.accessible_role = role
   end
   if (voice.accessible_name or "") == "" then
+    -- Words given as markup are read without their tags.
+    local marked = spec.use_markup or spec.title_markup
+    local function plain(s)
+      s = tostring(s or "")
+      if not marked then return s end
+      return (s:gsub("<[^>]*>", ""):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&amp;", "&"))
+    end
     for _, key in ipairs { "accessible_name", "label", "title", "placeholder", "tooltip" } do
       local v = spec[key]
-      if type(v) == "string" and v ~= "" then voice.accessible_name = v break end
-      if type(v) == "function" then voice.accessible_name = function() return tostring(v() or "") end break end
+      if type(v) == "string" and v ~= "" then voice.accessible_name = key == "accessible_name" and v or plain(v) break end
+      if type(v) == "function" then
+        voice.accessible_name = function() return key == "accessible_name" and tostring(v() or "") or plain(v()) end
+        break
+      end
     end
   end
   speak()
