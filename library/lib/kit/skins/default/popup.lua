@@ -293,8 +293,8 @@ return function(S, theme, draw)
         { node = field, property = "blend", duration = d, keyframes = {
           { at = 0, value = SEAM_POUR }, { at = 0.45, value = SEAM_POUR }, { at = 1, value = 0 } } },
         { node = mouth, property = "opacity", to = 0, delay = math.floor(d * 0.25), duration = math.floor(d * 0.35) },
-        { node = content, property = "opacity", to = 1, delay = math.floor(d * 0.7), duration = math.floor(d * 0.3),
-          easing = "out_quad" } })
+        { node = content, property = "opacity", to = 1, delay = math.floor(d * 0.5), duration = math.floor(d * 0.4),
+          easing = "in_quad" } })
       morf.time.timer(d + 16, function()
         if mine ~= token then return end
         plain.opacity, field.visible, mouth.track = 1, false, nil
