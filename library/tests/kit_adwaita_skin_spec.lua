@@ -124,3 +124,34 @@ test.it("runs a slug of liquid along a busy progress bar and fills an idle one",
   test.eq(test.get({ id = "bar-pulse" }).visible, false)
   test.near(test.get({ id = "bar-fill" }).width, 150, 1)
 end)
+
+test.it("cuts a closing revealer's content away from below, and pours a banner", function()
+  test.load { size = { 300, 200 }, source = [[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "light" }
+    local w = require("lib.kit.widgets")
+    local composites = require("lib.kit.composites")
+    local open = morf.signal("open", true)
+    morf.ipc.open = function(v) open:set(v == "1") end
+    local banner = composites.banner { id = "bn", width = 280, title = "Offline",
+      revealed = function() return open:get() end }
+    banner.x, banner.y = 10, 120
+    return ui.Rect { width = 300, height = 200, color = "#ffffff",
+      w.revealer { id = "rv", x = 10, y = 10, width = 280, expanded = function() return open:get() end,
+        content = ui.Rect { width = 280, height = 80, color = "#ff0000" } },
+      banner }
+  ]] }
+  test.settle(400)
+  test.ipc("open", "0") test.advance(48)
+  local box = test.get({ id = "rv" })
+  test.truthy(box.height > 10 and box.height < 79, "still closing")
+  local frame = test.frame()
+  if frame then
+    local red = frame.region { x = 20, y = 12, width = 40, height = 4 }.mean
+    test.truthy(red:sub(2, 3) ~= "ff" or red:sub(4, 5) ~= "ff", "the top of the content still shows")
+  end
+  test.settle(600)
+  test.truthy(test.get({ id = "bn" }).height < 1, "the banner has gone")
+  test.ipc("open", "1") test.settle(600)
+  test.near(test.get({ id = "bn" }).height, 48, 0.5)
+end)

@@ -13,7 +13,8 @@
 -- `spec.title`), `indicator` (the chevron) and `background`; the content
 -- is the spec's, clipped under the header, the whole growing and shrinking
 -- with it. A revealer has no header and takes no focus: `expanded` (a
--- binding) shows its content.
+-- binding) shows its content; `transition_type` ("slide_down") is the
+-- skin's to draw.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 
@@ -36,7 +37,12 @@ function M.make(widget, spec)
   local root, ctl
   root, t, ctl = control.make("Disclosure", widget, full, { children = { holder }, props = props })
   -- (Never quite 0 tall: a node asked for no height takes its content's.)
-  holder.height = function() return t.expanded and (content.layout_height or 0) or 1e-3 end
+  -- Closing, it shrinks with the control, so the content is cut away
+  -- from below as the control closes rather than gone at once.
+  holder.height = function()
+    if t.expanded then return content.layout_height or 0 end
+    return math.max(1e-3, math.min(content.layout_height or 0, (root.layout_height or 0) - header_h))
+  end
   -- (Bound once `t` is there: a binding that ran before it read nothing to
   -- follow.)
   root.height = function() return math.max(1e-3, header_h + (t.expanded and (content.layout_height or 0) or 0)) end
