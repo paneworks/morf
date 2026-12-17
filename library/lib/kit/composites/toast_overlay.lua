@@ -13,7 +13,8 @@
 --
 -- A toast is `{ title, custom_title (a node), use_markup, button_label,
 -- action (a function), timeout (seconds; 0 until dismissed), priority
--- ("normal" or "high"), on_dismissed, on_button_clicked }`. `notify` takes
+-- ("normal" or "high"), on_dismissed, on_button_clicked, action_name,
+-- action_target }` (`action_name` is lib.kit.actions'; `set_detailed_action_name`). `notify` takes
 -- the notification stack's toasts (`{ title, timeout (ms), actions }`).
 -- Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
 local ui = require("morf.ui")
@@ -34,6 +35,14 @@ function M.toast(spec)
   toast.timeout = toast.timeout == nil and 5 or toast.timeout
   toast.priority = toast.priority or "normal"
   function toast.dismiss() if toast.overlay then toast.overlay.dismiss(toast.key) end end
+  -- AdwToast's action: the button activates `action_name` (lib.kit.actions) with `action_target`.
+  function toast.set_detailed_action_name(detailed)
+    toast.action_name, toast.action_target = require("lib.kit.actions").parse_detailed_name(detailed)
+  end
+  function toast.set_action_target_value(v) toast.action_target = v end
+  toast.set_action_target = toast.set_action_target_value
+  function toast.get_action_target_value() return toast.action_target end
+  if toast.detailed_action_name then toast.set_detailed_action_name(toast.detailed_action_name) end
   return toast
 end
 
@@ -114,6 +123,7 @@ function M.make(spec)
       local toast = toasts[key]
       if not toast then return end
       if toast.action then toast.action(toast) end
+      if toast.action_name then require("lib.kit.actions").activate(toast.action_name, toast.action_target) end
       if toast.on_button_clicked then toast.on_button_clicked(toast) end
     end,
     on_dismissed = function(key, reason)

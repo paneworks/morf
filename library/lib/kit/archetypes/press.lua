@@ -97,6 +97,20 @@ function M.make(widget, spec)
   elseif widget == "button" or widget == "tab_button" then
     merged.can_shrink = nil
   end
+  -- GtkActionable: a press runs `action_name` (lib.kit.actions) with
+  -- `action_target`, and is enabled while the action is.
+  if merged.action_name then
+    local actions = require("lib.kit.actions")
+    local name, target = actions.parse_detailed_name(merged.action_name)
+    if merged.action_target ~= nil then target = merged.action_target end
+    local clicked = merged.on_clicked
+    merged.on_clicked = function(...)
+      actions.activate(name, target)
+      if clicked then return clicked(...) end
+    end
+    if merged.enabled == nil then merged.enabled = function() return actions.is_enabled(name) end end
+    merged.action_name, merged.action_target = nil, nil
+  end
   if widget == "tab_button" and merged.view then
     local view = merged.view
     merged.view = nil

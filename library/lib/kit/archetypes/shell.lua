@@ -63,7 +63,7 @@ function M.make(widget, spec)
     if bar_top then ui.reparent(bar_top, top_stack) end
     if bar_bottom then ui.reparent(bar_bottom, bottom_stack) end
     local function stacked(column)
-      return function() return column.layout_height or 0 end
+      return function() return math.floor((column.layout_height or 0) + 0.5) end
     end
     bar_top, bar_bottom = top_stack, bottom_stack
     spec.toolbar_top_height = spec.toolbar_top_height or stacked(top_stack)

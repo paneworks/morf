@@ -21,6 +21,9 @@
 -- `developer_name`, `release_notes` and `release_notes_version` (a "What's
 -- New" page), `support_url` and `issue_url` (links), `debug_info` (a
 -- "Troubleshooting" page), `documenters`, `translator_credits`,
+-- `appdata_resource_path` (a metainfo file's fields, under the given ones),
+-- `other_apps` (`{ appid, name, summary }`, under `other_apps_title`,
+-- "Other Apps by <developer>" by default; `add_other_app`),
 -- `license_type`, `acknowledgements` and `legal_sections` (`{ title,
 -- copyright, license_type, license }`). Sections added after it first
 -- opens are not shown. A link opens through lib.kit.uri_launcher unless
@@ -72,6 +75,13 @@ local LICENSES = { gpl_2_0 = "GPL 2.0", gpl_3_0 = "GPL 3.0", lgpl_2_1 = "LGPL 2.
 
 local function make(given)
   local spec = {}
+  -- `appdata_resource_path`: a metainfo file's fields under the given ones
+  -- (AdwAboutDialog.new_from_appdata).
+  if given and given.appdata_resource_path then
+    local xml = morf.fs.read(given.appdata_resource_path)
+    local from = xml and require("lib.kit.archetypes.dialog").appdata(xml, given.release_notes_version)
+    for k, v in pairs(from or {}) do spec[k] = v end
+  end
   for k, v in pairs(given or {}) do spec[k] = v end
   spec.app_name = spec.app_name or spec.application_name
   spec.icon = spec.icon or spec.application_icon
@@ -99,6 +109,9 @@ local function make(given)
   for _, section in ipairs(spec.acknowledgements or {}) do credits[#credits + 1] = section end
   local legal_sections = {}
   for _, section in ipairs(spec.legal_sections or {}) do legal_sections[#legal_sections + 1] = section end
+  -- AdwAboutDialog's other apps by the developer: `{ appid, name, summary }`.
+  local others = {}
+  for _, app in ipairs(spec.other_apps or {}) do others[#others + 1] = app end
   local links = {}
   if spec.website then links[#links + 1] = { label = "Website", url = spec.website } end
   if spec.support_url then links[#links + 1] = { label = "Support Questions", url = spec.support_url } end
@@ -120,6 +133,7 @@ local function make(given)
     H = HEAD + 176 + (spec.developer_name and 26 or 0) + (spec.version and 42 or 0)
       + (spec.comments and 12 + 21 * lines or 0) + (#links > 0 and 24 + 51 * #links or 0)
       + (#order > 1 and (#links > 0 and 18 or 24) + 51 * (#order - 1) or 0) + 2 * PAD
+      + (#others > 0 and 18 + 30 + 59 * #others or 0)
     H = math.max(360, math.min(640, H))
   end
   local current = morf.signal("kit.composites.about." .. tostring(id) .. "." .. tostring(spec), 1)
@@ -190,6 +204,23 @@ local function make(given)
       end
       items[#items + 1] = space(#links > 0 and 18 or 24)
       items[#items + 1] = group(nil, rows)
+    end
+    if #others > 0 then
+      local rows = {}
+      for n, app in ipairs(others) do
+        rows[n] = { kind = "action_row", id = id and (id .. "-other-" .. n) or nil, title = app.name or app.appid,
+          subtitle = app.summary, icon = app.icon or "apps",
+          suffix = widgets.image { icon = "open_in_new", pixel_size = 16 },
+          on_activated = function()
+            local url = "appstream://" .. tostring(app.appid)
+            if spec.on_activate_link and spec.on_activate_link(url, app) == true then return end
+            if spec.on_link then return spec.on_link(url, app) end
+            require("lib.kit.uri_launcher").launch(url)
+          end }
+      end
+      items[#items + 1] = space(18)
+      items[#items + 1] = group(spec.other_apps_title or (spec.developer_name and ("Other Apps by " .. spec.developer_name))
+        or "Other Apps", rows)
     end
     return ui.Item { width = W, height = H, scrolled(0, items) }
   end
@@ -318,6 +349,7 @@ local function make(given)
   end
   handle.node = node
   function handle.add_link(label, url) links[#links + 1] = { label = label, url = url } end
+  function handle.add_other_app(appid, name, summary) others[#others + 1] = { appid = appid, name = name, summary = summary } end
   function handle.add_credit_section(title, names) credits[#credits + 1] = { title = title, names = names } end
   handle.add_acknowledgement_section = handle.add_credit_section
   function handle.add_legal_section(title, copyright, license_type, license)

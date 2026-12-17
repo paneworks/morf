@@ -40,6 +40,13 @@ end
 
 --- Activates the default widget of the dialog opened last that has one
 --- (an entry's `activates_default`); false when there is none.
+-- The dialogs open now, oldest first: `{ handle, root }`.
+local open_list = {}
+local DIALOGS = { dialog = true, alert_dialog = true, about_dialog = true, preferences_dialog = true,
+  shortcuts_dialog = true, bottom_sheet = true }
+function M.open_dialogs() return open_list end
+local function drop_dialog(h) for i, d in ipairs(open_list) do if d.handle == h then table.remove(open_list, i) break end end end
+
 function M.activate_default()
   local spec = defaults[#defaults]
   local target = spec and get(spec.default_widget)
@@ -263,7 +270,10 @@ end
 --- toggle(anchor), is_open(), t }`.
 function M.make(widget, spec)
   spec = merged(widget, spec)
+  -- AdwDialog's name for it.
+  if spec.presentation_mode ~= nil then spec.presentation, spec.presentation_mode = spec.presentation_mode, nil end
   local handle = {}
+  local points, breakpoints
   local root, t, ctl
   -- Where the theme pours a dialog from: set as it opens.
   local source = morf.signal("kit.popup.source." .. tostring(handle), false)
@@ -308,6 +318,7 @@ function M.make(widget, spec)
   local function close(reason)
     if phase ~= "open" then return end
     if refuses(reason or "closed") then return end
+    drop_dialog(handle)
     morf.overlay.close(root)
   end
   -- Built when first opened: until then it would hang from nothing.
@@ -440,6 +451,7 @@ function M.make(widget, spec)
       return
     end
     if phase ~= "open" then return end
+    drop_dialog(handle)
     -- Escape or a press outside, which the layer has done already: a
     -- popup that refuses opens again; one that goes leaves as a ghost
     -- while its exit plays. (A close asked for was asked already.)
@@ -475,6 +487,8 @@ function M.make(widget, spec)
     end
     ctl.send("open")
     shown:set(true)
+    if DIALOGS[widget] then drop_dialog(handle) open_list[#open_list + 1] = { handle = handle, root = spec.root } end
+    if spec.breakpoints and #spec.breakpoints > 0 then breakpoints() end
     -- (Taken back while leaving: out of the layer as a ghost and in again
     -- as itself, in the same turn.)
     if was == "leaving" then morf.overlay.close(root) end
@@ -492,6 +506,36 @@ function M.make(widget, spec)
     end
   end
   handle.close = close
+  --- AdwDialog's present: opened over `parent`'s window (a node in it).
+  function handle.present(parent)
+    if parent and spec.root == nil then spec.root = parent end
+    handle.open()
+  end
+  function handle.get_presentation_mode() return spec.presentation end
+  function handle.set_presentation_mode(mode)
+    spec.presentation = mode
+    if ctl then ctl.configure("presentation", mode) end
+  end
+  function handle.get_content_width() return root and root.layout_width or 0 end
+  function handle.get_content_height() return root and root.layout_height or 0 end
+  function handle.get_title() return get(spec.title) end
+  function handle.get_can_close() return spec.can_close ~= false end
+  function handle.get_child() return spec.content or spec.child end
+  -- AdwDialog's breakpoints, against its own size once it is built.
+  breakpoints = function()
+    if points or not root then return points end
+    points = require("lib.kit.archetypes.adaptive").breakpoints(root, { breakpoints = spec.breakpoints or {},
+      size = function() return root.layout_width, root.layout_height end })
+    return points
+  end
+  function handle.add_breakpoint(b)
+    spec.breakpoints = spec.breakpoints or {}
+    if breakpoints() then return points.add_breakpoint(b) end
+    if type(b) == "string" then b = require("lib.kit.archetypes.adaptive").breakpoint(b) end
+    spec.breakpoints[#spec.breakpoints + 1] = b
+    return b
+  end
+  function handle.current_breakpoint() return breakpoints() and points.current() or nil end
   function handle.force_close() close("forced") end
   function handle.set_can_close(on) spec.can_close = on if ctl then ctl.configure("can_close", on) end end
   function handle.presented() return t and t.presented or "floating" end

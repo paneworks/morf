@@ -67,7 +67,10 @@ return function(spec)
   local function give_back()
     for page in pairs(lent) do
       local content = page.built
-      if content then content.scale, content.x, content.y = 1, 0, 0 end
+      if content then
+        content.scale, content.x, content.y = 1, 0, 0
+        content.transform_origin_x, content.transform_origin_y = 0.5, 0.5
+      end
       view.restore(page)
     end
     lent = {}
@@ -100,7 +103,7 @@ return function(spec)
         local over_x = math.max(0, VW * s - (CW - 12))
         local over_y = math.max(0, VH * s - THUMB_H)
         content.scale = s
-        content.transform_origin = "top_left"
+        content.transform_origin_x, content.transform_origin_y = 0, 0
         content.x = -over_x * (page.thumbnail_xalign or 0.5)
         content.y = -over_y * (page.thumbnail_yalign or 0)
         ui.reparent(content, thumb)

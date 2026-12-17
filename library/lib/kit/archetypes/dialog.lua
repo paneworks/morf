@@ -48,21 +48,26 @@ function M.alert_dialog(spec)
     responses[i] = { id = r.id, label = r.label, appearance = r.appearance or "default", enabled = r.enabled }
   end
   local responded, chooser, dialog
+  local handle
   local model = control.headless("AlertResponses", { responses = responses,
     default_response = spec.default_response, close_response = spec.close_response,
     on_response = function(rid)
       responded = true
+      handle.last_response = rid
       if spec.on_response then spec.on_response(rid) end
       local callback = chooser
       chooser = nil
       if callback then callback(rid) end
     end })
   local t = model.t
-  local handle = { t = t }
+  handle = { t = t }
+  local labels = morf.signal("kit.alert.labels." .. tostring(handle), 0)
+  local relabels = 0
   local function buttons()
     local out = {}
     for i, r in ipairs(responses) do
-      out[i] = { id = id and (id .. "-response-" .. r.id) or nil, label = r.label,
+      out[i] = { id = id and (id .. "-response-" .. r.id) or nil,
+        label = function() labels:get() return r.label end,
         destructive = r.appearance == "destructive", suggested = r.appearance == "suggested",
         enabled = function() return not listed(t.disabled, r.id) end,
         on_clicked = function() model.send("respond", r.id) end }
@@ -102,10 +107,52 @@ function M.alert_dialog(spec)
   function handle.is_open() return dialog ~= nil and dialog.is_open() end
   --- Opens it and hands the response it gets to `callback`, once.
   function handle.choose(callback) chooser = callback handle.open() end
+  -- A response added or taken away: the buttons are made again next time it opens.
+  local function restock() if dialog and not dialog.is_open() then dialog = nil end end
   function handle.add_response(rid, label, appearance)
     responses[#responses + 1] = { id = rid, label = label, appearance = appearance or "default" }
     model.send("add", rid, label, appearance or "default")
+    restock()
   end
+  --- adw_alert_dialog_add_responses: pairs of id and label, in order.
+  function handle.add_responses(...)
+    local list = { ... }
+    if type(list[1]) == "table" then
+      for _, r in ipairs(list[1]) do handle.add_response(r.id or r[1], r.label or r[2], r.appearance) end
+      return
+    end
+    for i = 1, #list - 1, 2 do handle.add_response(list[i], list[i + 1]) end
+  end
+  function handle.remove_response(rid)
+    for i, r in ipairs(responses) do if r.id == rid then table.remove(responses, i) break end end
+    model.send("remove", rid)
+    restock()
+  end
+  function handle.has_response(rid) for _, r in ipairs(responses) do if r.id == rid then return true end end return false end
+  function handle.get_response_label(rid) for _, r in ipairs(responses) do if r.id == rid then return r.label end end end
+  function handle.set_response_label(rid, label)
+    for _, r in ipairs(responses) do if r.id == rid then r.label = label end end
+    relabels = relabels + 1
+    labels:set(relabels)
+  end
+  function handle.get_response_enabled(rid) return handle.has_response(rid) and not listed(t.disabled, rid) end
+  function handle.get_response_appearance(rid) for _, r in ipairs(responses) do if r.id == rid then return r.appearance end end end
+  --- adw_alert_dialog_choose's result: the response it gave last.
+  function handle.choose_finish() return handle.last_response end
+  --- adw_alert_dialog_format_heading and _body (and their markup forms):
+  --- `string.format`'s, set before it opens.
+  function handle.format_heading(fmt, ...) spec.heading = fmt:format(...) dialog = nil end
+  function handle.format_body(fmt, ...) spec.body = fmt:format(...) dialog = nil end
+  function handle.format_heading_markup(fmt, ...) spec.heading_use_markup = true handle.format_heading(fmt, ...) end
+  function handle.format_body_markup(fmt, ...) spec.body_use_markup = true handle.format_body(fmt, ...) end
+  function handle.set_heading(s) spec.heading = s dialog = nil end
+  function handle.set_body(s) spec.body = s dialog = nil end
+  function handle.get_heading() return spec.heading or spec.title end
+  function handle.get_body() return spec.body end
+  function handle.get_default_response() return t.default_response end
+  function handle.get_close_response() return t.close_response end
+  function handle.set_default_response(rid) model.configure("default_response", rid) end
+  function handle.set_close_response(rid) model.configure("close_response", rid) end
   function handle.set_response_enabled(rid, on) model.send("enable", rid, on ~= false) end
   function handle.set_response_appearance(rid, look)
     model.send("appearance", rid, look)

@@ -68,6 +68,13 @@ end
 --- its content, `on_closed`, `breakpoints` (lib.kit.archetypes.adaptive),
 --- `blend` (default the kit's), `rebuild_on_switch` (true: content built
 --- again after lib.kit.live switches skin). Returns the window.
+-- Per window: its breakpoints and its adaptive preview.
+local extras = setmetatable({}, { __mode = "k" })
+M.preview_presets = {
+  { name = "Phone", width = 360, height = 720 }, { name = "Phone (landscape)", width = 720, height = 360 },
+  { name = "Tablet", width = 768, height = 1024 }, { name = "Tablet (landscape)", width = 1024, height = 768 },
+}
+
 function M.window(spec)
   local holder = ui.Item {}
   local following = {}
@@ -84,23 +91,58 @@ function M.window(spec)
     end,
   }
   windows[#windows + 1] = win
+  -- AdwWindow's adaptive preview: the content laid out at a device's size,
+  -- framed and scaled to fit, the window around it.
+  local preview = morf.state { on = spec.adaptive_preview == true, preset = 1 }
+  local function device() return M.preview_presets[preview.preset] or M.preview_presets[1] end
+  local function width() if preview.on then return device().width end return win.width end
+  local function height() if preview.on then return device().height end return win.height end
+  -- What `build` sees: the window, its size the preview's while it is open.
+  local view = setmetatable({ real = win }, { __index = function(_, k)
+    if k == "width" then return width() end
+    if k == "height" then return height() end
+    local v = win[k]
+    if type(v) == "function" then return function(self, ...) return v(self == nil and win or (rawget(self, "real") and win or self), ...) end end
+    return v
+  end })
+  local function fit()
+    if not preview.on then return 1 end
+    return math.min(1, (win.width - 48) / device().width, (win.height - 96) / device().height)
+  end
+  local frame = ui.Item { width = width, height = height, clip = true,
+    x = function() return preview.on and (win.width - width() * fit()) / 2 or 0 end,
+    y = function() return preview.on and (72 + (win.height - 72 - height() * fit()) / 2) or 0 end,
+    scale = fit, transform_origin_x = 0, transform_origin_y = 0 }
+  local backdrop = ui.Rect { width = function() return win.width end, height = function() return win.height end,
+    color = "#242424", visible = function() return preview.on end }
   holder.width = function() return win.width end
   holder.height = function() return win.height end
-  local content = spec.build and spec.build(win)
-  if content then ui.reparent(content, holder) end
+  ui.reparent(backdrop, holder)
+  ui.reparent(frame, holder)
+  local content = spec.build and spec.build(view)
+  if content then ui.reparent(content, frame) end
+  local bar = ui.Row { x = 12, y = 12, gap = 6, visible = function() return preview.on end }
+  local widgets = require("lib.kit.widgets")
+  for i, p in ipairs(M.preview_presets) do
+    ui.reparent(widgets.button { id = "adaptive-preview-" .. i, label = ("%s %d×%d"):format(p.name, p.width, p.height),
+      height = 34, variant = function() return preview.preset == i and "suggested" or "flat" end,
+      on_clicked = function() preview.preset = i end }, bar)
+  end
+  ui.reparent(widgets.button { id = "adaptive-preview-close", icon = "close", accessible_name = "Close Preview",
+    width = 34, height = 34, variant = "flat circular", on_clicked = function() preview.on = false end }, bar)
+  ui.reparent(bar, holder)
+  extras[win] = { preview = preview }
   local live = require("lib.kit.live")
   following[#following + 1] = live.surface(holder, win)
   if spec.build and spec.rebuild_on_switch then
     following[#following + 1] = live.on_switch(function()
       if content then ui.destroy(content, true) end
-      content = spec.build(win)
-      if content then ui.reparent(content, holder) end
+      content = spec.build(view)
+      if content then ui.reparent(content, frame) end
     end)
   end
-  if spec.breakpoints then
-    require("lib.kit.archetypes.adaptive").breakpoints(holder, { breakpoints = spec.breakpoints,
-      text_scale = spec.text_scale, size = function() return win.width, win.height end })
-  end
+  extras[win].breakpoints = require("lib.kit.archetypes.adaptive").breakpoints(holder, {
+    breakpoints = spec.breakpoints or {}, text_scale = spec.text_scale, size = function() return width(), height() end })
   if spec.decorated ~= false then
     local GRIP, CORNER = 5, 12
     for _, edge in ipairs(EDGES) do
@@ -116,6 +158,30 @@ function M.window(spec)
   end
   return win
 end
+
+--- AdwWindow's adaptive preview: open, or not; `preset` a device of
+--- `preview_presets`.
+function M.set_adaptive_preview(win, on, preset)
+  local e = extras[win]
+  if not e then return end
+  e.preview.on = on ~= false
+  if preset then e.preview.preset = preset end
+end
+function M.get_adaptive_preview(win) local e = extras[win] return e ~= nil and e.preview.on end
+--- AdwWindow's breakpoints: added after, and the one that applies.
+function M.add_breakpoint(win, b) local e = extras[win] return e and e.breakpoints.add_breakpoint(b) end
+function M.remove_breakpoint(win, b) local e = extras[win] if e then e.breakpoints.remove_breakpoint(b) end end
+function M.current_breakpoint(win) local e = extras[win] return e and e.breakpoints.current() end
+--- AdwWindow's open dialogs, oldest first, and the one shown (the newest).
+function M.dialogs(win)
+  local out = {}
+  for _, d in ipairs(require("lib.kit.archetypes.popup").open_dialogs()) do
+    local root = d.root
+    if not win or not root or pcall(win.item_rect, win, root) then out[#out + 1] = d.handle end
+  end
+  return out
+end
+function M.visible_dialog(win) local list = M.dialogs(win) return list[#list] end
 
 --- The main window, whose closing ends the process. Returns the window.
 function M.application(spec)
