@@ -2021,7 +2021,10 @@ field's focus ring is one field too: the well's outline, cut by a disc
 that grows from the caret, so the accent runs round the edge both ways
 from where the click landed and drains back to it when focus leaves. A
 tooltip buds off what it tells of: it swells out through a short neck,
-which lets go once it is out.
+which lets go once it is out. A view stack's new page pours over the old
+one from the side it comes from. It shows through a mask of drops melted
+into one front with an accent rim, and the old page shows only past the
+front.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without

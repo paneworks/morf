@@ -38,9 +38,15 @@ return function(S, theme, draw)
   --- A transition from `o`: `to` comes from (`in_x` widths along the
   --- direction, `in_y` px, `in_opacity`, `in_scale`), `from` leaves to the
   --- `out_*` values; `over`, the page in front slides the full width while
-  --- the one behind drifts `under` widths and fades to `dim`.
+  --- the one behind drifts `under` widths and fades to `dim`; `pour`, the
+  --- new page floods over the old from the side it comes from, through a
+  --- mask of drops melted into one front, the middle one leading; the old
+  --- one is shown only past the front.
   local function mover(t, spec, o)
     local latest
+    -- Which pour last masked a page: one that finishes (or is cut short)
+    -- takes away only the masks still its own.
+    local owner, pours = setmetatable({}, { __mode = "k" }), 0
     local function width(node) return tonumber(draw.get(spec.width)) or (node and node.layout_width) or t.width or 400 end
     return function(from, to, direction)
       latest = to
@@ -59,6 +65,50 @@ return function(S, theme, draw)
           delay = delay }
       end
       local d = o.duration or theme.duration.page
+      if o.pour then
+        reset(to)
+        to.z, from.z = 1, 0
+        local H = to.layout_height or t.height or 400
+        local x0 = direction > 0 and 0 or W
+        local reach = 2.1 * math.sqrt(W * W + H * H)
+        local seam = math.max(24, math.min(W, H) * 0.12)
+        -- The two masks, and the front itself: a wash of the accent with a
+        -- rim, inside the new page, gone by the time it has landed.
+        local wet = ui.Sdf { anchors = { fill = true }, z = 1000, blend = seam,
+          fill_color = function() return fade(P().accent_bg, 0.08) end,
+          stroke_color = function() return fade(P().accent_bg, 0.45) end, stroke_width = 3 }
+        local masks = { ui.Sdf { fill_color = "#ffffff", blend = seam }, ui.Sdf { fill_color = "#ffffff", blend = seam }, wet }
+        for _, mask in ipairs(masks) do
+          for k, along in ipairs { 0.5, 0.12, 0.88 } do
+            local cy = H * along
+            local drop = ui.SdfShape { shape = "circle", operation = k > 1 and "smooth_union" or nil,
+              x = x0, y = cy, width = 0, height = 0 }
+            ui.reparent(drop, mask)
+            local D, delay = reach * (k == 1 and 1 or 0.9), k == 1 and 0 or 60
+            for prop, value in pairs { x = x0 - D / 2, y = cy - D / 2, width = D, height = D } do
+              steps[#steps + 1] = { node = drop, property = prop, to = value, duration = d, easing = "in_out_quad",
+                delay = delay }
+            end
+          end
+        end
+        pours = pours + 1
+        local mine = pours
+        to.mask, to.mask_invert = masks[1], false
+        from.mask, from.mask_invert = masks[2], true
+        owner[to], owner[from] = mine, mine
+        ui.reparent(wet, to)
+        steps[#steps + 1] = { node = wet, property = "opacity", duration = d + 60,
+          keyframes = { { at = 0, value = 1 }, { at = 0.4, value = 1 }, { at = 0.85, value = 0 }, { at = 1, value = 0 } } }
+        morf.animation.play { { parallel = steps }, on_finished = function()
+          ui.destroy(wet)
+          for _, node in ipairs { to, from } do
+            if owner[node] == mine then node.mask, node.mask_invert, owner[node] = nil, false, nil end
+          end
+          if from ~= latest then from.visible = false reset(from) end
+          if to == latest then to.z = 0 end
+        end }
+        return
+      end
       if o.over then
         local front, back = to, from
         if direction < 0 then front, back = from, to end
@@ -152,10 +202,10 @@ return function(S, theme, draw)
     }
   end
 
-  --- AdwViewStack: a cross-fade.
+  --- AdwViewStack: the new page pours over the old.
   function S.view_stack(t, spec)
     return {
-      transition = mover(t, spec, { in_opacity = 0, out_opacity = 0, fade_in = 200, fade_out = 140, duration = 200 }),
+      transition = mover(t, spec, { pour = true, duration = 460 }),
       background = spec.chrome and ground() or nil,
     }
   end
