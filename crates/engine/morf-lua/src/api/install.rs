@@ -28,6 +28,18 @@ pub(crate) fn finish_reactive_api<'gc>(
     package.set_field(ctx, "loaded", loaded);
     ctx.set_global("package", package);
 
+    // `morf.module_roots()`: the folders `require` looks in, in order.
+    let roots_view = Rc::clone(&module_roots);
+    let module_roots_fn = luna::Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let list = Table::new(&ctx);
+        for (index, root) in roots_view.borrow().iter().enumerate() {
+            list.set(ctx, index as i64 + 1, root.to_string_lossy().as_ref())?;
+        }
+        stack.replace(ctx, list);
+        Ok(luna::CallbackReturn::Return)
+    });
+    morf.set_field(ctx, "module_roots", module_roots_fn);
+
     crate::vm::loader::install_require(
         ctx,
         crate::vm::loader::Require {

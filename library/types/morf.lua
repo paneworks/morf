@@ -35,6 +35,7 @@
 ---@field list_model fun(...): any
 ---@field lock Morf.Lock
 ---@field log Morf.Log
+---@field module_roots fun(...): any
 ---@field on_reload fun(...): any
 ---@field operands Morf.Operands
 ---@field options Morf.Options
