@@ -193,6 +193,7 @@ function M.make(widget, spec)
   end
   local function stray(slot, sx, sy) return strays[who(sx, sy)] == slot end
   local function ident(value) return type(value) == "table" and value.key or label_of(value) end
+  local rebuilt = 0
   local function build_items(builders, t, send, fresh)
     live, deliver = t, send
     for _, area in ipairs(areas) do ui.destroy(area, true) end
@@ -288,7 +289,8 @@ function M.make(widget, spec)
       areas[index], slots[index], idents[index] = area, slot, ident(value)
       ui.reparent(area, container)
     end
-    t.built = (t.built or 0) + 1
+    rebuilt = rebuilt + 1
+    t.built = rebuilt
   end
   local state = { current_x = 0, current_y = 0, current_width = 0, current_height = 0, following = false,
     hover = 0, hover_x = 0, hover_y = 0, hover_width = 0, hover_height = 0, built = 0 }
@@ -325,7 +327,8 @@ function M.make(widget, spec)
       ui.reparent(a[i], container)
     end
     areas, slots, idents, waiting = a, s, d, true
-    live.built = live.built + 1
+    rebuilt = rebuilt + 1
+    live.built = rebuilt
     return true
   end
   -- A new list of entries: new delegates.
