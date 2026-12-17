@@ -2920,7 +2920,10 @@ popup.tooltip(target, "Mute")
 
 A popup's own content is `spec.content` (a node), or what its widget
 builds from `items`, `title`, `body` and `buttons`; the theme's skin
-draws its `background` and says how it comes in (`popup_motion`).
+draws its `background` and says how it comes in (`popup_motion`). An
+`alert_dialog`'s title and body are centred and its buttons are as wide
+as each other: side by side when every caption fits, else stacked with
+the last on top, a destructive one in red on a tint of it.
 `on_opened`, `on_closed(reason)` and `on_about_to_close(reason)` --
 returning false keeps it open -- follow it. `popup.track(node, spec)`
 gives a node that stays where it is (a drawer) the same behaviour:

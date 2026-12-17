@@ -121,10 +121,12 @@ local function build_content(widget, spec, close)
     end
     return ui.Column(rows)
   end
-  -- A dialog: a title, a body and a row of buttons.
+  -- A dialog: a title, a body and a row of buttons; an alert's centred,
+  -- its responses as wide as each other.
+  local alert = widget == "alert_dialog"
   local width=content_width(360)
-  local function inner() return math.max(1,width()-40) end
-  local column = { gap = 12, x = 20, y = 18, width = inner }
+  local function inner() return math.max(1,width()-(alert and 48 or 40)) end
+  local column = { gap = alert and 10 or 12, x = alert and 24 or 20, y = alert and 32 or 18, width = inner }
   -- The ink that reads on its ground: white on a tooltip's or a toast's
   -- dark one, the dialog's or the popover's foreground otherwise.
   local dialog = widget:match("dialog$") ~= nil
@@ -137,17 +139,18 @@ local function build_content(widget, spec, close)
       width=spec.width and width or nil,wrap=spec.width~=nil }
   end
   if spec.title then
-    column[#column + 1] = text { text = spec.title, variant = "title_4", width = inner,
-      wrap=true,color = ink }
+    column[#column + 1] = text { text = spec.title, variant = alert and "title_2" or "title_4", width = inner,
+      wrap=true,color = ink, horizontal_alignment = alert and "center" or nil }
   end
   if spec.body then
-    column[#column + 1] = text { text = spec.body, font_size = 13, width = inner, wrap = true,
-      color = ink_lo }
+    column[#column + 1] = text { text = spec.body, font_size = not alert and 13 or nil, width = inner, wrap = true,
+      color = alert and ink or ink_lo, horizontal_alignment = alert and "center" or nil }
   end
   if spec.text then
     column[#column + 1] = text { text = spec.text, font_size = 13, color = ink_lo,width=inner,wrap=true }
   end
   if spec.extra_child then column[#column + 1] = spec.extra_child end
+  if alert and spec.buttons then column[#column + 1] = ui.Item { width = 1, height = 4 } end
   local measures={width=1,height=1,clip=true}
   if spec.buttons then
     local actions={}
@@ -162,19 +165,25 @@ local function build_content(widget, spec, close)
       local fallback=action.measure and (action.measure.layout_width or 0)+32+(action.spec.icon and 26 or 0) or 0
       return math.max(1,get(action.spec.width) or math.max(96,caption.preferred_width(content) or fallback))
     end
-    local function height(action) return math.max(1,get(action.spec.height) or 34) end
+    local GAP,BH=alert and 12 or 8,alert and 44 or 34
+    local function height(action) return math.max(1,get(action.spec.height) or BH) end
     local function total()
       local n,w,h=0,0,0
       for _,action in ipairs(actions) do
         if visible(action) then n,w,h=n+1,w+desired(action),math.max(h,height(action)) end
       end
-      return w+math.max(0,n-1)*8,h,n
+      return w+math.max(0,n-1)*GAP,h,n
     end
-    local function stacked() return total()>inner() end
+    local function share() local _,_,n=total() return n>0 and (inner()-(n-1)*GAP)/n or inner() end
+    local function stacked()
+      if not alert then return total()>inner() end
+      for _,action in ipairs(actions) do if visible(action) and desired(action)>share() then return true end end
+      return false
+    end
     local function row_height()
       local _,h,n=total()
       if not stacked() then return h end
-      h=math.max(0,n-1)*8
+      h=math.max(0,n-1)*GAP
       for _,action in ipairs(actions) do if visible(action) then h=h+height(action) end end
       return h
     end
@@ -183,8 +192,12 @@ local function build_content(widget, spec, close)
       local action=actions[i]
       local function offset()
         local n=0
-        for j=1,i-1 do
-          if visible(actions[j]) then n=n+(stacked() and height(actions[j]) or desired(actions[j]))+8 end
+        local from,to=1,i-1
+        if alert and stacked() then from,to=i+1,#actions end
+        for j=from,to do
+          if visible(actions[j]) then
+            n=n+(stacked() and height(actions[j]) or (alert and share() or desired(actions[j])))+GAP
+          end
         end
         return n
       end
@@ -192,11 +205,12 @@ local function build_content(widget, spec, close)
       -- A destructive choice (Discard, Reset) or the suggested one is
       -- drawn as such by the theme.
       local variant=b.destructive and "destructive" or b.suggested and "suggested" or nil
+      if alert then variant=(variant=="destructive" and "destructive tinted" or variant or "").." response" end
       local node,_,ctl=control.make("Press","button",{widget="button",variant=variant,
         id = b.id or (spec.id and (spec.id .. "-button-" .. i)) or nil,
         label=b.label,icon=b.icon,enabled=b.enabled,visible=b.visible,accessible_name=b.accessible_name,
-        width=function() return stacked() and inner() or desired(action) end,height=b.height or 34,
-        x=function() return stacked() and 0 or inner()-total()+offset() end,
+        width=function() return stacked() and inner() or (alert and share() or desired(action)) end,height=b.height or BH,
+        x=function() return (stacked() and 0) or (alert and offset()) or inner()-total()+offset() end,
         y=function() return stacked() and offset() or (row_height()-height(action))/2 end,
         on_clicked = function() if clicked then clicked() end close("activated") end })
       action.control=ctl

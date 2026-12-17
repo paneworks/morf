@@ -62,7 +62,7 @@ function M.alert_dialog(spec)
   end
   local function ensure()
     if dialog then return dialog end
-    dialog = popup.make("alert_dialog", { id = id, root = spec.root, width = spec.width or 360,
+    dialog = popup.make("alert_dialog", { id = id, root = spec.root, width = spec.width or 300,
       title = spec.heading or spec.title, body = spec.body, extra_child = spec.extra_child, buttons = buttons(),
       can_close = spec.can_close, presentation = spec.presentation,
       shortcuts = { Return = function()
