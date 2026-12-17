@@ -50,6 +50,11 @@ function M.stack_pages(stack)
   function model.get_item(i) return list()[i] end
   function model.is_selected(i) local p = list()[i] return p ~= nil and p.name == stack.t.current end
   function model.select_item(i) local p = list()[i] if p then stack.go(p.name) end return p ~= nil end
+  --- The page shown, as a record or by name.
+  function model.set_selected_page(page)
+    local name = type(page) == "table" and page.name or page
+    if name then stack.go(name) end
+  end
   --- GtkSectionModel: the first and one-past-last positions of the
   --- section `i` is in; a page with `starts_section` opens one.
   function model.get_section(i)

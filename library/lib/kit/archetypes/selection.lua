@@ -268,12 +268,18 @@ function M.make(widget, spec)
   if full.carousel ~= nil or widget:match("^carousel_indicator") and full.items == nil then follow_carousel(full) end
   local stack_api, carousel_api = full.stack_api, full.carousel_api
   full.stack_api, full.carousel_api = nil, nil
+  -- The widget's libadwaita properties, each with a getter and a setter.
+  local settable_api = {}
+  local SETTABLE = { toggle_group = { "homogeneous", "can_shrink" },
+    inline_view_switcher = { "homogeneous", "can_shrink", "display_mode" },
+    view_switcher = { "policy" }, view_switcher_bar = { "reveal" } }
   local toggle_api
   if widget == "toggle_group" then
     toggle_names(full)
     toggle_api, full.toggle_api = full.toggle_api, nil
     if spec and spec.homogeneous == nil then full.homogeneous = spec.item_width ~= nil end
   end
+  if SETTABLE[widget] then full = require("lib.kit.props").settable(full, SETTABLE[widget], settable_api) end
   local reveal = full.reveal
   full.reveal = nil
   spec = full
@@ -502,7 +508,7 @@ function M.make(widget, spec)
     end
     t.hover = found
   end, { owner = root })
-  for _, api in ipairs { stack_api or {}, carousel_api or {} } do for k, f in pairs(api) do ctl[k] = f end end
+  for _, api in ipairs { stack_api or {}, carousel_api or {}, settable_api } do for k, f in pairs(api) do ctl[k] = f end end
   if toggle_api then
     for k, f in pairs(toggle_api) do ctl[k] = f end
     function ctl.get_active() return t.current end

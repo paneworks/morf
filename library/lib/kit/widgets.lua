@@ -175,6 +175,10 @@ function M.bind_property_to_css_class(source, property, class, options)
   function b.get_source_property() return property end
   function b.get_css_class() return class end
   function b.get_invert() return options.invert == true end
+  --- AdwCssClassBindingFlags: "invert" when it holds the other way, else "default".
+  function b.get_flags() return options.invert and "invert" or "default" end
+  function b.get_target() return options.target end
+  b.get_target_css_class = b.get_css_class
   return b
 end
 --- The _full form: a `transform(value)` and `invert`.
@@ -188,8 +192,11 @@ M.bind_property_to_css_class_with_closures = M.bind_property_to_css_class_full
 --- child): `size` (16), `active`, `color`.
 function M.spinner_paintable(spec)
   spec = spec or {}
-  return skin.draw("spinner", { id = spec.id, size = spec.size or spec.pixel_size or 16, active = spec.active,
+  local node = skin.draw("spinner", { id = spec.id, size = spec.size or spec.pixel_size or 16, active = spec.active,
     color = spec.color, accessible_name = spec.accessible_name })
+  -- The widget it is drawn for, whose mapping started it in GTK.
+  local widget = spec.widget
+  return props.keep(node, { get_widget = function() return widget end, set_widget = function(w) widget = w end })
 end
 
 --- AdwTabPage, for a tab view's `tabs` and `append`; AdwTabViewShortcuts' names.

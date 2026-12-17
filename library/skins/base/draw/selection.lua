@@ -258,14 +258,14 @@ return function(S, theme, draw)
           content = draw.icon(glyph, 16, ink, { anchors = { center_in = true } })
         elseif glyph then
           content = ui.Row { anchors = { center_in = true }, gap = 6, align = "center", draw.icon(glyph, 16, ink),
-            caption(label, s, { elide = (not own and spec.can_shrink ~= false) and "right" or nil,
+            caption(label, s, { elide = (not own and get(spec.can_shrink) ~= false) and "right" or nil,
               width = not own and function() return math.max(1, (s.area.layout_width or 0) - 40) end or nil }) }
         elseif own then
           content = caption(label, s, { anchors = { center_in = true } })
         else
           content = caption(label, s, { anchors = { fill = true, left_margin = 6, right_margin = 6 },
             horizontal_alignment = "center", vertical_alignment = "center",
-            elide = spec.can_shrink ~= false and "right" or nil })
+            elide = get(spec.can_shrink) ~= false and "right" or nil })
         end
         ui.reparent(content, look)
         if own then

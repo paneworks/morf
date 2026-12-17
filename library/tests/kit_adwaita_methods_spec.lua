@@ -5,7 +5,7 @@
 --     morf test --no-dbus library/tests/kit_adwaita_methods_spec.lua
 
 local test = morf.test
-local LIMIT = 398
+local LIMIT = 347
 
 local HOST = [==[
   local ui = require("morf.ui")
@@ -114,7 +114,9 @@ local HOST = [==[
     Window = function() return require("lib.kit.app") end,
     ApplicationWindow = function() return require("lib.kit.app") end,
     Breakpoint = function() return adaptive.breakpoint("max-width: 400px") end,
-    BreakpointCondition = function() return adaptive.condition("max-width: 400px"), adaptive end,
+    BreakpointCondition = function()
+      return { copy = adaptive.condition_copy, free = adaptive.condition_free, to_string = adaptive.condition_to_string }
+    end,
     Layout = function() return adaptive.layout("wide", function() end) end,
     LayoutSlot = function() return adaptive.layout_slot("main", {}) end,
     WrapLayout = function() return adaptive.wrap_layout {} end,

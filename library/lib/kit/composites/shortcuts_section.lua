@@ -18,13 +18,22 @@ local function make(spec)
   local item = require("lib.kit.composites.shortcuts_item").make
   local column = ui.Column { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, gap = 0,
     accessible_role = "group", accessible_name = spec.title }
-  if spec.title and spec.title ~= "" then
-    ui.reparent(widgets.label { text = spec.title, variant = "heading", width = W, height = 32,
-      vertical_alignment = "center", accessible_role = "heading" }, column)
-  end
+  local title = spec.title
+  local title_rev, titles = morf.signal("kit.shortcuts_section.title." .. tostring(column), 0), 0
+  local function shown() title_rev:get() return title end
+  local heading = widgets.label { text = function() return tostring(shown() or "") end, variant = "heading", width = W,
+    height = 32, vertical_alignment = "center", accessible_role = "heading",
+    visible = function() local s = shown() return s ~= nil and s ~= "" end }
+  ui.reparent(heading, column)
   local made, specs = {}, {}
   local handle = { node = column, items = made, item_type = "AdwShortcutsItem" }
   function handle.get_item_type() return handle.item_type end
+  function handle.get_title() return title end
+  function handle.set_title(s)
+    title = s
+    titles = titles + 1
+    title_rev:set(titles)
+  end
   --- adw_shortcuts_section_add: an item's spec or node at the end.
   function handle.add(entry)
     local node = entry
@@ -43,7 +52,6 @@ local function make(spec)
   --- GListModel's: how many items, and the nth.
   function handle.get_n_items() return #made end
   function handle.get_item(i) return specs[i], made[i] end
-  function handle.get_title() return spec.title end
   return column, handle
 end
 

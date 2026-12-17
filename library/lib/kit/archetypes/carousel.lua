@@ -217,7 +217,7 @@ function M.make(spec)
       return car.send("wheel", step_x or 0, step_y or 0).handled
     end }
   ui.reparent(area, viewport)
-  swipe.track(area, {
+  local tracker = swipe.track(area, {
     snap_points = function()
       local points = {}
       for i = 1, (t.n_pages or 0) do points[i] = i - 1 end
@@ -264,6 +264,24 @@ function M.make(spec)
       item_id = function(i) return sid("dot-" .. i) end,
       on_current_changed = function(i) if i ~= t.current then handle.scroll_to(i, true) end end }), root)
   end
+  -- AdwCarousel's settings, read and set; the swipe's own told too.
+  for _, k in ipairs { "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel",
+    "reveal_duration", "scroll_params", "spacing" } do
+    handle["get_" .. k] = function()
+      local v = t[k]
+      if v == nil then v = settings[k] end
+      return v
+    end
+    handle["set_" .. k] = function(v)
+      settings[k] = v
+      car.configure(k, v)
+      local tell = tracker["set_" .. k]
+      if tell then pcall(tell, v) end
+    end
+  end
+  -- AdwSwipeable: what the swipe over it reads.
+  for k, f in pairs(tracker.swipeable or {}) do handle[k] = f end
+  handle.swipeable = tracker.swipeable
   for _, k in ipairs { "x", "y", "anchors", "visible", "z" } do if spec[k] ~= nil then root[k] = spec[k] end end
   return root, handle
 end

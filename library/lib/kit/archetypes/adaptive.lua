@@ -338,7 +338,14 @@ function M.wrap_box(spec)
 end
 
 --- AdwLayout: a named arrangement, built with `slot(id, props)`.
-function M.layout(name, build) return { name = name, build = build } end
+function M.layout(name, build)
+  local l = { name = name, build = build }
+  function l.get_name() return l.name end
+  function l.set_name(n) l.name = n end
+  --- What the layout is made of: its build, called with the slot maker.
+  function l.get_content() return l.build end
+  return l
+end
 
 --- AdwLayoutSlot: where a layout puts the child `id`; sized as `props`
 --- say, else as the child is (`fill = true` stretches the child over it).
