@@ -67,7 +67,16 @@ return function(spec)
         end },
       ui.Rect { anchors = { left = true, right = true, bottom = true, left_margin = 12, right_margin = 12,
         bottom_margin = 4 }, height = 2, radius = 1, visible = page.needs_attention == true,
-        color = tokens.color("accent_bg") } }
+        color = tokens.color("accent_bg") },
+      -- The hairline before a tab, where neither it nor the one before it is chosen.
+      ui.Rect { anchors = { left = true, vertical_center = true }, x = -1, width = 1, height = 20,
+        color = tokens.color("window_fg", 0.15),
+        opacity = function()
+          local now = view.current() or 0
+          if i <= 1 or pinned or now == i or now == i - 1 then return 0 end
+          return 1
+        end,
+        behavior = { opacity = { duration = 160 } } } }
     local lead = inverted and (closable and 34 or 10) or 10
     local icon = page.loading and widgets.spinner { width = 16, height = 16, spinning = true }
       or (page.icon and widgets.image { icon = page.icon, pixel_size = 18,
@@ -91,13 +100,14 @@ return function(spec)
       if inverted then tail = tail + 26 else lead = lead + 26 end
     end
     ui.reparent(widgets.label { x = lead, anchors = { vertical_center = true }, width = math.max(0, width - lead - tail),
-      elide = "right", text = page.title,
-      color = function() return (s.current() and tokens.color("window_fg") or dim)() end }, node)
+      elide = "right", text = page.title, horizontal_alignment = "center", color = tokens.color("window_fg") }, node)
     if closable then
       close = widgets.button { id = sid("close-" .. i), accessible_name = "Close " .. tostring(page.title),
         width = 24, height = 24, icon = "close", variant = "flat circular",
         anchors = inverted and { left = true, left_margin = 6, vertical_center = true }
           or { right = true, right_margin = 6, vertical_center = true },
+        opacity = function() return (s.current() or s.hovered()) and 1 or 0 end,
+        behavior = { opacity = { duration = 120 } },
         on_clicked = function()
           local at = view.page_position(page)
           if at then view.close(at) end
