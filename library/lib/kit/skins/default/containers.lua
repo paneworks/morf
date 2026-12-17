@@ -100,12 +100,22 @@ return function(S, theme, draw)
       return draw.holds(ui.Flex(flex), children)
     end
     local inner = ui.Flex(flex)
-    if props.width ~= nil or props.anchors ~= nil then inner.anchors = { fill = true }
-    else props.width = function() return inner.layout_width or 0 end end
-    if props.height == nil and props.anchors == nil then props.height = function() return inner.layout_height or 0 end
-    elseif props.height ~= nil then inner.anchors = { fill = true } end
+    -- The box takes what the flex lays out on each axis it was not given.
+    if props.anchors ~= nil then inner.anchors = { fill = true }
+    else
+      if props.width ~= nil then inner.width = props.width
+      else props.width = function() return inner.layout_width or 0 end end
+      if props.height ~= nil then inner.height = props.height
+      else props.height = function() return inner.layout_height or 0 end end
+    end
     if boxed and props.clip == nil then props.clip = true end
     props[1] = inner
+    -- A card's outline lies over its rows, whatever ground they paint.
+    if props.border_width ~= nil then
+      props[2] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
+        border_width = props.border_width, border_color = props.border_color }
+      props.border_width, props.border_color = nil, nil
+    end
     return ui.Rect(props)
   end
 
