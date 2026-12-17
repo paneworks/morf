@@ -53,6 +53,17 @@ test.it("switches this window between the halo skins from the header", function(
   test.eq(errors(), "")
 end)
 
+test.it("keeps the page it shows across a skin switch", function()
+  load()
+  test.ipc("gallery-page", "buttons") test.settle(800)
+  for _, id in ipairs { "pixel", "tsugumori", "material" } do
+    test.click("gallery-skin-" .. id) test.settle(900)
+    test.truthy(test.find { id = "gallery-buttons", visible = true }, "the buttons page went away after " .. id)
+    test.falsy(test.find { id = "gallery-welcome", visible = true }, "the welcome page came back after " .. id)
+  end
+  test.eq(errors(), "")
+end)
+
 test.it("goes to a page from the sidebar", function()
   load()
   test.click("gallery-sidebar-item-avatar") test.settle(800)

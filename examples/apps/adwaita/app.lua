@@ -108,7 +108,7 @@ app.application {
     local stack
     stack, nav = widgets.view_stack { id = "gallery-pages", y = HEADER,
       width = function() return area.width end, height = function() return area.height end,
-      current = "welcome", order = ORDER, pages = builders }
+      current = state.page or "welcome", order = ORDER, pages = builders }
     local sidebar = ui.Item { width = SIDEBAR, height = H, side_header, side }
     local content = ui.Item { width = function() return area.width end, height = H, page_header, stack }
     layout_node, layout = widgets.overlay_split_view { id = "gallery-layout", width = W, height = H,
