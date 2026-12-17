@@ -2,7 +2,10 @@
 -- table, a kit (contract.lua) every package is made with. `make` options:
 -- `variant`, `accent`, `reduced_motion`, `font`, `name`, `use` (false:
 -- define without switching), `tokens`, `extend` (more `(S, theme, draw)`
--- files), `motion` (verbs over base's), `blend`, `names` (`M.named`).
+-- files), `motion` (verbs over base's), `blend`, `names` (`M.named`), `P` (a
+-- function giving the palette, for a host that owns the colours), `after`
+-- (`(S, theme, draw)` files run last, past the disabled fade: a host's own
+-- drawings, whole).
 local morf = require("morf")
 local tokens = require("skins.base.tokens")
 local contract = require("lib.kit.contract")
@@ -106,7 +109,9 @@ function M.make(options)
     control_height = tok.control_height, ease = tok.ease, duration = tok.duration(reduced), extra = tok.extra or {},
     motion = tok.motion(reduced),
   }
-  if fixed then
+  if options.P then
+    theme.P = options.P
+  elseif fixed then
     theme.P = function() return palette(fixed, accent()) end
   else
     theme.P = function() return palette(M.preferred(), accent()) end
@@ -120,6 +125,7 @@ function M.make(options)
   local press = {}
   for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end
   require("lib.kit.archetypes.press").fade(S, press, 0.5)
+  for _, after in ipairs(options.after or {}) do after(S, theme, draw) end
 
   -- The contract's tokens: each colour and role a binding of the live palette.
   local colors, roles = {}, {}

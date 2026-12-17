@@ -37,6 +37,15 @@ local HOST = [==[
       tostring(value(tokens.color("panel_bg"))) == tostring(value(tokens.role("surface_raised"))),
       kit.skins.list_view == nil
   end
+  morf.ipc.host = function(id)
+    local ink = morf.color("#123456")
+    local P = setmetatable({}, { __index = function(_, name) if name == "dark" then return false end return ink end })
+    local function mine() return { label = "host" } end
+    local kit = packages.make(id, { use = false, P = function() return P end,
+      after = { function(S) S.button = mine end } })
+    return tostring(kit.tokens.colors.window_fg()) == tostring(ink), tostring(kit.tokens.roles.ink()) == tostring(ink),
+      kit.skins.button == mine
+  end
   morf.ipc.look = function(id)
     local kit = packages.make(id, { variant = "light" })
     local P = kit.theme.P()
@@ -140,6 +149,14 @@ test.it("draws a vocabulary's widgets with its defaults unless the chain does", 
   test.eq(base_panel, "default")
   test.eq(base_fallbacks, "desk.desk_panel,desk.desk_dock")
   test.eq(base_widget, false)
+end)
+
+test.it("paints in a host's palette and takes its drawings past the fade", function()
+  load()
+  local colors, roles, unwrapped = test.ipc("host", "pixel")
+  test.eq(colors, true)
+  test.eq(roles, true)
+  test.eq(unwrapped, true)
 end)
 
 test.it("takes each id from the first root that has it", function()

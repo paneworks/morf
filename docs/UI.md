@@ -2906,7 +2906,9 @@ local why = packages.refused("adwaita")   -- nil, or why base stands in
 ```
 
 `list()` takes each id from the first root that has it. `make(id, options)`
-takes the base kit maker's options (`skins.base.kit`) and refuses a
+takes the base kit maker's options (`skins.base.kit`; a host that owns
+the colours passes `P`, a function giving the palette, and its own
+drawings as `after`, run past the disabled fade) and refuses a
 package whose `api` is not 1, whose `morf` requirement this engine does
 not meet, whose `id` is not its folder's, whose chain loops or reaches a
 missing parent, or whose kit fails `lib.kit.check`: it logs why, keeps the
