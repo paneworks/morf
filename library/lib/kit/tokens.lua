@@ -64,6 +64,10 @@ local function resolve(tokens, name)
   if c ~= nil then return c end
   if ROLE[name] then return role_of(tokens, name) end
   if WINDOWS[name] then return role_of(tokens, WINDOWS[name]) end
+  for _, vocabulary in ipairs(require("lib.kit.skin").vocabularies()) do
+    local role = vocabulary.names[name]
+    if role then return role_of(tokens, role) end
+  end
 end
 
 --- The installed theme's tokens table.

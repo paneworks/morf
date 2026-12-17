@@ -2798,6 +2798,57 @@ skin.define("calm", { motion = {
 With motion reduced, `travel` lands at once whichever skin brings it; the
 others take the reduced durations.
 
+### Skin packages
+
+A skin is a folder `skins/<id>/` on any module root (`morf.module_roots()`:
+the configuration's folder, the project's `library/`, `MORF_RUNTIME_PATH`,
+`$XDG_DATA_HOME/morf/site`, the installed library). Its manifest,
+`skin.lua`, names the rest by module:
+
+```lua
+return {
+  api = 1, id = "glass", name = "Glass", morf = ">=0.7",
+  extends = "adwaita",                   -- default "base"; every chain ends there
+  palette = "skins.glass.palette",       -- inputs to every role, as skins.base.palette
+  tokens = "skins.glass.tokens",         -- fields over its parent's; extra, space, type, shape key by key
+  motion = "skins.glass.motion",         -- the verbs it replaces, each (base, ...)
+  draw = { "skins.glass.draw.press" },   -- each (S, theme, draw), after its parent's
+  names = { windows = { headerbar_bg = "surface_side" } },
+  blend = "srgb",
+}
+```
+
+`library/skins/base` and `library/skins/adwaita` are packages of this form.
+`lib.kit.skin_package` reads them:
+
+```lua
+local packages = require("lib.kit.skin_package")
+local names = {}
+for _, p in ipairs(packages.list()) do names[p.id] = p.problem or p.name end
+package.loaded.kit = packages.make("adwaita", { variant = "dark" })
+local why = packages.refused("adwaita")   -- nil, or why base stands in
+```
+
+`list()` takes each id from the first root that has it. `make(id, options)`
+takes the base kit maker's options (`skins.base.kit`) and refuses a
+package whose `api` is not 1, whose `morf` requirement this engine does
+not meet, whose `id` is not its folder's, whose chain loops or reaches a
+missing parent, or whose kit fails `lib.kit.check`: it logs why, keeps the
+reason for `refused(id)`, and makes `base` instead.
+
+A drawing is found in this order: the package's chain, nearest first, for
+the widget, then for its archetype; the widget's vocabulary default; base.
+A widget base alone drew yields to its archetype's skin when the chain
+redraws that archetype.
+
+**Vocabularies.** `skin.vocabulary(name, { widgets, names, draw })`
+registers a set of widgets: `names` maps its colour names onto roles
+(`tokens.color` answers them), `draw` holds its default drawings, each a
+module name or a function `(S, theme, draw)`, run for every kit made after
+it. morf registers `core` and `windows`; a desktop registers its own.
+`check.fallbacks(kit)` lists the widgets of other vocabularies a package
+left to their defaults: information, not problems.
+
 ### The contract
 
 `library/lib/kit/contract.lua` is the contract every theme is held to:
@@ -2825,8 +2876,13 @@ stands for a role (`contract.vocabularies`) unless the skin gives it a
 colour of its own. `tokens.role(name)` reads a role and `tokens.color(name)`
 either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
 `xl`) or a height (`control_height`, `row_height`, `header_height`);
-`tokens.extra(name)` one of the skin's own choices (a tinted destructive
-button, the icon weight), nil when it makes none. The base skin's palette (`skins.base.palette`) grows every role from one seed
+`tokens.extra(name)` one of the skin's own choices, nil when it makes none:
+`destructive_tint` (a destructive button tinted, not filled), `icon_weight`,
+`spinner_ink` and `dot_ink` (a spinner's, a carousel's current dot),
+`dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
+the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
+entry row's) and `undershoot_line`; the adwaita skin turns each on. The
+base skin's palette (`skins.base.palette`) grows every role from one seed
 colour.
 
 ### Focus, keys, popups, lists, channels

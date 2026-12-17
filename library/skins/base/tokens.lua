@@ -1,14 +1,8 @@
--- The default kit's tokens -- the base skin's: a palette grown from one
--- seed colour (skins.base.palette) in light, dark and high contrast, and
--- the type, shape and motion the skins read. Nothing here draws.
---
--- A palette holds every colour role, libadwaita's named colours (each the
--- role the windows vocabulary maps it onto) and a few of the look's own:
--- `dim_fg` secondary text, `info_bg`, `extra_bg` (the canvas's tones
--- besides the status ones), `track` an empty trough, `knob` a switch's
--- or slider's knob, `focus` the keyboard's ring, `tooltip_bg` and
--- `toast_bg` the inverse ground, `wash` the alpha of the ink for each
--- state layer, `strong` high contrast, `dark` a dark one.
+-- The base skin's tokens: a palette grown from one seed (skins.base.palette)
+-- in light, dark and high contrast, and the type, shape and motion the
+-- drawings read. A palette holds every role, libadwaita's names for them,
+-- and `dim_fg`, `info_bg`, `extra_bg`, `tooltip_bg`, `toast_bg`, `wash`
+-- (the ink's alpha per state layer), `strong` and `dark`.
 local contract = require("lib.kit.contract")
 
 local M = {}
@@ -29,44 +23,40 @@ local function expand(r)
   return p
 end
 
--- Grown when first asked for, from the appearance's seed and variant.
-local function grow(variant, accent_bg)
-  local appearance = require("lib.kit.appearance")
-  local inputs = { seed = appearance.get("seed") ~= "" and appearance.get("seed") or nil,
-    variant = appearance.get("palette_variant"), accent = accent_bg }
-  for k, v in pairs(INPUT[variant]) do inputs[k] = v end
-  return expand(require("skins.base.palette")(inputs))
+--- The lazy palettes and `finish` (regrown from an accent) of a palette
+--- maker, `maker(inputs)` to every role, fed the appearance's seed.
+function M.grown(maker)
+  local function grow(variant, accent_bg)
+    local appearance = require("lib.kit.appearance")
+    local inputs = { seed = appearance.get("seed") ~= "" and appearance.get("seed") or nil,
+      variant = appearance.get("palette_variant"), accent = accent_bg }
+    for k, v in pairs(INPUT[variant]) do inputs[k] = v end
+    return expand(maker(inputs))
+  end
+  local palettes = setmetatable({}, { __index = function(t, variant)
+    if not INPUT[variant] then return nil end
+    local p = grow(variant)
+    rawset(t, variant, p)
+    return p
+  end })
+  local function finish(p, accent_bg)
+    if not accent_bg or p.strong then return end
+    for name, v in pairs(grow(p.dark and "dark" or "light", accent_bg)) do p[name] = v end
+  end
+  return palettes, finish
 end
 
-M.palettes = setmetatable({}, { __index = function(t, variant)
-  if not INPUT[variant] then return nil end
-  local p = grow(variant)
-  rawset(t, variant, p)
-  return p
-end })
+M.palettes, M.finish = M.grown(require("skins.base.palette"))
 
---- With an accent asked for, its roles grown from it; high contrast keeps its own.
-function M.finish(p, accent_bg)
-  if not accent_bg or p.strong then return end
-  local grown = grow(p.dark and "dark" or "light", accent_bg)
-  for name, v in pairs(grown) do p[name] = v end
-end
-
--- The palettes hold every role under its own name.
 M.palette_has_roles = true
 
 M.VARIANTS = { "dark", "light", "high_contrast" }
 
--- -------------------------------------------------------------------- type --
-
--- Adwaita Sans is GNOME's face since 48; Cantarell before it; Inter and the
--- system sans where neither is installed.
+-- GNOME's faces first, then Inter and the system's.
 M.font = "Adwaita Sans, Cantarell, Inter, sans-serif"
 M.mono = "Adwaita Mono, Source Code Pro, DejaVu Sans Mono, monospace"
--- Symbolic icons by name, from the icon face the shared widgets name them in.
 M.icon_font = "Material Symbols Rounded"
 
--- In pixels: libadwaita's 11 pt body lands near 15 px.
 M.size = { small = 13, smaller = 14, normal = 15, larger = 17, large = 20, extra = 28 }
 
 --- libadwaita's type classes: `size` in px, `weight`, `family`.
@@ -83,19 +73,12 @@ M.type = {
   numeric = { size = 15, weight = 400, family = M.font, features = { "tnum" } },
 }
 
--- ------------------------------------------------------------------- sizes --
-
 M.radius = { small = 6, medium = 9, large = 12, window = 15 }
 M.PAD = 12
 M.GAP = 12
 M.control_height = 34
 
--- The look's own choices (`theme.extra`, `tokens.extra`), each left out
--- meaning Adwaita's: a destructive button tinted rather than filled, the
--- icon face's weight, the ink of the spinner and a carousel's current dot,
--- a beak on a drop-down, the view switcher's plate height (false: the
--- row's), hairlines between linked toggles, an entry row's pencil, a
--- hairline along an undershoot.
+-- The look's own switches (`tokens.extra`, listed in docs/UI.md).
 M.extra = { destructive_tint = false, icon_weight = 400, spinner_ink = "accent_bg", dot_ink = "accent_bg",
   dropdown_beak = false, switcher_plate = false, toggle_hairlines = false, entry_pencil = false,
   undershoot_line = false }
@@ -110,9 +93,7 @@ M.shape = {
   border_opacity = 0.15, dim_opacity = 0.55, focus_ring_width = 2,
 }
 
--- ------------------------------------------------------------------ motion --
-
--- libadwaita moves on ease-out cubic over short times, never overshooting.
+-- Ease-out cubic over short times, never overshooting.
 M.ease = {
   standard = "out_cubic",
   decelerate = { x1 = 0, y1 = 0, x2 = 0.2, y2 = 1 },
@@ -128,8 +109,7 @@ function M.duration(reduced)
   return out
 end
 
---- The motion tokens: libadwaita's springs (critically damped: nothing
---- overshoots), its durations and its easing, all instant when `reduced`.
+--- Critically damped springs, durations and easing, instant when `reduced`.
 function M.motion(reduced)
   local function spring(stiffness)
     if reduced then return { duration = 0 } end

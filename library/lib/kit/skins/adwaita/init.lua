@@ -1,31 +1,12 @@
--- The adwaita kit: the default kit's skins on libadwaita's own tokens
--- (tokens.lua: its stylesheet's colours, radii, type scale and heights).
---
---     package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "light" }
---     -- or simply: package.loaded.kit = require("lib.kit.skins.adwaita").kit
---
--- `make(options)` takes the default kit's options (`variant`: "light",
--- "dark", "high_contrast", "high_contrast_dark"; left out, the style
--- manager's), its skin theme named "adwaita". The kit's `blend` is
--- "srgb": its inks carry alpha and mix as GTK mixes them, so a surface it
--- draws on wants `blend = kit.blend` (lib.kit.app's windows take it).
-local default = require("lib.kit.skins.default")
+-- The adwaita kit: the adwaita skin package as a kit; its `blend` is
+-- "srgb", which a surface it draws on takes (`blend = kit.blend`).
 local tokens = require("skins.adwaita.tokens")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 
---- A variant's palette as morf colours (the default kit's `palette`).
-M.palette = default.palettes(tokens)
+M.palette = require("skins.base.kit").palettes(tokens)
 
-function M.make(options)
-  local merged = {}
-  for k, v in pairs(options or {}) do merged[k] = v end
-  merged.tokens = tokens
-  merged.name = merged.name or "adwaita"
-  local kit = default.make(merged)
-  kit.blend = "srgb"
-  return kit
-end
+function M.make(options) return require("lib.kit.skin_package").make("adwaita", options) end
 
 setmetatable(M, { __index = function(t, key)
   if key == "kit" then

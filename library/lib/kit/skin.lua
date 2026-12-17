@@ -1,28 +1,10 @@
--- Skins: how a theme draws the archetypes (crates/engine/morf-kit) and
--- the display widgets.
---
--- A theme defines skins by widget name -- `button`, `scale`, or the bare
--- archetype's name, `Press` -- each either a function of the control's
--- live state returning its slots, or a table of one function per slot:
---
---     skin.define("material", {
---       skins = {
---         Press = function(t, spec, node) return { background = ..., label = ... } end,
---         switch = { indicator = function(t, spec) ... end },
---         label = function(spec) return ui.Text { ... } end,   -- a display widget: its node
---       },
---       defaults = { Press = { background = function(t, spec) ... end } },
---       motion = { travel = function(base, node, from, to, duration) ... end },
---     }, { extends = "base" })
---
--- A slot comes from the first theme along the `extends` chain that fills
--- it for the widget, then from the first that fills it for the archetype,
--- then from the chain's `defaults` for the archetype -- built only when no
--- skin filled it. A skin may give a slot as a function instead of a node:
--- it is built the first time the control is entered, pressed or focused --
--- for decoration most controls never show (a hover wash, a focus ring).
--- `skin.use(name)` switches theme: every live control rebuilds its slots
--- in place. `motion` replaces motion verbs (lib.kit.motion) along the chain.
+-- Skins: how a theme draws the archetypes and display widgets. A theme's
+-- `skins` are keyed by widget (`button`) or archetype (`Press`): a function
+-- of the live state giving its slots, or one function per slot; a display
+-- widget's is a function of its spec. A slot comes from the first theme
+-- along `extends` that fills it for the widget, then for the archetype,
+-- then from the chain's `defaults`; one given as a function is built when
+-- first needed. `motion` replaces verbs (lib.kit.motion); see docs/UI.md.
 local M = {}
 
 local themes = {}
@@ -39,6 +21,44 @@ function M.define(name, theme, options)
     motion = theme.motion or {},
     extends = options and options.extends or theme.extends,
   }
+end
+
+local vocabularies, vocabulary_order = {}, {}
+
+--- Registers a vocabulary: `widgets`, `names` (colour name to role) and
+--- `draw` (default drawings, module names or `(S, theme, draw)` functions).
+function M.vocabulary(name, spec)
+  if vocabularies[name] == nil then vocabulary_order[#vocabulary_order + 1] = name end
+  spec = spec or {}
+  vocabularies[name] = { name = name, widgets = spec.widgets or {}, names = spec.names or {}, draw = spec.draw or {} }
+end
+
+--- The registered vocabularies, in the order they came.
+function M.vocabularies()
+  local out = {}
+  for i, name in ipairs(vocabulary_order) do out[i] = vocabularies[name] end
+  return out
+end
+
+-- morf's own: core (archetypes, display widgets) and windows (composites).
+do
+  local contract = require("lib.kit.contract")
+  local function names(...)
+    local out = {}
+    for _, list in ipairs { ... } do
+      for _, entry in ipairs(list) do out[#out + 1] = entry.name end
+    end
+    return out
+  end
+  local core = names(contract.display)
+  for name, archetype in pairs(contract.archetypes) do
+    core[#core + 1] = name
+    for _, entry in ipairs(archetype.widgets) do core[#core + 1] = entry.name end
+  end
+  table.sort(core)
+  M.vocabulary("core", { widgets = core })
+  M.vocabulary("windows", { widgets = names(contract.composites, contract.shell),
+    names = contract.vocabularies.windows.colors })
 end
 
 --- The theme whose skins draw now ("" before any `use`).
@@ -58,15 +78,11 @@ local function chain(name)
   return out
 end
 
---- Builds the slots of a control: `widget` (its name), `archetype`,
---- `slots` (the archetype's slot names), `t` (its live state), `spec`
---- (what the configuration gave it), `node` (the control itself, for a
---- skin that hangs feedback on it), `send` (sends the control's archetype
---- an event: a clear button's `"clear"`). Returns `{ [slot] = node }`.
+--- A control's slots, `{ [slot] = node }`: `t` its live state, `spec` its
+--- settings, `node` the control, `send` an event to its archetype.
 function M.build(widget, archetype, slots, t, spec, theme, node, send)
   local themes_chain = chain(theme or current:get())
   local built, made = {}, {}
-  -- A whole-function skin is called once and gives several slots at once.
   local function from(skin, slot, key)
     if type(skin) == "table" then
       local fill = skin[slot]
@@ -91,7 +107,6 @@ function M.build(widget, archetype, slots, t, spec, theme, node, send)
     end
     built[slot] = filled
   end
-  -- Slots a whole-function skin built that a nearer theme filled instead.
   local kept = {}
   for _, node in pairs(built) do kept[node] = true end
   for _, result in pairs(made) do
@@ -104,13 +119,10 @@ function M.build(widget, archetype, slots, t, spec, theme, node, send)
   return built
 end
 
--- The default kit's skins, made once without being put in use: what a
--- theme that leaves an entry out draws it with.
+-- The default kit's skins, for an entry a theme leaves out.
 local fallback
 
---- The first skin entry named `name` along the current theme's `extends`
---- chain (a display widget's skin, a popup's motion), else the default
---- kit's. With no theme in use yet, the default kit's is put in use first.
+--- The first skin entry `name` along the current chain, else the default kit's.
 function M.find(name)
   if current:get() == "" then local _ = require("lib.kit.skins.default").kit end
   for _, theme_entry in ipairs(chain(current:get())) do
@@ -121,8 +133,7 @@ function M.find(name)
   return fallback[name]
 end
 
---- The first motion verb named `name` along the current theme's `extends`
---- chain, nil when none brings one.
+--- The first motion verb `name` along the current chain, or nil.
 function M.verb(name)
   for _, theme_entry in ipairs(chain(current:get())) do
     local found = theme_entry.motion[name]
@@ -130,8 +141,7 @@ function M.verb(name)
   end
 end
 
---- Draws the display widget `widget` (contract.lua, `display`) with the
---- current theme's skin of that name, a function of the spec.
+--- Draws display widget `widget` with the current theme's skin of that name.
 function M.draw(widget, spec)
   local draw = M.find(widget)
   if type(draw) ~= "function" then error("no skin draws `" .. tostring(widget) .. "`", 2) end

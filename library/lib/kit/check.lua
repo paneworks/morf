@@ -55,6 +55,14 @@ function M.kit(kit, options)
   return problems
 end
 
+--- The vocabulary widgets (other than core's) a package's kit leaves to
+--- their vocabulary's default drawing, as `vocabulary.widget`: information,
+--- not problems (lib.kit.skin_package).
+function M.fallbacks(kit)
+  local package = type(kit) == "table" and kit.package or nil
+  return package and package.fallbacks or {}
+end
+
 --- What `kit` lacks of the editor group (Canvas and Dock), as messages.
 function M.editor(kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
