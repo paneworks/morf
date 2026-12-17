@@ -47,7 +47,16 @@ return function(S, theme, draw)
       props.radius = props.radius or R.large
       props.color = props.color or function() return P().card_bg end
       props.border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end
-      props.border_color = function() return P().border end
+      props.border_color = function()
+        local p = P()
+        return p.strong and p.border or morf.color("#000006"):alpha(0.06)
+      end
+      -- Lifted off the page by a soft shade, as libadwaita's card is.
+      props.shadow_color = props.shadow_color or function()
+        local p = P()
+        return morf.color("#000006"):alpha((p.strong and 0) or (p.dark and 0.24) or 0.1)
+      end
+      props.shadow_blur, props.shadow_offset_y = props.shadow_blur or 4, props.shadow_offset_y or 1
     end,
     view = function(props) props.color = props.color or function() return P().view_bg end end,
     osd = function(props, children)

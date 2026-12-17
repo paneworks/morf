@@ -25,8 +25,8 @@ return function(S, theme, draw)
         visible = function() return not at_right() end } }
   end
 
-  --- The window's grounds; `o.content` a page ground of its own (the view
-  --- tone).
+  --- The window's grounds; `o.content` a page ground of its own (the
+  --- window's tone, over what the shell lays under it).
   local function frame(o)
     o = o or {}
     return function(t)
@@ -50,7 +50,7 @@ return function(S, theme, draw)
         -- topmost): a hairline, solid in high contrast.
         toasts = ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
           border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end },
-        content = o.content and ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end } or nil,
+        content = o.content and ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end } or nil,
         header_bar = bar("bottom", "top"),
         toolbar_top = bar("bottom", "top"),
         toolbar_bottom = bar("top", "bottom"),
@@ -75,7 +75,7 @@ return function(S, theme, draw)
   S.toolbar_view = frame()
   S.breakpoint_bin = frame()
   S.clamp = frame()
-  -- A split view's page is the view tone beside the sidebar's.
+  -- A split view's page is the window's tone beside the sidebar's.
   S.navigation_split_view = frame { content = true }
   S.overlay_split_view = frame { content = true }
   S.multi_layout_view = frame { content = true }
