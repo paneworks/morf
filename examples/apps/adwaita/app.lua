@@ -6,8 +6,9 @@
 --     MORF_SKIN=adwaita MORF_KIT_VARIANT=dark morf app examples/apps/adwaita/app.lua
 --
 -- A sidebar of pages beside the page, each with its own flat header: the
--- sidebar's holds the title and the style menu, the page's its name and
--- the window controls. Narrow, the sidebar is a drawer the page header's
+-- sidebar's holds the title and the style menu, the page's its name, a
+-- switch between the pixel, tsugumori and material skins, and the window
+-- controls. Narrow, the sidebar is a drawer the page header's
 -- button opens. The style menu picks light, dark or high contrast, and
 -- previews each installed skin in this window only.
 local morf = require("morf")
@@ -52,6 +53,8 @@ end
 
 -- The style the header's menu sets: the desktop's, or one of the kit's.
 local SCHEMES = { { "Follow the system", "default" }, { "Light", "force_light" }, { "Dark", "force_dark" } }
+-- The skins the page header switches between, for this window.
+local SHOWN = { "pixel", "tsugumori", "material" }
 
 app.application {
   title = "Adwaita Gallery", app_id = "dev.morf.AdwaitaGallery",
@@ -76,11 +79,22 @@ app.application {
     end
     local scheme = composites.menu_button { id = "gallery-style", icon = "contrast", variant = "flat", width = 34,
       accessible_name = "Style", items = items }
+    local installed, toggles = {}, {}
+    for _, p in ipairs(packages.list()) do if not p.problem then installed[p.id] = p end end
+    for _, id in ipairs(SHOWN) do
+      if installed[id] then toggles[#toggles + 1] = widgets.toggle { name = id, label = installed[id].name } end
+    end
+    local skins = #toggles > 0 and widgets.toggle_group { id = "gallery-skins", height = 34, homogeneous = false,
+      toggles = toggles, item_id = function(i) return "gallery-skin-" .. toggles[i].name end,
+      accessible_name = "Skin", active_name = function() return appearance.get("skin") end,
+      on_active_changed = function(_, name)
+        if name and name ~= appearance.get("skin") then appearance.override { skin = name } end
+      end } or nil
     local side_header = widgets.header_bar { id = "gallery-sidebar-header", width = SIDEBAR, height = HEADER,
       window = win, variant = "flat", title = "Adwaita Gallery", controls = false, ["end"] = { scheme } }
     local page_header = widgets.header_bar { id = "gallery-header", width = function() return area.width end,
       height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end,
-      start = { toggle } }
+      start = { toggle }, ["end"] = skins and { skins } or nil }
     local side = composites.sidebar { id = "gallery-sidebar", y = HEADER, width = SIDEBAR, toggle = false,
       height = function() return H() - HEADER end, sections = { { items = ITEMS } },
       current = function() return state.page end,
@@ -112,6 +126,7 @@ app.application {
       return state.page
     end
     morf.ipc["gallery-pages"] = function() return table.concat(ORDER, " ") end
+    morf.ipc["gallery-skin"] = function() return appearance.get("skin") end
     return layout_node
   end,
 }

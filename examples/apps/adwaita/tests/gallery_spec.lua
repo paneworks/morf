@@ -43,6 +43,16 @@ for _, scheme in ipairs(SCHEMES) do
   end)
 end
 
+test.it("switches this window between the halo skins from the header", function()
+  load()
+  for _, id in ipairs { "tsugumori", "material", "pixel" } do
+    test.click("gallery-skin-" .. id) test.settle(900)
+    test.eq(test.ipc("gallery-skin"), id)
+    test.truthy(test.find { id = "gallery-skins", visible = true }, "the switch did not come back after " .. id)
+  end
+  test.eq(errors(), "")
+end)
+
 test.it("goes to a page from the sidebar", function()
   load()
   test.click("gallery-sidebar-item-avatar") test.settle(800)
