@@ -38,7 +38,7 @@ M.ease = {
 
 -- halo's switches for the shared drawings (skins.halo).
 M.extra = {
-  halo = { motion = "ripple", header = "wave", round = true, weight = 600 },
+  halo = { motion = "ripple", header = "wave", round = true, weight = 600, bloom = true },
   group = { inset = 3, trough = "soft", plate = "accent_fill", ink = "accent_ink", round = true, weight = 600 },
   scale = { track = 6, thumb = { 4, 26 }, thumb_radius = 2 },
 }
