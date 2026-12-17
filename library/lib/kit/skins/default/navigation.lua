@@ -1,10 +1,11 @@
 -- The default kit's Navigation skin, in the Adwaita manner. Every widget
 -- moves its pages its own way: a navigation view's new page slides over
--- the old one, which drifts back and dims; a view stack cross-fades; a
--- stack cuts or cross-fades as it is told (`transition_type`); a carousel
--- and a tab view slide their pages side by side. With `chrome = true` in
--- its spec a navigation view also draws a header with a back button and
--- the page's title, and a carousel its dots and arrows; a composite that
+-- the old one, which drifts back and dims; a view stack pours the new page
+-- over the old; a stack cuts or cross-fades as it is told
+-- (`transition_type`); a carousel and a tab view slide their pages side by
+-- side. With `chrome = true` in its spec a navigation view also draws a
+-- header with a back button and the page's title on a window's ground, and
+-- a carousel its dots and arrows; a composite that
 -- draws its own leaves `chrome` out. The page's name is
 -- `spec.titles[name]`, or the name itself.
 local morf = require("morf")
@@ -228,8 +229,8 @@ return function(S, theme, draw)
   end
 
   local function ground()
-    return ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().view_bg end,
-      border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end,
+    return ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().window_bg end,
+      border_width = function() return P().strong and 2 or 1 end,
       border_color = function() return P().border end }
   end
 
