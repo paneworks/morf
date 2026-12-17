@@ -23,7 +23,8 @@ local function make(spec)
       vertical_alignment = "center", accessible_role = "heading" }, column)
   end
   local made, specs = {}, {}
-  local handle = { node = column, items = made }
+  local handle = { node = column, items = made, item_type = "AdwShortcutsItem" }
+  function handle.get_item_type() return handle.item_type end
   --- adw_shortcuts_section_add: an item's spec or node at the end.
   function handle.add(entry)
     local node = entry

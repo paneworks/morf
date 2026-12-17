@@ -54,7 +54,7 @@ return function(spec)
   end
   main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
     use_underline = spec.use_underline, child = spec.child, can_shrink = spec.can_shrink,
-    width = MW, height = H, on_clicked = function() model.send("click", "main") end,
+    width = MW, height = H, on_clicked = function() model.send("click", "main") end, on_activate = spec.on_activate,
     on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
     accessible_name = spec.accessible_name or spec.label })
   arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,

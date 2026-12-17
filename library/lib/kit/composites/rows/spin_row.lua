@@ -3,8 +3,8 @@
 -- `numeric`, `snap_to_ticks` (true unless false), `update_policy`
 -- (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
 -- `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
--- `output(v)` (or `format`) writing the value and `input(text)` reading
--- typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
+-- `output(v)` (`on_output`, or `format`) writing the value and `input(text)`
+-- (`on_input`) reading typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
 -- step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
 -- `set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
 -- climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to
@@ -41,7 +41,7 @@ return function(spec)
     digits = function() return bounds.digits end, climb_rate = function() return bounds.climb_rate end,
     numeric = spec.numeric, wrap = wraps,
     update_policy = spec.update_policy, snap = spec.snap_to_ticks == false and "none" or "always",
-    format = spec.output or spec.format, input = spec.input,
+    format = spec.on_output or spec.output or spec.format, input = spec.on_input or spec.input,
     value = current, accessible_name = spec.title,
     on_wrapped = spec.on_wrapped,
     on_moved = function(v)

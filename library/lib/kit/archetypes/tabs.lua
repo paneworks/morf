@@ -137,6 +137,16 @@ function M.tab_view(spec)
     end
     builder(page)
     function page.invalidate_thumbnail() view.invalidate_thumbnails() end
+    -- AdwTabPage's properties, read and set (a set shows at once).
+    for _, field in ipairs { "title", "tooltip", "icon", "loading", "indicator_icon", "indicator_tooltip",
+      "indicator_activatable", "needs_attention", "keyword", "thumbnail_xalign", "thumbnail_yalign" } do
+      page["get_" .. field] = function() return page[field] end
+      page["set_" .. field] = function(v) page.set(field, v) end
+    end
+    function page.get_child() return view.content_of(page) end
+    function page.get_parent() return parent and records[parent.key] or nil end
+    function page.get_pinned() return page.pinned == true end
+    function page.get_selected() return view.selected_page() == page end
     -- AdwTabPage's live_thumbnail: the overview draws every page live, so
     -- this is kept for what reads it.
     function page.get_live_thumbnail() return page.live_thumbnail == true end

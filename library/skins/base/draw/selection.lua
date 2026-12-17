@@ -250,7 +250,11 @@ return function(S, theme, draw)
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
         linking.hairline(s, look)
         local content
-        if glyph and label == "" then
+        if type(value) == "table" and value.child then
+          content = ui.Item { anchors = { center_in = true }, width = function() return value.child.layout_width or 0 end,
+            height = function() return value.child.layout_height or 0 end }
+          ui.reparent(value.child, content)
+        elseif glyph and label == "" then
           content = draw.icon(glyph, 16, ink, { anchors = { center_in = true } })
         elseif glyph then
           content = ui.Row { anchors = { center_in = true }, gap = 6, align = "center", draw.icon(glyph, 16, ink),

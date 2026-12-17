@@ -73,7 +73,13 @@ for _, group in ipairs { "composites", "shell" } do
 end
 
 --- AdwBin: an item holding its child.
-function M.bin(spec) return require("morf.ui").Item(spec or {}) end
+function M.bin(spec)
+  local props, child = {}, spec and spec.child
+  for k, v in pairs(spec or {}) do if k ~= "child" then props[k] = v end end
+  local node = require("morf.ui").Item(props)
+  if child then require("morf.ui").reparent(child, node) end
+  return node
+end
 
 --- AdwResponseAppearance's and AdwDialogPresentationMode's values, and
 --- adw_show_about_dialog (lib.kit.archetypes.dialog).

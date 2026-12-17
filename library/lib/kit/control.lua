@@ -21,12 +21,15 @@ local M = {}
 
 -- The made controls, by root node, for `activate`.
 local by_node = setmetatable({}, { __mode = "k" })
+local activated = setmetatable({}, { __mode = "k" })
 
 --- GtkWidget's `activate` on a made control: a press presses and lets go,
 --- as Space would. Whether it was taken.
 function M.activate(node)
   local send = by_node[node]
   if not send then return false end
+  -- GtkButton's `activate` signal: `on_activate()` hears it first.
+  if activated[node] then activated[node]() end
   local done = send("key", "space", "")
   return done ~= nil and done.handled == true
 end
@@ -104,7 +107,7 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
   on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
-  on_close_attempt = true, on_apply = true, on_item_dragged = true }
+  on_close_attempt = true, on_apply = true, on_item_dragged = true, on_activate = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}
@@ -538,6 +541,7 @@ function M.make(archetype, widget, spec, extra)
   build()
   skin.track(root, build)
   by_node[root] = send
+  if spec and type(spec.on_activate) == "function" then activated[root] = spec.on_activate end
   return root, t, { id = id, send = send, configure = function(field, v) apply(native.configure(id, field, value(v))) end,
     slots = function() generation:get() return slots end, builders = function() return builders end }
 end

@@ -1,13 +1,14 @@
 -- AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 -- `selected`, `on_changed(index, item)`, `enable_search` (a search entry
--- over the list, filtering by `search_match_mode`), `label(item)` (the text an item shows, in place of a GTK
--- expression), `use_subtitle` (the chosen item as the subtitle, the
+-- over the list, filtering by `search_match_mode`), `expression` (the text an
+-- item shows: a function of it, or its field's name; `label(item)` too),
+-- `use_subtitle` (the chosen item as the subtitle, the
 -- drop-down a chevron alone), `drop_width` (as wide as the longest label
 -- unless given, at most 55% of the row), `list_width`, `factory(item, index)`
 -- (the chosen item's node on the row), `list_factory(item, index)` (an
 -- entry's node in the list), `header_factory(section)` (a heading before
--- each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
--- and `set_selected(index)` to the frame's.
+-- each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`,
+-- `set_selected(index)`, `set_model(list)` and `set_expression(e)` to the frame's.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
@@ -20,29 +21,43 @@ end
 
 return function(spec)
   spec = spec or {}
-  local items = spec.items or spec.model or {}
-  local labels = items
-  if spec.label then
-    labels = {}
-    for i, item in ipairs(items) do labels[i] = spec.label(item) end
-  end
+  -- The model (a list, or a binding of one) and the GtkExpression that
+  -- names an item: a function of it, or the name of its field.
+  local model = spec.model or spec.items or {}
+  local expression = spec.expression or spec.label
   -- GtkListItemFactory's three: `factory(item, index)` the chosen item on
   -- the row, `list_factory(item, index)` an entry in the list,
   -- `header_factory(section)` a heading before each `section` of items.
   local factory, list_factory, header_factory = spec.factory, spec.list_factory, spec.header_factory
-  local entries, to_item, to_entry = labels, {}, {}
-  for i = 1, #items do to_item[i], to_entry[i] = i, i end
-  if header_factory then
-    entries, to_item, to_entry = {}, {}, {}
-    local last
-    for i, item in ipairs(items) do
-      local section = type(item) == "table" and item.section or nil
-      if section ~= nil and section ~= last then entries[#entries + 1] = { header = section, label = "" } end
-      last = section
-      entries[#entries + 1] = labels[i]
-      to_item[#entries], to_entry[i] = i, #entries
+  local items, labels, entries, to_item, to_entry
+  local function rebuild()
+    items = (type(model) == "function" and model() or model) or {}
+    labels = items
+    if expression then
+      labels = {}
+      for i, item in ipairs(items) do
+        if type(expression) == "string" then labels[i] = tostring(type(item) == "table" and item[expression] or item)
+        else labels[i] = expression(item) end
+      end
+    end
+    entries, to_item, to_entry = labels, {}, {}
+    for i = 1, #items do to_item[i], to_entry[i] = i, i end
+    if header_factory then
+      entries, to_item, to_entry = {}, {}, {}
+      local last
+      for i, item in ipairs(items) do
+        local section = type(item) == "table" and item.section or nil
+        if section ~= nil and section ~= last then entries[#entries + 1] = { header = section, label = "" } end
+        last = section
+        entries[#entries + 1] = labels[i]
+        to_item[#entries], to_entry[i] = i, #entries
+      end
     end
   end
+  rebuild()
+  local changes = morf.signal(rows.key(spec, "combo.model"), 0)
+  local count = 0
+  local function changed() rebuild() count = count + 1 changes:set(count) end
   local W = spec.width or 360
   local longest = 0
   for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
@@ -73,7 +88,8 @@ return function(spec)
   elseif selected then selected = to_entry[selected] or selected end
   local drop_node, drop = require("lib.kit.composites").drop_down {
     id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
-    items = entries, selected = selected, search = spec.enable_search or spec.search, delegate = delegate,
+    items = function() changes:get() return entries end, selected = selected,
+    search = spec.enable_search or spec.search, delegate = delegate,
     search_match_mode = spec.search_match_mode, search_in_popup = true,
     label_visible = not spec.use_subtitle and not factory, label_align = "end",
     passive = true,
@@ -98,9 +114,14 @@ return function(spec)
     suffix = ui.Row { gap = 0, align = "center", face, drop_node }
   end
   local node, frame = rows.frame(s, { suffix = suffix, on_clicked = function() drop.open() end })
+  -- A model given as a binding: the list follows it.
+  if type(model) == "function" then
+    morf.effect(rows.key(spec, "combo.follow"), function() model() changed() end, { owner = node })
+  end
   if factory then
     local shown
     morf.effect(rows.key(spec, "face"), function()
+      changes:get()
       local i = chosen()
       if shown then ui.destroy(shown, true) shown = nil end
       shown = items[i] ~= nil and factory(items[i], i) or nil
@@ -114,5 +135,11 @@ return function(spec)
   frame.get_selected, frame.get_selected_item = frame.selected, frame.selected_item
   frame.get_factory, frame.get_list_factory, frame.get_header_factory = function() return factory end,
     function() return list_factory end, function() return header_factory end
+  function frame.get_model() return items end
+  function frame.set_model(m) model = m changed() end
+  function frame.get_expression() return expression end
+  function frame.set_expression(e) expression = e changed() end
+  function frame.get_use_subtitle() return spec.use_subtitle == true end
+  function frame.get_enable_search() return (spec.enable_search or spec.search) == true end
   return node, frame
 end

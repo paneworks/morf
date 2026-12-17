@@ -82,15 +82,29 @@ end
 --- A view switcher's entries from a view stack's handle (`spec.stack`):
 --- its visible pages, the shown one current, a choice showing it.
 local function follow_stack(full)
-  local stack, given = full.stack, full.on_current_changed
+  local given = full.on_current_changed
+  -- The stack it follows, swapped by `set_stack`; with none, the entries given.
+  local held = (function()
+    local kept, rev, n = full.stack or false, morf.signal("kit.selection.stack." .. tostring(full), 0), 0
+    return { get = function() rev:get() return kept end, set = function(_, v) kept = v n = n + 1 rev:set(n) end }
+  end)()
+  local own_items, own_current = full.items, full.current
   full.stack = nil
+  full.stack_api = { get_stack = function() return held:get() or nil end, set_stack = function(s) held:set(s or false) end }
+  local stack = setmetatable({}, { __index = function(_, k) return held:get()[k] end })
   local function shown()
     local out = {}
-    for _, page in ipairs(stack.pages()) do if page.visible then out[#out + 1] = page end end
+    local s = held:get()
+    if not s then return out end
+    for _, page in ipairs(s.pages()) do if page.visible then out[#out + 1] = page end end
     return out
   end
   full.items = function()
     local out = {}
+    if not held:get() then
+      if type(own_items) == "function" then return own_items() end
+      return own_items or out
+    end
     for i, page in ipairs(shown()) do
       local function live(field) return function() local p = stack.find_page(page.name) return p and p[field] end end
       out[i] = { name = page.name, label = page.title, icon = page.icon_name,
@@ -99,12 +113,43 @@ local function follow_stack(full)
     return out
   end
   full.current = function()
-    for i, page in ipairs(shown()) do if page.name == stack.t.current then return i end end
+    local s = held:get()
+    if not s then
+      if type(own_current) == "function" then return own_current() end
+      return own_current or 1
+    end
+    for i, page in ipairs(shown()) do if page.name == s.t.current then return i end end
     return 1
   end
   full.on_current_changed = function(i)
-    local page = shown()[i]
+    local page = held:get() and shown()[i]
     if page and page.name ~= stack.t.current then stack.go(page.name) end
+    if given then given(i) end
+  end
+end
+
+--- A carousel indicator's dots from a carousel's handle (`spec.carousel`):
+--- one per page, the current one lit, the position followed, a press
+--- scrolling to its page.
+local function follow_carousel(full)
+  local held = (function()
+    local kept, rev, n = full.carousel or false, morf.signal("kit.selection.carousel." .. tostring(full), 0), 0
+    return { get = function() rev:get() return kept end, set = function(_, v) kept = v n = n + 1 rev:set(n) end }
+  end)()
+  full.carousel = nil
+  full.carousel_api = { get_carousel = function() return held:get() or nil end,
+    set_carousel = function(c) held:set(c or false) end }
+  local given = full.on_current_changed
+  full.items = function()
+    local c, out = held:get(), {}
+    for i = 1, (c and c.n_pages() or 0) do out[i] = { label = "Page " .. i } end
+    return out
+  end
+  full.current = function() local c = held:get() return c and c.current() or 0 end
+  full.position = function() local c = held:get() return c and c.position() or 0 end
+  full.on_current_changed = function(i)
+    local c = held:get()
+    if c and i ~= c.current() then c.scroll_to(i, true) end
     if given then given(i) end
   end
 end
@@ -117,7 +162,9 @@ local function toggle_names(full)
   -- Toggles given as a list are kept in a signal, so they can come and go.
   local store
   if type(full.items) == "table" then
-    store = morf.signal("kit.selection.toggles." .. tostring(full), full.items)
+    -- The list stays in Lua (toggles carry functions); a count says it changed.
+    local kept, rev, n = full.items, morf.signal("kit.selection.toggles." .. tostring(full), 0), 0
+    store = { get = function() rev:get() return kept end, set = function(_, v) kept = v n = n + 1 rev:set(n) end }
     full.items = function() return store:get() end
   end
   local api = {}
@@ -140,12 +187,25 @@ local function toggle_names(full)
     full.current = full.active
   end
   full.active, full.active_name = nil, nil
+  -- Each toggle knows its group: where it is, and how to be drawn again.
+  local function attach(toggle)
+    if type(toggle) ~= "table" then return end
+    toggle.index_of = function(t) for i, v in ipairs(list()) do if v == t then return i end end return 0 end
+    toggle.group_changed = function()
+      if not store then return end
+      local fresh = {}
+      for i, v in ipairs(list()) do fresh[i] = v end
+      store:set(fresh)
+    end
+  end
+  for _, toggle in ipairs(list()) do attach(toggle) end
   function api.n_toggles() return #list() end
   function api.get_toggle(i) return list()[i] end
   function api.get_toggle_by_name(name) for i in ipairs(list()) do if name_at(i) == name then return list()[i] end end end
   function api.get_toggles() return list() end
   local function put(fresh) assert(store, "toggle_group: toggles given as a binding change with it") store:set(fresh) end
   function api.add(toggle)
+    attach(toggle)
     local fresh = {}
     for i, v in ipairs(list()) do fresh[i] = v end
     fresh[#fresh + 1] = toggle
@@ -168,12 +228,35 @@ local function toggle_names(full)
 end
 
 --- An AdwToggle for a toggle group: `name`, `label`, `icon_name`,
---- `tooltip`, `enabled`.
+--- `tooltip`, `enabled`, `description` (what a screen reader adds),
+--- `use_underline` and `child` (a node in place of the icon and label).
+--- Each has a `get_` and a `set_`; a set draws the group again.
 function M.toggle(spec)
   local out = {}
   for k, v in pairs(spec or {}) do out[k] = v end
   out.icon = out.icon or out.icon_name
   out.label = out.label or ""
+  local function shown(label)
+    if out.use_underline and type(label) == "string" then return (label:gsub("_(.)", "%1")) end
+    return label
+  end
+  out.raw_label = out.label
+  out.label = shown(out.label)
+  for _, field in ipairs { "label", "icon_name", "tooltip", "enabled", "name", "description", "use_underline", "child" } do
+    out["get_" .. field] = function()
+      if field == "icon_name" then return out.icon end
+      if field == "label" then return out.raw_label end
+      return out[field]
+    end
+    out["set_" .. field] = function(v)
+      if field == "icon_name" then out.icon = v
+      elseif field == "label" then out.raw_label = v
+      else out[field] = v end
+      out.label = shown(out.raw_label)
+      if out.group_changed then out.group_changed() end
+    end
+  end
+  function out.get_index() return out.index_of and out.index_of(out) or 0 end
   return out
 end
 
@@ -181,7 +264,10 @@ function M.make(widget, spec)
   local full = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do full[k] = v end
   for k, v in pairs(spec or {}) do full[k] = v end
-  if full.stack then follow_stack(full) end
+  if full.stack ~= nil or (widget:match("view_switcher") and widget ~= "view_switcher_sidebar") then follow_stack(full) end
+  if full.carousel ~= nil or widget:match("^carousel_indicator") and full.items == nil then follow_carousel(full) end
+  local stack_api, carousel_api = full.stack_api, full.carousel_api
+  full.stack_api, full.carousel_api = nil, nil
   local toggle_api
   if widget == "toggle_group" then
     toggle_names(full)
@@ -211,6 +297,7 @@ function M.make(widget, spec)
   end
   local container
   local areas, slots, idents, root = {}, {}, {}, nil
+  local stash
   local live, deliver = nil, nil
   -- The entry a reorder drag holds, the presses on it, and whether a rebuild
   -- waits for their release.
@@ -230,6 +317,13 @@ function M.make(widget, spec)
   local rebuilt = 0
   local function build_items(builders, t, send, fresh)
     live, deliver = t, send
+    -- (A toggle's own `child` outlives the entries drawn around it.)
+    for _, v in ipairs(items()) do
+      if type(v) == "table" and v.child then
+        stash = stash or ui.Item { visible = false }
+        ui.reparent(v.child, stash)
+      end
+    end
     for _, area in ipairs(areas) do ui.destroy(area, true) end
     areas, slots, idents, holding, held, waiting = {}, {}, {}, nil, 0, false
     -- On a theme switch the entries' container is the new skin's too.
@@ -301,6 +395,7 @@ function M.make(widget, spec)
         end,
         accessible_role = (type(value) == "table" and value.accessible_role) or item_role or "list_box_option",
         accessible_name = label_of(value),
+        accessible_description = type(value) == "table" and value.description or nil,
         accessible = function() return { selected = s.current() or s.selected() } end,
         -- A screen reader's press is the pointer's.
         on_accessible_action = function(action)
@@ -407,6 +502,7 @@ function M.make(widget, spec)
     end
     t.hover = found
   end, { owner = root })
+  for _, api in ipairs { stack_api or {}, carousel_api or {} } do for k, f in pairs(api) do ctl[k] = f end end
   if toggle_api then
     for k, f in pairs(toggle_api) do ctl[k] = f end
     function ctl.get_active() return t.current end

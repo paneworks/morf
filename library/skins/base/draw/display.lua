@@ -353,7 +353,7 @@ return function(S, theme, draw)
 
   --- AdwStatusPage: an `icon_name` at 128 px and dim (or `paintable`, a
   --- node in its place) 24 px over `title` in title-1 and `description`,
-  --- clamped to 600 px, and its children 36 px below; 36 px margins, centred
+  --- clamped to 600 px, and its children (or `child`) 36 px below; 36 px margins, centred
   --- in a given `height` and scrolled when taller, else as tall as they are.
   --- `compact` takes a 96 px icon 12 px over a title-2 title and 24 px
   --- margins, for a sidebar or a popover; `spinner` the same with a 64 px
@@ -389,6 +389,7 @@ return function(S, theme, draw)
         width = inner }
     end
     local body = { gap = margin, align = "center", ui.Column(head) }
+    if spec.child then body[#body + 1] = spec.child end
     for _, child in ipairs(spec) do body[#body + 1] = child end
     local column = ui.Column(body)
     column.x = function() return math.floor(((get(spec.width) or 424) - (column.layout_width or 0)) / 2) end

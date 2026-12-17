@@ -3791,14 +3791,15 @@ Built from Press, Popup, Selection.
 
 AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 `selected`, `on_changed(index, item)`, `enable_search` (a search entry
-over the list, filtering by `search_match_mode`), `label(item)` (the text an item shows, in place of a GTK
-expression), `use_subtitle` (the chosen item as the subtitle, the
+over the list, filtering by `search_match_mode`), `expression` (the text an
+item shows: a function of it, or its field's name; `label(item)` too),
+`use_subtitle` (the chosen item as the subtitle, the
 drop-down a chevron alone), `drop_width` (as wide as the longest label
 unless given, at most 55% of the row), `list_width`, `factory(item, index)`
 (the chosen item's node on the row), `list_factory(item, index)` (an
 entry's node in the list), `header_factory(section)` (a heading before
-each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
-and `set_selected(index)` to the frame's.
+each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`,
+`set_selected(index)`, `set_model(list)` and `set_expression(e)` to the frame's.
 
 #### drop_down (GtkDropDown)
 
@@ -4272,8 +4273,8 @@ binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
 `numeric`, `snap_to_ticks` (true unless false), `update_policy`
 (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
 `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
-`output(v)` (or `format`) writing the value and `input(text)` reading
-typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
+`output(v)` (`on_output`, or `format`) writing the value and `input(text)`
+(`on_input`) reading typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
 step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
 `set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
 climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to

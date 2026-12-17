@@ -243,21 +243,28 @@ function M.clamp_scrollable(spec)
 end
 
 --- AdwWrapLayout: `measure` and `place` for a `ui.Layout` (see flow.rs for
---- the settings), and `options`, the settings they read. `minimum_child_size`
+--- the settings), `options`, the settings they read, a `get_` and `set_`
+--- for each (lengths' `_unit` too), and `on_changed(f)`, called after a set. `minimum_child_size`
 --- is how far a child may shrink under the minimum policy.
 function M.wrap_layout(spec)
   spec = spec or {}
   local options = {}
-  for _, k in ipairs { "child_spacing", "line_spacing", "justify", "justify_last_line", "line_homogeneous",
-    "natural_line_length", "orientation", "pack_direction", "align", "wrap_reverse", "wrap_policy", "mirrored" } do
-    options[k] = spec[k]
-  end
+  local KEYS = { "child_spacing", "line_spacing", "justify", "justify_last_line", "line_homogeneous",
+    "natural_line_length", "orientation", "pack_direction", "align", "wrap_reverse", "wrap_policy", "mirrored" }
+  local LENGTHS = { child_spacing = true, line_spacing = true, natural_line_length = true }
+  for _, k in ipairs(KEYS) do options[k] = spec[k] end
   -- Lengths in their AdwLengthUnit (`child_spacing_unit`, ...), laid out in pixels.
-  for _, k in ipairs { "child_spacing", "line_spacing", "natural_line_length" } do
-    local unit = spec[k .. "_unit"]
-    if unit and unit ~= "px" and type(options[k]) == "number" then options[k] = M.to_px(options[k], unit, spec.text_scale) end
+  local given, units = {}, {}
+  local function convert(k)
+    local unit = units[k]
+    options[k] = (unit and unit ~= "px" and type(given[k]) == "number") and M.to_px(given[k], unit, spec.text_scale)
+      or given[k]
   end
+  for k in pairs(LENGTHS) do given[k], units[k] = spec[k], spec[k .. "_unit"] convert(k) end
   local function settings() return options end
+  -- Who lays it out again after a setter (a wrap box gives its layout new functions).
+  local listeners = {}
+  local function changed() for _, f in ipairs(listeners) do f() end end
   local function sizes(children)
     local least = spec.minimum_child_size
     if not least then return children end
@@ -269,6 +276,18 @@ function M.wrap_layout(spec)
     return out
   end
   local l = { options = options }
+  function l.on_changed(f) listeners[#listeners + 1] = f end
+  for _, k in ipairs(KEYS) do
+    l["get_" .. k] = function() if LENGTHS[k] then return given[k] end return options[k] end
+    l["set_" .. k] = function(v)
+      if LENGTHS[k] then given[k] = v convert(k) else options[k] = v end
+      changed()
+    end
+    if LENGTHS[k] then
+      l["get_" .. k .. "_unit"] = function() return units[k] or "px" end
+      l["set_" .. k .. "_unit"] = function(u) units[k] = u convert(k) changed() end
+    end
+  end
   local function room(v) return v < math.huge and v or -1 end
   function l.measure(available, children)
     return native.wrap_measure(settings(), room(available.width), room(available.height), sizes(children))
@@ -300,6 +319,9 @@ function M.wrap_box(spec)
   local function index_of(child) for i, c in ipairs(kids) do if c == child then return i end end end
   local function take(child) local i = index_of(child) if i then table.remove(kids, i) end end
   local handle = { node = node }
+  for k, f in pairs(l) do if k:match("^[gs]et_") then handle[k] = f end end
+  -- A setting set again: the children placed again, so the box is laid out again.
+  l.on_changed(place)
   function handle.append(child) take(child) kids[#kids + 1] = child place() end
   function handle.prepend(child) take(child) table.insert(kids, 1, child) place() end
   --- After `sibling`, or first when it is nil.

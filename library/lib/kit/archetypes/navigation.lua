@@ -45,6 +45,8 @@ function M.stack_pages(stack)
   local model = {}
   local function list() return stack.pages() end
   function model.n_items() return #list() end
+  function model.get_item_type() return "AdwViewStackPage" end
+  model.item_type = "AdwViewStackPage"
   function model.get_item(i) return list()[i] end
   function model.is_selected(i) local p = list()[i] return p ~= nil and p.name == stack.t.current end
   function model.select_item(i) local p = list()[i] if p then stack.go(p.name) end return p ~= nil end
