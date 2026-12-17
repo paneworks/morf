@@ -26,8 +26,9 @@ local contract = require("lib.kit.contract")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 
--- In order: the helpers the motion verbs and later files draw with come
--- first; the motion verbs (library/skins/base/motion) load after them.
+-- The base skin's drawings (library/skins/base/draw), in order: the helpers
+-- the motion verbs and later files draw with come first; the motion verbs
+-- (library/skins/base/motion) load after them.
 local HELPERS = { "text", "containers" }
 local FILES = { "display", "press", "range", "plane", "selection", "popup", "text_field",
   "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
@@ -114,9 +115,9 @@ function M.make(options)
   end
 
   local S, draw = {}, {}
-  for _, file in ipairs(HELPERS) do require("lib.kit.skins.default." .. file)(S, theme, draw) end
+  for _, file in ipairs(HELPERS) do require("skins.base.draw." .. file)(S, theme, draw) end
   require("lib.kit.motion").attach(theme, draw)
-  for _, file in ipairs(FILES) do require("lib.kit.skins.default." .. file)(S, theme, draw) end
+  for _, file in ipairs(FILES) do require("skins.base.draw." .. file)(S, theme, draw) end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
   local press = {}
   for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end
