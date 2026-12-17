@@ -172,4 +172,51 @@ return function(_, theme, draw)
     end, { owner = node })
     return node
   end
+
+  --- A press pouring out of where it went down (`t.press_x`, `t.press_y`,
+  --- the middle for a key's): a disc of the pressed tone that grows to
+  --- cover a control of `radius` (a function) and fades once it is let go.
+  --- `down()` is the pressed tone and `up()` the one under it, so the
+  --- disc adds only the difference. Made at the first press, hidden at rest.
+  function draw.press_pour(t, radius, down, up)
+    local holder = ui.Item { anchors = { fill = true } }
+    local node, frame, disc
+    local function make()
+      frame = ui.SdfShape { shape = "box" }
+      disc = ui.SdfShape { shape = "circle", operation = "intersect" }
+      node = ui.Sdf { anchors = { fill = true }, visible = false, frame, disc,
+        fill_color = function()
+          local top, under = down(), up()
+          if top.a >= 0.999 or under.a >= 0.999 then return top end
+          return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
+        end }
+      ui.reparent(node, holder)
+    end
+    local was, running = false, nil
+    morf.effect("kit.default.press_pour." .. tostring(holder), function()
+      local on = t.down == true
+      if on == was then return end
+      was = on
+      if running then running:stop() running = nil end
+      if not node then make() end
+      local W, H = t.width or 0, t.height or 0
+      if on then
+        local x, y = t.press_x or -1, t.press_y or -1
+        if x < 0 or y < 0 then x, y = W / 2, H / 2 end
+        local reach = 2 * math.sqrt(math.max(x, W - x) ^ 2 + math.max(y, H - y) ^ 2) + 2
+        frame.x, frame.y, frame.width, frame.height, frame.radius = 0, 0, W, H, radius()
+        disc.x, disc.y, disc.width, disc.height = x, y, 1e-3, 1e-3
+        node.opacity, node.visible = 1, true
+        running = morf.animation.play { { parallel = {
+          { node = disc, property = "x", to = x - reach / 2, duration = 300, easing = "out_cubic" },
+          { node = disc, property = "y", to = y - reach / 2, duration = 300, easing = "out_cubic" },
+          { node = disc, property = "width", to = reach, duration = 300, easing = "out_cubic" },
+          { node = disc, property = "height", to = reach, duration = 300, easing = "out_cubic" } } } }
+      else
+        running = morf.animation.play { { node = node, property = "opacity", to = 0, duration = 220, easing = "out_quad" },
+          on_finished = function() if not was then node.visible = false end end }
+      end
+    end, { owner = holder })
+    return holder
+  end
 end

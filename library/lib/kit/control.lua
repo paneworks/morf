@@ -209,6 +209,10 @@ function M.make(archetype, widget, spec, extra)
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
   state.width, state.height = 0, 0
+  -- Where a press went down on a press control, for a skin that draws from
+  -- there (-1 for a key's press, or none).
+  local pressable = archetype == "Press"
+  if pressable then state.press_x, state.press_y = -1, -1 end
   for field, v in pairs(extra.state or {}) do state[field] = v end
   local t = morf.state(state)
   local slots, waiting, builders
@@ -300,6 +304,7 @@ function M.make(archetype, widget, spec, extra)
     -- (With the button and the modifiers held: a canvas pans with the
     -- middle one, a Shift-click adds; Shift drags a slider finely.)
     on_pressed = function(sx, sy, x, y, button, modifiers, ...)
+      if pressable then t.press_x, t.press_y = x or -1, y or -1 end
       local event
       if SURFACE_POINTER[archetype] then event = { "pressed", sx, sy }
       else local a, b, w, h = travel(x, y) event = { "pressed", a, b, w, h, button or "left", modifiers or "" } end
@@ -315,6 +320,7 @@ function M.make(archetype, widget, spec, extra)
     end or nil,
     on_released = function(...)
       if not finger or finger.release() then send("released") end
+      if pressable then t.press_x, t.press_y = -1, -1 end
       also("on_released", ...)
     end,
     on_clicked = function(...)

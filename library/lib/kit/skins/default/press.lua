@@ -41,33 +41,37 @@ return function(S, theme, draw)
       if osd or on_toast then return morf.color("#ffffff") end
       return get(spec.ink) or p.window_fg
     end
-    local function ground()
+    -- A press pours out from where it went down (draw.press_pour) in place
+    -- of the ground's own pressed tone; a title button only changes tone.
+    local pouring = not theme.reduced and not titlebutton
+    local function ground_of(down)
       local p = P()
       local w = p.wash
       if filled then
         local c = fill()
-        if t.down then return c:mix(p.shade, 0.3) end
+        if down then return c:mix(p.shade, 0.3) end
         if t.hovered then return c:mix(p.accent_fg, 0.1) end
         return c
       end
-      if titlebutton then return fade(p.window_fg, t.down and 0.3 or (t.hovered and 0.15 or 0.1)) end
-      if on_toast then return morf.color("#ffffff"):alpha(t.down and 0.3 or (t.hovered and 0.2 or 0.1)) end
+      if titlebutton then return fade(p.window_fg, down and 0.3 or (t.hovered and 0.15 or 0.1)) end
+      if on_toast then return morf.color("#ffffff"):alpha(down and 0.3 or (t.hovered and 0.2 or 0.1)) end
       if osd then
-        if flat then return morf.color("#ffffff"):alpha(t.down and 0.25 or (t.hovered and 0.15 or 0)) end
-        local a = t.down and 0.9 or (t.hovered and 0.78 or 0.65)
+        if flat then return morf.color("#ffffff"):alpha(down and 0.25 or (t.hovered and 0.15 or 0)) end
+        local a = down and 0.9 or (t.hovered and 0.78 or 0.65)
         return morf.color("#000000"):alpha(a)
       end
       if flat then
-        if t.down then return fade(p.window_fg, w.active) end
+        if down then return fade(p.window_fg, w.active) end
         if t.checked then return fade(p.window_fg, w.checked) end
         if t.hovered then return fade(p.window_fg, w.hover) end
         return fade(p.window_fg, 0)
       end
-      if t.down then return fade(p.window_fg, w.checked + 0.06) end
+      if down then return fade(p.window_fg, w.checked + 0.06) end
       if t.checked then return fade(p.window_fg, w.checked) end
       if t.hovered then return fade(p.window_fg, w.raised_hover) end
       return fade(p.window_fg, w.button)
     end
+    local function ground() return ground_of(t.down and not pouring) end
     local function edge()
       local p = P()
       if raised then return 1 end
@@ -114,8 +118,7 @@ return function(S, theme, draw)
         indicator = ring(t, radius),
       }
     end
-    return {
-      background = ui.Rect { anchors = { fill = true }, radius = radius, color = ground,
+    local plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground,
         border_width = edge,
         border_color = function()
           local p = P()
@@ -124,7 +127,11 @@ return function(S, theme, draw)
         end,
         shadow_color = raised and function() return fade(P().shade, 0.45) end or nil,
         shadow_blur = raised and 2 or nil, shadow_offset_y = raised and function() return t.down and 0 or 1 end or nil,
-        behavior = { color = quick() } },
+        behavior = { color = quick() } }
+    return {
+      background = pouring and ui.Item { anchors = { fill = true }, plate,
+        draw.press_pour(t, radius, function() return ground_of(true) end, function() return ground_of(false) end) }
+        or plate,
       content = content,
       indicator = ring(t, radius),
     }

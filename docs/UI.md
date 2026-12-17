@@ -2025,7 +2025,9 @@ which lets go once it is out. A view stack's new page pours over the old
 one from the side it comes from. It shows through a mask of drops melted
 into one front with an accent rim, and the old page shows only past the
 front. The hover of a sidebar, a toggle group, a view switcher and an
-emoji grid runs from entry to entry like a menu's. A busy
+emoji grid runs from entry to entry like a menu's. A button's press pours
+out from where it went down until it fills the button, and fades as it is
+let go. A busy
 progress bar (`pulse`) runs a slug of liquid to and fro.
 It draws out as it sets off, gathers against the end, and trails a drop
 on a thread that runs back in as it stops.
@@ -2780,7 +2782,10 @@ local node = press.make("button", { label = "Apply", variant = "suggested", on_c
 a disabled press whole, caption, icon and ground together. A button's
 `use_underline` underlines the letter after an underscore (`mnemonic`
 splits a label into those runs), and its `child` (a `button_content`,
-say) stands in for its icon and label.
+say) stands in for its icon and label. A press's live state also holds
+`press_x` and `press_y`: where the press holding it down went down in
+it, or -1 for a key's press and once it is let go. The default skin pours
+a button's pressed tone out from there.
 
 #### Range (GtkRange)
 
