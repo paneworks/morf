@@ -21,7 +21,7 @@ local has = press.has
 
 local M = {}
 
-M.PAD = 12
+M.PAD = 14
 local serial = 0
 
 function M.get(v) if type(v) == "function" then return v() end return v end
@@ -32,7 +32,7 @@ function M.key(spec, what)
   return ("kit.composites.rows.%s.%s.%d"):format(what, tostring(spec.id or "anon"), serial)
 end
 
-function M.height_of(spec) return spec.height or ((spec.subtitle and spec.subtitle ~= "") and 64 or 52) end
+function M.height_of(spec) return spec.height or 54 end
 
 local function text_of(v) v = M.get(v) if v == nil then return "" end return tostring(v) end
 
@@ -113,8 +113,7 @@ function M.frame(spec, parts)
       anchors = { vertical_center = true }, top, under }
   end
   local H = spec.height or function()
-    local base = sub() ~= "" and 64 or 52
-    return math.max(base, column and (column.layout_height or 0) + 20 or 0)
+    return math.max(54, column and (column.layout_height or 0) + 16 or 0)
   end
   local children = { prefix }
   if column then children[#children + 1] = column end

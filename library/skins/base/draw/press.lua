@@ -189,21 +189,22 @@ return function(S, theme, draw)
   --- corners; unchecked, it drains back to the middle.
   local function check_button(t, spec)
     local radio = spec.group ~= nil
-    local S0 = 18
-    local R0 = radio and S0 / 2 or 5
+    local S0 = 20
+    local R0 = radio and S0 / 2 or 6
     local function on() return t.checked or (not radio and t.partial) end
     local flood = theme.reduced and { duration = 0 } or { duration = 260, easing = "out_cubic" }
     local box = ui.Item { x = 3, width = S0, height = S0,
-      y = function() return math.floor((((t.height and t.height > 0) and t.height or 24) - S0) / 2) end,
+      y = function() return math.floor((((t.height and t.height > 0) and t.height or 26) - S0) / 2) end,
       ui.Rect { anchors = { fill = true }, radius = R0,
         color = function()
           local p = P()
-          return (t.hovered and not on()) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
+          return (t.down and not on()) and fade(p.window_fg, 0.25) or fade(p.window_fg, 0)
         end,
         border_width = 2,
         border_color = function()
           local p = P()
-          return fade(p.strong and p.window_fg or fade(p.window_fg, 0.3), on() and 0 or 1)
+          if p.strong then return fade(p.window_fg, on() and 0 or 1) end
+          return fade(p.window_fg, (on() or t.down) and 0 or (t.hovered and 0.2 or 0.15))
         end,
         behavior = { color = quick(), border_color = flood } },
       ui.Sdf { anchors = { fill = true }, blend = 2,
@@ -221,11 +222,11 @@ return function(S, theme, draw)
     local mark
     local pop = theme.reduced and { duration = 0 } or draw.spring(520, 26)
     if radio then
-      mark = ui.Rect { anchors = { center_in = true }, width = 6, height = 6, radius = 3,
+      mark = ui.Rect { anchors = { center_in = true }, width = 8, height = 8, radius = 4,
         color = function() return P().accent_fg end,
         scale = function() return t.checked and 1 or 0 end, behavior = { scale = pop } }
     else
-      mark = draw.icon(function() return t.partial and "remove" or "check" end, 16, function() return P().accent_fg end,
+      mark = draw.icon(function() return t.partial and "remove" or "check" end, 14, function() return P().accent_fg end,
         { anchors = { center_in = true }, font_weight = 700,
           opacity = function() return on() and 1 or 0 end,
           scale = function() return on() and 1 or 0.4 end,
@@ -234,8 +235,8 @@ return function(S, theme, draw)
     ui.reparent(mark, box)
     local slots = { background = box, badge = ring(t, radio and 12 or 6) }
     if spec.label then
-      slots.content = ui.Row { gap = 6, align = "center",
-        ui.Item { width = 24, height = 24 },
+      slots.content = ui.Row { gap = 4, align = "center",
+        ui.Item { width = 26, height = 26 },
         draw.text { text = spec.label, elide = "right" } }
     end
     return slots

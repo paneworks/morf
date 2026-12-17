@@ -23,12 +23,13 @@ end
 
 return function(spec)
   spec = spec or {}
-  local W, H = spec.width or 360, spec.height or 56
+  local W, H = spec.width or 360, spec.height or 54
   local password = spec.widget == "password_entry"
   local prefixes, suffixes = list_of(spec.prefix), list_of(spec.suffix)
   local lead = #prefixes > 0 and (spec.prefix_width or 28) + 8 or 0
+  local pencil = require("lib.kit.tokens").extra("entry_pencil") ~= false
   local tail = (#suffixes > 0 and (spec.suffix_width or 34) + 6 or 0) + (spec.show_apply_button and 40 or 0)
-    + (password and 0 or 24)
+    + (pencil and 24 or 0)
   local field, input, t, ctl = text_field.make("entry_row", {
     id = spec.id and (spec.id .. "-entry") or nil, width = W, height = H, label = spec.title,
     inset = { 12 + lead, 24, (password and 44 or 12) + tail, 6 }, echo = password and "password" or nil,
@@ -45,15 +46,14 @@ return function(spec)
   local node = widgets.box { id = spec.id, width = W, height = H, field }
   local ends = ui.Row { gap = 6, align = "center",
     anchors = { right = true, right_margin = password and 44 or 10, vertical_center = true } }
-  for _, n in ipairs(suffixes) do ui.reparent(n, ends) end
   local handle = { node = node, input = input, t = t }
   function handle.can_apply() return t.can_apply == true end
   function handle.apply() ctl.send("apply") end
   function handle.text() return t.text end
   function handle.length() return t.length end
   function handle.set_text(s) input.text = s ctl.configure("text", s) end
-  if not password and require("lib.kit.tokens").extra("entry_pencil") ~= false then
-    ui.reparent(widgets.image { icon = "edit", pixel_size = 16, color = require("lib.kit.tokens").color("window_fg"),
+  if pencil then
+    ui.reparent(widgets.image { icon = "edit", pixel_size = 18, color = require("lib.kit.tokens").color("window_fg"),
       visible = function() return not t.focused and not handle.can_apply() end }, ends)
   end
   if spec.show_apply_button then
@@ -62,6 +62,7 @@ return function(spec)
       visible = function() return handle.can_apply() end,
       on_clicked = function() handle.apply() end }, ends)
   end
+  for _, n in ipairs(suffixes) do ui.reparent(n, ends) end
   ui.reparent(ends, node)
   if #prefixes > 0 then
     local starts = ui.Row { gap = 6, align = "center", x = 12, anchors = { vertical_center = true } }
