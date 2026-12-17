@@ -10,7 +10,7 @@
 --       credits = { { title = "Developers", names = { "Ada", "Linus" } }, { title = "Design", names = { "Grace" } } },
 --       copyright = "© 2026 The Morf authors", license = "MIT",
 --       legal = "Permission is hereby granted, ...",
---       on_link = function(url) end,
+--       on_link = function(url) end,              -- or on_activate_link(url): true when handled
 --     }
 --     about.open() about.close() about.show("credits") about.page()
 --     about.add_link("Donate", "https://morf.dev/donate") about.add_credit_section("Sponsors", { "Ada" })
@@ -23,7 +23,8 @@
 -- "Troubleshooting" page), `documenters`, `translator_credits`,
 -- `license_type`, `acknowledgements` and `legal_sections` (`{ title,
 -- copyright, license_type, license }`). Sections added after it first
--- opens are not shown.
+-- opens are not shown. A link opens through lib.kit.uri_launcher unless
+-- `on_activate_link(url)` returns true or `on_link(url)` takes it.
 --
 -- The first page shows the icon, the name, the developer, the version on
 -- an accent pill and the comments, over a boxed list of the links and one
@@ -172,7 +173,9 @@ local function make(given)
           suffix = widgets.image { icon = link.icon or "open_in_new", pixel_size = 16 },
           on_activated = function()
             if link.on_clicked then link.on_clicked(link) end
-            if spec.on_link then spec.on_link(link.url, link) end
+            if spec.on_activate_link and spec.on_activate_link(link.url, link) == true then return end
+            if spec.on_link then return spec.on_link(link.url, link) end
+            require("lib.kit.uri_launcher").launch(link.url)
           end }
       end
       items[#items + 1] = space(24)
