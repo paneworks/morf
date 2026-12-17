@@ -34,16 +34,18 @@ return function(S, theme, draw)
 
   --- An invisible track that follows the current entry's box, given
   --- through `fit(x, y, w, h)` (the box a look wants in it: a disc, an
-  --- inset plate). `on_move(duration)` hears each journey.
+  --- inset plate): it travels to a newly chosen entry and is put where the
+  --- same entry's box moves to. `on_move(duration)` hears each journey.
   local function glide(t, fit, on_move)
     local track = ui.Item { visible = function() return t.current > 0 end }
-    local last, running
+    local last, chosen, running, journey
     morf.effect(key("glide"), function()
       local x, y, w, h = t.current_x, t.current_y, t.current_width, t.current_height
       if t.current < 1 or w <= 0 or h <= 0 then return end
       local box = { fit(x, y, w, h) }
       local body = bodies[track]
-      if not last or theme.reduced or t.following then
+      if last and box[1] == last[1] and box[2] == last[2] and box[3] == last[3] and box[4] == last[4] then return end
+      if not last or theme.reduced or t.following or (t.current == chosen and not journey) then
         if running then running:stop() running = nil end
         if body then body.place(box) else track.x, track.y, track.width, track.height = box[1], box[2], box[3], box[4] end
       elseif box[1] ~= last[1] or box[2] ~= last[2] or box[3] ~= last[3] or box[4] ~= last[4] then
@@ -57,8 +59,10 @@ return function(S, theme, draw)
           running = draw.travel(track, from, box, duration)
         end
         if on_move and duration then on_move(duration) end
+        if journey then journey:cancel() end
+        journey = morf.time.timer(math.max(1, duration or 0), function() journey = nil end, false)
       end
-      last = box
+      last, chosen = box, t.current
     end, { owner = track })
     return track
   end
