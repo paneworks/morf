@@ -345,6 +345,7 @@ function M.make(widget, spec)
   -- carousel's, 0 the first entry) the box between two entries it is
   -- between, followed as it moves.
   morf.effect("kit.selection.current." .. ctl.id, function()
+    local _ = t.built
     local p = spec.position and spec.position()
     local i, f = t.current, 0
     if p then i, f = math.floor(p) + 1, p - math.floor(p) end
