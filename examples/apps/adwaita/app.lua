@@ -1,24 +1,21 @@
--- Adwaita: a gallery of the widget kit's libadwaita widgets drawn by the
--- adwaita kit (lib.kit.skins.adwaita), page for page after libadwaita's
--- own demo (adwaita-1-demo) -- the proof of ADWAITA_PLAN.md §13.
+-- Adwaita: a gallery of the widget kit's libadwaita widgets, page for page
+-- after libadwaita's own demo (adwaita-1-demo), drawn by the appearance's
+-- skin (lib.kit.live).
 --
 --     morf app examples/apps/adwaita/app.lua
---     MORF_KIT_VARIANT=dark morf app examples/apps/adwaita/app.lua
+--     MORF_SKIN=adwaita MORF_KIT_VARIANT=dark morf app examples/apps/adwaita/app.lua
 --
 -- A sidebar of pages beside the page, each with its own flat header: the
 -- sidebar's holds the title and the style menu, the page's its name and
 -- the window controls. Narrow, the sidebar is a drawer the page header's
--- button opens. The style menu picks light, dark or high contrast, and the
--- kit follows the desktop's preference otherwise.
+-- button opens. The style menu picks light, dark or high contrast, and
+-- previews each installed skin in this window only.
 local morf = require("morf")
 local ui = require("morf.ui")
 local app = require("lib.kit.app")
-if type(package.loaded.kit) ~= "table" then
-  local variant = morf.env("MORF_KIT_VARIANT")
-  if variant == false or variant == "" then variant = nil end
-  package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = variant }
-end
 app.kit()
+local appearance = require("lib.kit.appearance")
+local packages = require("lib.kit.skin_package")
 local style = require("lib.kit.style")
 local composites = require("lib.kit.composites")
 local widgets = require("lib.kit.widgets")
@@ -68,6 +65,13 @@ app.application {
     local items = {}
     for _, s in ipairs(SCHEMES) do
       items[#items + 1] = { label = s[1], on_clicked = function() style.set_color_scheme(s[2]) end }
+    end
+    for _, p in ipairs(packages.list()) do
+      if not p.problem then
+        items[#items + 1] = { label = p.name .. " (this window)", group = "gallery-skin",
+          checked = function() return appearance.get("skin") == p.id end,
+          on_toggled = function(on) if on then appearance.override { skin = p.id } end end }
+      end
     end
     local scheme = composites.menu_button { id = "gallery-style", icon = "contrast", variant = "flat", width = 34,
       accessible_name = "Style", items = items }

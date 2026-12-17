@@ -1923,7 +1923,7 @@ configuration writes:
 
 ```lua
 local app = require("lib.kit.app")
-local kit = app.kit()          -- the configuration's `kit` module, else the default look
+local kit = app.kit()          -- the configuration's `kit` module, else the appearance's skin, followed live
 app.application {
   title = "Settings", app_id = "dev.morf.Settings", width = 980, height = 660,
   minimum_width = 340, minimum_height = 480,

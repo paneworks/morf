@@ -10,7 +10,7 @@ local test = morf.test
 local WINDOW = "toplevel:Adwaita Gallery"
 
 local function load()
-  test.load("../app.lua", { size = { 1280, 900 } })
+  test.load("../app.lua", { size = { 1280, 900 }, env = { MORF_SKIN = "adwaita" } })
   test.settle(1200)
 end
 

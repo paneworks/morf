@@ -12,7 +12,7 @@ local M = {}
 function M.is_app() return morf.env("MORF_APP") == "1" end
 
 --- The application's kit: the configuration's own `kit` module, else the
---- default look made with `options`, installed as `require("kit")`.
+--- appearance's skin made with `options` and followed (lib.kit.live).
 function M.kit(options)
   local loaded = package.loaded.kit
   if type(loaded) == "table" then return loaded end
@@ -25,9 +25,7 @@ function M.kit(options)
     local asked = morf.env("MORF_KIT_VARIANT")
     if asked and asked ~= "" then options.variant = asked end
   end
-  local kit = require("lib.kit.skins.default").make(options)
-  package.loaded.kit = kit
-  return kit
+  return require("lib.kit.live").start(options)
 end
 
 local initialized = false
