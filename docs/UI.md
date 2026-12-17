@@ -1934,7 +1934,8 @@ and whose controls minimize, maximize and close it. The Shell widgets
 `overlay_split_view`, ...) arrange the header bar, sidebar, content,
 inspector, bottom bar, banner and toasts and adapt at their
 `breakpoints`: under the first the sidebar becomes a drawer (F9 or Ctrl+B
-opens it, Escape or a press outside shuts it), under the last the
+opens it, Escape or a press outside shuts it; its leading edge bows as
+it slides, a distance-field mask flattening as it lands), under the last the
 inspector hides; F6 walks the regions, which are landmarks to a screen
 reader. A breakpoint is a width or a condition in libadwaita's syntax
 (`"max-width: 500sp"`, `"min-aspect-ratio: 4/3"`, joined by `and` and

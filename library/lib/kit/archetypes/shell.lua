@@ -16,7 +16,8 @@
 -- Wide, the sidebar stands beside the content and the inspector beside it
 -- on the other side; under the first breakpoint the sidebar becomes a
 -- drawer over the content with a scrim (Escape or a press outside shuts
--- it) and the bottom bar takes its place; under the last the inspector
+-- it; its leading edge bows as it slides) and the bottom bar takes its
+-- place; under the last the inspector
 -- hides. A navigation split view collapses into two pages instead -- the
 -- sidebar, then the content over it (`app.show_content()`; Escape,
 -- Alt+Left or a swipe back) -- and an overlay split view's drawer may stand
@@ -290,13 +291,55 @@ function M.make(widget, spec)
     pcall(morf.animation.play, { { node = node, property = "translate_x", from = offset, to = 0,
       duration = motion.duration + 160, easing = easing } })
   end
+  -- A drawer's leading edge as it slides: a distance-field mask whose
+  -- middle runs ahead of its corners, flattening as it lands and bowing
+  -- again as it leaves.
+  local lips = 0
+  local function lip(node, opening)
+    local ok, kit = pcall(require, "kit")
+    if ok and type(kit) == "table" and kit.theme and kit.theme.reduced then return end
+    local w, h = sidebar_w(), body_h()
+    if w <= 0 or h <= 0 then return end
+    local c = math.max(16, math.min(36, w * 0.14))
+    local lead_left = at_end ~= (root.effective_direction == "rtl")
+    local mask = ui.Sdf { fill_color = "#ffffff", blend = c * 0.8 }
+    local box = ui.SdfShape { shape = "box", y = -40, height = h + 80 }
+    local lens = ui.SdfShape { shape = "ellipse", operation = "smooth_union", y = h * 0.06, height = h * 0.88 }
+    ui.reparent(box, mask)
+    ui.reparent(lens, mask)
+    local from, to = opening and c or 0, opening and 0 or c
+    local d, easing = motion.duration + 160, opening and "in_out_cubic" or "out_cubic"
+    local steps = {}
+    local function go(shape, property, a, b)
+      shape[property] = a
+      steps[#steps + 1] = { node = shape, property = property, from = a, to = b, duration = d, easing = easing }
+    end
+    if lead_left then
+      go(box, "x", from, to)
+      go(lens, "x", 0, 0)
+    else
+      box.x = -40
+      go(lens, "x", w - 2 * from, w - 2 * to)
+    end
+    go(box, "width", w + 40 - from, w + 40 - to)
+    go(lens, "width", 2 * from, 2 * to)
+    lips = lips + 1
+    local mine = lips
+    node.mask, node.mask_invert = mask, false
+    pcall(morf.animation.play, { { parallel = steps }, on_finished = function()
+      if lips == mine then node.mask = nil end
+    end })
+  end
   -- (From the start edge, so a window resized right to left, where the
   -- regions' x follows the width, slides nothing.)
   morf.effect("kit.shell.slide." .. ctl.id, function()
     local sx, mx = side_rel(), main_rel()
     local dir = root.effective_direction == "rtl" and -1 or 1
     if armed and last_main and not held then
-      if side then slide(side, (last_side - sx) * dir, SPRINGY) end
+      if side then
+        slide(side, (last_side - sx) * dir, SPRINGY)
+        if t.collapsed and not pages and last_side ~= sx then lip(side, t.sidebar_open) end
+      end
       slide(main, (last_main - mx) * dir, motion.easing)
     end
     last_side, last_main = sx, mx
