@@ -99,7 +99,7 @@ return function(S, theme, draw)
       local glyph = titlebutton and 16 or math.max(16, math.min(24, math.floor(height(t) * 0.5)))
       content = draw.icon(spec.icon, glyph, ink, { anchors = { center_in = true } })
     else
-      local side = has(spec, "pill") and 32 or 10
+      local side = has(spec, "pill") and 32 or (on_toast and 17 or 10)
       content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = side,
         right = side,
         before = spec.icon and { draw.icon(spec.icon, 16, ink) } or {},

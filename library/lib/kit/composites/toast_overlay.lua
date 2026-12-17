@@ -54,12 +54,12 @@ function M.make(spec)
     local key = toast.key
     local white = "#ffffff"
     local button = toast.button_label and widgets.button { id = sid("button", key), variant = "toast",
-      label = toast.button_label, height = 32,
+      label = toast.button_label, height = 34,
       on_clicked = function() q.send("button", key) end } or nil
     local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular osd",
-      width = 28, height = 28, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
+      width = 32, height = 32, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
     -- As wide as its words and buttons, up to the overlay's width.
-    local function tail() return 8 + 28 + (button and ((button.layout_width or 0) + 4) or 0) end
+    local function tail() return 6 + 32 + (button and ((button.layout_width or 0) + 8) or 0) end
     local function room() return math.max(1, W - 18 - 12 - tail()) end
     local text = not toast.use_markup and tostring(toast.title or "") or nil
     local markup = toast.use_markup and tostring(toast.title or "") or nil
@@ -79,7 +79,7 @@ function M.make(spec)
       on_exited = function() q.send("hover", false) end,
       ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title,
         measure },
-      ui.Row { anchors = { right = true, right_margin = 8, vertical_center = true }, gap = 4, align = "center",
+      ui.Row { anchors = { right = true, right_margin = 6, vertical_center = true }, gap = 8, align = "center",
         button, close } }
     title.anchors = { vertical_center = true }
     return area, width
