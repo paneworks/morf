@@ -68,7 +68,7 @@ local function demo_dialog(id, title, W, H, build)
   return function()
     if not dialog then
       local HEAD = 47
-      local body, header = build(W, H - HEAD, close)
+      local body, header, extra = build(W, H - HEAD, close)
       local root
       if header == false then
         root = ui.Item { width = W, height = H, body }
@@ -81,7 +81,9 @@ local function demo_dialog(id, title, W, H, build)
         root = ui.Item { width = W, height = H, widgets.header_bar(spec),
           ui.Item { y = HEAD, width = W, height = H - HEAD, clip = true, body } }
       end
-      dialog = widgets.dialog { id = id, root = window_root, title = title, width = W, height = H, content = root }
+      local spec = { id = id, root = window_root, title = title, width = W, height = H, content = root }
+      for k, v in pairs(extra or {}) do spec[k] = v end
+      dialog = widgets.dialog(spec)
     end
     dialog.open()
   end
@@ -647,11 +649,27 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
   local dialog = widgets.dialog { id = "gallery-dialog", root = window_root, title = "Dialog", width = 360,
     body = "A dialog floats over the window, or rises from the bottom as a sheet when the window is narrow.",
     buttons = { { label = "Close" } } }
+  local named = morf.signal("gallery.renamed", "Untitled Document")
+  local rename = demo_dialog("gallery-rename", "Rename", 360, 200, function(W, H, close)
+    local entry, field = widgets.entry { id = "gallery-rename-entry", x = 12, y = 12, width = W - 24, height = 36,
+      text = named:get(), activates_default = true }
+    local function apply() if field.text ~= "" then named:set(field.text) end close() end
+    local body = ui.Item { width = W, height = H, entry,
+      ui.Item { y = H - 70, width = W, height = 46,
+        (widgets.button { id = "gallery-rename-apply", label = "_Rename", use_underline = true, variant = "suggested pill",
+          width = W - 24, x = 12, height = 44, on_clicked = apply }) } }
+    return body, nil, { focus_widget = field, default_widget = apply }
+  end)
   local _, prefs = composites.preferences_dialog { id = "gallery-preferences", root = window_root,
     title = "Preferences", search_enabled = true, pages = {
-      { name = "General", icon = "tune", groups = { { title = "Look", rows = {
+      { name = "General", icon = "tune", description = "How the gallery looks and what it shows.",
+        description_centered = true, groups = { { title = "Look", rows = {
         { kind = "switch_row", title = "Dark style" }, { kind = "combo_row", title = "Accent",
-          items = { "Blue", "Teal", "Pink" }, selected = 1 } } } } },
+          items = { "Blue", "Teal", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "Slate" }, selected = 1,
+          enable_search = true, search_match_mode = "prefix" } } },
+        { title = "About", rows = { { kind = "action_row", title = "Version", subtitle = "morf 0.6.6",
+          subtitle_selectable = true }, { kind = "action_row", title = "gallery@morf.dev", subtitle = "Contact",
+          title_selectable = true } } } } },
       { name = "Sound", icon = "volume_up", groups = { { title = "Output", rows = {
         { kind = "action_row", title = "Speakers" } } } } } } }
   local _, keys = composites.shortcuts_dialog { id = "gallery-shortcuts", root = window_root,
@@ -662,6 +680,9 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
         { keys = "Ctrl+W", description = "Close tab" } } } } }
   return { ui.Column { gap = 12, align = "center", width = w,
     run("gallery-open-dialog", "Dialog", function() dialog.open() end),
+    run("gallery-open-rename", "Rename Dialog", rename),
+    (widgets.label { id = "gallery-renamed", text = function() return named:get() end, variant = "dim",
+      horizontal_alignment = "center", width = w }),
     run("gallery-open-preferences", "Preferences Dialog", function() prefs.open() end),
     run("gallery-open-shortcuts", "Shortcuts Dialog", function() keys.open() end) } }
 end)
