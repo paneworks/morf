@@ -1991,6 +1991,9 @@ values as its tokens:
 - the type scale from an 11 pt body;
 - control, header bar and row heights of 34, 47 and 50 px.
 
+Both draw in Adwaita Sans. The Nix package and the development shell put
+it on `MORF_FONT_PATH`, so it is there on machines that lack it.
+
 Its `blend = "srgb"`, which `lib.kit.app` windows take, mixes those inks
 as GTK does. `morf check --kit library/lib/kit/skins/adwaita/check.lua`
 checks it, and `examples/apps/adwaita` is a gallery after the Adwaita

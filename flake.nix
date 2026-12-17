@@ -172,7 +172,8 @@
             $out/bin/morf types $out/share/morf/library/types
             wrapProgram $out/bin/morf \
               --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath runtimeLibs} \
-              --suffix XDG_DATA_DIRS : $out/share
+              --suffix XDG_DATA_DIRS : $out/share \
+              --suffix MORF_FONT_PATH : ${pkgs.adwaita-fonts}/share/fonts
           '';
           doInstallCheck = true;
           installCheckPhase = ''
@@ -267,6 +268,8 @@
           MUSL_CLANG = pkgs.musl.dev;
 
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath guiLibs;
+          # The default kit's face, Adwaita Sans, wherever the machine lacks it.
+          MORF_FONT_PATH = "${pkgs.adwaita-fonts}/share/fonts";
           WGPU_VALIDATION = "0";
           WGPU_DEBUG = "0";
         };
