@@ -46,6 +46,19 @@ local DEFAULTS = {
 }
 -- Those on the dark on-screen-display ground, written in white.
 local OSD = { tooltip = true, toast = true }
+-- Those that come out of the press that opened them (`spec.pour`).
+local POURS = { dialog = true, alert_dialog = true, about_dialog = true, preferences_dialog = true,
+  shortcuts_dialog = true }
+
+--- The press a popup opens from (`anchor`, or one pressed in the last
+--- moment) and its box from the top left of `root`; nil when there is none.
+local function source_of(anchor, root)
+  local press = require("lib.kit.archetypes.press").last
+  local node = anchor
+  if not node and press and morf.time.now_ms() - press.at < 400 then node = press.node end
+  local rect = node and require("lib.kit.app").rect_in(node, root)
+  if rect then return node, rect end
+end
 
 local function merged(widget, spec)
   local out = {}
@@ -196,6 +209,12 @@ function M.make(widget, spec)
   spec = merged(widget, spec)
   local handle = {}
   local root, t, ctl
+  -- Where the theme pours a dialog from: set as it opens.
+  local source = morf.signal("kit.popup.source." .. tostring(handle), false)
+  local opener
+  if POURS[widget] and spec.root then
+    spec.pour = { source = function() return source:get() end, opener = function() return opener end }
+  end
   -- Whether it is showing: what the theme's open pose is claimed by.
   local shown = morf.signal("kit.popup.shown." .. tostring(handle), false)
   -- "shut", "open", or "leaving": closed, but still in the layer while
@@ -241,6 +260,7 @@ function M.make(widget, spec)
   local function build()
     if root then return end
     local content = build_content(widget, spec, close)
+    if spec.pour then spec.pour.content = content end
     local pad = spec.padding or 0
     local base_w = spec.width or function() return (content.layout_width or 0) + 2 * pad end
     local props = {
@@ -343,6 +363,11 @@ function M.make(widget, spec)
     phase = "open"
     -- (Live before it says it opened: what opens it may focus inside.)
     root.enabled = true
+    if spec.pour then
+      local node, rect = source_of(anchor, spec.root)
+      opener = node
+      source:set(rect or false)
+    end
     ctl.send("open")
     shown:set(true)
     -- (Taken back while leaving: out of the layer as a ghost and in again

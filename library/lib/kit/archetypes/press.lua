@@ -17,6 +17,10 @@ local control = require("lib.kit.control")
 
 local M = {}
 
+--- The press last activated, as `{ node, at }` (`morf.time.now_ms`): what a
+--- dialog it opens comes out of.
+M.last = nil
+
 -- What each widget sets unless its spec says otherwise.
 local DEFAULTS = {
   toggle_button = { checkable = true },
@@ -90,7 +94,16 @@ function M.make(widget, spec)
   end
   -- A group's name without `exclusive` still makes radio buttons one group.
   if merged.group == nil and merged.exclusive then merged.group = "default" end
-  return (control.make("Press", widget, merged))
+  local node
+  local clicked = merged.on_clicked
+  if clicked then
+    merged.on_clicked = function(...)
+      M.last = { node = node, at = morf.time.now_ms() }
+      return clicked(...)
+    end
+  end
+  node = control.make("Press", widget, merged)
+  return node
 end
 
 -- ---------------------------------------------------------------- caption --

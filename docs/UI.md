@@ -1941,7 +1941,9 @@ reader. A breakpoint is a width or a condition in libadwaita's syntax
 `or`); the last that matches applies. `app.window { breakpoints = { {
 condition = "max-width: 600px", set = { { node, "visible", false } } } } }`
 applies setters on the window's size and reverts them when it no longer
-matches; `widgets.breakpoint_bin`, `clamp`, `multi_layout_view`,
+matches. `app.rect_in(node, root)` is where `node` is drawn, as `{ x, y,
+width, height }` from the top left of `root`, both in one of the kit's
+windows (nil until they are laid out). `widgets.breakpoint_bin`, `clamp`, `multi_layout_view`,
 `wrap_box` and `clamp_scrollable` do the same on a container
 (`lib.kit.archetypes.adaptive`). `app.is_app()` says whether `morf app`
 is running it. `app.init(options)` installs the kit as `app.kit` does
@@ -2006,7 +2008,11 @@ of three boxes: the moving body, and a cup at each end. The body pulls out
 of the place it leaves like a drop, thins as it stretches, and pools into
 the place it lands; at rest it is a plain box. A toast rises out of the
 window's bottom edge the same way: its pill and a strip under the edge
-are one field, and their seam lets go once the toast is up.
+are one field, and their seam lets go once the toast is up. A dialog
+pours out of the button that opened it: its ground travels from the
+button's box to its own as one field with a mouth left on the button, the
+content shows once it has landed, and closed it drains back the way it
+came. Opened with no press (a shortcut), it swells from its middle.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without

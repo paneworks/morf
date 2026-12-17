@@ -79,6 +79,20 @@ local EDGES = {
 --- "srgb" for lib.kit.skins.adwaita). The content is laid out at the
 --- window's size as the compositor configures it (`win.width`,
 --- `win.height`). Returns the window.
+-- The kit's windows, for finding where a node is drawn.
+local windows = setmetatable({}, { __mode = "v" })
+
+--- Where `node` is drawn as `{ x, y, width, height }` from the top left
+--- of `root`, both in one of the kit's windows; nil while either is not
+--- laid out in one.
+function M.rect_in(node, root)
+  for _, win in pairs(windows) do
+    local ok, a = pcall(win.item_rect, win, node)
+    local ok_root, b = pcall(win.item_rect, win, root)
+    if ok and ok_root then return { a.x - b.x, a.y - b.y, a.width, a.height } end
+  end
+end
+
 function M.window(spec)
   local holder = ui.Item {}
   local win
@@ -90,6 +104,7 @@ function M.window(spec)
     blend = spec.blend or (type(package.loaded.kit) == "table" and package.loaded.kit.blend) or nil,
     on_closed = function() if spec.on_closed then spec.on_closed() end end,
   }
+  windows[#windows + 1] = win
   holder.width = function() return win.width end
   holder.height = function() return win.height end
   local content = spec.build and spec.build(win)

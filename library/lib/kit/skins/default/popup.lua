@@ -82,7 +82,9 @@ return function(S, theme, draw)
     local rise = how == "drip" and (theme.reduced and { duration = 0 } or ui.spring { stiffness = 260, damping = 21 }) or glide
     -- (Its size as the spec gives it: a pose that read the node's own
     -- layout would chase itself.)
-    local rest = pose(widget, spec.placement, known(spec.width, 280), known(spec.height, 280))
+    -- (A dialog that pours stays put: its ground moves, not its node.)
+    local rest = spec.pour and { ox = 0.5, oy = 0.5, tx = 0, ty = 0, s = 1, sx = 1, op = 1 }
+      or pose(widget, spec.placement, known(spec.width, 280), known(spec.height, 280))
     local function now() return rest end
     local function shut(key, rest) return function() if state.open() then return rest end return now()[key] end end
     local beak = (widget == "popover" or widget == "popover_menu") and spec.has_arrow ~= false
@@ -212,12 +214,108 @@ return function(S, theme, draw)
       color = function() local p = P() return p.tooltip_bg or (p.strong and p.window_fg or shade(0.82)) end } }
   end
 
+  local SEAM_POUR, OPEN_POUR, SHUT_POUR = 30, 440, 200
+  --- A dialog's ground poured out of the press that opened it (`spec.pour`):
+  --- one field of its body, which travels from that press's box to its own
+  --- as a liquid does, and a mouth left on the press, melted to it by a
+  --- seam that thins away as it lands; its content shows once it has, and
+  --- shut, it drains back the way it came. With no press it swells from its
+  --- middle; as a sheet it rises from below. `plain` is the ground at rest.
+  local function poured(t, spec, radius, plain)
+    local pour, content = spec.pour, spec.pour.content
+    local body = ui.Item {}
+    local mouth = ui.SdfShape { shape = "box", operation = "smooth_union", radius = R.medium, opacity = 0 }
+    local field = ui.Sdf(shadow({ visible = false, blend = 0, fill_color = function() return P().dialog_bg end,
+      ui.SdfShape { shape = "box", track = body, radius = radius }, mouth }, 2))
+    local holder = ui.Item { anchors = { fill = true }, plain, field, body }
+    plain.opacity, content.opacity = 0, 0
+    local running, moving, token, was = nil, nil, 0, false
+    local function stop()
+      if running then running:stop() running = nil end
+      if moving then moving:stop() moving = nil end
+    end
+    -- Where it comes from, in its own space, and the press it leaves.
+    local function origin(b)
+      if t.presented == "bottom_sheet" then return { 0, b[4] + 40, b[3], b[4] } end
+      local node = pour.source() and pour.opener()
+      local src = node and require("lib.kit.app").rect_in(node, holder)
+      if src then return src, node end
+      return { b[3] * 0.35, b[4] * 0.35, b[3] * 0.3, b[4] * 0.3 }
+    end
+    -- The field only as big as the way between the two boxes.
+    local function cover(a, b)
+      local pad = SEAM_POUR + 24
+      local x0, y0 = math.min(a[1], b[1]) - pad, math.min(a[2], b[2]) - pad
+      field.x, field.y = x0, y0
+      field.width = math.max(a[1] + a[3], b[1] + b[3]) + pad - x0
+      field.height = math.max(a[2] + a[4], b[2] + b[4]) + pad - y0
+    end
+    local function play(a, b, node, duration, steps)
+      stop()
+      cover(a, b)
+      body.x, body.y, body.width, body.height = a[1], a[2], a[3], a[4]
+      mouth.track = node
+      field.visible, plain.opacity = true, 0
+      moving = draw.travel(body, a, b, duration)
+      running = morf.animation.play { { parallel = steps } }
+      token = token + 1
+      return token
+    end
+    local function open(b)
+      local a, node = origin(b)
+      mouth.opacity = node and 1 or 0
+      local d = OPEN_POUR
+      local mine = play(a, b, node, d, {
+        { node = field, property = "blend", duration = d, keyframes = {
+          { at = 0, value = SEAM_POUR }, { at = 0.45, value = SEAM_POUR }, { at = 1, value = 0 } } },
+        { node = mouth, property = "opacity", to = 0, delay = math.floor(d * 0.25), duration = math.floor(d * 0.35) },
+        { node = content, property = "opacity", to = 1, delay = math.floor(d * 0.7), duration = math.floor(d * 0.3),
+          easing = "out_quad" } })
+      morf.time.timer(d + 16, function()
+        if mine ~= token then return end
+        plain.opacity, field.visible, mouth.track = 1, false, nil
+      end, false)
+    end
+    local function shut(b)
+      local a, node = origin(b)
+      mouth.opacity = 0
+      local d = SHUT_POUR
+      play(b, a, node, d, {
+        { node = content, property = "opacity", to = 0, duration = math.floor(d * 0.3) },
+        { node = field, property = "blend", duration = d, keyframes = {
+          { at = 0, value = 0 }, { at = 0.5, value = SEAM_POUR }, { at = 1, value = SEAM_POUR } } },
+        { node = mouth, property = "opacity", to = node and 1 or 0, delay = math.floor(d * 0.5),
+          duration = math.floor(d * 0.4) },
+        { node = field, property = "opacity", to = 0, delay = math.floor(d * 0.55),
+          duration = math.floor(d * 0.45), easing = "in_quad" } })
+    end
+    local function size() return { 0, 0, holder.layout_width or 0, holder.layout_height or 0 } end
+    -- (Opening, a beat late: its content is laid out and wrapped by then.)
+    morf.effect("kit.default.dialog.pour." .. tostring(field), function()
+      local now = t.open == true
+      local b = size()
+      if now == was or b[3] <= 0 or b[4] <= 0 then return end
+      was = now
+      field.opacity = 1
+      if theme.reduced then
+        stop()
+        plain.opacity, content.opacity, field.visible = 1, now and 1 or 0, false
+      elseif now then
+        token = token + 1
+        local mine = token
+        morf.time.timer(32, function() if mine == token then open(size()) end end, false)
+      else shut(b) end
+    end, { owner = holder })
+    return holder
+  end
+
   -- Dialogs, on the dialog's ground; square at the foot as a bottom sheet.
-  local function dialog(t, _, radius)
+  local function dialog(t, spec, radius)
     radius = radius or R.window
     local foot = function() return t.presented == "bottom_sheet" and 0 or radius end
-    return { background = ground { corners = { radius, radius, foot, foot }, depth = 2,
-      color = function() return P().dialog_bg end } }
+    local plain = ground { corners = { radius, radius, foot, foot }, depth = 2,
+      color = function() return P().dialog_bg end }
+    return { background = spec.pour and poured(t, spec, radius, plain) or plain }
   end
   LOOK.dialog, LOOK.about_dialog = dialog, dialog
   function LOOK.alert_dialog(t, spec) return dialog(t, spec, ALERT) end

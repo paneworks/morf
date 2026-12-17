@@ -1,6 +1,7 @@
 -- lib.kit.archetypes.popup's motion, from a theme's `popup_motion`: the default kit's
--- menu, bottom sheet, toast and dialog coming in from the pose they rest in
--- while shut and going back to it as ghosts, sampled on the virtual clock --
+-- menu, bottom sheet and toast coming in from the pose they rest in while
+-- shut and going back to it as ghosts (a dialog resting in place while its
+-- ground pours in), sampled on the virtual clock --
 -- opened, closed, turned back mid-flight and taken back while leaving --
 -- with motion reduced, and a theme of the configuration's own whose targets
 -- follow a signal.
@@ -225,20 +226,20 @@ test.it("a toast rises from below its place, whole, and sinks back", function()
   test.near(sinking.op, 1, 1e-4, "a sinking toast faded")
 end)
 
-test.it("a dialog grows from its middle, modal while open and not as it leaves", function()
+test.it("a dialog rests in place while its ground pours in, modal while open and not as it leaves", function()
   load(DEFAULT)
   test.ipc("open", "dialog")
   test.eq(focused(), "dialog-button-1")
   samples("dialog", {
-    { 0, { s = 0.92, ty = 0, op = 0, ox = 0.5, oy = 0.5, box = { 252.8, 226.4, 294.4, 147.2 } } },
-    { 48, { s = 0.94371, op = 0.66948 } },
+    { 0, { s = 1, ty = 0, op = 1, ox = 0.5, oy = 0.5, box = { 240, 220, 320, 160 } } },
+    { 48, { s = 1, op = 1 } },
   })
   test.settle()
   expect("dialog", { s = 1, op = 1, box = { 240, 220, 320, 160 } }, "at rest")
   test.click(700, 580)
   test.eq(test.ipc("log"), "", "a press outside reached past a modal dialog")
   test.ipc("close", "dialog")
-  samples("dialog", { { 48, { s = 0.97629, op = 0.33052 } } })
+  samples("dialog", { { 48, { s = 1, op = 1 } } })
   test.click(700, 580)
   test.eq(test.ipc("log"), "dialog:closed,under")
   test.advance(200)
