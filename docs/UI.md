@@ -2950,13 +2950,15 @@ names a skin (`base` stays the root every chain ends in, and
 | `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards; SDF motion, ripples and springs | Roboto, IBM Plex Mono |
 
 Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
-way halo's CSS does). Each skin draws its own controls, popups and marks
+way halo's CSS does), and each blends translucent colours in sRGB
+(`blend = "srgb"`), as the browser halo is drawn in does. Each skin draws its own controls, popups and marks
 (`skins/<id>/draw/`) and moves them with its own verbs
 (`skins/<id>/motion.lua`, effects in `skins/<id>/fx.lua`):
 
 - **pixel** (halo's Pixel). Colours, edges and motion change in held steps
   (`"steps(n)"`). Under the pointer a button shows specks banding its
-  edges, a glow line along its top and a shimmer. A press sinks the label
+  edges, a glow line along its top and a faint spark, all following the
+  pointer, and a shimmer; its icon taps. A press sinks the whole button
   2 px and sweeps a checker scan from the press point, and five pixels fall
   from the bottom edge. A popup or a page forms through a rain of blocks
   from its top, inked at the drips, and leaves the same way in 12 steps. A
@@ -3129,7 +3131,9 @@ splits a label into those runs), and its `child` (a `button_content`,
 say) stands in for its icon and label. A press's live state also holds
 `press_x` and `press_y`: where the press holding it down went down in
 it, or -1 for a key's press and once it is let go. The default skin pours
-a button's pressed tone out from there.
+a button's pressed tone out from there. `pointer_x` and `pointer_y` are
+where the pointer is over it, -1 once it leaves; the pixel skin's specks
+follow them.
 
 #### Range (GtkRange)
 
