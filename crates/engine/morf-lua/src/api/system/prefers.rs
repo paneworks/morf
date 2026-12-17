@@ -1,7 +1,9 @@
 //! `morf.prefers`: what the person asked their desktop for.
 //!
-//! A state with five fields — `color_scheme`, `contrast`, `reduced_motion`,
-//! `accent_color` and `scale` — read from the settings portal over D-Bus and
+//! A state with seven fields — `color_scheme`, `contrast`, `reduced_motion`,
+//! `accent_color`, `document_font`, `monospace_font` (a font's name and
+//! size, "" while the desktop says none) and `scale` — read from the
+//! settings portal over D-Bus and
 //! kept current from its change signal, so a binding that reads one follows
 //! the desktop's setting. Without a portal the fields hold their defaults
 //! and a configuration reads them the same way. Reading the portal is
@@ -26,6 +28,8 @@ pub(crate) fn install_prefers_api<'gc>(
     seed.set_field(ctx, "color_scheme", "none");
     seed.set_field(ctx, "contrast", "none");
     seed.set_field(ctx, "reduced_motion", false);
+    seed.set_field(ctx, "document_font", "");
+    seed.set_field(ctx, "monospace_font", "");
     seed.set_field(ctx, "scale", screen.map_or(1, |screen| screen.scale) as i64);
     let metatable = state
         .borrow()
@@ -54,6 +58,8 @@ pub(crate) fn install_prefers_api<'gc>(
         contrast: id("contrast"),
         reduced_motion: id("reduced_motion"),
         accent_color: id("accent_color"),
+        document_font: id("document_font"),
+        monospace_font: id("monospace_font"),
         scale: id("scale"),
         portal,
         overridden: std::collections::HashSet::new(),

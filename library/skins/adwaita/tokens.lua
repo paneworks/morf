@@ -108,7 +108,11 @@ M.size = { small = px(82), smaller = px(91), normal = px(100), larger = px(118),
 M.type = {
   title_1 = face(181, 800), title_2 = face(136, 800), title_3 = face(136, 700), title_4 = face(118, 700),
   heading = face(100, 700), body = face(100, 400), caption_heading = face(82, 700), caption = face(82, 400),
-  monospace = face(100, 400, base.mono),
+  monospace = face(100, 400, function()
+    -- (The desktop's monospace face, as libadwaita's `.monospace`.)
+    local family = require("lib.kit.style").parse_font(require("lib.kit.style").monospace_font_name())
+    return family ~= "" and (family .. ", " .. base.mono) or base.mono
+  end),
   numeric = { size = px(100), weight = 400, family = base.font, features = { "tnum" } },
 }
 

@@ -129,6 +129,8 @@ pub(crate) struct Prefers {
     pub(crate) contrast: SignalId,
     pub(crate) reduced_motion: SignalId,
     pub(crate) accent_color: SignalId,
+    pub(crate) document_font: SignalId,
+    pub(crate) monospace_font: SignalId,
     pub(crate) scale: SignalId,
     /// The settings portal, followed without ever being waited on; `None`
     /// when there is no session bus to find one on.

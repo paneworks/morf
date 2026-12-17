@@ -11,6 +11,10 @@
 --     style.accent()                          -- "teal"
 --     style.accent_color()                    -- the accent's background colour
 --     style.standalone_accent()               -- the accent for text on the window
+--     style.document_font_name()              -- "Adwaita Sans 11" unless the desktop says
+--     style.monospace_font_name()             -- "Adwaita Mono 11" unless the desktop says
+--     style.parse_font("Fira Code Bold 12")   -- "Fira Code", 12, 700
+--     style.system_supports_accent_colors()
 --
 -- `color_schemes` and `accent_colors` list the names each takes.
 local native = require("morf.kit.native")
@@ -92,6 +96,38 @@ function M.rgba_to_standalone(color, dark) return native.rgba_to_standalone(colo
 
 --- The current accent for text, on the current style.
 function M.standalone_accent() return M.rgba_to_standalone(M.accent_color(), M.dark()) end
+
+--- Whether the desktop offers an accent colour at all.
+function M.system_supports_accent_colors() return prefers("accent_color") ~= nil end
+
+local function font_pref(field, fallback)
+  local name = prefers(field)
+  if type(name) == "string" and name ~= "" then return name end
+  return fallback
+end
+
+--- The desktop's document font, a Pango name with its size.
+function M.document_font_name() return font_pref("document_font", "Adwaita Sans 11") end
+
+--- The desktop's monospace font, a Pango name with its size.
+function M.monospace_font_name() return font_pref("monospace_font", "Adwaita Mono 11") end
+
+local WEIGHTS = { thin = 100, ultralight = 200, light = 300, book = 380, regular = 400, medium = 500,
+  semibold = 600, bold = 700, ultrabold = 800, heavy = 900 }
+--- A Pango font name's family, size in points and weight: "Fira Code Bold
+--- 12" is "Fira Code", 12, 700.
+function M.parse_font(name)
+  local words = {}
+  for word in tostring(name or ""):gmatch("%S+") do words[#words + 1] = word end
+  local size = tonumber(words[#words])
+  if size then words[#words] = nil end
+  local weight = 400
+  while #words > 1 and (WEIGHTS[words[#words]:lower()] or words[#words]:lower() == "italic") do
+    weight = WEIGHTS[words[#words]:lower()] or weight
+    words[#words] = nil
+  end
+  return table.concat(words, " "), size, weight
+end
 
 --- Whether animations play (AdwStyleManager's `get_enable_animations`).
 function M.enable_animations() return not appearance.reduced() end

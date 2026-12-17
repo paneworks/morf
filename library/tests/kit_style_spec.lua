@@ -26,6 +26,9 @@ local HOST = [[
   morf.ipc.standalone = function(name, dark) return hex(style.rgba_to_standalone(style.accent_color(name), dark)) end
   morf.ipc.bad = function() return pcall(style.set_color_scheme, "sepia") end
   morf.ipc.animations = function() return style.enable_animations() end
+  morf.ipc.fonts = function() return style.document_font_name(), style.monospace_font_name() end
+  morf.ipc.parse = function(name) return style.parse_font(name) end
+  morf.ipc.supports_accent = function() return style.system_supports_accent_colors() end
 ]]
 
 local function load() test.load { source = HOST, size = { 400, 200 } } test.settle(50) end
@@ -84,4 +87,18 @@ test.it("reports animations off when motion is reduced", function()
   test.eq(test.ipc("animations"), true)
   test.prefer("reduced_motion", true)
   test.eq(test.ipc("animations"), false)
+end)
+
+test.it("follows the desktop's document and monospace fonts and says whether it has an accent", function()
+  load()
+  local doc, mono = test.ipc("fonts")
+  test.eq(doc, "Adwaita Sans 11") test.eq(mono, "Adwaita Mono 11")
+  test.prefer("monospace_font", "Fira Code 12")
+  doc, mono = test.ipc("fonts")
+  test.eq(mono, "Fira Code 12", "the desktop's, live")
+  local family, size, weight = test.ipc("parse", "Fira Code Semibold 12")
+  test.eq(family, "Fira Code") test.eq(size, 12) test.eq(weight, 600)
+  test.falsy(test.ipc("supports_accent"))
+  test.prefer("accent_color", "#3584e4")
+  test.truthy(test.ipc("supports_accent"))
 end)

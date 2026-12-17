@@ -43,6 +43,8 @@ impl Runtime {
             "contrast" => prefers.contrast,
             "reduced_motion" => prefers.reduced_motion,
             "accent_color" => prefers.accent_color,
+            "document_font" => prefers.document_font,
+            "monospace_font" => prefers.monospace_font,
             _ => prefers.scale,
         };
         if name == "reduced_motion" {

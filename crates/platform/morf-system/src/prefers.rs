@@ -1,7 +1,8 @@
 //! What the person asked their desktop for, read from the settings portal.
 //!
-//! Five preferences — `color_scheme`, `contrast`, `reduced_motion`,
-//! `accent_color` and `scale` — of which the portal answers the first four
+//! Seven preferences — `color_scheme`, `contrast`, `reduced_motion`,
+//! `accent_color`, `document_font`, `monospace_font` and `scale` — of
+//! which the portal answers all but the last
 //! over D-Bus and keeps them current from its change signal. Nothing here
 //! blocks: the portal is asked only once it has an owner, and its answers are
 //! collected by [`Portal::poll`] as plain values for the shell to store.
@@ -19,11 +20,13 @@ const APPEARANCE: &str = "org.freedesktop.appearance";
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
 /// Every preference, by name.
-pub const PREFERENCES: [&str; 5] = [
+pub const PREFERENCES: [&str; 7] = [
     "color_scheme",
     "contrast",
     "reduced_motion",
     "accent_color",
+    "document_font",
+    "monospace_font",
     "scale",
 ];
 
@@ -106,16 +109,26 @@ pub fn preference_from_setting(
             DbusValue::Bool(enabled) => Some(("reduced_motion", IpcValue::Boolean(!enabled))),
             _ => None,
         },
+        (INTERFACE, "document-font-name") => match value {
+            DbusValue::String(name) => Some(("document_font", IpcValue::String(name))),
+            _ => None,
+        },
+        (INTERFACE, "monospace-font-name") => match value {
+            DbusValue::String(name) => Some(("monospace_font", IpcValue::String(name))),
+            _ => None,
+        },
         _ => None,
     }
 }
 
 /// The settings followed, by portal namespace and key.
-const SETTINGS_READ: [(&str, &str); 4] = [
+const SETTINGS_READ: [(&str, &str); 6] = [
     (APPEARANCE, "color-scheme"),
     (APPEARANCE, "contrast"),
     (APPEARANCE, "accent-color"),
     (INTERFACE, "enable-animations"),
+    (INTERFACE, "document-font-name"),
+    (INTERFACE, "monospace-font-name"),
 ];
 
 /// How long a reading may take before it is given up on. Generous, because
@@ -297,6 +310,22 @@ mod tests {
         );
         assert_eq!(
             preference_from_setting(INTERFACE, "font-name", DbusValue::Bool(false)),
+            None
+        );
+    }
+
+    #[test]
+    fn the_desktop_fonts_are_their_names() {
+        assert_eq!(
+            preference_from_setting(
+                INTERFACE,
+                "monospace-font-name",
+                typed(DbusValue::String("Adwaita Mono 11".into()))
+            ),
+            Some(("monospace_font", IpcValue::String("Adwaita Mono 11".into())))
+        );
+        assert_eq!(
+            preference_from_setting(INTERFACE, "document-font-name", DbusValue::Unsigned(3)),
             None
         );
     }
