@@ -167,28 +167,53 @@ return function(S, theme, draw)
 
   --- GtkCheckButton: a rounded square outlined while off, the accent with a
   --- white tick when checked, a dash when partial; in a `group`, a radio's
-  --- ring and dot. Its label after it.
+  --- ring and dot. Its label after it. The accent is one distance field,
+  --- the box cut by a disc: checked, the disc swells from the middle and
+  --- the box's edge clips it, so the colour floods in and fills the
+  --- corners; unchecked, it drains back to the middle.
   local function check_button(t, spec)
     local radio = spec.group ~= nil
     local S0 = 18
+    local R0 = radio and S0 / 2 or 5
     local function on() return t.checked or (not radio and t.partial) end
-    local box = ui.Rect { x = 3, width = S0, height = S0, radius = radio and S0 / 2 or 5,
+    local flood = theme.reduced and { duration = 0 } or { duration = 260, easing = "out_cubic" }
+    local box = ui.Item { x = 3, width = S0, height = S0,
       y = function() return math.floor((((t.height and t.height > 0) and t.height or 24) - S0) / 2) end,
-      color = function()
-        local p = P()
-        if on() then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-        return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
-      end,
-      border_width = function() return on() and 0 or 2 end,
-      border_color = function() local p = P() return p.strong and p.window_fg or fade(p.window_fg, 0.3) end,
-      behavior = { color = quick() } }
+      ui.Rect { anchors = { fill = true }, radius = R0,
+        color = function()
+          local p = P()
+          return (t.hovered and not on()) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
+        end,
+        border_width = 2,
+        border_color = function()
+          local p = P()
+          return fade(p.strong and p.window_fg or fade(p.window_fg, 0.3), on() and 0 or 1)
+        end,
+        behavior = { color = quick(), border_color = flood } },
+      ui.Sdf { anchors = { fill = true }, blend = 2,
+        opacity = function() return on() and 1 or 0 end,
+        behavior = { opacity = theme.reduced and { duration = 0 } or { duration = 260, easing = "in_quad" } },
+        fill_color = function()
+          local p = P()
+          return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
+        end,
+        ui.SdfShape { shape = "box", anchors = { fill = true }, radius = R0 },
+        ui.SdfShape { shape = "circle", operation = "smooth_intersect", anchors = { center_in = true },
+          width = function() return on() and S0 * 1.5 or 0 end,
+          height = function() return on() and S0 * 1.5 or 0 end,
+          behavior = { width = flood, height = flood } } } }
     local mark
+    local pop = theme.reduced and { duration = 0 } or draw.spring(520, 26)
     if radio then
       mark = ui.Rect { anchors = { center_in = true }, width = 6, height = 6, radius = 3,
-        color = function() return P().accent_fg end, visible = function() return t.checked end }
+        color = function() return P().accent_fg end,
+        scale = function() return t.checked and 1 or 0 end, behavior = { scale = pop } }
     else
       mark = draw.icon(function() return t.partial and "remove" or "check" end, 16, function() return P().accent_fg end,
-        { anchors = { center_in = true }, visible = function() return on() end, font_weight = 700 })
+        { anchors = { center_in = true }, font_weight = 700,
+          opacity = function() return on() and 1 or 0 end,
+          scale = function() return on() and 1 or 0.4 end,
+          behavior = { opacity = quick(), scale = pop } })
     end
     ui.reparent(mark, box)
     local slots = { background = box, badge = ring(t, radio and 12 or 6) }
