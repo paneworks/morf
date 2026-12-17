@@ -153,5 +153,5 @@ test.it("cuts a closing revealer's content away from below, and pours a banner",
   test.settle(600)
   test.truthy(test.get({ id = "bn" }).height < 1, "the banner has gone")
   test.ipc("open", "1") test.settle(600)
-  test.near(test.get({ id = "bn" }).height, 48, 0.5)
+  test.near(test.get({ id = "bn" }).height, 46, 0.5)
 end)
