@@ -106,18 +106,29 @@ return function(_, theme, draw)
       stop()
       duration = duration or math.floor(math.min(520, 280 + (math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])) * 0.5))
       moving = draw.travel(track, a, b, duration)
-      for i, box in ipairs { a, b } do
-        cups[i].x, cups[i].y, cups[i].width, cups[i].height = box[1], box[2], box[3], box[4]
-      end
+      cups[1].x, cups[1].y, cups[1].width, cups[1].height = a[1], a[2], a[3], a[4]
       cups[1].opacity, cups[2].opacity = 1, 0
       local seam = math.max(6, math.min(20, math.min(b[3], b[4]) * 0.55))
       local bloat = math.max(round and radius or 0, math.min(b[3], b[4]) * 0.5)
       local steps = {
         { node = sdf, property = "blend", duration = duration, keyframes = {
           { at = 0, value = 0 }, { at = 0.2, value = seam }, { at = 0.7, value = seam }, { at = 1, value = 0 } } },
-        { node = cups[1], property = "opacity", to = 0, duration = math.floor(duration * 0.5), easing = "in_quad" },
-        { node = cups[2], property = "opacity", to = 1, delay = math.floor(duration * 0.45),
-          duration = math.floor(duration * 0.55), easing = "out_quad" } }
+        { node = cups[1], property = "opacity", to = 0, delay = math.floor(duration * 0.3),
+          duration = math.floor(duration * 0.1) },
+        { node = cups[2], property = "opacity", to = 1, delay = math.floor(duration * 0.4),
+          duration = math.floor(duration * 0.3), easing = "out_quad" } }
+      -- The cup it leaves drains to its middle; the one it lands in swells
+      -- from a smaller box to the whole.
+      local function shrink(box, k) local w, h = box[3] * k, box[4] * k
+        return { box[1] + (box[3] - w) / 2, box[2] + (box[4] - h) / 2, w, h } end
+      local drained, seed = shrink(a, 0.2), shrink(b, 0.5)
+      cups[2].x, cups[2].y, cups[2].width, cups[2].height = seed[1], seed[2], seed[3], seed[4]
+      for i, prop in ipairs { "x", "y", "width", "height" } do
+        steps[#steps + 1] = { node = cups[1], property = prop, to = drained[i],
+          duration = math.floor(duration * 0.38), easing = "in_out_quad" }
+        steps[#steps + 1] = { node = cups[2], property = prop, to = b[i], delay = math.floor(duration * 0.4),
+          duration = math.floor(duration * 0.6), easing = "out_cubic" }
+      end
       if round then
         steps[#steps + 1] = { node = cups[3], property = "radius", duration = duration, keyframes = {
           { at = 0, value = radius }, { at = 0.25, value = bloat }, { at = 0.75, value = bloat }, { at = 1, value = radius } } }
