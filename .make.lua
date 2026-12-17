@@ -181,7 +181,7 @@ make.alias("r", "run")
 
 make.recipe{
   name = "lua-test",
-  desc = "the library's Lua specs, the default and adwaita kits' contract and the Adwaita report",
+  desc = "the library's Lua specs, the default and adwaita kits' contract and the shipped skins' checks",
   run = function()
     sh.cargo("build", "--package", "morf-cli")
     local found = oslo.run{ "find", "library/tests", "-maxdepth", "1", "-name", "*_spec.lua", capture = true }
@@ -195,6 +195,9 @@ make.recipe{
            "the default kit fails the widget contract")
     assert(oslo.run{ "target/debug/morf", "check", "--kit", "library/lib/kit/skins/adwaita/check.lua", "--no-dbus" }.ok,
            "the adwaita kit fails the widget contract")
+    for _, skin in ipairs { "base", "adwaita", "pixel", "tsugumori", "material" } do
+      assert(oslo.run{ "target/debug/morf", "check", "--skin", skin, "--no-dbus" }.ok, "skin " .. skin .. " fails its check")
+    end
   end,
 }
 

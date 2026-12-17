@@ -14,6 +14,7 @@ mod docs;
 mod permission_words;
 mod runner_args;
 mod runners;
+mod skin_check;
 mod test_host;
 mod test_runner;
 

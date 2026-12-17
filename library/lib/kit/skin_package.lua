@@ -13,7 +13,9 @@
 -- whose fields stand over its parent's; `extra`, `space`, `type` and
 -- `shape` key by key), `motion` (a module of the verbs it replaces, each
 -- `(base, ...)`), `draw` (modules, each `(S, theme, draw)`, run after its
--- parent's), `names` (per vocabulary, a colour name onto a role) and `blend`.
+-- parent's), `names` (per vocabulary, a colour name onto a role), `blend`
+-- and `contrast` (an ink onto the lowest ratio the package accepts for it,
+-- under `morf check --skin`'s).
 local morf = require("morf")
 local contract = require("lib.kit.contract")
 
@@ -41,8 +43,11 @@ function M.manifest(id)
     if not met then return nil, ("it needs morf %s; this is %s"):format(m.morf, morf.version) end
   end
   for field, kind in pairs { name = "string", about = "string", extends = "string", palette = "string",
-    tokens = "string", motion = "string", draw = "table", names = "table", blend = "string" } do
+    tokens = "string", motion = "string", draw = "table", names = "table", blend = "string", contrast = "table" } do
     if not needs(m[field], kind) then return nil, ("its %s is a %s, not a %s"):format(field, type(m[field]), kind) end
+  end
+  for ink, ratio in pairs(m.contrast or {}) do
+    if not ROLE[ink] or type(ratio) ~= "number" then return nil, "its contrast maps " .. tostring(ink) .. " to no ratio" end
   end
   for _, map in pairs(m.names or {}) do
     if type(map) ~= "table" then return nil, "its names are not tables per vocabulary" end

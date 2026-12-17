@@ -1,9 +1,11 @@
 -- The widget gallery: every widget of the contract -- the archetypes',
 -- the display widgets, the composites, the shell group and the editor
--- group -- drawn by the default (base) and adwaita kits from its sample (library/tests/gallery/<group>.lua), with
--- every variant, in each of the kit's three variants. A cell passes when
--- everything visible it draws stays inside it and nothing logs an error.
--- GALLERY="Press display" draws only those groups.
+-- group -- drawn by the default (base) and adwaita kits and the shipped skin packages
+-- from its sample (library/tests/gallery/<group>.lua), with every variant,
+-- in each of the kit's three variants. A cell passes when everything
+-- visible it draws stays inside it and nothing logs an error.
+-- GALLERY="Press display" draws only those groups; GALLERY_SKIN=<id> only
+-- that package (MORF_RUNTIME_PATH reaching it).
 --
 --     morf test --no-dbus library/tests/default_widgets_gallery_spec.lua
 --     GALLERY=Canvas KIT_GALLERY_SNAPSHOTS=1 nixVulkanIntel morf test --no-dbus --snapshots DIR \
@@ -14,7 +16,10 @@ local function env(name) local v = morf.env(name) if v == false or v == "" then 
 local SOURCE = [[
   local function env(name) local v = morf.env(name) if v == false or v == "" then return nil end return v end
   morf.surface.width, morf.surface.height = 1920, 1080
-  local kit = require("lib.kit.skins." .. (env("GALLERY_KIT") or "default")).make { variant = env("MORF_KIT_VARIANT") or "light" }
+  local variant, skin = env("MORF_KIT_VARIANT") or "light", env("GALLERY_SKIN")
+  local kit = skin and require("lib.kit.skin_package").make(skin, { variant = variant, use = false })
+    or require("lib.kit.skins." .. (env("GALLERY_KIT") or "default")).make { variant = variant }
+  if skin then kit.use() end
   package.loaded.kit = kit
 ]] .. require("gallery").SOURCE
 
@@ -74,11 +79,14 @@ local function spills()
   return out
 end
 
-for _, kit in ipairs { "default", "adwaita" } do
+local KITS = env("GALLERY_SKIN") and { env("GALLERY_SKIN") } or { "default", "adwaita", "pixel", "tsugumori", "material" }
+local OWN = { default = true, adwaita = true }
+for _, kit in ipairs(KITS) do
 for _, variant in ipairs { "light", "dark", "high_contrast" } do
   test.it(("the %s kit (%s) draws every contract widget inside its cell"):format(kit, variant), function()
     test.load { source = SOURCE, size = { 1920, 1080 },
-      env = { MORF_KIT_VARIANT = variant, GALLERY = env("GALLERY") or "", GALLERY_KIT = kit } }
+      env = { MORF_KIT_VARIANT = variant, GALLERY = env("GALLERY") or "", GALLERY_KIT = OWN[kit] and kit or "",
+        GALLERY_SKIN = not OWN[kit] and kit or "" } }
     test.settle(1500)
     test.eq(test.ipc("missing"), "", "widgets with no gallery sample")
     local problems = spills()

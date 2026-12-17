@@ -62,6 +62,7 @@ started with `morf.process.run` and `morf.process.spawn` are real; `morf test` c
 ```sh
 morf check shell.lua [--size WxH] [--screens N] [--ipc 'VERB ARGS']...
                      [--after MS] [--wait MS] [--strict] [--kit [default]] [--a11y]
+                     [--skin ID|DIR]
                      [--frames [--paced] [--gpu]]
                      [--private-bus] [--isolate] [-- args...]
 ```
@@ -94,6 +95,15 @@ answers once it has loaded -- against the widget contract
 widget skin and composite. It prints `contract: D due, M missing; editor:
 D due, M missing`, each contract problem as an error and each gap in the
 editor group (Canvas, Dock) as a warning.
+
+`--skin ID` checks a skin package by id, `--skin DIR` the one in a
+`skins/<id>/` folder, whose root goes first on the module path; without a
+configuration it loads nothing else. In each of the package's three
+variants it checks the manifest and chain, the contract (as `--kit`), the
+contrast of its inks on their grounds and its motion verbs (see "Skins" in
+`docs/UI.md`). It prints `skin ID: passes` or `fails`, each problem as
+an error and the chain, missing faces, accepted ratios and default
+drawings as notes.
 
 `--frames` prints the host's frame accounting over the `--after` run (as
 `test.frames()` returns it): how many frames, how many late and over 2.4x

@@ -48,6 +48,9 @@ pub(crate) struct RunnerArgs {
     /// `--kit`: check the configuration's `kit` module against the widget
     /// contract (`library/lib/kit/contract.lua`).
     pub(crate) kit: bool,
+    /// `--skin`: a skin package held to its checks, by id or by its folder
+    /// (`skin_check::target`).
+    pub(crate) skin: Option<String>,
     /// `--a11y`: every control a screen reader reaches has a name.
     pub(crate) a11y: bool,
     /// `--frames`: the frame accounting over the `--after` run.
@@ -93,6 +96,7 @@ impl RunnerArgs {
             isolate: runner == Runner::Test,
             strict: false,
             kit: false,
+            skin: None,
             a11y: false,
             frames: false,
             paced: false,
@@ -233,6 +237,7 @@ pub(crate) fn parse_runner(runner: Runner, rest: &[&str]) -> Result<RunnerArgs, 
                     parsed.files.push(default_kit_config()?);
                 }
             }
+            ("--skin", Runner::Check) => parsed.skin = Some(value(&mut rest, "--skin")?),
             ("--a11y", Runner::Check) => parsed.a11y = true,
             ("--frames", Runner::Check) => parsed.frames = true,
             ("--paced", Runner::Check) => parsed.paced = true,
@@ -257,6 +262,10 @@ pub(crate) fn parse_runner(runner: Runner, rest: &[&str]) -> Result<RunnerArgs, 
                 ));
             }
         }
+    }
+    // `--skin` alone: checked with nothing else loaded.
+    if parsed.skin.is_some() && parsed.files.is_empty() {
+        parsed.files.push(default_kit_config()?);
     }
     if parsed.files.is_empty() {
         return Err(match runner {

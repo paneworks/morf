@@ -9,7 +9,10 @@ use morf_host::headless::{Headless, LoadOptions};
 
 /// Runs whichever runner was asked for. Isolation first, before anything
 /// starts a thread: the environment is only safely changed until then.
-pub(crate) fn run(args: RunnerArgs) -> Result<(), String> {
+pub(crate) fn run(mut args: RunnerArgs) -> Result<(), String> {
+    if let Some(value) = args.skin.take() {
+        args.skin = Some(crate::skin_check::target(&value)?);
+    }
     isolate_from_session(args.no_dbus);
     let scratch = scratch_dir();
     let mut made_scratch = false;
@@ -375,6 +378,9 @@ pub(crate) fn check(args: &RunnerArgs) -> Result<bool, String> {
         }
         if args.kit {
             errors += check_kit(&mut headless);
+        }
+        if let Some(id) = &args.skin {
+            errors += crate::skin_check::check(&mut headless, id);
         }
         if args.a11y {
             errors += check_a11y(&headless);

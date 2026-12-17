@@ -1961,10 +1961,10 @@ complete ones.
 
 ### The default look
 
-`lib.kit.skins.default` is a whole kit -- every token of the contract
-(libadwaita's named colours, type classes, radii and springs), a skin for
-every archetype and display widget -- in the Adwaita look, so an
-application needs no theme: `make { variant = "dark" | "light" |
+`lib.kit.skins.default` is the `base` skin package made a whole kit --
+every token of the contract (libadwaita's named colours, type classes,
+radii and springs), a drawing for every archetype and display widget -- so
+an application needs no skin of its own: `make { variant = "dark" | "light" |
 "high_contrast", reduced_motion }`, following the desktop's colour scheme,
 contrast and motion preferences when not told (`MORF_KIT_VARIANT`
 overrides for a run). `morf check --kit default` checks it against the
@@ -2729,11 +2729,79 @@ appearance.save { skin = "adwaita" }         -- every process
 morf.log("info", appearance.scheme() .. (appearance.reduced() and ", reduced" or ""))
 ```
 
-### Skins and slots
+### Skins
 
-A skin is a function of the live state returning slot trees, or a table of
-one such function per slot; a slot given as a function is built lazily, the
-first time the control is hovered, pressed or focused.
+One skin dresses everything. The person picks it once (the appearance's
+`skin`), and the desktop, every application's windows and whatever else
+draws with the kit take it, live. A skin is a package, a folder
+`skins/<id>/` on a module root, that extends another; every chain ends at
+`base`, which draws every widget of the contract. A skin changes what it
+wants and inherits the rest:
+
+| layer | what it holds | the manifest's field |
+|---|---|---|
+| palette | what every colour role grows from | `palette` |
+| tokens | type, shapes, spacing, durations, its own choices (`extra`) | `tokens` |
+| drawings | a widget's or an archetype's slots | `draw` |
+| verbs | how things move | `motion` |
+
+**Writing one.**
+
+1. Make `skins/<id>/skin.lua` on a module root
+   (`$XDG_DATA_HOME/morf/site` for one person's):
+   `return { api = 1, id = "<id>", name = "...", extends = "base" }`.
+2. Name a module for each layer that differs (see "Skin packages" below).
+3. Check it with `morf check --skin <id>`, or `--skin path/to/skins/<id>`
+   for a folder not yet on a root.
+4. Choose it: `appearance.save { skin = "<id>" }` for every process,
+   `MORF_SKIN=<id>` for one.
+
+A drawing module replaces what it names and may hand the rest to its
+parent's; this one squares a plain button's ground and leaves every other
+press control as it was:
+
+<!-- morf-check: skip: a module of a skin package, run by the skin's maker -->
+```lua
+local ui = require("morf.ui")
+local tokens = require("lib.kit.tokens")
+return function(S, theme, draw)
+  local parent = S.Press
+  S.Press = function(t, spec)
+    local slots = parent(t, spec)
+    if spec.widget == nil or spec.widget == "button" then
+      slots.background = ui.Rect { anchors = { fill = true }, radius = 0, color = tokens.role("surface_raised") }
+    end
+    return slots
+  end
+end
+```
+
+**Checking one.** `morf check --skin` makes the package's kit in its
+light, dark and high-contrast variants and holds each to the contract (as
+`--kit` does), to these ratios, and to the motion verbs, each of which
+must be there and none of its own unknown:
+
+| colours | at least |
+|---|---|
+| `ink` on each ground (`surface`, `surface_content`, `surface_side`, `surface_raised`, `surface_float`, `surface_top`) | 4.5:1 |
+| `ink_dim` on each ground | 3:1 |
+| `accent_ink` on `accent_fill` | 4.5:1 |
+| each status's `_ink` on its fill | 4.5:1 |
+| `accent_text` and each status's `_text` on `surface` | 4.5:1 |
+
+A colour with alpha is laid on its ground first. A package that keeps a
+lower ratio on purpose says so in its manifest, `contrast = { accent_ink =
+3.75 }`, and a shortfall down to it becomes a note; adwaita keeps
+libadwaita's white on blue that way. The chain, faces this machine lacks
+and widgets left to a vocabulary's default are printed as notes.
+`lib.kit.check.skin(id)` returns the same problems and notes. The gallery
+spec draws every widget in each shipped skin; `GALLERY_SKIN=<id>` draws one
+package's.
+
+**Slots.** A drawing is a function of the live state returning slot trees,
+or a table of one such function per slot; a slot given as a function is
+built lazily, the first time the control is hovered, pressed or focused.
+`skin.define` makes one in a configuration, without a package:
 
 ```lua
 local ui = require("morf.ui")
@@ -2753,22 +2821,18 @@ skin.use("plain")      -- every control rebuilds its slots in it
 
 Every archetype has `background` (beneath the control's own children) and
 `content`; each adds its own (a range's `track`, `fill`, `handle`; a
-selection's `item` builder; a navigation's `transition`). A skin named
-after a widget (`switch`, `scale`) is asked before its archetype's, slot by
-slot, so it fills what it draws differently and the archetype's skin the
-rest; a display widget's skin is a function of its spec returning its
-node. `skin.use(name)` switches every live control at once, keeping its
-state; what a theme leaves out comes from the themes it `extends`, then
-from the default kit.
+selection's `item` builder; a navigation's `transition`). A drawing named
+after a widget (`switch`, `scale`) is asked before its archetype's, slot
+by slot, so it fills what it draws differently and the archetype's the
+rest; a display widget's is a function of its spec returning its node.
+`skin.use(name)` switches every live control at once, keeping its state.
 
-The default kit (`library/lib/kit/skins/default/`) keeps a file per
-concern -- `tokens.lua`, `text.lua`, `containers.lua`, `display.lua`, and
-one per archetype -- each `function(S, theme, draw) S.<widget> = ... end`.
-Every widget of the contract is drawn by the gallery
+The base skin (`library/skins/base/`) keeps a file per concern under
+`draw/` -- `text.lua`, `containers.lua`, `display.lua`, and one per
+archetype. Every widget of the contract is drawn by the gallery
 (`library/tests/default_widgets_gallery_spec.lua`) from its sample in
 `library/tests/gallery/<group>.lua`; `GALLERY="Canvas Dock"` draws only
 those groups.
-
 
 ### Motion verbs
 
@@ -2924,7 +2988,8 @@ every display widget, every composite and the shell and editor groups.
 (`morf check --kit default` checks the default look): a missing token,
 archetype skin, display skin or composite is an error, a gap in the editor
 group a warning. The gallery draws every widget in each variant of the
-default kit and fails on anything that spills its cell or logs an error.
+default kit and each shipped skin, and fails on anything that spills its
+cell or logs an error; `morf check --skin` (see "Skins") checks a package.
 
 Colours come two ways. A skin's palette gives the **roles**, named by what
 each colour is for: the grounds (`surface` the window's, `surface_content`

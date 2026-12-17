@@ -107,6 +107,28 @@ fn a_separator_hands_the_rest_over_untouched() {
     assert_eq!(arguments, ["--help"]);
 }
 
+/// `morf check --skin` takes an id or a folder, and needs no configuration
+/// of its own.
+#[test]
+fn check_takes_a_skin() {
+    let args = crate::runner_args::parse_runner(
+        crate::runner_args::Runner::Check,
+        &["shell.lua", "--skin", "pixel"],
+    )
+    .unwrap();
+    assert_eq!(args.skin.as_deref(), Some("pixel"));
+    assert_eq!(crate::skin_check::target("pixel").unwrap(), "pixel");
+    let error = crate::skin_check::target("/nowhere/skins/pixel").unwrap_err();
+    assert!(error.contains("no skin.lua"), "{error}");
+    let dir = std::env::temp_dir().join(format!("morf-skin-{}", std::process::id()));
+    let folder = dir.join("themes").join("probe");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("skin.lua"), "return {}").unwrap();
+    let error = crate::skin_check::target(folder.to_str().unwrap()).unwrap_err();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(error.contains("sits in a `skins/` folder"), "{error}");
+}
+
 /// An unknown option is an unknown option, not a filename. Passing the rest of
 /// the line to the configuration must not turn a typo into "could not read
 /// `--colour`".
