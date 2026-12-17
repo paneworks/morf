@@ -56,15 +56,16 @@ return function(theme, draw, verbs)
     -- takes away only the masks still its own.
     local owner, pours = setmetatable({}, { __mode = "k" }), 0
     local function width(node) return tonumber(draw.get(spec.width)) or (node and node.layout_width) or t.width or 400 end
-    return function(from, to, direction)
+    return function(from, to, direction, done)
       latest = to
       direction = direction or 1
+      done = done or function() end
       local W = width(to)
       local function reset(node) node.translate_x, node.translate_y, node.opacity, node.scale, node.z = 0, 0, 1, 1, 0 end
       if theme.reduced or not from then
         reset(to)
         if from and from ~= to then from.visible = false reset(from) end
-        return
+        return done()
       end
       local steps = {}
       local function go(node, prop, a, b, duration, easing, delay)
@@ -114,6 +115,7 @@ return function(theme, draw, verbs)
           end
           if from ~= latest then from.visible = false reset(from) end
           if to == latest then to.z = 0 end
+          done()
         end }
         return
       end
@@ -154,6 +156,7 @@ return function(theme, draw, verbs)
         end
         if from ~= latest then from.visible = false reset(from) end
         if to == latest then to.z = 0 end
+        done()
       end }
     end
   end

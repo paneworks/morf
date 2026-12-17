@@ -159,3 +159,67 @@ test.it("a switcher bar shows only while it is revealed", function()
   test.ipc("reveal", false) test.settle(50)
   test.falsy(test.get("bar").visible)
 end)
+
+local TRANSITIONS = [[
+  local ui = require("morf.ui")
+  local kit = require("lib.kit.skins.default").make {}
+  package.loaded.kit = kit
+  local w = require("lib.kit.widgets")
+  local navigation = require("lib.kit.archetypes.navigation")
+  local log = {}
+  local function note(s) return function() log[#log + 1] = s end end
+  local function button(id) return function() return w.button { id = id, width = 100, height = 30, label = id } end end
+  local function page(tag, title)
+    return navigation.page { title = title, child = button(tag .. "-button"), on_showing = note("showing:" .. tag),
+      on_shown = note("shown:" .. tag), on_hiding = note("hiding:" .. tag), on_hidden = note("hidden:" .. tag) }
+  end
+  local animate = morf.signal("spec.animate", true)
+  local nav_node, nav = w.navigation_view { id = "nav", width = 400, height = 200, current = "home",
+    animate_transitions = function() return animate:get() end, pop_on_escape = false,
+    pages = { home = page("home", "Home"), wifi = page("wifi", "Wi-Fi") } }
+  local fade = morf.signal("spec.fade", false)
+  local stack_node, stack = w.view_stack { id = "stack", y = 250, width = 400, height = 100, current = "a",
+    enable_transitions = function() return fade:get() end, transition_duration = 300,
+    pages = { a = navigation.page { title = "A", child = button("a-page") },
+      b = navigation.page { title = "B", child = button("b-page") } }, order = { "a", "b" } }
+  ui.Item { width = 400, height = 400, nav_node, stack_node }
+  morf.ipc.push = function(tag) nav.push(tag) end
+  morf.ipc.tag = function() return nav.visible_page_tag() end
+  morf.ipc.log = function() local s = table.concat(log, ",") log = {} return s end
+  morf.ipc.animate = function(on) animate:set(on) end
+  morf.ipc.fade = function(on) fade:set(on) end
+  morf.ipc.go = function(name) stack.go(name) end
+  morf.ipc.stack = function() return stack.visible_child_name(), stack.transition_running() end
+]]
+
+test.it("a navigation view's pages say when they show and hide; transitions follow their settings", function()
+  test.load { source = TRANSITIONS, size = { 400, 400 } } test.settle(100)
+  test.ipc("log")
+  test.ipc("push", "wifi") test.advance(30)
+  test.eq(test.ipc("log"), "hiding:home,showing:wifi", "sliding, the new page is not shown yet")
+  test.settle(500)
+  test.eq(test.ipc("log"), "shown:wifi,hidden:home")
+  test.eq(test.ipc("tag"), "wifi")
+  test.key("Escape") test.settle(300)
+  test.eq(test.ipc("tag"), "wifi", "pop_on_escape = false leaves Escape alone")
+  test.ipc("animate", false)
+  test.click("wifi-button") test.ipc("log")
+  test.ipc("push", "home")
+  test.eq(test.ipc("log"), "hiding:wifi,showing:home,shown:home,hidden:wifi", "without animation it is at once")
+end)
+
+test.it("a view stack cuts while its transitions are off, else the skin moves it", function()
+  test.load { source = TRANSITIONS, size = { 400, 400 } } test.settle(100)
+  test.ipc("go", "b")
+  local name, running = test.ipc("stack")
+  test.eq(name, "b") test.falsy(running, "enable_transitions = false cuts")
+  test.truthy(test.find { id = "b-page", visible = true }) test.falsy(test.find { id = "a-page", visible = true })
+  test.ipc("fade", true)
+  test.ipc("go", "a") test.advance(100)
+  name, running = test.ipc("stack")
+  test.eq(name, "a") test.truthy(running, "the skin's swap runs")
+  test.truthy(test.find { id = "b-page", visible = true }, "the old page fades out")
+  test.settle(500)
+  name, running = test.ipc("stack")
+  test.falsy(running) test.falsy(test.find { id = "b-page", visible = true })
+end)

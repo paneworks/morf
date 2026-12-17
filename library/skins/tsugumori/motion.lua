@@ -272,7 +272,8 @@ function M.swap(base, t, spec, o)
     end
     return made
   end
-  return function(from, to)
+  return function(from, to, _, done)
+    done = done or function() end
     latest = to
     generation = generation + 1
     local mine = generation
@@ -282,11 +283,11 @@ function M.swap(base, t, spec, o)
     if reduced() or not from or from == to then
       if from and from ~= to then from.visible = false reset(from) end
       if not reduced() then fx.engage(to) end
-      return
+      return done()
     end
     reset(from)
     local W, H = from.layout_width or to.layout_width or 0, from.layout_height or to.layout_height or 0
-    if W <= 0 or H <= 0 then from.visible = false return end
+    if W <= 0 or H <= 0 then from.visible = false return done() end
     from.z, to.z, to.opacity = 1, 0, 0
     local cover = bands(from, W, H, { x = 0, width = 0 })
     local text = ui.Text { z = 993, x = 22, y = 18, height = 22, width = math.max(1, W - 44), text = register(),
@@ -301,7 +302,7 @@ function M.swap(base, t, spec, o)
     running = morf.animation.play { { parallel = covering }, on_finished = function(reason)
       for _, band in ipairs(cover) do ui.destroy(band, true) end
       ui.destroy(text, true)
-      if reason ~= "completed" or mine ~= generation then return end
+      if reason ~= "completed" or mine ~= generation then return done() end
       if from ~= latest then from.visible = false reset(from) end
       to.opacity, to.z = 1, 1
       fx.engage(to)
@@ -333,6 +334,7 @@ function M.swap(base, t, spec, o)
         for _, node in ipairs(slices) do ui.destroy(node, true) end
         for _, node in ipairs { flash, glow, tag } do ui.destroy(node, true) end
         if mine == generation then running = nil if to == latest then to.z = 0 end end
+        done()
       end }
     end }
   end

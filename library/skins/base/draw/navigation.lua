@@ -98,7 +98,7 @@ return function(S, theme, draw)
   --- AdwViewStack: the new page pours over the old.
   function S.view_stack(t, spec)
     return {
-      transition = draw.motion.swap(t, spec, { pour = true, duration = 460 }),
+      transition = draw.motion.swap(t, spec, { pour = true, duration = spec.transition_duration or 460 }),
       background = spec.chrome and ground() or nil,
     }
   end
@@ -108,7 +108,9 @@ return function(S, theme, draw)
   function S.stack(t, spec)
     local kind = spec.transition_type or "crossfade"
     if kind == "none" then return { transition = draw.motion.swap(t, spec, { duration = 0 }) } end
-    if kind == "slide_left_right" then return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1, duration = 300 }) } end
+    if kind == "slide_left_right" then
+      return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1, duration = spec.transition_duration or 300 }) }
+    end
     return S.view_stack(t, spec)
   end
 

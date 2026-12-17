@@ -17,6 +17,14 @@
 -- `vhomogeneous`), when no size is given, sizes it to its largest page
 -- rather than the one shown.
 --
+-- The skin moves a change of page; `animate_transitions = false` (a
+-- navigation view) or `enable_transitions = false` (a view stack) cuts
+-- instead, and `transition_duration` sets a stack's time.
+-- `pop_on_escape = false` leaves Escape alone. A page's `on_showing`,
+-- `on_shown`, `on_hiding` and `on_hidden` follow it;
+-- `nav.visible_page_tag()` (`visible_child_name()`) and
+-- `nav.transition_running()` ask.
+--
 -- Escape, Alt+Left and a mouse's back button pop a page that can pop,
 -- wherever focus is inside it (its shortcuts), and so does a swipe from
 -- left to right (lib.kit.swipe; `swipe_back = false` turns it off); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
@@ -109,27 +117,60 @@ function M.make(widget, spec)
     end
     return built[name]
   end
+  -- A page change cuts when `animate_transitions` (a navigation view) or
+  -- `enable_transitions` (a view stack) is false; else the skin moves it.
+  local function animated()
+    if widget == "navigation_view" then return get(spec.animate_transitions) ~= false end
+    if widget == "view_stack" then return get(spec.enable_transitions) ~= false end
+    return true
+  end
+  local running = morf.signal("kit.navigation.running." .. tostring(area), false)
+  local generation = 0
+  local shown_name
+  local function notify(name, what)
+    local i = name and info[name]
+    local f = i and i["on_" .. what]
+    if f then f() end
+  end
   local function show(name, direction)
     local next_node = page(name)
     if not next_node or next_node == shown then return end
-    local from = shown
-    shown = next_node
+    local from, from_name = shown, shown_name
+    shown, shown_name = next_node, name
     active:set(name)
     next_node.visible = true
+    notify(from_name, "hiding")
+    notify(name, "showing")
+    generation = generation + 1
+    local mine, finished = generation, false
+    local function done()
+      if finished then return end
+      finished = true
+      if mine == generation then running:set(false) end
+      notify(name, "shown")
+      notify(from_name, "hidden")
+    end
     local transition = ctl and ctl.builders().transition
-    if transition then
-      transition(from, next_node, direction)
-    elseif from and swiped then
-      from.visible = false
-      from.translate_x = 0
-    elseif from then
+    if not from or swiped or not animated() then
+      if from then from.visible = false from.translate_x = 0 from.opacity = 1 end
+      done()
+    elseif transition then
+      running:set(true)
+      transition(from, next_node, direction, done)
+      if not finished then morf.time.timer(1500, done, false) end
+    else
       -- The new page in from its side, the old out the other way.
+      running:set(true)
       local width = W or 400
+      local ms = 260
       next_node.translate_x = direction * width
       morf.animation.play { { parallel = {
-        { node = next_node, property = "translate_x", to = 0, duration = 260, easing = "out_cubic" },
-        { node = from, property = "translate_x", to = -direction * width * 0.3, duration = 260, easing = "out_cubic" },
-      } }, on_finished = function() if from ~= shown then from.visible = false from.translate_x = 0 end end }
+        { node = next_node, property = "translate_x", to = 0, duration = ms, easing = "out_cubic" },
+        { node = from, property = "translate_x", to = -direction * width * 0.3, duration = ms, easing = "out_cubic" },
+      } }, on_finished = function()
+        if from ~= shown then from.visible = false from.translate_x = 0 end
+        done()
+      end }
     end
   end
   local given = spec.on_current_changed
@@ -149,7 +190,10 @@ function M.make(widget, spec)
     ["alt+Right"] = key("Right", "alt"),
     ["back"] = key("XF86Back"),
     ["forward"] = key("XF86Forward"),
-    ["Escape"] = function() return t ~= nil and full.mode == "stack" and ctl.send("key", "Escape", "", "", 0).handled end,
+    ["Escape"] = function()
+      if t == nil or full.mode ~= "stack" or get(spec.pop_on_escape) == false then return false end
+      return ctl.send("key", "Escape", "", "", 0).handled
+    end,
     ["ctrl+Tab"] = function() if t and full.mode == "switcher" then ctl.send("next") return true end return false end,
     ["ctrl+shift+Tab"] = function() if t and full.mode == "switcher" then ctl.send("previous") return true end return false end,
   }
@@ -253,6 +297,10 @@ function M.make(widget, spec)
     return out
   end
   function handle.go(name) ctl.send("go", tag_of(name)) end
+  function handle.visible_page_tag() return t.current end
+  function handle.visible_child() return built[t.current] end
+  handle.visible_child_name = handle.visible_page_tag
+  function handle.transition_running() return running:get() end
   function handle.next() ctl.send("next") end
   function handle.previous() ctl.send("previous") end
   return root, handle

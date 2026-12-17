@@ -213,13 +213,14 @@ function M.swap(base, t, spec, o)
     if forms[node] then forms[node].stop() end
     node.mask, node.mask_invert = nil, false
   end
-  return function(from, to)
+  return function(from, to, _, done)
+    done = done or function() end
     latest = to
     bare(to)
     reset(to)
     if reduced() or not from or from == to then
       if from and from ~= to then bare(from) from.visible = false reset(from) end
-      return
+      return done()
     end
     bare(from)
     reset(from)
@@ -231,6 +232,7 @@ function M.swap(base, t, spec, o)
     form.play(true, function()
       if from ~= latest then bare(from) from.visible = false reset(from) end
       if to == latest then to.z = 0 end
+      done()
     end)
   end
 end
