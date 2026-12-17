@@ -3757,6 +3757,7 @@ local node, side = composites.sidebar {
   on_activated = function(key, item) end,
   collapsed = false,                     -- icon-only; a binding, or the toggle's
   on_collapsed = function(collapsed) end,
+  toggle = false,                        -- no fold toggle, and no row for it
 }
 side.select("sent") ; side.collapse(true) ; side.current() ; side.expanded(2)
 ```

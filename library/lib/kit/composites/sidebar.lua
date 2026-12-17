@@ -14,6 +14,7 @@
 --       on_activated = function(key, item) end,
 --       collapsed = false,                     -- icon-only; a binding, or the toggle's
 --       on_collapsed = function(collapsed) end,
+--       toggle = false,                        -- no fold toggle, and no row for it
 --     }
 --     side.select("sent") ; side.collapse(true) ; side.current() ; side.expanded(2)
 --
@@ -46,7 +47,7 @@ return function(spec)
   local RAIL = spec.rail_width or 56
   local ROW = spec.item_height or 38
   local HEAD = spec.header_height or 32
-  local TOP = 44
+  local TOP = (spec.toggle == false and not spec.title) and 0 or 44
   local sections = spec.sections or {}
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local function key_of(item) return tostring(item.key or item.label) end
@@ -192,11 +193,11 @@ return function(spec)
   local rail_view = ui.Item { width = RAIL, height = H, clip = true,
     visible = function() return st.collapsed end, rail }
 
-  local toggle = widgets.button { id = sid("toggle"), accessible_name = "Collapse sidebar", width = 34, height = 34,
+  local toggle = spec.toggle ~= false and widgets.button { id = sid("toggle"), accessible_name = "Collapse sidebar", width = 34, height = 34,
     variant = "flat", icon = "side_navigation",
     -- At the start: (RAIL - 36) / 2 is its margin in the rail as well.
     anchors = { left = true, left_margin = math.floor((RAIL - 36) / 2) }, y = 4,
-    on_clicked = function() collapse(not st.collapsed) end }
+    on_clicked = function() collapse(not st.collapsed) end } or nil
   local title = spec.title and widgets.label { anchors = { left = true, left_margin = 54 }, y = 10, height = 24,
     variant = "heading",
     text = spec.title,
@@ -218,7 +219,9 @@ return function(spec)
     behavior = { width = { duration = 220, easing = "out_cubic" } },
     accessible_role = "navigation", accessible_name = spec.accessible_name or "Sidebar",
     ui.Rect { anchors = { fill = true }, radius = 14, color = tokens.color("sidebar_bg") },
-    expanded_view, rail_view, toggle, title }
+    expanded_view, rail_view }
+  if toggle then ui.reparent(toggle, root) end
+  if title then ui.reparent(title, root) end
   for _, k in ipairs { "x", "y", "anchors", "visible", "z" } do if spec[k] ~= nil then root[k] = spec[k] end end
   if type(spec.current) == "function" then
     morf.effect("kit.sidebar.current." .. tostring(root), function()
