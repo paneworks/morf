@@ -43,6 +43,8 @@ function M.make(widget, spec)
     if t.expanded then return content.layout_height or 0 end
     return math.max(1e-3, math.min(content.layout_height or 0, (root.layout_height or 0) - header_h))
   end
+  -- Shut, it is not drawn at all: a clip a hair tall still shows a row.
+  holder.visible = function() return t.expanded or (root.layout_height or 0) - header_h > 0.5 end
   -- (Bound once `t` is there: a binding that ran before it read nothing to
   -- follow.)
   root.height = function() return math.max(1e-3, header_h + (t.expanded and (content.layout_height or 0) or 0)) end
