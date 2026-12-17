@@ -60,6 +60,27 @@ return function(spec)
     return math.max(64, math.min(260, math.floor(free / n) - 2))
   end
 
+  local extra_keys, extra_changes = spec.extra_drag_keys, 0
+  local extra_rev = morf.signal("kit.tab_bar.extra." .. tostring(view), 0)
+  local preferred = "copy"
+  -- Content of `extra_keys` dropped on a tab: `on_extra_drag_drop(page, value)`.
+  local function extra_target(page, node)
+    if not extra_keys then return end
+    ui.reparent(ui.DropArea { anchors = { fill = true }, keys = extra_keys,
+      on_entered = function(info)
+        preferred = info and info.action or "copy"
+        if info and info.accepted and spec.extra_drag_preload and spec.on_extra_drag_value and info.read then
+          info:read(info.accepted, function(bytes) spec.on_extra_drag_value(page, bytes) end)
+        end
+      end,
+      on_dropped = function(d)
+        if not spec.on_extra_drag_drop then return end
+        local value = d.text or d.uris or d.paths
+        if value ~= nil then spec.on_extra_drag_drop(page, value) return end
+        d:read(extra_keys[1], function(bytes) spec.on_extra_drag_drop(page, bytes) end)
+      end }, node)
+  end
+
   local function look(page, i, s, pinned)
     local closable = not pinned and ((page.closable == nil and closable_default) or page.closable == true)
     local width = pinned and PIN_W or tab_w()
@@ -98,6 +119,7 @@ return function(spec)
       ui.reparent(icon, node)
       lead = lead + 26
     end
+    extra_target(page, node)
     if pinned then return node end
     local tail = (not inverted and closable) and 32 or 10
     local ind, close
@@ -172,7 +194,8 @@ return function(spec)
         local out = {}
         for i, page in ipairs(part(pinned)) do
           out[i] = { label = page.title, icon = page.icon, key = page.key .. tostring(page.loading)
-            .. tostring(page.needs_attention) .. tostring(page.indicator_icon) .. tostring(tab_w()) }
+            .. tostring(page.needs_attention) .. tostring(page.indicator_icon) .. tostring(tab_w())
+            .. extra_rev:get() }
         end
         return out
       end,
@@ -232,5 +255,12 @@ return function(spec)
     local n = #part(false)
     return n > 0 and n * (64 + 2) > room - pinned_count() * (PIN_W + 2)
   end
-  return root, { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing }
+  local function setup_extra_drop_target(keys)
+    extra_keys = keys
+    extra_changes = extra_changes + 1
+    extra_rev:set(extra_changes)
+  end
+  return root, { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing,
+    setup_extra_drop_target = setup_extra_drop_target, extra_drag_preferred_action = function() return preferred end,
+    get_view = function() return view end }
 end

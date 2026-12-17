@@ -17,7 +17,11 @@
 -- divider between the halves.
 --
 -- The menu is a menu button's (lib.kit.composites.menu_button: `items`,
--- `menu_width`, `on_opened`, `on_closed`); `direction` (`"down"`, `"up"`,
+-- `menu_width`, `on_opened`, `on_closed`; `menu_model` is `items`' other
+-- name, `popover` a node shown instead of a menu); `icon_name` is
+-- `icon`'s other name and `can_shrink` lets the main half elide.
+-- `split.activate()` presses the main half as a click would, and
+-- `split.popup()` / `split.popdown()` open and close the menu. `direction` (`"down"`, `"up"`,
 -- `"left"`, `"right"`) sets where it opens and the arrow. Ids: `<id>`,
 -- `<id>-arrow`, `<id>-menu`.
 local ui = require("morf.ui")
@@ -32,6 +36,8 @@ return function(spec)
   local AW = spec.arrow_width or 24
   local MW = spec.width and (spec.width - AW - 1) or nil
   local node, main, arrow, menu
+  spec.icon = spec.icon or spec.icon_name
+  spec.items = spec.items or spec.menu_model
   local model = control.headless("SplitButton", { direction = spec.direction, enabled = spec.enabled,
     on_clicked = function() if spec.on_clicked then spec.on_clicked() end end,
     on_toggle_menu = function(open) if open then menu.open() else menu.close("closed") end end,
@@ -47,7 +53,7 @@ return function(spec)
     return function(_, _, modifiers, _, name) return model.send("key", part, name or "", modifiers or "").handled end
   end
   main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
-    use_underline = spec.use_underline, child = spec.child,
+    use_underline = spec.use_underline, child = spec.child, can_shrink = spec.can_shrink,
     width = MW, height = H, on_clicked = function() model.send("click", "main") end,
     on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
     accessible_name = spec.accessible_name or spec.label })
@@ -67,5 +73,11 @@ return function(spec)
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end
   function handle.direction() return t.direction end
   function handle.set_direction(d) model.configure("direction", d) end
+  handle.popup, handle.popdown = menu.open, function() menu.close("closed") end
+  --- GtkButton's `activate`: the main half pressed and let go, as a click.
+  function handle.activate() return control.activate(main) end
+  function handle.get_menu_model() return spec.items end
+  function handle.get_popover() return spec.popover end
+  function handle.get_main() return main end
   return node, handle
 end

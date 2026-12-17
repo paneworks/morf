@@ -19,6 +19,18 @@ local skin = require("lib.kit.skin")
 
 local M = {}
 
+-- The made controls, by root node, for `activate`.
+local by_node = setmetatable({}, { __mode = "k" })
+
+--- GtkWidget's `activate` on a made control: a press presses and lets go,
+--- as Space would. Whether it was taken.
+function M.activate(node)
+  local send = by_node[node]
+  if not send then return false end
+  local done = send("key", "space", "")
+  return done ~= nil and done.handled == true
+end
+
 -- Spec fields that are the archetype's settings, not the node's.
 local BASE = { "enabled", "mirrored", "highlighted" }
 local SETTINGS = {
@@ -525,6 +537,7 @@ function M.make(archetype, widget, spec, extra)
   end
   build()
   skin.track(root, build)
+  by_node[root] = send
   return root, t, { id = id, send = send, configure = function(field, v) apply(native.configure(id, field, value(v))) end,
     slots = function() generation:get() return slots end, builders = function() return builders end }
 end

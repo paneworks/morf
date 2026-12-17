@@ -114,6 +114,14 @@ end
 --- name)`.
 local function toggle_names(full)
   if full.toggles then full.items, full.toggles = full.toggles, nil end
+  -- Toggles given as a list are kept in a signal, so they can come and go.
+  local store
+  if type(full.items) == "table" then
+    store = morf.signal("kit.selection.toggles." .. tostring(full), full.items)
+    full.items = function() return store:get() end
+  end
+  local api = {}
+  full.toggle_api = api
   local function list()
     local v = full.items
     if type(v) == "function" then v = v() end
@@ -132,6 +140,23 @@ local function toggle_names(full)
     full.current = full.active
   end
   full.active, full.active_name = nil, nil
+  function api.n_toggles() return #list() end
+  function api.get_toggle(i) return list()[i] end
+  function api.get_toggle_by_name(name) for i in ipairs(list()) do if name_at(i) == name then return list()[i] end end end
+  function api.get_toggles() return list() end
+  local function put(fresh) assert(store, "toggle_group: toggles given as a binding change with it") store:set(fresh) end
+  function api.add(toggle)
+    local fresh = {}
+    for i, v in ipairs(list()) do fresh[i] = v end
+    fresh[#fresh + 1] = toggle
+    put(fresh)
+  end
+  function api.remove(toggle)
+    local fresh = {}
+    for _, v in ipairs(list()) do if v ~= toggle then fresh[#fresh + 1] = v end end
+    put(fresh)
+  end
+  function api.remove_all() put({}) end
   local changed, told = full.on_current_changed, full.on_active_changed
   full.on_active_changed = nil
   if told then
@@ -157,8 +182,10 @@ function M.make(widget, spec)
   for k, v in pairs(DEFAULTS[widget] or {}) do full[k] = v end
   for k, v in pairs(spec or {}) do full[k] = v end
   if full.stack then follow_stack(full) end
+  local toggle_api
   if widget == "toggle_group" then
     toggle_names(full)
+    toggle_api, full.toggle_api = full.toggle_api, nil
     if spec and spec.homogeneous == nil then full.homogeneous = spec.item_width ~= nil end
   end
   local reveal = full.reveal
@@ -380,6 +407,15 @@ function M.make(widget, spec)
     end
     t.hover = found
   end, { owner = root })
+  if toggle_api then
+    for k, f in pairs(toggle_api) do ctl[k] = f end
+    function ctl.get_active() return t.current end
+    function ctl.set_active(i) ctl.send("item_pressed", i, "") end
+    function ctl.get_active_name() local item = items()[t.current] return type(item) == "table" and item.name or nil end
+    function ctl.set_active_name(name)
+      for i, item in ipairs(items()) do if type(item) == "table" and item.name == name then ctl.send("item_pressed", i, "") end end
+    end
+  end
   return node, t, ctl
 end
 

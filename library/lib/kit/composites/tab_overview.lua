@@ -1,18 +1,29 @@
 -- AdwTabOverview: the tabs of a tab view (lib.kit.archetypes.tabs) as a
--- grid of cards over it while it is open, a search over their titles and
--- keywords, and a new-tab button; a press or Return on a card opens that
--- tab and closes the overview (Collection).
+-- grid of cards over it while it is open -- each the page itself, scaled
+-- down, live -- a search over their titles and keywords, and a new-tab
+-- button; a press or Return on a card opens that tab and closes the
+-- overview (Collection).
 --
 --     local overview_node, overview = composites.tab_overview { id = "docs", view = view,
---       width = 520, height = 300, enable_search = true, enable_new_tab = true,
+--       width = 520, height = 300, enable_search = true, enable_new_tab = true, child = pages_node,
+--       inverted = false, secondary_menu = { { label = "New Window", on_clicked = fn } },
+--       show_start_title_buttons = true, show_end_title_buttons = true, window = win,
+--       extra_drag_keys = { "text" }, on_extra_drag_drop = function(page, value) return true end,
 --       on_create_tab = function() return view.add { title = "New" } end }
 --     overview.open() ; overview.close() ; overview.toggle() ; overview.is_open() ; overview.search("mail")
+--     overview.search_active() ; overview.setup_extra_drop_target({ "text" })
 --
 -- `button(spec)` makes the button that toggles it (AdwTabButton: the count
 -- of open tabs, and a dot while one needs attention), for a tab bar's end
--- or a header bar. Other fields: `columns` (3), `card_height` (96),
--- `empty_text`. Ids: `<id>-grid`, `<id>-card-<i>`, `<id>-search`,
--- `<id>-new`, `<id>-overview` (the button).
+-- or a header bar. A card shows its page as the view would, cropped to
+-- the card by the page's `thumbnail_xalign` and `thumbnail_yalign`
+-- (0.5 and 0), with a close button -- an unpin one for a pinned page --
+-- at its end, or its start when `inverted`. The header holds the search,
+-- the new-tab button, the `secondary_menu` and, with a `window`, its
+-- title buttons. `child` is the node under the overview. Other fields:
+-- `columns` (3), `card_height`, `empty_text`. Ids: `<id>-grid`,
+-- `<id>-card-<i>`, `<id>-close-<i>`, `<id>-search`, `<id>-new`,
+-- `<id>-menu`, `<id>-overview` (the button).
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
@@ -27,15 +38,21 @@ return function(spec)
   local cards = morf.list_model({})
   local COLS = spec.columns or 3
   local CW = math.floor(W / COLS)
-  local CH = spec.card_height or 96
+  local VW, VH = view.width or W, view.height or H
+  local THUMB_H = math.floor((CW - 12) * VH / math.max(1, VW))
+  local CH = spec.card_height or (THUMB_H + 46)
   local query = morf.signal("kit.composites.tab_overview.query." .. tostring(view), "")
+  local focused = morf.signal("kit.composites.tab_overview.searching." .. tostring(view), false)
   local search_on = spec.enable_search ~= false
-  local TOP = search_on and 48 or 0
+  local TOP = 48
+  local inverted = spec.inverted == true
+  local extra_keys = spec.extra_drag_keys
   local function matches(tab)
     local q = query:get():lower()
     if q == "" then return true end
     return tostring(tab.title or ""):lower():find(q, 1, true) ~= nil
       or tostring(tab.keyword or ""):lower():find(q, 1, true) ~= nil
+      or tostring(tab.tooltip or ""):lower():find(q, 1, true) ~= nil
   end
   local function refill()
     local out = {}
@@ -45,6 +62,16 @@ return function(spec)
     cards:replace(out, "key")
   end
   refill()
+  -- The pages lent to their cards while open, given back on closing.
+  local lent = {}
+  local function give_back()
+    for page in pairs(lent) do
+      local content = page.built
+      if content then content.scale, content.x, content.y = 1, 0, 0 end
+      view.restore(page)
+    end
+    lent = {}
+  end
   local function open_card(i)
     open:set(false)
     view.select(i)
@@ -62,11 +89,32 @@ return function(spec)
       end
       local function now() return view.tabs()[index()] or row end
       local function is_current() return index() == view.current() end
+      -- The thumbnail: the page itself, scaled to the card and placed by its alignment.
+      local thumb = ui.Item { x = 6, y = 6, width = CW - 12, height = THUMB_H, clip = true }
+      local function lend()
+        local page = now()
+        if not open:get() or not page.key then return end
+        local content = view.content_of(page)
+        if not content then return end
+        local s = (CW - 12) / math.max(1, VW)
+        local over_x = math.max(0, VW * s - (CW - 12))
+        local over_y = math.max(0, VH * s - THUMB_H)
+        content.scale = s
+        content.transform_origin = "top_left"
+        content.x = -over_x * (page.thumbnail_xalign or 0.5)
+        content.y = -over_y * (page.thumbnail_yalign or 0)
+        ui.reparent(content, thumb)
+        lent[page] = true
+      end
+      morf.effect("kit.tab_overview.thumb." .. tostring(thumb), function()
+        if open:get() then view.thumbnails_changed() lend() end
+      end, { owner = thumb })
       local area
       area = ui.MouseArea { id = sid(("card-%d"):format(row.slot)), width = CW, height = CH, cursor = "pointer",
         accessible_role = "button", accessible_name = function() return now().title end,
         on_clicked = function() open_card(index()) end,
         widgets.box { variant = "card", anchors = { fill = true, margins = 6 } },
+        thumb,
         ui.Rect { anchors = { fill = true, margins = 6 }, radius = 12,
           border_width = function() return is_current() and 2 or 0 end,
           border_color = tokens.color("accent_bg"),
@@ -74,15 +122,45 @@ return function(spec)
             local c = tokens.color("accent_bg")()
             return c:alpha(is_current() and 0.14 or (area and area.hovered and 0.07 or 0))
           end },
-        widgets.image { icon = function() return now().icon or "tab" end, pixel_size = 22, variant = "accent",
-          x = 18, y = 18 },
-        ui.Rect { x = CW - 26, y = 16, width = 8, height = 8, radius = 4, color = tokens.color("accent_bg"),
-          visible = function() return now().needs_attention == true end },
-        widgets.label { x = 18, y = CH - 40, width = CW - 36, elide = "right",
+        -- Over the thumbnail: a press opens the card, never the page under it.
+        ui.MouseArea { x = 6, y = 6, width = CW - 12, height = THUMB_H, cursor = "pointer",
+          on_clicked = function() open_card(index()) end },
+        widgets.image { icon = function() return now().icon or "tab" end, pixel_size = 16,
+          x = 14, y = CH - 30 },
+        ui.Rect { x = inverted and 40 or CW - 26, y = CH - 26, width = 8, height = 8, radius = 4,
+          color = tokens.color("accent_bg"), visible = function() return now().needs_attention == true end },
+        widgets.label { x = 38, y = CH - 32, width = CW - 76, elide = "right",
           text = function() return now().title end } }
+      local close = widgets.button { id = sid(("close-%d"):format(row.slot)), width = 26, height = 26,
+        variant = "osd circular", x = inverted and 12 or CW - 38, y = 12,
+        icon = function() return now().pinned and "keep_off" or "close" end,
+        accessible_name = function() return (now().pinned and "Unpin " or "Close ") .. tostring(now().title) end,
+        visible = function() return now().pinned or now().closable ~= false end,
+        on_clicked = function()
+          local page = now()
+          if page.pinned then view.set_page_pinned(page, false) else view.close_page(page) end
+        end }
+      ui.reparent(close, area)
+      if extra_keys then
+        ui.reparent(ui.DropArea { anchors = { fill = true }, keys = extra_keys,
+          on_entered = function(info)
+            if info and info.accepted and spec.extra_drag_preload and spec.on_extra_drag_value and info.read then
+              info:read(info.accepted, function(bytes) spec.on_extra_drag_value(now(), bytes) end)
+            end
+          end,
+          on_dropped = function(d)
+            if not spec.on_extra_drag_drop then return end
+            local value = d.text or d.uris or d.paths
+            if value ~= nil then spec.on_extra_drag_drop(now(), value) return end
+            d:read(extra_keys[1], function(bytes) spec.on_extra_drag_drop(now(), bytes) end)
+          end }, area)
+      end
       return area, function(next_row)
         me.key = next_row.key
-        if id then area.id = ("%s-card-%d"):format(id, next_row.slot) end
+        if id then
+          area.id = ("%s-card-%d"):format(id, next_row.slot)
+          close.id = ("%s-close-%d"):format(id, next_row.slot)
+        end
       end
     end }
   local root = ui.Rect { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
@@ -91,14 +169,11 @@ return function(spec)
     widgets.label { anchors = { center_in = true }, variant = "dim", visible = function() return view.count() == 0 end,
       text = spec.empty_text or "No tabs open" } }
   morf.effect("kit.tab_overview.cards." .. tostring(root), refill, { owner = root })
-  if search_on then
-    ui.reparent(widgets.search_entry { id = sid("search"), x = 12, y = 8, width = W - (spec.enable_new_tab and 160 or 24),
-      height = 34, icon = "search", placeholder = spec.placeholder or "Search tabs…", accessible_name = "Search tabs",
-      on_text_changed = function(text) query:set(text or "") end }, root)
-  end
+  -- The header: new tab at the start, the search as its title, the menu at the end.
+  local starts, ends = {}, {}
   if spec.enable_new_tab then
-    ui.reparent(widgets.button { id = sid("new"), label = "New Tab", icon = "add", variant = "suggested pill",
-      x = W - 140, y = 8, width = 128, height = 34,
+    starts[1] = widgets.button { id = sid("new"), accessible_name = "New Tab", icon = "add", variant = "flat",
+      width = 34, height = 34,
       on_clicked = function()
         open:set(false)
         if spec.on_create_tab then
@@ -107,15 +182,55 @@ return function(spec)
         else
           view.add()
         end
-      end }, root)
+      end }
   end
-  local handle = { node = root }
+  local menu_button
+  if spec.secondary_menu then
+    menu_button = widgets.button { id = sid("menu"), accessible_name = "Main Menu", icon = "menu", variant = "flat",
+      width = 34, height = 34 }
+    menu_button.on_clicked = function()
+      local items = type(spec.secondary_menu) == "function" and spec.secondary_menu() or spec.secondary_menu
+      require("lib.kit.archetypes.popup").make("popover_menu", { id = sid("secondary"), items = items, width = 220,
+        padding = 6, root = root }).open(menu_button)
+    end
+    ends[1] = menu_button
+  end
+  local search
+  if search_on then
+    search = widgets.search_entry { id = sid("search"), width = math.min(360, W - 180), height = 34, icon = "search",
+      placeholder = spec.placeholder or "Search tabs…", accessible_name = "Search tabs",
+      on_text_changed = function(text) query:set(text or "") end,
+      on_focus_changed = function(on) focused:set(on == true) end }
+  end
+  local header = require("lib.kit.archetypes.shell").header_bar { id = sid("header") or "tab-overview-header",
+    width = W, height = TOP, window = spec.window, start = starts, ["end"] = ends, title_widget = search,
+    centering_policy = "strict", show_start_title_buttons = spec.show_start_title_buttons,
+    show_end_title_buttons = spec.show_end_title_buttons, flat = true,
+    controls = spec.window ~= nil }
+  ui.reparent(header, root)
+  local holder = root
+  if spec.child then
+    holder = ui.Item { x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, spec.child }
+    root.x, root.y, root.anchors = 0, 0, nil
+    ui.reparent(root, holder)
+  end
+  morf.effect("kit.tab_overview.open." .. tostring(root), function()
+    if not open:get() then give_back() end
+  end, { owner = root })
+  local handle = { node = holder }
   function handle.search(text) query:set(text or "") end
   function handle.open() open:set(true) morf.focus.set(grid_node, true) end
   if spec.open then handle.open() end
   function handle.close() open:set(false) end
   function handle.toggle() if open:get() then handle.close() else handle.open() end end
   function handle.is_open() return open:get() end
+  handle.get_open = handle.is_open
+  function handle.set_open(on) if on then handle.open() else handle.close() end end
+  --- Whether a search is under way: the entry holds words or the focus.
+  function handle.search_active() return query:get() ~= "" or focused:get() end
+  function handle.setup_extra_drop_target(keys) extra_keys = keys refill() end
+  function handle.get_view() return view end
+  function handle.get_child() return spec.child end
   function handle.button(own)
     own = own or {}
     return widgets.tab_button { id = sid("overview"), accessible_name = "Overview", width = own.width or 32,
@@ -123,5 +238,5 @@ return function(spec)
       needs_attention = function() return view.needs_attention and view.needs_attention() or false end,
       on_clicked = handle.toggle }
   end
-  return root, handle
+  return holder, handle
 end

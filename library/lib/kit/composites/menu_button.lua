@@ -26,7 +26,8 @@ local widgets = require("lib.kit.widgets")
 local M = {}
 local serial = 0
 
---- The popover menu of `spec.items`, opened from `anchor()`: `open`,
+--- The popover menu of `spec.items` (or `menu_model`), or the node
+--- `spec.popover` in a popover, opened from `anchor()`: `open`,
 --- `close`, `toggle`, `is_open`, `open_now` (a signal), and `keys`, a key
 --- handler that opens it on Alt+Down.
 function M.menu(spec, anchor)
@@ -38,8 +39,14 @@ function M.menu(spec, anchor)
   local function close(reason) if menu then menu.close(reason or "closed") end end
   local function ensure()
     if menu then return menu end
-    menu = popup.make("popover_menu", {
-      id = id and (id .. "-menu") or nil, items = spec.items, item_id = spec.item_id, width = MW, padding = 4,
+    -- A popover of the caller's own instead of a menu (GtkMenuButton's `popover`).
+    local own = spec.popover
+    if type(own) == "function" then own = own() end
+    local items = spec.items or spec.menu_model
+    if type(items) == "function" and not own then items = items() end
+    menu = popup.make(own and "popover" or "popover_menu", {
+      id = id and (id .. "-menu") or nil, items = not own and items or nil, content = own, item_id = spec.item_id,
+      width = own and (own.width or MW) or MW, height = own and own.height or nil, padding = 4,
       placement = spec.placement or "bottom",
       on_opened = spec.on_opened,
       on_closed = function(reason) open:set(false) if spec.on_closed then spec.on_closed(reason) end end,

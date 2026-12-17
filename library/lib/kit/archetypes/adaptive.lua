@@ -52,6 +52,30 @@ function M.from_px(px, unit, text_scale) return native.length_from_px(px, unit o
 
 --- AdwBreakpointCondition: `source` checked and written back as Adw would.
 function M.condition(source) return native.breakpoint_condition(source) end
+M.condition_parse = M.condition
+--- A condition as text (`adw_breakpoint_condition_to_string`).
+function M.condition_to_string(c) return M.condition(c) end
+--- `adw_breakpoint_condition_new_length`: `"max-width"`, 500, `"sp"`.
+function M.condition_length(kind, value, unit) return M.condition(("%s: %s%s"):format(kind, value, unit or "px")) end
+--- `adw_breakpoint_condition_new_ratio`: `"min-aspect-ratio"`, 4, 3.
+function M.condition_ratio(kind, width, height) return M.condition(("%s: %d/%d"):format(kind, width, height or 1)) end
+local function grouped(c) c = M.condition(c) return c:find(" or ", 1, true) and ("(" .. c .. ")") or c end
+--- `adw_breakpoint_condition_new_and` and `_or`: both, or either.
+function M.condition_and(a, b) return M.condition(grouped(a) .. " and " .. grouped(b)) end
+function M.condition_or(a, b) return M.condition(M.condition(a) .. " or " .. M.condition(b)) end
+
+--- AdwBreakpoint: `condition` (a condition's text) and its setters, given
+--- or added with `add_setter(target, property, value)` and
+--- `add_setters(list)`; `on_apply` and `on_unapply` hear it.
+function M.breakpoint(spec)
+  if type(spec) == "string" then spec = { condition = spec } end
+  local b = { condition = spec.condition, set = spec.set or {}, on_apply = spec.on_apply, on_unapply = spec.on_unapply }
+  function b.add_setter(target, property, value) b.set[#b.set + 1] = { target, property, value } end
+  function b.add_setters(list) for _, s in ipairs(list) do b.add_setter(s[1], s[2], s[3]) end end
+  function b.get_condition() return b.condition end
+  function b.set_condition(c) b.condition = c if b.changed then b.changed() end end
+  return b
+end
 
 --- Breakpoints on `owner`, a node, matched against `spec.size()`
 --- (width, height). Returns `{ t, current }`.
@@ -59,9 +83,14 @@ function M.breakpoints(owner, spec)
   local list = spec.breakpoints or {}
   local conditions = {}
   for i, b in ipairs(list) do conditions[i] = b.condition end
-  local saved = {}
+  local saved, applied = {}, nil
   local function apply(i)
     local b = list[i]
+    if not b then return end
+    if applied then
+      for k = #saved, 1, -1 do saved[k][1][saved[k][2]] = saved[k][3] end
+    end
+    applied = b
     saved = {}
     for k, s in ipairs(b.set or {}) do
       saved[k] = { s[1], s[2], s[1][s[2]] }
@@ -71,7 +100,9 @@ function M.breakpoints(owner, spec)
     if spec.on_apply then spec.on_apply(i, b) end
   end
   local function unapply(i)
-    local b = list[i]
+    local b = applied
+    if not b then return end
+    applied = nil
     for k = #saved, 1, -1 do saved[k][1][saved[k][2]] = saved[k][3] end
     saved = {}
     if b.on_unapply then b.on_unapply() end
@@ -79,12 +110,34 @@ function M.breakpoints(owner, spec)
   end
   local h = control.headless("Breakpoint", { owner = owner, conditions = conditions,
     text_scale = spec.text_scale, on_apply = apply, on_unapply = unapply })
-  morf.effect("kit.breakpoints." .. tostring(h), function()
+  local function resize()
     local w, height = spec.size()
     if w and w > 0 then h.send("resize", w, height or 0) end
-  end, { owner = owner })
+  end
+  morf.effect("kit.breakpoints." .. tostring(h), resize, { owner = owner })
   local handle = { t = h.t }
-  function handle.current() local i = h.t.current return i > 0 and list[i] or nil end
+  function handle.current() local _ = h.t.current return applied end
+  handle.current_breakpoint = handle.current
+  -- Breakpoints added or taken away after: matched again at once.
+  local function again()
+    unapply()
+    local now = {}
+    for i, b in ipairs(list) do now[i] = b.condition b.changed = again end
+    h.configure("conditions", now)
+    local w, height = spec.size()
+    if w and w > 0 then h.send("resize", w + 1, height or 0) h.send("resize", w, height or 0) end
+  end
+  for _, b in ipairs(list) do b.changed = again end
+  function handle.add_breakpoint(b)
+    if type(b) == "string" then b = M.breakpoint(b) end
+    list[#list + 1] = b
+    again()
+    return b
+  end
+  function handle.remove_breakpoint(b)
+    for i, x in ipairs(list) do if x == b then table.remove(list, i) break end end
+    again()
+  end
   return handle
 end
 
@@ -107,6 +160,7 @@ function M.breakpoint_bin(spec)
     on_apply = spec.on_apply, on_unapply = spec.on_unapply,
     size = function() return node.layout_width, node.layout_height end })
   handle.node = node
+  handle.get_child = function() return child end
   return node, handle
 end
 
@@ -186,6 +240,11 @@ function M.wrap_layout(spec)
     "natural_line_length", "orientation", "pack_direction", "align", "wrap_reverse", "wrap_policy", "mirrored" } do
     options[k] = spec[k]
   end
+  -- Lengths in their AdwLengthUnit (`child_spacing_unit`, ...), laid out in pixels.
+  for _, k in ipairs { "child_spacing", "line_spacing", "natural_line_length" } do
+    local unit = spec[k .. "_unit"]
+    if unit and unit ~= "px" and type(options[k]) == "number" then options[k] = M.to_px(options[k], unit, spec.text_scale) end
+  end
   local function settings() return options end
   local function sizes(children)
     local least = spec.minimum_child_size
@@ -222,7 +281,26 @@ function M.wrap_box(spec)
       l.options.mirrored = node.effective_direction == "rtl"
     end, { owner = node })
   end
-  return node, { node = node }
+  -- The children in order, changed in place: placed again in the new order.
+  local kids, shelf = {}, ui.Item { visible = false }
+  for _, child in ipairs(spec) do kids[#kids + 1] = child end
+  local function place() for _, c in ipairs(kids) do ui.reparent(c, node) end end
+  local function index_of(child) for i, c in ipairs(kids) do if c == child then return i end end end
+  local function take(child) local i = index_of(child) if i then table.remove(kids, i) end end
+  local handle = { node = node }
+  function handle.append(child) take(child) kids[#kids + 1] = child place() end
+  function handle.prepend(child) take(child) table.insert(kids, 1, child) place() end
+  --- After `sibling`, or first when it is nil.
+  function handle.insert_child_after(child, sibling)
+    take(child)
+    table.insert(kids, sibling and ((index_of(sibling) or #kids) + 1) or 1, child)
+    place()
+  end
+  handle.reorder_child_after = handle.insert_child_after
+  function handle.remove(child) take(child) ui.reparent(child, shelf) end
+  function handle.remove_all() for i = #kids, 1, -1 do ui.reparent(kids[i], shelf) kids[i] = nil end end
+  function handle.children() return kids end
+  return node, handle
 end
 
 --- AdwLayout: a named arrangement, built with `slot(id, props)`.
@@ -230,12 +308,14 @@ function M.layout(name, build) return { name = name, build = build } end
 
 --- AdwLayoutSlot: where a layout puts the child `id`; sized as `props`
 --- say, else as the child is (`fill = true` stretches the child over it).
+--- The info's `get_slot_id()` names the child.
 function M.layout_slot(id, props)
   props = props or {}
   local item = {}
   for k, v in pairs(props) do if k ~= "fill" then item[k] = v end end
   local slot = ui.Item(item)
-  return slot, { id = id, fill = props.fill == true, sized = props.width ~= nil or props.height ~= nil }
+  return slot, { id = id, fill = props.fill == true, sized = props.width ~= nil or props.height ~= nil,
+    get_slot_id = function() return id end }
 end
 
 --- AdwMultiLayoutView: one layout shown at a time, its slots holding the
@@ -286,6 +366,38 @@ function M.multi_layout_view(spec)
   function handle.layout_names() return order end
   function handle.get_layout(name) return trees[name] end
   function handle.get_child(id) return children[id] end
+  --- A layout added after: `adaptive.layout(name, build)`.
+  function handle.add_layout(layout)
+    local name = layout.name
+    if trees[name] then handle.remove_layout(name) end
+    order[#order + 1] = name
+    slots[name] = {}
+    local tree = layout.build(function(id, props)
+      local slot, info = M.layout_slot(id, props)
+      slots[name][id] = { node = slot, info = info }
+      if not info.sized then
+        slot.width = function() local c = children[id] return c and c.layout_width or 0 end
+        slot.height = function() local c = children[id] return c and c.layout_height or 0 end
+      end
+      return slot
+    end)
+    tree.visible = false
+    ui.reparent(tree, root)
+    trees[name] = tree
+  end
+  function handle.remove_layout(layout)
+    local name = type(layout) == "table" and layout.name or layout
+    if not trees[name] then return end
+    for id, child in pairs(children) do
+      local slot = slots[name][id]
+      if slot and child then ui.reparent(child, parked) end
+    end
+    ui.destroy(trees[name], true)
+    trees[name], slots[name] = nil, nil
+    for i, n in ipairs(order) do if n == name then table.remove(order, i) break end end
+    if current:get() == name then current:set("") if order[1] then show(order[1]) end end
+  end
+  function handle.get_layout_by_name(name) return trees[name] and { name = name, content = trees[name] } or nil end
   function handle.set_child(id, child)
     if children[id] then ui.reparent(children[id], parked) end
     children[id] = child

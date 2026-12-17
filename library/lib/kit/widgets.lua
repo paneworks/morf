@@ -167,6 +167,9 @@ function M.sidebar_section(spec)
 end
 M.sidebar_modes = { "sidebar", "page" }
 
+--- GtkWidget's `activate`: a made press pressed and let go, as Space would.
+function M.activate(node) return require("lib.kit.control").activate(node) end
+
 --- AdwWrapBox and AdwClampScrollable (lib.kit.archetypes.adaptive).
 function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
 function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end

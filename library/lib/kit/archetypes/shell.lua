@@ -55,6 +55,20 @@ function M.make(widget, spec)
   -- A toolbar view's bars: under the header and over the bottom, always
   -- shown (the bottom bar only stands in for a folded sidebar).
   local bar_top, bar_bottom = spec.toolbar_top, spec.toolbar_bottom
+  -- A toolbar view's bars stack, so more can be added (`add_top_bar`).
+  local top_stack, bottom_stack
+  if widget == "toolbar_view" then
+    top_stack = ui.Column { gap = 0 }
+    bottom_stack = ui.Column { gap = 0 }
+    if bar_top then ui.reparent(bar_top, top_stack) end
+    if bar_bottom then ui.reparent(bar_bottom, bottom_stack) end
+    local function stacked(column)
+      return function() return column.layout_height or 0 end
+    end
+    bar_top, bar_bottom = top_stack, bottom_stack
+    spec.toolbar_top_height = spec.toolbar_top_height or stacked(top_stack)
+    spec.toolbar_bottom_height = spec.toolbar_bottom_height or stacked(bottom_stack)
+  end
   local t, ctl
   -- The control comes first and the regions after, so their bindings read
   -- its state from the start (a binding that ran while `t` was nil would
@@ -64,8 +78,8 @@ function M.make(widget, spec)
   local function header_h() return header and (spec.header_height or header.layout_height or 48) or 0 end
   local function banner_h() return banner and banner.visible ~= false and (banner.layout_height or 0) or 0 end
   local function bottom_h() return (bottom and live() and t.bottom_bar) and (spec.bottom_height or bottom.layout_height or 56) or 0 end
-  local function bar_top_h() return bar_top and (spec.toolbar_top_height or bar_top.layout_height or 46) or 0 end
-  local function bar_bottom_h() return bar_bottom and (spec.toolbar_bottom_height or bar_bottom.layout_height or 46) or 0 end
+  local function bar_top_h() return bar_top and (get(spec.toolbar_top_height) or bar_top.layout_height or 46) or 0 end
+  local function bar_bottom_h() return bar_bottom and (get(spec.toolbar_bottom_height) or bar_bottom.layout_height or 46) or 0 end
   -- The bars of an edge come and go together (`reveal_top_bars`,
   -- `reveal_bottom_bars`); the content may reach under them
   -- (`extend_content_to_top_edge`, `extend_content_to_bottom_edge`).
@@ -111,6 +125,15 @@ function M.make(widget, spec)
   if (widget == "navigation_split_view" or widget == "overlay_split_view") and spec.sidebar_width == nil
     and spec.sidebar_width_fraction == nil then
     full.sidebar_width_fraction = 0.25
+  end
+  -- The sidebar's bounds in their AdwLengthUnit (`sidebar_width_unit`), laid out in pixels.
+  local unit = full.sidebar_width_unit
+  full.sidebar_width_unit = nil
+  if unit and unit ~= "px" then
+    local to_px = require("lib.kit.archetypes.adaptive").to_px
+    for _, k in ipairs { "min_sidebar_width", "max_sidebar_width" } do
+      if type(full[k]) == "number" then full[k] = to_px(full[k], unit) end
+    end
   end
   local given_region = spec.on_region
   full.on_region = function(name)
@@ -375,6 +398,12 @@ function M.make(widget, spec)
   function handle.set_top_bar_style(style) ctl.configure("top_bar_style", style) end
   function handle.set_bottom_bar_style(style) ctl.configure("bottom_bar_style", style) end
   function handle.top_bar_height() return shown("top") and top_bars_h() or 0 end
+  if top_stack then
+    local shelf = ui.Item { visible = false }
+    function handle.add_top_bar(bar) ui.reparent(bar, top_stack) end
+    function handle.add_bottom_bar(bar) ui.reparent(bar, bottom_stack) end
+    function handle.remove(bar) ui.reparent(bar, shelf) end
+  end
   function handle.bottom_bar_height() return bottom_bars_h() end
   --- As a navigation view, for a header bar's back button: the content
   --- page of a collapsed navigation split view pops back to the sidebar.
@@ -478,6 +507,7 @@ function M.header_bar(spec)
   local strict = spec.centering_policy == "strict"
   local title = spec.title_widget or skin.draw("window_title", { id = id .. "-title", title = text or "",
     subtitle = spec.subtitle, anchors = strict and { center_in = true } or { vertical_center = true } })
+  if strict and spec.title_widget then title.anchors = { center_in = true } end
   if spec.show_title ~= nil then
     title.visible = function() return get(spec.show_title) ~= false end
   end
@@ -506,7 +536,30 @@ function M.header_bar(spec)
   local mark = not flat and skin.find("header_mark")
   mark = type(mark) == "function" and mark { width = W, height = H } or nil
   if mark then ui.reparent(mark, ground) end
-  return node, { node = node }
+  -- AdwHeaderBar's pack_start, pack_end and remove: start widgets after the
+  -- last, end widgets before the first (GTK's order from the end).
+  local packed_end, shelf = {}, ui.Item { visible = false }
+  ui.reparent(shelf, node)
+  local handle = { node = node }
+  function handle.pack_start(child) ui.reparent(child, start_row) end
+  function handle.pack_end(child)
+    table.insert(packed_end, 1, child)
+    local tail = {}
+    for _, c in ipairs(packed_end) do ui.reparent(c, end_row) end
+    for _, c in ipairs(ends) do tail[#tail + 1] = c end
+    for _, c in ipairs(tail) do ui.reparent(c, end_row) end
+  end
+  function handle.remove(child)
+    for i, c in ipairs(packed_end) do if c == child then table.remove(packed_end, i) break end end
+    ui.reparent(child, shelf)
+  end
+  function handle.set_title_widget(widget)
+    if title then ui.reparent(title, shelf) end
+    title = widget
+    title.anchors = { center_in = true }
+    ui.reparent(title, node)
+  end
+  return node, handle
 end
 
 return M

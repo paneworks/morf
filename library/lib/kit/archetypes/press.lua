@@ -43,6 +43,10 @@ function M.has(spec, name)
   return false
 end
 
+--- GtkButton's `activate` (and AdwTabButton's, AdwSplitButton's): the
+--- press made by `make` pressed and let go, as Space would.
+function M.activate(node) return require("lib.kit.control").activate(node) end
+
 --- A press of `widget` (button, toggle_button, check_button, switch,
 --- link_button, menu_item, tab_button) built from `spec`; `active`, GTK's
 --- name, stands for `checked`. A tab button
@@ -90,7 +94,10 @@ function M.make(widget, spec)
       merged.accessible_role = merged.accessible_role or (merged.kind == "check" and "menu_item_check" or "menu_item_radio")
     end
     if merged.kind == "radio" then merged.exclusive = true end
-  elseif widget == "tab_button" and merged.view then
+  elseif widget == "button" or widget == "tab_button" then
+    merged.can_shrink = nil
+  end
+  if widget == "tab_button" and merged.view then
     local view = merged.view
     merged.view = nil
     merged.count = merged.count or function() return view.count() end

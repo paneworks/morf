@@ -121,6 +121,7 @@ function M.tab_view(spec)
       end
       local holder = ui.Item { id = sid("page-" .. (index_of(page) or 0)), width = W, height = H }
       if page.built then ui.reparent(page.built, holder) end
+      page.holder = holder
       return holder
     end
   end
@@ -135,6 +136,7 @@ function M.tab_view(spec)
       touch()
     end
     builder(page)
+    function page.invalidate_thumbnail() view.invalidate_thumbnails() end
     local p = parent and parent.key or ""
     if how == "insert" then model.send("insert", page.key, position, page.pinned == true, p)
     else model.send(how, page.key, page.pinned == true, p) end
@@ -197,6 +199,58 @@ function M.tab_view(spec)
   function view.insert(tab, position) return adopt(tab, "insert", position) end
   function view.add_page(tab, parent) return adopt(tab, "append", nil, parent) end
   function view.append_pinned(tab) tab = M.tab_page(tab) tab.pinned = true return adopt(tab, "append") end
+  function view.prepend_pinned(tab) tab = M.tab_page(tab) tab.pinned = true return adopt(tab, "prepend") end
+  --- A pinned page at `position` (from 1), within the pinned part.
+  function view.insert_pinned(tab, position)
+    tab = M.tab_page(tab)
+    tab.pinned = true
+    return adopt(tab, "insert", math.max(1, math.min(position or 1, (t.n_pinned_pages or 0) + 1)))
+  end
+  function view.select_next_page()
+    local n = t.n_pages or 0
+    if (t.selected or 0) >= n then return false end
+    model.send("select", t.selected + 1)
+    return true
+  end
+  function view.select_previous_page()
+    if (t.selected or 0) <= 1 then return false end
+    model.send("select", t.selected - 1)
+    return true
+  end
+  --- AdwTabViewShortcuts by name (`control_tab`, `alt_digits`, ...), on or off.
+  local function shortcut_set(names, on)
+    local now = {}
+    for _, name in ipairs(type(t.shortcuts) == "table" and t.shortcuts or keys_of(t.shortcuts)) do now[name] = true end
+    for _, name in ipairs(type(names) == "table" and names or { names }) do
+      if name == "all_shortcuts" then for _, all in ipairs(M.shortcuts) do now[all] = on or nil end
+      else now[name] = on or nil end
+    end
+    local list = {}
+    for _, name in ipairs(M.shortcuts) do if now[name] then list[#list + 1] = name end end
+    model.configure("shortcuts", list)
+  end
+  function view.add_shortcuts(names) shortcut_set(names, true) end
+  function view.remove_shortcuts(names) shortcut_set(names, false) end
+  function view.get_shortcuts() return t.shortcuts end
+  --- A page's content, built if it was not: what a thumbnail shows.
+  function view.content_of(page)
+    if page.built == nil then
+      local content = page.content
+      if type(content) == "function" then content = content(W, H) end
+      page.built = content or false
+      if page.built then ui.reparent(page.built, page.holder or anchor) end
+    end
+    return page.built or nil
+  end
+  --- Gives `page`'s content back to its place once a thumbnail is done.
+  function view.restore(page)
+    if page.built then ui.reparent(page.built, page.holder or anchor) end
+  end
+  local thumbs = morf.signal("kit.tabs.thumbnails." .. serial, 0)
+  local thumb_count = 0
+  function view.invalidate_thumbnails() thumb_count = thumb_count + 1 thumbs:set(thumb_count) end
+  function view.thumbnails_changed() return thumbs:get() end
+  view.width, view.height = W, H
   local function key_at(index) return keys_of(t.pages)[index or t.selected] end
   function view.close(index)
     local key = key_at(index)
