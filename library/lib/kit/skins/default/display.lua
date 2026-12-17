@@ -207,9 +207,16 @@ return function(S, theme, draw)
     return ""
   end
 
+  -- Letters a field can draw at the cap height: Latin, Greek, Cyrillic.
+  local function drawable(text)
+    for _, c in utf8.codes(text) do if c >= 0x0530 then return false end end
+    return true
+  end
+
   --- An avatar's initials as the letters of one distance field: when the
   --- name changes each letter morphs into its new one as they slide to
-  --- where they sit, and a letter that comes or goes fades.
+  --- where they sit, and a letter that comes or goes fades. Other
+  --- scripts are written as text.
   local function initials(size, shown, ink)
     local fs = math.floor(size * 0.4)
     local cap, room = fs * 0.73, fs * 1.4
@@ -221,7 +228,8 @@ return function(S, theme, draw)
     local probes, shapes, fresh = {}, {}, {}
     for i = 1, 2 do
       probes[i] = draw.text { text = function() return i == 1 and nth(target:get(), 1) or target:get() end,
-        font_size = fs, font_weight = 700, opacity = 0 }
+        font_size = fs, font_weight = 700, color = ink, anchors = { center_in = true },
+        opacity = function() return (i == 2 and not drawable(target:get())) and 1 or 0 end }
       local first = nth(now_text, i)
       if first == "" then first = "A" end
       shapes[i] = ui.SdfShape { shape = "glyph", glyph = first, glyph_morph_to = first, font_family = theme.font,
@@ -247,6 +255,7 @@ return function(S, theme, draw)
       progress:set(1)
     end
     local field = ui.Sdf { anchors = { fill = true }, fill_color = ink, shapes[1], shapes[2],
+      visible = function() return drawable(target:get()) end,
       morph_progress = function() return progress:get() end,
       behavior = { morph_progress = { duration = glide.duration, easing = glide.easing, on_finished = function()
         if progress:get() < 1 then return end
