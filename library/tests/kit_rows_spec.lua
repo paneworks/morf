@@ -40,6 +40,10 @@ local HOST = [[
     output = function(v) return ("%02d:00"):format(math.floor(v + 0.5)) end,
     input = function(s) return tonumber(s:match("^%s*(%d+)")) end,
     on_wrapped = function() note("wrapped") end, on_changed = function(v) note(("hours:%g"):format(v)) end })
+  keep("sel", c.action_row { id = "sel", width = 400, title = "Copy me", title_selectable = true, subtitle = "Sub" })
+  keep("prefix", c.combo_row { id = "fruit", width = 400, title = "Fruit", enable_search = true, search_match_mode = "prefix",
+    items = { "Apple", "Pineapple", "Apricot" } })
+  add(w.shortcut_label { id = "none", accelerator = "", disabled_text = "Disabled" }, right)
   handles.entry_node, handles.entry = c.entry_row { id = "entry", width = 400, title = "Name", text = "a",
     show_apply_button = true, on_apply = function(text) note("apply:" .. text) end }
   add(handles.entry_node, right)
@@ -168,4 +172,18 @@ test.it("a group's rows stack on its card, an added one under the last", functio
   test.ipc("add_boxed") test.settle(50)
   local three = test.get("b3")
   test.truthy(three.y >= two.y + two.height, "an added row under the last")
+end)
+
+test.it("a selectable title, a combo row's prefix search and a shortcut label's disabled text", function()
+  load()
+  local title = test.find { element = "TextInput", text = "Copy me" }
+  test.truthy(title, "the title is selectable text")
+  local field = test.get("fruit-drop")
+  test.click(field.x + 20, field.y + field.height / 2) test.settle(300)
+  test.type("ap") test.settle(100)
+  local list = test.text_of(test.get("fruit-drop-list"))
+  test.contains(list, "Apple") test.contains(list, "Apricot")
+  test.falsy(list:find("Pineapple", 1, true), "Pineapple only holds it")
+  test.key("Escape") test.settle(300)
+  test.contains(test.text_of(test.get("none")), "Disabled")
 end)

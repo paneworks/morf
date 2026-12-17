@@ -1,6 +1,6 @@
 -- AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 -- `selected`, `on_changed(index, item)`, `enable_search` (a search entry
--- over the list), `label(item)` (the text an item shows, in place of a GTK
+-- over the list, filtering by `search_match_mode`), `label(item)` (the text an item shows, in place of a GTK
 -- expression), `use_subtitle` (the chosen item as the subtitle, the
 -- drop-down a chevron alone), `drop_width` (as wide as the longest label
 -- unless given, at most 55% of the row), `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
@@ -28,9 +28,10 @@ return function(spec)
   local drop_node, drop = require("lib.kit.composites").drop_down {
     id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
     items = labels, selected = spec.selected, search = spec.enable_search or spec.search,
+    search_match_mode = spec.search_match_mode, search_in_popup = true,
     label_visible = not spec.use_subtitle, label_align = "end",
-    passive = not (spec.enable_search or spec.search),
-    list_width = spec.list_width or (spec.use_subtitle and 220 or nil), placement = "bottom-end",
+    passive = true,
+    list_width = spec.list_width or ((spec.use_subtitle or spec.enable_search or spec.search) and 220 or nil), placement = "bottom-end",
     on_changed = function(index) if spec.on_changed then spec.on_changed(index, items[index]) end end,
     accessible_name = spec.title, item_id = spec.item_id, placeholder = spec.placeholder,
   }

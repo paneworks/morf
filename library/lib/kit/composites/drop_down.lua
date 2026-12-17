@@ -9,6 +9,8 @@
 --       on_changed = function(index, item) end,
 --       variant = "flat",                 -- a button's: flat for a row's end
 --       placeholder = "Choose…", search = false,
+--       search_match_mode = nil,          -- "exact", "prefix", "substring"; fuzzy unless given
+--       search_in_popup = false,          -- GtkDropDown's: the button as usual, the entry over the list
 --     }
 --     drop.open() drop.close() drop.selected() drop.set(3)
 --
@@ -177,6 +179,8 @@ local function make(spec)
 
   -- -------------------------------------------------------- searchable --
   local input, filtered, model, reset
+  -- GtkDropDown's own search: the button as usual, the entry over the list.
+  local in_popup = spec.search and spec.search_in_popup
   if spec.search then
     filtered = morf.signal(next_key(spec, "drop.filtered"), {})
     model = morf.list_model({})
@@ -185,7 +189,21 @@ local function make(spec)
       local list = items()
       local labels = {}
       for i, item in ipairs(list) do labels[i] = label_of(item) end
-      local hits = morf.text.fuzzy(query or "", labels, { limit = spec.limit or 200 })
+      local mode, hits = spec.search_match_mode, nil
+      if mode == nil or mode == "fuzzy" then
+        hits = morf.text.fuzzy(query or "", labels, { limit = spec.limit or 200 })
+      else
+        -- GtkStringFilter's modes, ignoring case.
+        hits = {}
+        local q = (query or ""):lower()
+        for i, label in ipairs(labels) do
+          local s = label:lower()
+          if q == "" or (mode == "exact" and s == q) or (mode == "prefix" and s:sub(1, #q) == q)
+            or (mode == "substring" and s:find(q, 1, true) ~= nil) then
+            hits[#hits + 1] = { index = i }
+          end
+        end
+      end
       local out, rows = {}, {}
       for n, hit in ipairs(hits) do
         out[n] = hit.index
@@ -195,7 +213,7 @@ local function make(spec)
       model:replace(rows, "key")
       highlight:set(#out > 0 and 1 or 0)
     end
-    local function revert() if input then input.text = current_text() end end
+    local function revert() if input then input.text = in_popup and "" or current_text() end end
     local function open_list()
       if is_open() then return end
       reset:set(reset:get() + 1)
@@ -203,7 +221,9 @@ local function make(spec)
       -- The list starts on the current item.
       for n, index in ipairs(filtered:get()) do if index == current() then highlight:set(n) end end
       open:set(true)
+      if in_popup and input then input.text = "" end
       ensure().open(field)
+      if in_popup then morf.time.timer(1, function() if input and is_open() then morf.focus.set(input, true) end end, false) end
     end
     local function pick_filtered(n)
       local index = filtered:get()[n]
@@ -237,9 +257,9 @@ local function make(spec)
     end
     local node
     node, input = widgets.search_entry {
-      id = id, width = W, height = H,
-      text = current_text(), placeholder = spec.placeholder or "Search…",
-      icon = spec.icon or "search", inset = { 36, 0, 34, 0 },
+      id = in_popup and (id and (id .. "-search")) or id, width = in_popup and LW or W, height = H,
+      text = in_popup and "" or current_text(), placeholder = spec.placeholder or "Search…",
+      icon = in_popup and "search" or (spec.icon or "search"), inset = { 36, 0, 34, 0 },
       on_edited = function(text)
         if not is_open() then open_list() end
         refilter(text)
@@ -249,7 +269,7 @@ local function make(spec)
       end,
       -- Typing replaces what the field shows.
       on_focus_changed = function(on)
-        if on and input then morf.time.timer(1, function() if input.focused and input.text == current_text() then input:select_all() end end, false) end
+        if on and input and not in_popup then morf.time.timer(1, function() if input.focused and input.text == current_text() then input:select_all() end end, false) end
       end,
       on_escape = function()
         if is_open() then close("escape") end
@@ -270,17 +290,38 @@ local function make(spec)
         return false
       end,
     }
-    local toggle = widgets.button { id = id and (id .. "-toggle") or nil, icon = "expand_more", variant = "flat",
-      width = 30, height = 30, anchors = { right = true, right_margin = 2, vertical_center = true },
-      accessible_name = "Show all", on_clicked = function() if is_open() then close("closed") else open_list() end end }
-    field = ui.Item { id = id and (id .. "-box") or nil, x = spec.x, y = spec.y, width = W, height = H, node, toggle }
+    if in_popup then
+      local list_of = build_content
+      build_content = function() return ui.Column { gap = 4, node, list_of() } end
+      field = field_of {
+        id = id, x = spec.x, y = spec.y, width = W, height = H, variant = spec.variant, icon = spec.icon,
+        anchors = spec.anchors, enabled = spec.enabled, label_visible = spec.label_visible,
+        label_align = spec.label_align, passive = spec.passive,
+        text = function() local t = current_text() return t ~= "" and t or (spec.placeholder or "") end,
+        placeholder = function() return current_text() == "" end,
+        open = function() return open:get() end,
+        accessible_name = spec.accessible_name and function()
+          return get(spec.accessible_name) .. ": " .. current_text()
+        end or nil,
+        on_clicked = function() if is_open() then close("closed") else open_list() end end,
+        on_key_pressed = function(_, _, modifiers, _, name)
+          if opens(name, modifiers) then open_list() return true end
+          return false
+        end,
+      }
+    else
+      local toggle = widgets.button { id = id and (id .. "-toggle") or nil, icon = "expand_more", variant = "flat",
+        width = 30, height = 30, anchors = { right = true, right_margin = 2, vertical_center = true },
+        accessible_name = "Show all", on_clicked = function() if is_open() then close("closed") else open_list() end end }
+      field = ui.Item { id = id and (id .. "-box") or nil, x = spec.x, y = spec.y, width = W, height = H, node, toggle }
+      -- What a caller sets from outside shows in the field.
+      morf.effect(next_key(spec, "drop.text"), function()
+        local text = current_text()
+        if input and not open:get() then input.text = text end
+      end, { owner = field })
+    end
     handle.open = open_list
     handle.input = input
-    -- What a caller sets from outside shows in the field.
-    morf.effect(next_key(spec, "drop.text"), function()
-      local text = current_text()
-      if input and not open:get() then input.text = text end
-    end, { owner = field })
   else
     local function open_list()
       if is_open() then return end
