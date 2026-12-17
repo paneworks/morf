@@ -2864,6 +2864,7 @@ skin.define("calm", { motion = {
 | `body(o)` | a liquid body that travels and rests: selection plates, a switch knob, carousel dots |
 | `hover(o)` | a plate running to whatever is under the pointer |
 | `press(t, radius, down, up)` | the pressed tone pouring out of where the press went down |
+| `feedback(t, o)` | what a control or an entry wears under the pointer and on a press, from its live state `t` (`hovered`, `down`, `width`, `height`, `pointer_x`, `pointer_y`, `press_x`, `press_y`), in `o.ink` and `o.wash`; the base skin's wears nothing |
 | `focus(node, disc, o)` | a focus ring flooding from the caret |
 | `appear(widget, spec, state)` | a popup's pose coming in and going, and its springs |
 | `pour(t, spec, o)` | a dialog poured out of the press that opened it |
@@ -2877,6 +2878,12 @@ skin.define("calm", { motion = {
 
 With motion reduced, `travel` lands at once whichever skin brings it; the
 others take the reduced durations.
+
+`feedback` is halo's one overlay for every control: the kit lays it over
+each entry of a selection (a sidebar's rows, a toggle group's toggles, a
+view switcher's pages; not a carousel's dots) and each row of a collection
+that can be pressed (`lib/kit/feedback.lua`), and the shipped skins over
+every press, their own buttons and the ones their parent draws.
 
 ### Skin packages
 
