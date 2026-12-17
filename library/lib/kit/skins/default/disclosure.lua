@@ -106,7 +106,7 @@ return function(S, theme, draw)
           height = function() return math.max(0, (t.height or 0) - H) end,
           color = function()
             local p = P()
-            return p.card_bg:mix(morf.color("#000006"), p.strong and 0 or (p.dark and 0.18 or 0.035))
+            return morf.color("#000006"):alpha(p.strong and 0 or (p.dark and 0.18 or 0.035))
           end },
         ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
           behavior = { color = quick() } } },
