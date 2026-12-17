@@ -3049,8 +3049,12 @@ The header is the control: a press, Space or Return toggles, Left and
 Right close and open. The skin draws `header` (the row's look, given
 `spec.title`), `indicator` (the chevron) and `background`; the content
 is the spec's, clipped under the header, the whole growing and shrinking
-with it. A revealer has no header and takes no focus: `expanded` (a
-binding) shows its content.
+with it (closing, the content is cut away from below as it shrinks). A
+revealer has no header and takes no focus: `expanded` (a binding) shows
+its content, which fades in and out as it moves. With `transition_type =
+"slide_down"` (AdwBanner's) it pours down instead: the content shows
+through a liquid front that hangs in drops just short of the edge, and
+it drains back up the same way.
 
 #### Drag (GtkGesture)
 
@@ -3294,8 +3298,8 @@ Built from Disclosure, Press.
 AdwBanner: a strip across the top of a page with a `title` (markup with
 `use_markup`) and, when given, a button -- `button_style` "default" or
 "suggested" (AdwBannerButtonStyle) -- that calls `on_button_clicked`; it
-slides into view while `revealed` (a binding) says so (Disclosure +
-Press).
+pours into view while `revealed` (a binding) says so, and drains away
+again (Disclosure + Press).
 
 ```lua
 local node = composites.banner { id = "offline", width = 480, title = "You are offline",

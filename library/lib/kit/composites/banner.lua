@@ -1,8 +1,8 @@
 -- AdwBanner: a strip across the top of a page with a `title` (markup with
 -- `use_markup`) and, when given, a button -- `button_style` "default" or
 -- "suggested" (AdwBannerButtonStyle) -- that calls `on_button_clicked`; it
--- slides into view while `revealed` (a binding) says so (Disclosure +
--- Press).
+-- pours into view while `revealed` (a binding) says so, and drains away
+-- again (Disclosure + Press).
 --
 --     local node = composites.banner { id = "offline", width = 480, title = "You are offline",
 --       button_label = "Retry", on_button = retry, revealed = function() return offline:get() end }
@@ -39,6 +39,6 @@ return function(spec)
   local revealed = spec.revealed
   if revealed == nil then revealed = true end
   local node = widgets.revealer { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
-    expanded = revealed, content = strip, accessible_role = "alert", accessible_name = spec.title }
+    expanded = revealed, content = strip, transition_type = "slide_down", accessible_role = "alert", accessible_name = spec.title }
   return node, { node = node, button = button, button_style = style }
 end
