@@ -356,25 +356,30 @@ return function(S, theme, draw)
   --- clamped to 600 px, and its children 36 px below; 36 px margins, centred
   --- in a given `height` and scrolled when taller, else as tall as they are.
   --- `compact` takes a 96 px icon 12 px over a title-2 title and 24 px
-  --- margins, for a sidebar or a popover.
+  --- margins, for a sidebar or a popover; `spinner` the same with a 64 px
+  --- icon, for a spinner's paintable.
   function S.status_page(spec)
-    local compact = press.has(spec, "compact")
-    local margin = compact and 24 or 36
+    local compact, spinning = press.has(spec, "compact"), press.has(spec, "spinner")
+    local small = compact or spinning
+    local margin = small and 24 or 36
     local function inner()
       local w = get(spec.width)
       return math.max(1, math.min(600, (type(w) == "number" and w or 424) - 24))
     end
     local head = { gap = 12, align = "center" }
     local worded = spec.title ~= nil or spec.description ~= nil
+    local under = small and 12 or 24
     if spec.paintable then
-      head[#head + 1] = spec.paintable
+      local p = spec.paintable
+      head[#head + 1] = worded and ui.Item { width = function() return p.layout_width or 0 end,
+        height = function() return (p.layout_height or 0) + under end, p } or p
     elseif spec.icon_name then
-      local size = compact and 96 or 128
+      local size = spinning and 64 or (compact and 96 or 128)
       local icon = draw.icon(spec.icon_name, size, function() return fade(P().window_fg, 0.55) end)
-      head[#head + 1] = worded and ui.Item { width = size, height = size + (compact and 12 or 24), icon } or icon
+      head[#head + 1] = worded and ui.Item { width = size, height = size + under, icon } or icon
     end
     if spec.title then
-      local face = theme.type[compact and "title_2" or "title_1"]
+      local face = theme.type[small and "title_2" or "title_1"]
       head[#head + 1] = draw.text { text = spec.title, font_size = face.size,
         font_weight = face.weight, horizontal_alignment = "center", wrap = true, width = inner,
         accessible_role = "heading" }

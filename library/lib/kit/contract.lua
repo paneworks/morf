@@ -306,7 +306,7 @@ M.display = {
   w("progress_bar", "GtkProgressBar", { "osd" }),
   w("level_bar", "GtkLevelBar"),
   w("separator", "GtkSeparator", { "spacer" }),
-  w("status_page", "AdwStatusPage", { "compact" }),
+  w("status_page", "AdwStatusPage", { "compact", "spinner" }),
   w("shortcut_label", "GtkShortcutLabel"),
   w("window_title", "AdwWindowTitle"),
   w("button_content", "AdwButtonContent"),
