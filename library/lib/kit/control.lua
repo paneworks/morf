@@ -457,6 +457,8 @@ function M.make(archetype, widget, spec, extra)
     end
   end
   local function build()
+    -- A child the configuration gave outlives the slots the skin put it in.
+    if slots and spec.child then ui.reparent(spec.child, root) end
     if slots then for _, node in pairs(slots) do ui.destroy(node, true) end end
     slots, waiting, builders = {}, nil, {}
     local built = skin.build(widget, archetype, slot_names, t, spec, nil, root, send)
