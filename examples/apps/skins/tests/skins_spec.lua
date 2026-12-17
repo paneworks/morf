@@ -32,6 +32,25 @@ for _, skin in ipairs { "pixel", "tsugumori", "material" } do
   end
 end
 
+test.it("pours a material press from where it went down", function()
+  test.load("../film.lua", { size = { 1440, 900 }, env = { MORF_SKIN = "material" } })
+  test.settle(600)
+  local function sdfs()
+    local n = 0
+    for _, node in ipairs(test.nodes()) do if node.element == "Sdf" and node.visible then n = n + 1 end end
+    return n
+  end
+  local before = sdfs()
+  test.press("skins-primary")
+  test.advance(150)
+  local during = sdfs()
+  test.release("skins-primary")
+  test.settle(600)
+  test.eq(during, before + 1)
+  test.eq(sdfs(), before)
+  test.eq(errors(), "")
+end)
+
 test.it("switches the skin from a card and keeps the cards", function()
   test.load("../film.lua", { size = { 1440, 900 }, env = { MORF_SKIN = "pixel" } })
   test.settle(600)
