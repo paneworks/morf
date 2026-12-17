@@ -105,3 +105,22 @@ test.it("draws a spinner as a picture in a status page", function()
   local status, paintable = test.get("status"), test.get("paintable")
   test.truthy(paintable.y > status.y and paintable.y < status.y + status.height / 2, "where the icon goes")
 end)
+
+test.it("runs a slug of liquid along a busy progress bar and fills an idle one", function()
+  test.load { size = { 400, 100 }, source = [[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "light" }
+    local w = require("lib.kit.widgets")
+    local busy = morf.signal("busy", true)
+    morf.ipc.busy = function(v) busy:set(v == "1") end
+    return ui.Item { width = 400, height = 100,
+      w.progress_bar { id = "bar", x = 20, y = 40, width = 300, fraction = 0.5, pulse = function() return busy:get() end } }
+  ]] }
+  test.settle(400)
+  test.truthy(test.get({ id = "bar-pulse" }).visible, "the slug's lane shows")
+  test.truthy(test.find({ element = "Sdf" }), "the slug is a field")
+  test.near(test.get({ id = "bar-fill" }).width, 0, 0.5, "no fraction while busy")
+  test.ipc("busy", "0") test.settle(400)
+  test.eq(test.get({ id = "bar-pulse" }).visible, false)
+  test.near(test.get({ id = "bar-fill" }).width, 150, 1)
+end)

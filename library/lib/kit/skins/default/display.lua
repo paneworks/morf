@@ -236,8 +236,64 @@ return function(S, theme, draw)
     return draw.spinner(spec.size or 32, spec.color, spec)
   end
 
-  --- GtkProgressBar: `fraction` (0..1, a binding), `pulse` (busy with no
-  --- fraction), `text` beside it; `osd` in white, for the dark osd ground.
+  -- A busy bar's slug of liquid, `W` along a track `th` thick: it runs to
+  -- the far end and back, drawing out as it sets off with its tail lagging
+  -- and gathering against the end, thinner the longer it is; a bead lags
+  -- behind on a thread and runs back in as it stops.
+  local SLUG_PERIOD, SLUG_SAMPLES = 1800, 36
+  local function slug(W, th, color)
+    local L = math.max(24, W * 0.22)
+    local travel = math.max(0, W - L)
+    local body = ui.SdfShape { shape = "capsule" }
+    local thread = ui.SdfShape { shape = "capsule", operation = "smooth_union" }
+    local bead = ui.SdfShape { shape = "circle", operation = "smooth_union" }
+    local keys = {}
+    local function key(node, property, u, value)
+      keys[node] = keys[node] or {}
+      keys[node][property] = keys[node][property] or {}
+      table.insert(keys[node][property], { at = u, value = value })
+    end
+    for s = 0, SLUG_SAMPLES do
+      local u = s / SLUG_SAMPLES
+      local back = u * 2 > 1
+      local half = back and u * 2 - 1 or u * 2
+      local lead = in_out(math.min(1, half / 0.94))
+      local tail = in_out(math.max(0, (half - 0.06) / 0.94))
+      local drag = in_out(math.max(0, (half - 0.15) / 0.85))
+      local left, right, bx
+      if back then
+        left, right, bx = travel * (1 - lead), L + travel * (1 - tail), L + travel * (1 - drag)
+      else
+        left, right, bx = travel * tail, L + travel * lead, travel * drag
+      end
+      local h = th * math.max(0.62, math.min(1, math.sqrt(L / math.max(1, right - left))))
+      for property, value in pairs { x = left, y = (th - h) / 2, width = right - left, height = h } do
+        key(body, property, u, value)
+      end
+      local cx = back and bx - th * 0.6 or bx + th * 0.6
+      local near = back and right or left
+      local out = math.max(0, math.min(1, (math.abs(near - cx) - th * 0.6) / (th * 1.5)))
+      local d, t = math.max(1e-3, th * 0.75 * out), math.max(1e-3, th * 0.3 * out)
+      for property, value in pairs { x = cx - d / 2, y = (th - d) / 2, width = d, height = d } do
+        key(bead, property, u, value)
+      end
+      for property, value in pairs { x = math.min(cx, near), y = (th - t) / 2, width = math.max(1e-3, math.abs(near - cx)), height = t } do
+        key(thread, property, u, value)
+      end
+    end
+    local tracks = {}
+    for node, properties in pairs(keys) do
+      for property, list in pairs(properties) do
+        node[property] = list[1].value
+        tracks[#tracks + 1] = { node = node, property = property, duration = SLUG_PERIOD, keyframes = list }
+      end
+    end
+    return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = th * 0.7, body, thread, bead }, tracks
+  end
+
+  --- GtkProgressBar: `fraction` (0..1, a binding), `pulse` (a binding:
+  --- busy with no fraction, a slug of liquid running to and fro), `text`
+  --- beside it; `osd` in white, for the dark osd ground.
   function S.progress_bar(spec)
     local osd = press.has(spec, "osd")
     local th = 6
@@ -245,11 +301,38 @@ return function(S, theme, draw)
       accessible_role = "progress" }))
     local function w() return node.layout_width or 0 end
     local function fraction() return clamp01(get(spec.fraction)) end
+    local function busy() return get(spec.pulse) and true or false end
+    local function ink() return osd and morf.color("#ffffff") or P().accent_bg end
     ui.reparent(ui.Rect { anchors = { left = true, right = true, bottom = true }, height = th, radius = th / 2,
       color = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end }, node)
-    ui.reparent(ui.Rect { anchors = { left = true, bottom = true }, height = th, radius = th / 2,
-      width = function() return w() * fraction() end, color = function() return osd and morf.color("#ffffff") or P().accent_bg end,
+    ui.reparent(ui.Rect { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
+      height = th, radius = th / 2, width = function() return busy() and 0 or w() * fraction() end, color = ink,
       behavior = { width = draw.quick() } }, node)
+    if spec.pulse ~= nil then
+      local lane = ui.Item { id = spec.id and (spec.id .. "-pulse") or nil, anchors = { left = true, right = true, bottom = true },
+        height = th, visible = busy }
+      ui.reparent(lane, node)
+      local built, running
+      local function halt() if running then running:stop() running = nil end end
+      morf.effect("kit.default.pulse." .. tostring(lane), function()
+        local W, on = w(), busy()
+        if built and built.W ~= W then halt() ui.destroy(built.node) built = nil end
+        if not on or W <= 0 then halt() return end
+        if not built then
+          if theme.reduced then
+            local L = math.max(24, W * 0.22)
+            built = { W = W, node = ui.Rect { x = (W - L) / 2, width = L, height = th, radius = th / 2, color = ink } }
+          else
+            local sdf, tracks = slug(W, th, ink)
+            built = { W = W, node = sdf, tracks = tracks }
+          end
+          ui.reparent(built.node, lane)
+        end
+        if built.tracks and not running then
+          running = morf.animation.play { loops = "forever", { parallel = built.tracks } }
+        end
+      end, { owner = lane })
+    end
     if spec.text then
       ui.reparent(draw.text { anchors = { left = true, top = true }, height = 18, text = spec.text,
         font_size = theme.size.small, color = function() return P().dim_fg end }, node)

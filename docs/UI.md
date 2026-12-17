@@ -2024,7 +2024,9 @@ tooltip buds off what it tells of: it swells out through a short neck,
 which lets go once it is out. A view stack's new page pours over the old
 one from the side it comes from. It shows through a mask of drops melted
 into one front with an accent rim, and the old page shows only past the
-front.
+front. A busy progress bar (`pulse`) runs a slug of liquid to and fro.
+It draws out as it sets off, gathers against the end, and trails a drop
+on a thread that runs back in as it stops.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without
