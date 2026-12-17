@@ -2,7 +2,7 @@
 -- ground the ink is laid over under the pointer (the state layer), the
 -- pressed tone rippling out from the press, and the shape giving as it is
 -- pressed: its corners closing to 6 px and the whole scaling to .97 on the
--- spatial spring. Every other press is the parent's.
+-- spatial spring. Every other press is the parent's, rippling (feedback).
 local ui = require("morf.ui")
 
 local SPATIAL = { 0.38, 1.21, 0.22, 1 }
@@ -82,6 +82,6 @@ return function(S, theme, draw)
     if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
       if not has(spec, "osd") and not has(spec, "titlebutton") and not has(spec, "toast") then return button(t, spec) end
     end
-    return parent(t, spec)
+    return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
   end
 end

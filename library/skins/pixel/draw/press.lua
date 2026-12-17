@@ -5,7 +5,8 @@
 -- its icon taps as the pointer comes over. Specks of ink light round the
 -- pointer and shimmer; a press sweeps a checker scan and drops pixels out
 -- of the foot (skins.pixel.fx), built when first reached. A switch is a block that steps across its trough, a check a
--- square that fills with a pixel tick. Every other press is the parent's.
+-- square that fills with a pixel tick. Every other press is the parent's,
+-- under the same specks and scan (feedback).
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.pixel.fx")
@@ -124,7 +125,7 @@ return function(S, theme, draw)
       content = content,
       indicator = ring(t, radius),
       badge = function()
-        return sink(ui.Item { anchors = { fill = true }, fx.hover(t, ink_of), fx.press(t, ink_of) })
+        return sink(draw.motion.feedback(t, { ink = ink_of }))
       end,
     }
   end
@@ -208,6 +209,6 @@ return function(S, theme, draw)
     if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
       if not has(spec, "osd") and not has(spec, "titlebutton") and not has(spec, "toast") then return button(t, spec) end
     end
-    return parent(t, spec)
+    return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
   end
 end

@@ -106,6 +106,14 @@ function M.press(_, t, radius, down, up)
   return ui.Item { anchors = { fill = true }, tone, fx.press(t, role("accent_fill")) }
 end
 
+--- halo's pixel-feedback over a control or an entry (`t` its live state):
+--- specks round the pointer and a checker scan from a press (fx), in
+--- `o.ink` (the accent's by default).
+function M.feedback(_, t, o)
+  local ink = o and o.ink or role("accent_fill")
+  return ui.Item { anchors = { fill = true }, fx.hover(t, ink), fx.press(t, ink) }
+end
+
 --- Focus: `disc` grows over the field in four steps from `o.x()` while
 --- `o.on()`, and shrinks back in three.
 function M.focus(_, node, disc, o)

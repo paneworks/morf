@@ -1,10 +1,26 @@
 -- The material skin's motion verbs (lib.kit.motion), halo's Material You:
 -- a menu or a popover opens from 0.87 x 0.72 of itself about the side it
--- hangs from on a spring that overshoots a little; every other verb is the
--- base skin's SDF motion.
+-- hangs from on a spring that overshoots a little; a control or an entry
+-- ripples out of a press; every other verb is the base skin's SDF motion.
 local ui = require("morf.ui")
 
 local M = {}
+
+local function role(name, alpha) return require("lib.kit.tokens").role(name, alpha) end
+local function get(v) if type(v) == "function" then return v() end return v end
+
+--- halo's ripple over a control or an entry (`t` its live state): `o.ink`
+--- (the foreground by default) at 17 %, poured out of where a press went
+--- down past the far corner and fading once it is let go, inside corners
+--- of `o.radius` (12).
+function M.feedback(_, t, o)
+  o = o or {}
+  local ink = o.ink or role("ink")
+  local radius = o.radius or 12
+  local ripple = require("lib.kit.motion").current().press(t, function() return get(radius) end,
+    function() return get(ink):alpha(0.17) end, function() return get(ink):alpha(0) end)
+  return ui.Item { anchors = { fill = true }, z = 30, ripple }
+end
 
 local ANCHORED = { popover_menu = true, popover_menu_bar = true, popover = true, dropdown = true }
 

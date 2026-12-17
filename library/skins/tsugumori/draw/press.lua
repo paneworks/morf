@@ -5,7 +5,7 @@
 -- that close in, a glint, a wash -- and a press flashes and sends a beam
 -- across (skins.tsugumori.fx), built when first reached. A switch is a
 -- square block that snaps across, a check a square that locks. Every other
--- press is the parent's.
+-- press is the parent's, under the same reticle (feedback).
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
@@ -101,7 +101,7 @@ return function(S, theme, draw)
       background = ground_node,
       content = content,
       indicator = ring(t, 0),
-      badge = function() return fx.reticle(t, ink_of, wash_of) end,
+      badge = function() return draw.motion.feedback(t, { ink = ink_of, wash = wash_of }) end,
     }
   end
 
@@ -183,6 +183,6 @@ return function(S, theme, draw)
     if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
       if not has(spec, "osd") and not has(spec, "titlebutton") and not has(spec, "toast") then return button(t, spec) end
     end
-    return parent(t, spec)
+    return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
   end
 end

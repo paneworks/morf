@@ -131,6 +131,15 @@ function M.press(_, t, radius, down, up)
   return ui.Item { anchors = { fill = true }, tone, fx.scan(t, role("accent_fill")) }
 end
 
+--- halo's reticle over a control or an entry (`t` its live state):
+--- brackets closing in, a glint and a wash under the pointer, a flash and a
+--- beam on a press (fx.reticle), in `o.ink` and `o.wash` (the primary's by
+--- default).
+function M.feedback(_, t, o)
+  o = o or {}
+  return fx.reticle(t, o.ink or role("accent_fill"), o.wash)
+end
+
 --- Focus: `disc` opens over the field from `o.x()` on the panel's curve
 --- while `o.on()`, and closes quicker.
 function M.focus(_, node, disc, o)
