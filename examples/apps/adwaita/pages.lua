@@ -284,10 +284,26 @@ local spinner = page("spinner", "progress_activity", "Spinner", "A widget showin
 end)
 
 local clamp = page("clamp", "fit_width", "Clamp", "A widget that constrains its child's width.", function(w)
-  local text = widgets.label { width = 400, wrap = true, horizontal_alignment = "center",
-    text = "The clamp keeps this text no wider than 400 pixels, easing toward that from 300." }
-  return { widgets.box { variant = "card", width = w, height = 140,
-    (widgets.clamp { width = w, height = 140, maximum_size = 400, tightening_threshold = 300, child = text }) } }
+  -- A frame as wide as the scale says, the clamp inside it, and the width
+  -- the clamp gives its child written on the child.
+  local most = math.max(200, w - 40)
+  local room = morf.signal("gallery.clamp.room", most)
+  local panel = ui.Rect { height = 84, radius = 8, color = tokens.color("accent_bg", 0.12),
+    border_width = 1, border_color = tokens.color("accent_bg", 0.45) }
+  ui.reparent(widgets.label { anchors = { center_in = true }, variant = "heading", color = tokens.color("accent"),
+    text = function() return string.format("%d px", math.floor((panel.layout_width or 0) + 0.5)) end }, panel)
+  local frame = ui.Rect { x = function() return (w - room:get()) / 2 end, y = 20, width = function() return room:get() end,
+    height = 108, radius = 12, color = tokens.color("window_fg", 0.03), border_width = 1,
+    border_color = tokens.color("window_fg", 0.18),
+    (widgets.clamp { x = 12, y = 12, width = function() return room:get() - 24 end, height = 84,
+      maximum_size = 400, tightening_threshold = 300, child = panel }) }
+  local card = widgets.box { variant = "card", width = w, height = 200, frame,
+    widgets.label { x = 20, y = 146, text = "Available width", variant = "caption dim" },
+    (widgets.scale { id = "gallery-clamp-room", x = 14, y = 160, width = w - 28, height = 34, from = 160, to = most,
+      value = function() return room:get() end, on_moved = function(v) room:set(v) end,
+      accessible_name = "Available width" }) }
+  return { card, widgets.label { width = w, wrap = true, horizontal_alignment = "center", variant = "dim",
+    text = "The child is never wider than 400 px, and eases toward that once the room passes 300 px." } }
 end)
 
 local wrap_box = page("wrap_box", "wrap_text", "Wrap Box", "Children in lines that wrap.", function(w)
