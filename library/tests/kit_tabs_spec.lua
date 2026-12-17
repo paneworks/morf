@@ -223,3 +223,51 @@ test.it("a tab dragged off its bar lands on another, or asks for a window", func
   test.eq(test.ipc("titles"), "Mail", "dropped where nothing takes it, a window takes it")
   test.eq(test.ipc("other"), "Solo,Notes,Todo")
 end)
+
+local MENU = [[
+  local ui = require("morf.ui")
+  package.loaded.kit = require("lib.kit.skins.default").make {}
+  local w = require("lib.kit.widgets")
+  local c = require("lib.kit.composites")
+  local log = {}
+  local function note(s) log[#log + 1] = s end
+  local pages, view = w.tab_view { id = "view", y = 40, width = 520, height = 200, default_icon = "tab",
+    tabs = { { title = "One" }, { title = "Two" }, { title = "Three" } },
+    on_page_attached = function(page, at) note("attached:" .. page.title .. "@" .. at) end,
+    on_page_detached = function(page, at) note("detached:" .. page.title .. "@" .. at) end,
+    on_page_reordered = function(page, at) note("reordered:" .. page.title .. "@" .. at) end,
+    on_setup_menu = function(page) note("setup:" .. (page and page.title or "none")) end,
+    menu_model = { { label = "Pin Tab", on_clicked = function(page) page.view.set_page_pinned(page, true) end },
+      { label = "Close Tab", enabled = function(page) return page.title ~= "One" end } } }
+  local _, other = w.tab_view { id = "other", y = 300, width = 300, height = 100, tabs = { { title = "Solo" } } }
+  local bar, bh = c.tab_bar { id = "bar", view = view, width = 520 }
+  ui.Item { width = 600, height = 520, bar, pages }
+  morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+  morf.ipc.move = function(i, step) view.move(i, step) end
+  morf.ipc.transfer = function(i) view.transfer_page(view.get_nth_page(i), other) end
+  morf.ipc.close = function(i) view.close(i) end
+  morf.ipc.pinned = function() return view.n_pinned_pages() end
+  morf.ipc.bar = function() return bh.tabs_revealed(), bh.is_overflowing() end
+  morf.ipc.add = function(n) for i = 1, n do view.append { title = "More " .. i } end end
+]]
+
+test.it("a view says when pages attach, detach and move; a tab's menu sets itself up for its page", function()
+  test.load { source = MENU, size = { 600, 520 } } test.settle(100)
+  test.eq(test.ipc("log"), "attached:One@1 attached:Two@2 attached:Three@3")
+  test.ipc("move", 1, 2) test.settle(50)
+  test.eq(test.ipc("log"), "reordered:One@3")
+  test.ipc("transfer", 1) test.settle(50)
+  test.eq(test.ipc("log"), "detached:Two@1")
+  local tab = test.get("bar-tab-2")
+  test.click(tab.x + 30, tab.y + tab.height / 2, { button = "right" }) test.settle(300)
+  test.eq(test.ipc("log"), "setup:One")
+  test.click(test.get { text = "Pin Tab" }) test.settle(400)
+  test.eq(test.ipc("pinned"), 1, "the item acted on the tab's page")
+  test.eq(test.ipc("log"), "reordered:One@1 setup:none", "pinned, it moves to the front")
+  test.eq(#test.logs("warn"), 0)
+  local revealed, overflowing = test.ipc("bar")
+  test.truthy(revealed) test.falsy(overflowing)
+  test.ipc("add", 8) test.settle(100)
+  revealed, overflowing = test.ipc("bar")
+  test.truthy(overflowing, "ten tabs do not fit")
+end)

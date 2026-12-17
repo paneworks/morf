@@ -20,7 +20,10 @@
 -- dragged off the strip is carried (a drag of `tabs.MIME`) to the tab bar
 -- it is dropped on, which takes the page where it lands; dropped where no
 -- bar takes it, its view's `create_window` is asked for a new one.
--- `handle.drop(token, x)` takes a carried tab as a drop at `x` does. Ids:
+-- `handle.drop(token, x)` takes a carried tab as a drop at `x` does;
+-- `handle.tabs_revealed()` and `handle.is_overflowing()` ask. A right
+-- press on a tab opens its view's `menu_model`; a pinned tab with no icon
+-- shows the view's `default_icon`. Ids:
 -- `<id>-tabs`, `<id>-pinned`, `<id>-tab-<i>`, `<id>-close-<i>`,
 -- `<id>-indicator-<i>`, `<id>-add`, `<id>-drop`.
 local ui = require("morf.ui")
@@ -77,9 +80,18 @@ return function(spec)
           return 1
         end,
         behavior = { opacity = { duration = 160 } } } }
+    -- A right press opens the view's menu for this tab.
+    if view.menu_model then
+      local area
+      area = ui.MouseArea { anchors = { fill = true }, accepted_buttons = { "right" },
+        on_pressed = function() view.open_menu(page, area) end }
+      ui.reparent(area, node)
+    end
     local lead = inverted and (closable and 34 or 10) or 10
+    -- A pinned tab with nothing else to show takes the view's default icon.
+    local icon_name = page.icon or (pinned and not page.indicator_icon and view.default_icon) or nil
     local icon = page.loading and widgets.spinner { width = 16, height = 16, spinning = true }
-      or (page.icon and widgets.image { icon = page.icon, pixel_size = 18,
+      or (icon_name and widgets.image { icon = icon_name, pixel_size = 18,
         color = function() return (s.current() and tokens.color("accent") or dim)() end })
     if icon then
       icon.x, icon.anchors = pinned and (width - 18) / 2 or lead, { vertical_center = true }
@@ -204,16 +216,21 @@ return function(spec)
       local start = start_w + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
       return start + (position_at(over.x) - pinned_count() - 1) * (tab_w() + 2) - 2
     end }
+  local function revealed()
+    if spec.autohide == false then return true end
+    return (view.count() or 0) > 1 or pinned_count() > 0
+  end
   local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = BAR,
-    shortcuts = view.shortcuts,
-    visible = function()
-      if spec.autohide == false then return true end
-      return (view.count() or 0) > 1 or pinned_count() > 0
-    end,
+    shortcuts = view.shortcuts, visible = revealed,
     target, strips, buttons, mark }
   if spec.start_action_widget then
     spec.start_action_widget.anchors = { center_in = true }
     ui.reparent(ui.Item { width = 40, height = BAR, spec.start_action_widget }, root)
   end
-  return root, { node = root, drop = drop }
+  -- More tabs than fit at their narrowest: the strip runs on past its end.
+  local function overflowing()
+    local n = #part(false)
+    return n > 0 and n * (64 + 2) > room - pinned_count() * (PIN_W + 2)
+  end
+  return root, { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing }
 end

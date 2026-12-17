@@ -16,6 +16,9 @@
 --       on_closed = function(page) end, on_reordered = function(titles) end,
 --       on_indicator_activated = function(page) end,
 --       on_create_window = function() return other_view end,
+--       on_page_attached = function(page, position) end, on_page_detached = function(page, position) end,
+--       on_page_reordered = function(page, position) end, default_icon = "tab",
+--       menu_model = { { label = "Pin", on_clicked = function(page) end } }, on_setup_menu = function(page) end,
 --     }
 --     view.add { title = "More" } ; view.close(2) ; view.select(1) ; view.move(1, 1)
 --     view.close_page_finish(page, true) ; view.set_page_pinned(page, true)
@@ -27,7 +30,8 @@
 -- `page.set(field, value)` changes a page's title, icon, indicator,
 -- loading, needs_attention or tooltip as it shows. `view.tabs()` (a
 -- binding follows it) lists the pages; `view.current()`, `view.count()`,
--- `view.n_pinned_pages()`, `view.titles()`, `view.needs_attention()`.
+-- `view.n_pinned_pages()`, `view.titles()`, `view.needs_attention()`,
+-- `view.is_transferring_page()`, `view.open_menu(page, anchor)`.
 -- Ctrl+T adds a tab and Ctrl+W closes the current one. Ids: `<id>`,
 -- `<id>-page-<i>`.
 local ui = require("morf.ui")
@@ -85,7 +89,14 @@ function M.tab_view(spec)
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   serial = serial + 1
   local revision = morf.signal("kit.tabs.revision." .. serial, 0)
-  local function touch() revision:set(revision:get() + 1) end
+  -- The order as last seen, so a page gone or moved can say where it was.
+  local seen, order_now = {}, nil
+  local function touch()
+    seen = {}
+    if order_now then for i, key in ipairs(order_now()) do seen[i] = key end end
+    revision:set(revision:get() + 1)
+  end
+  local function seen_at(key) for i, k in ipairs(seen) do if k == key then return i end end end
   local records, builders = {}, {}
   local view = {}
   local model
@@ -128,12 +139,15 @@ function M.tab_view(spec)
     else model.send(how, page.key, page.pinned == true, p) end
     if page.needs_attention then model.send("attention", page.key, true) end
     touch()
+    if spec.on_page_attached then spec.on_page_attached(page, index_of(page)) end
     return page
   end
   local function forget(key)
     local page = records[key]
+    local was = seen_at(key)
     records[key], builders[key] = nil, nil
     touch()
+    if page and spec.on_page_detached then spec.on_page_detached(page, was) end
     return page
   end
 
@@ -152,8 +166,9 @@ function M.tab_view(spec)
     local page = forget(key)
     if page and spec.on_closed then spec.on_closed(page) end
   end
-  settings.on_reordered = function()
+  settings.on_reordered = function(key, position)
     touch()
+    if key and records[key] and spec.on_page_reordered then spec.on_page_reordered(records[key], position) end
     if spec.on_reordered then
       local titles = {}
       for i, page in ipairs(ordered()) do titles[i] = page.title end
@@ -161,6 +176,7 @@ function M.tab_view(spec)
     end
   end
   model = control.headless("Tabs", settings)
+  order_now = function() return keys_of(model.t.pages) end
   local t = model.t
   view.t = t
 
@@ -221,12 +237,37 @@ function M.tab_view(spec)
   end
   --- Takes a page out of this view without closing it, into `other` at
   --- `position` (from 1; its end by default).
+  local transferring = morf.signal("kit.tabs.transferring." .. serial, false)
   function view.transfer_page(page, other, position)
     if not records[page.key] then return end
+    transferring:set(true)
     model.send("detach", page.key)
     forget(page.key)
     if page.built then ui.reparent(page.built, anchor) end
     other.attach(page, position)
+    transferring:set(false)
+  end
+  function view.is_transferring_page() return transferring:get() end
+  view.default_icon = spec.default_icon
+  view.menu_model = spec.menu_model
+  --- AdwTabView's context menu for `page`: `menu_model`'s items (`label`,
+  --- `icon`, `enabled` -- a value or `function(page)` --, `on_clicked(page)`),
+  --- `on_setup_menu(page)` first and `on_setup_menu(nil)` once it closes.
+  function view.open_menu(page, anchor_node)
+    local model_items = type(spec.menu_model) == "function" and spec.menu_model(page) or spec.menu_model
+    if not model_items or not page then return end
+    if spec.on_setup_menu then spec.on_setup_menu(page) end
+    local items = {}
+    for i, item in ipairs(model_items) do
+      local enabled = item.enabled
+      if type(enabled) == "function" then enabled = enabled(page) end
+      items[i] = { label = item.label, icon = item.icon, enabled = enabled,
+        on_clicked = function() if item.on_clicked then item.on_clicked(page) end end }
+    end
+    local menu = require("lib.kit.archetypes.popup").make("popover_menu", { id = sid("menu"), items = items,
+      width = 220, padding = 6, root = view.node, on_closed = function() if spec.on_setup_menu then spec.on_setup_menu(nil) end end })
+    menu.open(anchor_node or view.node)
+    return menu
   end
   function view.attach(page, position)
     adopt(page, position and "insert" or "append", position)

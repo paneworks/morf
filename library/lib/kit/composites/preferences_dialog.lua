@@ -55,11 +55,12 @@ return function(spec)
   end
   -- Every row, for the search: its title and subtitle, and its page.
   local index = {}
+  local function now(v) if type(v) == "function" then v = v() end return tostring(v or "") end
   for i, page in ipairs(pages_spec) do
     for _, group in ipairs(page.groups or {}) do
       for _, row in ipairs(group.rows or {}) do
         if row.title then
-          index[#index + 1] = { page = order[i], title = tostring(row.title), subtitle = tostring(row.subtitle or "") }
+          index[#index + 1] = { page = order[i], title = row.title, subtitle = row.subtitle }
         end
       end
     end
@@ -77,7 +78,8 @@ return function(spec)
     if q == "" then return {} end
     local out = {}
     for _, entry in ipairs(index) do
-      if entry.title:lower():find(q, 1, true) or entry.subtitle:lower():find(q, 1, true) then out[#out + 1] = entry end
+      local hit = { page = entry.page, title = now(entry.title), subtitle = now(entry.subtitle) }
+      if hit.title:lower():find(q, 1, true) or hit.subtitle:lower():find(q, 1, true) then out[#out + 1] = hit end
     end
     return out
   end
