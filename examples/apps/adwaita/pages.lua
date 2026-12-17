@@ -281,7 +281,7 @@ local wrap_box = page("wrap_box", "wrap_text", "Wrap Box", "Children in lines th
   local tags = { child_spacing = 6, line_spacing = 6, width = w, justify = "none" }
   for _, word in ipairs { "GNOME", "libadwaita", "GTK", "Rust", "Lua", "Wayland", "Vulkan", "morf", "Adwaita Sans",
     "Accessibility", "Adaptive", "Design" } do
-    tags[#tags + 1] = widgets.button { label = word, variant = "pill", width = 30 + #word * 9, height = 34 }
+    tags[#tags + 1] = widgets.button { label = word, variant = "pill", height = 34 }
   end
   return { (widgets.wrap_box(tags)) }
 end)
