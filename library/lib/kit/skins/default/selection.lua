@@ -83,17 +83,35 @@ return function(S, theme, draw)
     return body.node
   end
 
-  --- The pointer's wash and the keyboard's ring on one entry.
+  --- One wash for all the entries, a liquid plate (draw.hover) that runs
+  --- from the entry under the pointer to the next; `fit` (the box a look
+  --- wants in an entry) and `radius` as `plate`'s; none on the current one.
+  local function flowing_hover(t, fit, radius)
+    return draw.hover {
+      radius = radius,
+      color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
+      at = function()
+        local i = t.hover
+        if i < 1 or i == t.current or t.hover_width <= 0 then return nil end
+        return { fit(t.hover_x, t.hover_y, t.hover_width, t.hover_height) }, i
+      end,
+    }
+  end
+
+  --- The pointer's wash and the keyboard's ring on one entry; `props.flowing`,
+  --- with the wash drawn by `flowing_hover`, only a press's.
   local function hover(t, s, radius, props)
     props = props or {}
+    local flowing = props.flowing
+    props.flowing = nil
     props.anchors = props.anchors or { fill = true, margins = props.margins or 0 }
     props.margins = nil
     props.radius = radius
     props.color = function()
       local p = P()
       if s.current() then return fade(p.window_fg, 0) end
-      if s.down() then return fade(p.window_fg, p.wash.active) end
-      return s.hovered() and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
+      if s.down() then return fade(p.window_fg, flowing and math.max(0, p.wash.active - p.wash.hover) or p.wash.active) end
+      return (s.hovered() and not flowing) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
     end
     props.border_width = function() return t.visual_focus and s.current() and 2 or 0 end
     props.border_color = focus_color
@@ -250,11 +268,12 @@ return function(S, theme, draw)
     local track = glide(t, inset(0))
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, R.small, wash("selected")),
+      indicator = ui.Item { anchors = { fill = true }, flowing_hover(t, inset(0), R.small),
+        plate(track, R.small, wash("selected")) },
       item = function(_, value, s)
         local glyph = icon_of(value)
         return ui.Item { anchors = { fill = true },
-          hover(t, s, R.small),
+          hover(t, s, R.small, { flowing = true }),
           glyph and draw.icon(glyph, 18, function() return P().window_fg end,
             { x = 12, anchors = { vertical_center = true }, fill = s.current }) or nil,
           draw.text { anchors = { fill = true, left_margin = glyph and 42 or 12, right_margin = 8 }, text = label_of(value),

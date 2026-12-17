@@ -2024,7 +2024,8 @@ tooltip buds off what it tells of: it swells out through a short neck,
 which lets go once it is out. A view stack's new page pours over the old
 one from the side it comes from. It shows through a mask of drops melted
 into one front with an accent rim, and the old page shows only past the
-front. A busy progress bar (`pulse`) runs a slug of liquid to and fro.
+front. A sidebar's hover runs from row to row like a menu's. A busy
+progress bar (`pulse`) runs a slug of liquid to and fro.
 It draws out as it sets off, gathers against the end, and trails a drop
 on a thread that runs back in as it stops.
 
@@ -2867,7 +2868,9 @@ it moves; `spec.on_item_dragged(index, surface_x, surface_y, delta_x,
 delta_y, local_x, local_y)` hears each step of the drag. A table entry's `accessible_role` overrides the role its
 area takes (a padding cell's "generic"). The live state adds `current_x`,
 `current_y`, `current_width`, `current_height`: the current entry's box
-within the control.
+within the control. It also adds `hover` (the index of the entry under
+the pointer, 0 for none) and `hover_x`, `hover_y`, `hover_width`,
+`hover_height`, its box, for a skin that draws one hover for them all.
 
 A toggle group (AdwToggleGroup) takes `toggles` (records from
 `widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by

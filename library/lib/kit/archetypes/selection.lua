@@ -35,7 +35,9 @@
 -- `accessible_role` overrides the role its area takes (a padding cell's
 -- "generic"). The live state adds `current_x`,
 -- `current_y`, `current_width`, `current_height`: the current entry's box
--- within the control.
+-- within the control; and `hover` (the index of the entry under the
+-- pointer, 0 for none) with `hover_x`, `hover_y`, `hover_width`,
+-- `hover_height`, its box, for a skin that draws one hover for them all.
 --
 -- A toggle group (AdwToggleGroup) takes `toggles` (records from
 -- `widgets.toggle { name, label, icon_name, tooltip, enabled }`), chosen by
@@ -286,8 +288,10 @@ function M.make(widget, spec)
       areas[index], slots[index], idents[index] = area, slot, ident(value)
       ui.reparent(area, container)
     end
+    t.built = (t.built or 0) + 1
   end
-  local state = { current_x = 0, current_y = 0, current_width = 0, current_height = 0, following = false }
+  local state = { current_x = 0, current_y = 0, current_width = 0, current_height = 0, following = false,
+    hover = 0, hover_x = 0, hover_y = 0, hover_width = 0, hover_height = 0, built = 0 }
   local node, t, ctl = control.make("Selection", widget, full, {
     builders = { item = true, place = true, container = true },
     state = state,
@@ -321,6 +325,7 @@ function M.make(widget, spec)
       ui.reparent(a[i], container)
     end
     areas, slots, idents, waiting = a, s, d, true
+    live.built = live.built + 1
     return true
   end
   -- A new list of entries: new delegates.
@@ -349,6 +354,18 @@ function M.make(widget, spec)
     t.current_width = at("layout_width")
     t.current_height = at("layout_height")
     t.following = p ~= nil
+  end, { owner = root })
+  -- The entry under the pointer, and its box.
+  morf.effect("kit.selection.hover." .. ctl.id, function()
+    local _ = t.built
+    local found = 0
+    for i, a in ipairs(areas) do if a.hovered then found = i break end end
+    local a = areas[found]
+    if a then
+      t.hover_x, t.hover_y = (a.layout_x or 0) - (root.layout_x or 0), (a.layout_y or 0) - (root.layout_y or 0)
+      t.hover_width, t.hover_height = a.layout_width or 0, a.layout_height or 0
+    end
+    t.hover = found
   end, { owner = root })
   return node, t, ctl
 end
