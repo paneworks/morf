@@ -3494,6 +3494,15 @@ switcher. A
 page is built when first shown and kept -- its scroll and focus with it
 -- while it is in the stack.
 
+The skin moves a change of page; `animate_transitions = false` (a
+navigation view) or `enable_transitions = false` (a view stack) cuts
+instead, `transition_duration` sets a stack's time and
+`nav.transition_running()` says one is under way. A page's
+`on_showing`, `on_shown`, `on_hiding` and `on_hidden` follow it, the
+second pair once the move has landed; `pop_on_escape = false` leaves
+Escape to what is around. `nav.visible_page_tag()` (or
+`visible_child_name()`) and `nav.visible_child()` give the shown page.
+
 A `carousel` is lib.kit.archetypes.carousel, over morf-kit's Carousel
 archetype: its pages stand side by side along a strip and a fractional
 position (`car.position()`, 0 the first page) moves across them -- with
@@ -3514,8 +3523,9 @@ confirm)`); `view.transfer_page(page, other)` and `view.create_window(page)`
 move a page to another view; Ctrl+Tab, Ctrl+Page Up/Down, Ctrl+Home/End,
 their Shift forms and Alt+digits are AdwTabViewShortcuts (`shortcuts`).
 A page's `indicator_icon`, `loading` and `needs_attention` show on its
-tab; `page.set(field, value)` changes them. The skin's `transition(from, to, direction)`
-moves the pages; without one the new page slides in from its side.
+tab; `page.set(field, value)` changes them. The skin's `transition(from, to, direction,
+done)` moves the pages and calls `done()` once they have landed; without
+one the new page slides in from its side.
 
 #### Shell (AdwApplicationWindow)
 
@@ -4153,9 +4163,11 @@ Built from Range.
 AdwSpinRow: a row with a spin button at its end; `value` (a number or a
 binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
 `numeric`, `snap_to_ticks` (true unless false), `update_policy`
-(`"always"` or `"if_valid"`), `wrap`, `on_changed(value)`, `spin_width`.
-Its value can be typed. The handle adds `value()` and `set(v)` to the
-frame's.
+(`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
+`on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
+`output(v)` (or `format`) writing the value and `input(text)` reading
+typed text (nil refuses it). The handle adds `value()` and `set(v)` to
+the frame's.
 
 #### split_button (AdwSplitButton)
 
