@@ -3285,7 +3285,15 @@ its `sheet` unless `sheet_height` says, with a 54 by 6 drag handle over
 its top, and dims what is under it by twice the shade. A dialog's
 `content` is the whole of it, its header bar too, as AdwDialog's child.
 `on_opened`, `on_closed(reason)` and `on_about_to_close(reason)` --
-returning false keeps it open -- follow it. `popup.track(node, spec)`
+returning false keeps it open -- follow it. A dialog's `focus_widget`
+takes focus once it opens, and Return activates its `default_widget` (a
+function, or a handle's `activate`, `toggle` or `click`) when what has
+focus does not take it -- an entry with `activates_default` hands it on;
+an alert's `heading_use_markup` and `body_use_markup` read those as
+markup, it is as wide as its words (300 to 372 px, 600 with
+`prefer_wide_layout`, which keeps its responses side by side while they
+fit). `require("lib.kit.uri_launcher").launch(uri, done)` (GtkUriLauncher)
+opens a link through the OpenURI portal. `popup.track(node, spec)`
 gives a node that stays where it is (a drawer) the same behaviour:
 Escape, a press outside, the stack.
 
@@ -3629,7 +3637,7 @@ local node, about = composites.about_dialog {
   credits = { { title = "Developers", names = { "Ada", "Linus" } }, { title = "Design", names = { "Grace" } } },
   copyright = "© 2026 The Morf authors", license = "MIT",
   legal = "Permission is hereby granted, ...",
-  on_link = function(url) end,
+  on_link = function(url) end,              -- or on_activate_link(url): true when handled
 }
 about.open() about.close() about.show("credits") about.page()
 about.add_link("Donate", "https://morf.dev/donate") about.add_credit_section("Sponsors", { "Ada" })
@@ -3643,19 +3651,19 @@ New" page), `support_url` and `issue_url` (links), `debug_info` (a
 "Troubleshooting" page), `documenters`, `translator_credits`,
 `license_type`, `acknowledgements` and `legal_sections` (`{ title,
 copyright, license_type, license }`). Sections added after it first
-opens are not shown.
+opens are not shown. A link opens through lib.kit.uri_launcher unless
+`on_activate_link(url)` returns true or `on_link(url)` takes it.
 
 The first page shows the icon, the name, the developer, the version on
 an accent pill and the comments, over a boxed list of the links and one
 of the other pages -- "whats_new", "credits", "legal",
 "troubleshooting" -- a navigation view whose rows push them, each under
-a back button and its title. A page with nothing to say (no credits, no
-legal text or licence) is left out. `show(page)` goes to a page.
-Escape or the close button closes the dialog and focus goes back to
-what opened it. `inline = true` returns the dialog as a node to place.
-Other fields: `width` (360), `height` (as tall as the first page),
-`developers`, `designers`, `artists`, `translators` (lists of names,
-folded into the credits), `website` (a first link),
+a back button and its title. A page with nothing to say is left out.
+`show(page)` goes to a page. Escape or the close button closes the
+dialog and focus goes back to what opened it. `inline = true` returns
+the dialog as a node to place. Other fields: `width` (360), `height`
+(as tall as the first page), `developers`, `designers`, `artists`, `translators` (lists of
+names, folded into the credits), `website` (a first link),
 `on_closed(reason)`. Ids: `<id>-pages`, `<id>-row-<page>`,
 `<id>-link-<n>`, `<id>-back-<page>`, `<id>-close`, `<id>-popup`.
 
@@ -3769,7 +3777,7 @@ Built from Press, Popup, Selection.
 
 AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
 `selected`, `on_changed(index, item)`, `enable_search` (a search entry
-over the list), `label(item)` (the text an item shows, in place of a GTK
+over the list, filtering by `search_match_mode`), `label(item)` (the text an item shows, in place of a GTK
 expression), `use_subtitle` (the chosen item as the subtitle, the
 drop-down a chevron alone), `drop_width` (as wide as the longest label
 unless given, at most 55% of the row), `list_width`. A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`
@@ -3791,6 +3799,8 @@ local node, drop = composites.drop_down {
   on_changed = function(index, item) end,
   variant = "flat",                 -- a button's: flat for a row's end
   placeholder = "Choose…", search = false,
+  search_match_mode = nil,          -- "exact", "prefix", "substring"; fuzzy unless given
+  search_in_popup = false,          -- GtkDropDown's: the button as usual, the entry over the list
 }
 drop.open() drop.close() drop.selected() drop.set(3)
 ```
@@ -3800,9 +3810,10 @@ press, Space, Return and Alt+Down; the list's arrows move, Return or a
 click picks, Escape closes, and focus goes back to the button. Other
 fields: `x`, `y`, `height` (34), `icon` (leading), `item_height` (36),
 `visible_items` (8), `list_width`, `placement` ("bottom"; the list
-hangs from a beak, `has_arrow = false` leaves it out), `header` (a node
-over the list), `passive = true` (the field drawn on no button, for a
-row that opens it), `label_visible = false` (the chevron
+hangs from a beak, `has_arrow = false` leaves it out),
+`header` (a node over the list), `passive = true` (the field drawn on
+no button, for a row that opens it), `label_align = "end"` (the chosen
+item's name against the chevron), `label_visible = false` (the chevron
 alone), `item_id(index, item)` (each entry's
 id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
 does not close the list), `accessible_name`, `on_opened`,
@@ -3839,7 +3850,8 @@ Built from TextField.
 AdwEntryRow: the title over a text field, both in the row; `text`,
 `placeholder`, `validator` (or `input_purpose`: `"number"`, `"digits"`,
 `"email"`, `"url"`), `max_length`, `on_changed(text)`,
-`on_entry_activated(text)` (Return; `on_accepted` too), and
+`on_entry_activated(text)` (Return; `on_accepted` too; with
+`activates_default`, the open dialog's default widget after), and
 `show_apply_button` with `on_apply(text)`: a button at its end once the
 text differs from what was last applied, which Return presses too.
 `prefix` and `suffix` (a node or a list, `suffix_width` px across)
@@ -4037,14 +4049,18 @@ title's end. The handle: `node`, `add(row)`, `remove(node)`.
 Built from Scroll.
 
 AdwPreferencesPage: `groups` (nodes, or group specs) scrolled in a
-clamped column; `gap` (24) between them. Scrolled, a shade lies along
-its top edge (`variant`, "undershoot_top" by default).
+column clamped to 600 px and centred, 12 px in from the sides; `gap`
+(24) between them and at the top and the foot. Scrolled, a shade lies
+along its top edge (`variant`, "undershoot_top" by default).
+`description` (`use_markup`) is a paragraph over the groups, from the
+start unless `description_centered`.
 
 #### preferences_row (AdwPreferencesRow)
 
 AdwPreferencesRow: the row every other row is: its `title` (markup with
-`use_markup`), nothing at its ends unless given (`prefix`, `suffix`), as
-the row frame says (lib.kit.composites.rows).
+`use_markup`; text a pointer can select with `title_selectable`),
+nothing at its ends unless given (`prefix`, `suffix`), as the row frame
+says (lib.kit.composites.rows).
 
 ```lua
 local node, row = composites.preferences_row { title = "Plain" }
