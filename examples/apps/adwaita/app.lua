@@ -36,17 +36,17 @@ for _, p in ipairs(pages.PAGES) do
 end
 
 -- A page as the stack holds it: rebuilt when the page area's width moves by
--- a step, not on every pixel.
+-- a step, not on every pixel; its height follows the area's.
 local function holder_of(build)
   return function()
     local holder = ui.Item { width = function() return area.width end, height = function() return area.height end }
     local built, built_w
     morf.effect("gallery.page." .. tostring(holder), function()
-      local w, h = math.floor(area.width / 16) * 16, area.height
+      local w = math.floor(area.width / 16) * 16
       if w == built_w and built then return end
       if built then ui.destroy(built, true) end
       built_w = w
-      built = build(w, h)
+      built = build(w, function() return area.height end)
       ui.reparent(built, holder)
     end, { owner = holder })
     return holder
