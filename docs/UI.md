@@ -2019,7 +2019,9 @@ ahead and is followed by the tail. Drawn out, the thread is thin; gathered,
 it is short and fat. With motion reduced it is a still arc. A text
 field's focus ring is one field too: the well's outline, cut by a disc
 that grows from the caret, so the accent runs round the edge both ways
-from where the click landed and drains back to it when focus leaves.
+from where the click landed and drains back to it when focus leaves. A
+tooltip buds off what it tells of: it swells out through a short neck,
+which lets go once it is out.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
 gradients, picked by a hash of the name) and shows the initials. Without

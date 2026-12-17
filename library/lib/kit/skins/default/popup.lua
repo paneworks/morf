@@ -133,7 +133,8 @@ return function(S, theme, draw)
   local BEAK, ROOM = 18, 24
   --- A body with a beak filleted into it as one distance field, its edge
   --- and shadow drawn round both: `radius`, `color`, `border`, `width`,
-  --- `depth`. The beak sits on the side facing the anchor. Opening, a
+  --- `depth`, `beak = false` (none: only the neck). The beak sits on the
+  --- side facing the anchor. Opening, a
   --- strip at the beak's tip joins the field and the seam is wide, so the
   --- body pours out of its button through a thick neck that thins to the
   --- beak; shutting, it melts back.
@@ -151,6 +152,14 @@ return function(S, theme, draw)
       local side, align = placement(t)
       local w, h = t.width or 0, t.height or 0
       local function along(len) return align == "start" and 22 or (align == "end" and len - 22 or len / 2) end
+      -- With no beak to reach through, a stub out of the body itself.
+      if o.beak == false then
+        if side == "bottom" then return along(w) - 8, -6, 16, 10 end
+        if side == "top" then return along(w) - 8, h - 4, 16, 10 end
+        if side == "right" then return -6, along(h) - 8, 10, 16 end
+        if side == "left" then return w - 4, along(h) - 8, 10, 16 end
+        return
+      end
       if side == "bottom" then return along(w) - 18, -12, 36, 2 end
       if side == "top" then return along(w) - 18, h + 10, 36, 2 end
       if side == "right" then return -12, along(h) - 18, 2, 36 end
@@ -162,11 +171,11 @@ return function(S, theme, draw)
       fill_color = o.color or raised, stroke_color = o.border or hairline, stroke_width = o.width or edge,
       ui.SdfShape { shape = "box", anchors = { fill = true, margins = ROOM }, radius = o.radius or R.large },
       ui.SdfShape { shape = "triangle", operation = "smooth_union", width = BEAK, height = BEAK,
-        visible = function() return at() ~= nil end,
+        visible = function() return o.beak ~= false and at() ~= nil end,
         x = function() local x = at() return (x or 0) + ROOM end,
         y = function() local _, y = at() return (y or 0) + ROOM end,
         rotation = function() local _, _, r = at() return r or 0 end },
-      ui.SdfShape { shape = "box", operation = "smooth_union", radius = 2,
+      ui.SdfShape { shape = "box", operation = "smooth_union", radius = o.beak == false and 5 or 2,
         visible = function() return neck() ~= nil end,
         x = function() local x = neck() return (x or 0) + ROOM end,
         y = function() local _, y = neck() return (y or 0) + ROOM end,
@@ -220,11 +229,13 @@ return function(S, theme, draw)
     if spec.has_arrow == false then return { background = ground { corners = POP } } end
     return { background = beaked(t, { radius = POP }) }
   end
-  function LOOK.tooltip()
-    return { background = ui.Rect { anchors = { fill = true }, radius = TIP,
-      border_width = function() return P().tooltip_bg and 1 or 0 end,
-      border_color = function() return P().tooltip_border or "transparent" end,
-      color = function() local p = P() return p.tooltip_bg or (p.strong and p.window_fg or shade(0.82)) end } }
+  -- A tooltip buds off what it tells of: no beak, but the neck it pours
+  -- through, which lets go once it is out.
+  function LOOK.tooltip(t)
+    return { background = beaked(t, { radius = TIP, beak = false, depth = 0,
+      width = function() return P().tooltip_bg and 1 or 0 end,
+      border = function() return P().tooltip_border or "transparent" end,
+      color = function() local p = P() return p.tooltip_bg or (p.strong and p.window_fg or shade(0.82)) end }) }
   end
 
   local SEAM_POUR, OPEN_POUR, SHUT_POUR = 30, 440, 200
