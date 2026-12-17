@@ -2701,7 +2701,7 @@ and `MORF_CONTRAST` set those fields for one process.
 
 | field | takes | default |
 |---|---|---|
-| `skin` | a skin's id | `base` |
+| `skin` | a skin's id | `pixel` |
 | `scheme` | `auto`, `light`, `dark` | `auto` |
 | `contrast` | `auto`, `normal`, `high` | `auto` |
 | `seed` | the colour a palette grows from, or `""` | `""` |
@@ -2933,7 +2933,9 @@ lacks it. The Nix package puts the shipped skins' other faces there too.
 ### Shipped skins
 
 Besides `base` and `adwaita`, morf ships three skins after halo's styles,
-each extending `base`:
+each extending `base`; `pixel` is the one drawn when no appearance file
+names a skin (`base` stays the root every chain ends in, and
+`lib.kit.skins.default` its kit):
 
 | id | look | faces |
 |----|------|-------|

@@ -21,7 +21,7 @@ local morf = require("morf")
 local M = {}
 
 M.DEFAULTS = {
-  skin = "base", scheme = "auto", contrast = "auto",
+  skin = "pixel", scheme = "auto", contrast = "auto",
   seed = "", palette_variant = "tonal_spot", accent = "auto",
   density = "normal", corners = 1, text_scale = 1,
   font = "", font_file = "", mono = "",
