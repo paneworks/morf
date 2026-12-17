@@ -121,13 +121,13 @@ test.it("the default kit's menu grows out of its button and comes to rest", func
   test.falsy(test.find("menu"), "built before it was first opened")
   test.ipc("open", "menu")
   samples("menu", {
-    { 0, { s = 0.94, sx = 1, tx = 0, ty = -6, op = 0, ox = 0, oy = 0, box = { 20, 56, 150.4, 67.68 } } },
+    { 0, { s = 0.94, sx = 1, tx = 0, ty = -6, op = 0, ox = 0, oy = 0, box = { 20, 56, 150.4, 78.96 } } },
     { 16, { s = 0.94523, ty = -5.47682, op = 0.31815 } },
     { 48, { s = 0.96201, ty = -3.79941, op = 0.66948 } },
-    { 96, { s = 0.98182, ty = -1.81813, op = 0.92217, box = { 20, 60.1819, 157.0910, 70.6909 } } },
+    { 96, { s = 0.98182, ty = -1.81813, op = 0.92217, box = { 20, 60.1819, 157.0910, 82.4728 } } },
   })
   test.settle()
-  expect("menu", { s = 1, sx = 1, tx = 0, ty = 0, op = 1, ox = 0, oy = 0, box = { 20, 62, 160, 72 } }, "at rest")
+  expect("menu", { s = 1, sx = 1, tx = 0, ty = 0, op = 1, ox = 0, oy = 0, box = { 20, 62, 160, 84 } }, "at rest")
   test.eq(test.ipc("log"), "opened")
 end)
 
@@ -189,7 +189,7 @@ test.it("opened again while it leaves, it is taken back from where it was", func
     { 48, { s = 0.97590, ty = -2.40964, op = 0.27633 } },
   })
   test.settle()
-  expect("menu", { s = 1, ty = 0, op = 1, box = { 20, 62, 160, 72 } }, "at rest again")
+  expect("menu", { s = 1, ty = 0, op = 1, box = { 20, 62, 160, 84 } }, "at rest again")
   -- Live again: its items take presses.
   test.click("menu-item-2") test.settle(50)
   test.eq(test.ipc("log"), "opened,closed:closed,opened,paste,closed:closed")
@@ -250,7 +250,7 @@ test.it("with motion reduced a popup is at rest at once and gone at once", funct
   load(DEFAULT, { POPUP_REDUCED = "1" })
   test.ipc("open", "menu")
   test.advance(16)
-  expect("menu", { s = 1, ty = 0, op = 1, box = { 20, 62, 160, 72 } }, "opened")
+  expect("menu", { s = 1, ty = 0, op = 1, box = { 20, 62, 160, 84 } }, "opened")
   test.ipc("close", "menu")
   test.falsy(shown("menu"), "a ghost stayed with motion reduced")
   test.ipc("open", "menu")

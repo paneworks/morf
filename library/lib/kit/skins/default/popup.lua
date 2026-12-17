@@ -179,6 +179,30 @@ return function(S, theme, draw)
   end
 
   local function stack(...) return ui.Item { anchors = { fill = true }, ... } end
+  --- One hover for a whole menu (`spec.liquid`): a liquid plate that runs
+  --- from row to row under the pointer and fades away off the rows (a
+  --- moment late, so passing from one row to the next is one journey).
+  local function hover_plate(spec)
+    local liquid = spec.liquid
+    if not liquid then return nil end
+    local plate = draw.liquid { radius = R.small,
+      color = function() local p = P() return fade(p.window_fg, p.wash.hover) end }
+    local node = ui.Item { anchors = { fill = true }, opacity = 0,
+      behavior = { opacity = { duration = theme.duration.small or 150 } }, plate.node }
+    local was, leaving
+    morf.effect("kit.default.menu.plate." .. tostring(plate.track), function()
+      local i = liquid.hovered()
+      if leaving then leaving:cancel() leaving = nil end
+      if i == 0 then
+        leaving = morf.time.timer(80, function() leaving, was = nil, nil node.opacity = 0 end, false)
+        return
+      end
+      local box = liquid.box(i)
+      if was then plate.go(box) else plate.place(box) end
+      node.opacity, was = 1, i
+    end, { owner = node })
+    return node
+  end
   -- The archetype's dim slot would lay a shade over the popup itself; the
   -- layer's own scrim dims what is under it.
   local function none() return ui.Item {} end
@@ -195,12 +219,12 @@ return function(S, theme, draw)
   -- a bar (`has_arrow = false`) does not.
   local POP, ALERT, TIP = R.popover or R.large, R.alert or R.window, R.tooltip or R.small
   function LOOK.popover_menu(t, spec)
-    if spec.has_arrow == false then return { background = ground { corners = POP } } end
-    return { background = beaked(t, { radius = POP }) }
+    if spec.has_arrow == false then return { background = stack(ground { corners = POP }, hover_plate(spec)) } end
+    return { background = stack(beaked(t, { radius = POP }), hover_plate(spec)) }
   end
-  function LOOK.popover_menu_bar()
+  function LOOK.popover_menu_bar(_, spec)
     -- Hung from the bar: square where it meets it.
-    return { background = ground { corners = { R.small / 2, R.small / 2, POP, POP } } }
+    return { background = stack(ground { corners = { R.small / 2, R.small / 2, POP, POP } }, hover_plate(spec)) }
   end
   function LOOK.dropdown() return { background = ground { corners = R.medium } } end
   function LOOK.popover(t, spec)

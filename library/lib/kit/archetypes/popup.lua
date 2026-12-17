@@ -31,8 +31,8 @@ local function get(v) if type(v)=="function" then return v() end return v end
 -- What each widget is unless its spec says otherwise; `dropdown`, `toast`
 -- and the dialogs a composite opens are kinds of their own.
 local DEFAULTS = {
-  popover_menu = { placement = "bottom", close_policy = "escape+outside" },
-  popover_menu_bar = { placement = "bottom-start", close_policy = "escape+outside" },
+  popover_menu = { placement = "bottom", close_policy = "escape+outside", padding = 6 },
+  popover_menu_bar = { placement = "bottom-start", close_policy = "escape+outside", padding = 6 },
   popover = { placement = "bottom", close_policy = "escape+outside" },
   dropdown = { placement = "bottom-start", close_policy = "escape+outside" },
   tooltip = { placement = "top", close_policy = "none", focus_on_open = false },
@@ -88,12 +88,27 @@ local function build_content(widget, spec, close)
   if spec.items then
     local width=content_width(spec.item_width or 200)
     local rows = { gap = 0, width=width }
+    -- The row under the pointer and each row's box in the popup, for a
+    -- theme that draws one hover for the whole menu (`spec.liquid`).
+    local hover = morf.signal("kit.popup.hover." .. tostring(spec), 0)
+    local heights = {}
+    local function item_width() return math.min(width(), get(spec.item_width) or width()) end
+    spec.liquid = { hovered = function() return hover:get() end,
+      box = function(i)
+        local y = pad
+        for k = 1, i - 1 do y = y + heights[k] end
+        return { pad, y, item_width(), heights[i] }
+      end }
     for i, item in ipairs(spec.items) do
       local entry = {}
       for k, v in pairs(item) do entry[k] = v end
       entry.id = item.id or (spec.id and (spec.id .. "-item-" .. i)) or nil
-      entry.width=function() return math.min(width(),get(spec.item_width) or width()) end
+      entry.width=item_width
       entry.height=item.height or spec.item_height or 36
+      heights[i] = get(entry.height)
+      entry.liquid = { hover = function(on)
+        if on then hover:set(i) elseif hover:get() == i then hover:set(0) end
+      end }
       local kind = item.checked ~= nil and (item.group and "radio" or "check") or nil
       entry.kind = kind
       local clicked = item.on_clicked

@@ -244,11 +244,15 @@ return function(S, theme, draw)
     local left = spec.icon and 38 or 12
     local marked = spec.kind == "check" or spec.kind == "radio"
     local right = marked and 36 or 12
+    -- In a menu that draws one hover for all its rows, a row says when it
+    -- is under the pointer and washes only while pressed.
+    local liquid = spec.liquid
     local slots = {
       background = ui.Rect { anchors = { fill = true }, radius = R.small,
         color = function()
           local p = P()
           if t.down then return fade(p.window_fg, p.wash.active) end
+          if liquid then return fade(p.window_fg, 0) end
           return (t.hovered or t.visual_focus) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
         end, behavior = { color = quick() } },
       icon = spec.icon and draw.icon(spec.icon, 16, function() return P().popover_fg end,
@@ -257,6 +261,11 @@ return function(S, theme, draw)
         width = function() return math.max(1e-3, t.width - left - right) end, elide = "right",
         color = function() return P().popover_fg end },
     }
+    if liquid then
+      morf.effect("kit.default.menu_item.hover." .. tostring(slots.background), function()
+        liquid.hover((t.hovered or t.visual_focus) == true)
+      end, { owner = slots.background })
+    end
     if marked then
       slots.indicator = draw.icon(function()
         if spec.kind == "radio" then return t.checked and "radio_button_checked" or "radio_button_unchecked" end

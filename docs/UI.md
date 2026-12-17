@@ -2003,7 +2003,7 @@ Demo.
 
 What moves between places moves as a liquid (the skins'
 `draw.liquid`). A selection's plate -- a toggle group's, a view
-switcher's, a sidebar's -- and a switch's knob are each one distance field
+switcher's, a sidebar's --, a menu's hover and a switch's knob are each one distance field
 of three boxes: the moving body, and a cup at each end. The body pulls out
 of the place it leaves like a drop, thins as it stretches, and pools into
 the place it lands; at rest it is a plain box. A toast rises out of the
