@@ -55,38 +55,67 @@ end
 --- The accessors kept for `node`, or nil.
 function M.handle(node) return handles[node] end
 
---- Fills `holder` with what `build()` returns (a list of nodes), again
---- whenever what it reads changes. Nodes `keep(n)` holds true for are the
---- caller's: taken out, never destroyed; so are those `rescue()` lists,
---- from deeper in what was made.
-function M.fill(holder, key, build, keep, rescue)
+-- Whether two of `watch`'s results are the same values.
+local function same(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do if b[k] ~= v then return false end end
+  for k, v in pairs(b) do if a[k] ~= v then return false end end
+  return true
+end
+
+--- Calls `fn(...)` with what it reads not kept by the effect running it.
+function M.untracked(fn, ...)
+  local begin, finish = morf.untrack_begin, morf.untrack_end
+  if not begin then return fn(...) end
+  begin()
+  local out = table.pack(pcall(fn, ...))
+  finish()
+  if not out[1] then error(out[2], 0) end
+  return table.unpack(out, 2, out.n)
+end
+
+--- Fills `holder` with what `build(watch())` returns (a list of nodes),
+--- again whenever what `watch` reads changes; what `build` reads is not
+--- followed. The first fill is made at once. Nodes `opts.keep(n)` holds true for are the caller's: taken
+--- out, never destroyed; so are those `opts.rescue()` lists, from deeper in
+--- what was made.
+function M.fill(holder, key, watch, build, opts)
+  opts = opts or {}
+  local keep, rescue = opts.keep, opts.rescue
   local made, shelf = {}, nil
-  morf.effect(key, function()
+  local function shelve(n, out)
+    shelf = shelf or ui.Item { visible = false, width = 0, height = 0 }
+    ui.reparent(shelf, holder)
+    ui.reparent(n, shelf)
+    out[n] = true
+  end
+  local function rebuild(now)
     local out = {}
-    for _, n in ipairs(rescue and made[1] and rescue() or {}) do
-      shelf = shelf or ui.Item { visible = false, width = 0, height = 0 }
-      ui.reparent(shelf, holder)
-      ui.reparent(n, shelf)
-      out[n] = true
-    end
+    for _, n in ipairs(rescue and made[1] and rescue() or {}) do shelve(n, out) end
     for _, n in ipairs(made) do
-      if keep and keep(n) then
-        shelf = shelf or ui.Item { visible = false, width = 0, height = 0 }
-        ui.reparent(shelf, holder)
-        ui.reparent(n, shelf)
-        out[n] = true
-      else
-        ui.destroy(n, true)
-      end
+      if keep and keep(n) then shelve(n, out) else ui.destroy(n, true) end
     end
     made = {}
-    for _, n in ipairs(build() or {}) do
+    for _, n in ipairs(build(now) or {}) do
       made[#made + 1] = n
       out[n] = nil
       ui.reparent(n, holder)
     end
     -- The shelf stays only while it holds a node no longer shown.
     if shelf and next(out) == nil then ui.destroy(shelf, true) shelf = nil end
+  end
+  -- The first fill at once; the effect's first run, which may wait for
+  -- one running now, only learns what to follow unless that has moved.
+  local first = M.untracked(watch)
+  M.untracked(rebuild, first)
+  local started = false
+  morf.effect(key, function()
+    local now = watch()
+    if not started then
+      started = true
+      if same(now, first) then return end
+    end
+    M.untracked(rebuild, now)
   end, { owner = holder })
   return holder
 end

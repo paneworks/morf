@@ -12,7 +12,14 @@ local ui = require("morf.ui")
 local scroll = require("lib.kit.archetypes.scroll")
 
 return function(spec)
-  spec = spec or {}
+  local props = require("lib.kit.props")
+  local api = {}
+  local given = {}
+  for k, v in pairs(spec or {}) do given[k] = v end
+  if given.icon_name == nil then given.icon_name = given.icon end
+  spec = props.settable(given, { "title", "icon_name", "name", "use_underline", "description", "use_markup",
+    "description_centered" }, api)
+  local G = function(v) if type(v) == "function" then return v() end return v end
   local W, H = spec.width or 400, spec.height or 400
   local inner = math.max(1, math.min(600, W - 24))
   local col = { gap = spec.gap or 24, width = inner, x = (W - inner) / 2, ui.Item { width = 1, height = 0 } }
@@ -20,12 +27,18 @@ return function(spec)
   local banner = spec.banner
   local top = 0
   if banner then top = function() return banner.visible == false and 0 or (banner.layout_height or 0) end end
-  if spec.description and spec.description ~= "" then
-    local key = spec.use_markup and "markup" or "text"
-    col[#col + 1] = require("lib.kit.widgets").label { id = spec.id and (spec.id .. "-description") or nil,
-      [key] = spec.description, width = inner, wrap = true,
-      horizontal_alignment = spec.description_centered and "center" or "left" }
-  end
+  -- The description over the groups, there while it has one, made again when set.
+  local about = ui.Column { width = inner, gap = 0 }
+  props.fill(about, require("lib.kit.composites.rows").key(spec, "prefs_page.description"), function()
+    return { G(spec.description), G(spec.use_markup), G(spec.description_centered) }
+  end, function(v)
+    if v[1] == nil or v[1] == "" then return {} end
+    return { require("lib.kit.widgets").label { id = spec.id and (spec.id .. "-description") or nil,
+      [v[2] and "markup" or "text"] = tostring(v[1]), width = inner, wrap = true,
+      horizontal_alignment = v[3] and "center" or "left" } }
+  end)
+  about.visible = function() local d = G(spec.description) return d ~= nil and d ~= "" end
+  col[#col + 1] = about
   local function built(group)
     if type(group) == "table" and group.kind == nil and (group.rows or group.title) then
       local s = {}
@@ -50,6 +63,7 @@ return function(spec)
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, width = W, height = H, scroller }
   if banner then ui.reparent(banner, node) banner.width = W end
   local handle = { node = node, flick = flick }
+  for k, f in pairs(api) do handle[k] = f end
   -- Groups in place: `add` at the foot, `insert` at a position.
   local function restack()
     for _, g in ipairs(groups) do ui.reparent(g, column) end
@@ -74,8 +88,11 @@ return function(spec)
     banner = b
     if b then ui.reparent(b, node) b.width = W end
   end
-  function handle.get_title() return spec.use_underline and tostring(spec.title or ""):gsub("_(.)", "%1") or spec.title end
-  function handle.get_icon_name() return spec.icon_name or spec.icon end
-  function handle.get_name() return spec.name end
+  --- The title as shown: with `use_underline`, without its underscores.
+  function handle.shown_title()
+    local t = api.get_title()
+    if api.get_use_underline() then return (tostring(t or ""):gsub("_(.)", "%1")) end
+    return t
+  end
   return node, handle
 end

@@ -53,6 +53,27 @@ test.it("a display widget's setters show at once", function()
   test.find("second")
 end)
 
+test.it("what an effect reads untracked does not run it again", function()
+  test.load { source = [==[
+    local props = require("lib.kit.props")
+    local a, b = morf.signal("spec.a", 0), morf.signal("spec.b", 0)
+    local runs = 0
+    morf.effect("spec.untracked", function()
+      a:get()
+      props.untracked(function() return b:get() end)
+      runs = runs + 1
+    end)
+    morf.ipc.bump = function(which) if which == "a" then a:set(a:get() + 1) else b:set(b:get() + 1) end end
+    morf.ipc.runs = function() return runs end
+  ]==], size = { 100, 100 } }
+  test.settle(10)
+  test.eq(test.ipc("runs"), 1)
+  test.ipc("bump", "b") test.settle(10)
+  test.eq(test.ipc("runs"), 1)
+  test.ipc("bump", "a") test.settle(10)
+  test.eq(test.ipc("runs"), 2)
+end)
+
 test.it("an avatar drawn again keeps what was set", function()
   test.load { source = HOST, size = { 700, 500 } }
   test.settle(30)

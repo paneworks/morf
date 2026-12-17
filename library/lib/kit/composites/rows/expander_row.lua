@@ -19,7 +19,9 @@ local function list_of(v)
 end
 
 return function(spec)
-  spec = spec or {}
+  local api = {}
+  spec = require("lib.kit.props").settable(spec or {}, { "title", "subtitle", "title_lines", "subtitle_lines",
+    "show_enable_switch" }, api)
   local W = spec.width or 360
   local H = rows.height_of(spec)
   local key = rows.key(spec, "expander")
@@ -45,14 +47,21 @@ return function(spec)
     on_expanded = spec.on_expanded, on_collapsed = spec.on_collapsed, content = list })
   for _, n in ipairs(list_of(spec.prefix)) do ui.reparent(n, starts) end
   for _, n in ipairs(list_of(spec.suffix)) do ui.reparent(n, ends) end
-  if spec.show_enable_switch then
-    ui.reparent(widgets.switch { id = spec.id and (spec.id .. "-switch") or nil, accessible_name = spec.title,
+  -- The switch at the end, there while `show_enable_switch` holds.
+  local switch_slot = ui.Row { gap = 0, align = "center",
+    visible = function() return rows.get(spec.show_enable_switch) == true end }
+  ui.reparent(switch_slot, ends)
+  require("lib.kit.props").fill(switch_slot, key .. ".switch", function()
+    return rows.get(spec.show_enable_switch) == true
+  end, function(on)
+    if not on then return {} end
+    return { widgets.switch { id = spec.id and (spec.id .. "-switch") or nil, accessible_name = spec.title,
       checked = function() return t.enable_expansion ~= false end,
       on_toggled = function(on)
         ctl.send("enable", on)
         if spec.on_enable_expansion then spec.on_enable_expansion(on) end
-      end }, ends)
-  end
+      end } }
+  end)
   starts.y = function() return (H - (starts.layout_height or 0)) / 2 end
   ends.y = function() return (H - (ends.layout_height or 0)) / 2 end
   ends.x = function() return W - 44 - (ends.layout_width or 0) end
@@ -69,6 +78,9 @@ return function(spec)
   function handle.add_suffix(n) ui.reparent(n, ends) end
   handle.add_action = handle.add_suffix
   function handle.remove(n) ui.destroy(n, true) end
+  for k, f in pairs(api) do handle[k] = f end
+  function handle.get_expanded() return t.expanded == true end
+  function handle.get_enable_expansion() return t.enable_expansion ~= false end
   function handle.set_expanded(on) ctl.configure("expanded", on) end
   function handle.set_enable_expansion(on) ctl.send("enable", on) end
   return node, handle

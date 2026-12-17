@@ -83,12 +83,17 @@ end
 function M.frame(spec, parts)
   local W = spec.width or 360
   local PAD = M.PAD
-  local title, set_title = slot(spec, "title", spec.title)
+  -- How the titles are shown, each with a getter and a setter.
+  local api = {}
+  spec = require("lib.kit.props").settable(spec, { "use_underline", "use_markup", "title_selectable",
+    "subtitle_selectable", "title_lines", "subtitle_lines" }, api)
+  local G = M.get
+  local raw_title, set_title = slot(spec, "title", spec.title)
   local sub, set_subtitle = slot(spec, "subtitle", spec.subtitle)
   -- AdwPreferencesRow's use_underline: `_x` marks a mnemonic, `__` is an underscore.
-  if spec.use_underline then
-    local raw = title
-    title = function() return (raw():gsub("_(.)", "%1")) end
+  local function title()
+    if G(spec.use_underline) then return (raw_title():gsub("_(.)", "%1")) end
+    return raw_title()
   end
   local prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
   local suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
@@ -103,29 +108,35 @@ function M.frame(spec, parts)
   local function tail_w() local w = suffix.layout_width or 0 return w > 0 and (w + 12) or 0 end
   local function tw() return math.max(1, W - 2 * PAD - lead_w() - tail_w()) end
   local column
+  local body = spec.body
   if not parts.no_titles then
     local property = has(spec, "property")
-    local key = spec.use_markup and "markup" or "text"
-    local top
-    if spec.title_selectable then
-      top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 16 or 20,
-        font_size = property and 12 or tokens.type("body").size, color = tokens.color("window_fg", property and 0.55 or 1) }
-    else
-      top = widgets.label(lines({ [key] = title, width = tw,
-        variant = property and "caption dim" or nil }, spec.title_lines))
-    end
-    local under
-    if spec.subtitle_selectable then
-      under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18, font_size = 12,
-        color = tokens.color("window_fg", 0.55), visible = function() return sub() ~= "" end }
-    else
-      under = widgets.label(lines({ [key] = sub, width = tw, visible = function() return sub() ~= "" end,
-        variant = not property and "caption dim" or nil }, spec.subtitle_lines))
-    end
     column = ui.Column { x = function() return PAD + lead_w() end, width = tw, gap = 2,
-      anchors = { vertical_center = true }, top, under }
-    -- AdwActionRow's body (1.11): a node under the subtitle.
-    if spec.body then ui.reparent(spec.body, column) end
+      anchors = { vertical_center = true } }
+    -- The titles, made again when how they show is set; AdwActionRow's
+    -- body (1.11) under the subtitle.
+    require("lib.kit.props").fill(column, M.key(spec, "titles"), function()
+      return { G(spec.use_markup), G(spec.title_selectable), G(spec.subtitle_selectable), G(spec.title_lines),
+        G(spec.subtitle_lines) }
+    end, function(v)
+      local key = v[1] and "markup" or "text"
+      local top, under
+      if v[2] then
+        top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 16 or 20,
+          font_size = property and 12 or tokens.type("body").size, color = tokens.color("window_fg", property and 0.55 or 1) }
+      else
+        top = widgets.label(lines({ [key] = title, width = tw,
+          variant = property and "caption dim" or nil }, v[4]))
+      end
+      if v[3] then
+        under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18, font_size = 12,
+          color = tokens.color("window_fg", 0.55), visible = function() return sub() ~= "" end }
+      else
+        under = widgets.label(lines({ [key] = sub, width = tw, visible = function() return sub() ~= "" end,
+          variant = not property and "caption dim" or nil }, v[5]))
+      end
+      return { top, under, body }
+    end, { keep = function(n) return n == body end })
   end
   local H = spec.height or function()
     return math.max(54, column and (column.layout_height or 0) + 16 or 0)
@@ -151,14 +162,20 @@ function M.frame(spec, parts)
     node = ui.Item(props)
   end
   local frame = { node = node }
+  for k, f in pairs(api) do frame[k] = f end
   frame.set_title, frame.set_subtitle, frame.title, frame.subtitle = set_title, set_subtitle, title, sub
+  frame.get_title, frame.get_subtitle = raw_title, sub
+  --- GtkWidget's activate on the row: a press on it, as a click.
+  function frame.activate()
+    if parts.on_clicked then return control.activate(node) end
+  end
   function frame.add_prefix(n) ui.reparent(n, prefix) end
   function frame.add_suffix(n) ui.reparent(n, suffix) end
   function frame.remove(n) ui.destroy(n, true) end
-  function frame.get_body() return spec.body end
+  function frame.get_body() return body end
   function frame.set_body(n)
-    if spec.body and spec.body ~= n then ui.destroy(spec.body, true) end
-    spec.body = n
+    if body and body ~= n then ui.destroy(body, true) end
+    body = n
     if n and column then ui.reparent(n, column) end
   end
   return node, frame

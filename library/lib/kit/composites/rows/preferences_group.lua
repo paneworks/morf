@@ -12,34 +12,47 @@ local rows = require("lib.kit.composites.rows")
 local skin = require("lib.kit.skin")
 
 return function(spec)
-  spec = spec or {}
+  local props = require("lib.kit.props")
+  local api = {}
+  spec = props.settable(spec or {}, { "title", "description", "header_suffix", "separate_rows" }, api)
+  local G = rows.get
   local W = spec.width or 360
-  local col = { id = spec.id, width = W, gap = 6 }
-  if spec.title then
-    local head = ui.Item { width = W, height = 24,
-      widgets.label { text = spec.title, x = 4, width = W - 8, elide = "right", variant = "heading",
-        anchors = { vertical_center = true } },
-      spec.header_suffix }
-    if spec.header_suffix then
-      spec.header_suffix.anchors = { right = true, vertical_center = true }
-    else
-      local mark = skin.find("section_mark")
-      mark = type(mark) == "function" and mark { width = W, height = 24, title = spec.title, caption = spec.caption }
-      if mark then ui.reparent(mark, head) end
+  local key = rows.key(spec, "prefs_group")
+  -- The title (with its suffix or the skin's mark) and the description,
+  -- made again when one is set.
+  local top = ui.Column { width = W, gap = 6 }
+  local suffix
+  props.fill(top, key .. ".head", function()
+    return { G(spec.title), G(spec.description), G(spec.header_suffix) }
+  end, function(v)
+    local out = {}
+    local title, description = v[1], v[2]
+    suffix = v[3]
+    if title then
+      local head = ui.Item { width = W, height = 24,
+        widgets.label { text = tostring(title), x = 4, width = W - 8, elide = "right", variant = "heading",
+          anchors = { vertical_center = true } } }
+      if suffix then
+        suffix.anchors = { right = true, vertical_center = true }
+        ui.reparent(suffix, head)
+      else
+        local mark = skin.find("section_mark")
+        mark = type(mark) == "function" and mark { width = W, height = 24, title = title, caption = spec.caption }
+        if mark then ui.reparent(mark, head) end
+      end
+      out[#out + 1] = head
     end
-    col[#col + 1] = head
-  end
-  if spec.description then
-    col[#col + 1] = widgets.label { text = spec.description, width = W - 8, x = 4, wrap = true, variant = "dim" }
-  end
-  -- The rows' column, on one card or each on its own; a hairline in the
-  -- card's shade above each row but the first.
-  local list = ui.Column { width = W, gap = spec.separate_rows and 12 or 0 }
-  local placed = {}
-  local function place(row)
-    local node = rows.build(row, W)
+    if description then
+      out[#out + 1] = widgets.label { text = tostring(description), width = W - 8, x = 4, wrap = true, variant = "dim" }
+    end
+    return out
+  end, { rescue = function() return { suffix } end })
+  -- The rows, on one card or each on its own; a hairline in the card's
+  -- shade above each row but the first. Set again, the rows are laid anew.
+  local placed, list, separate = {}, nil, false
+  local function attach(node)
     local entry = { node = node, row = node }
-    if spec.separate_rows then
+    if separate then
       entry.node = widgets.box { variant = "boxed_list", width = W, node }
     elseif #placed > 0 then
       entry.rule = ui.Rect { width = W, height = 1, color = tokens.color("card_shade") }
@@ -49,40 +62,52 @@ return function(spec)
     placed[#placed + 1] = entry
     return node
   end
-  col[#col + 1] = spec.separate_rows and list or widgets.box { variant = "boxed_list", width = W, list }
+  local function place(row) return attach(rows.build(row, W)) end
+  local body = ui.Column { width = W, gap = 0 }
+  props.fill(body, key .. ".rows", function() return G(spec.separate_rows) == true end, function(on)
+    separate = on
+    list = ui.Column { width = W, gap = on and 12 or 0 }
+    local old = placed
+    placed = {}
+    for _, e in ipairs(old) do attach(e.row) end
+    return { on and list or widgets.box { variant = "boxed_list", width = W, list } }
+  end, { rescue = function()
+    local out = {}
+    for _, e in ipairs(placed) do out[#out + 1] = e.row end
+    return out
+  end })
   for _, row in ipairs(spec.rows or {}) do place(row) end
-  local node = ui.Column(col)
-  node.accessible_role, node.accessible_name = "group", spec.title
+  local node = ui.Column { id = spec.id, width = W, gap = 6, top, body }
+  node.accessible_role, node.accessible_name = "group", function() return tostring(G(spec.title) or "") end
   local handle = { node = node }
+  for k, f in pairs(api) do handle[k] = f end
   handle.add = place
   local bound_rows, binds = {}, 0
   --- Rows made from `list` (a table, or a function read as a binding) by
   --- `create(entry, index)`, again whenever it changes; nil unbinds.
-  function handle.bind_model(list, create)
+  function handle.bind_model(model, create)
     if handle.unbind then handle.unbind() handle.unbind = nil end
     local function clear()
       for _, row in ipairs(bound_rows) do handle.remove(row) end
       bound_rows = {}
     end
-    if list == nil then clear() return end
+    if model == nil then clear() return end
     binds = binds + 1
     local stop = morf.effect(("kit.prefs.group.model.%s.%d"):format(tostring(handle), binds), function()
-      local now = type(list) == "function" and list() or list
-      clear()
-      for i, entry in ipairs(now or {}) do
-        local row = create and create(entry, i) or entry
-        if row then bound_rows[#bound_rows + 1] = place(row) end
-      end
+      local now = type(model) == "function" and model() or model
+      props.untracked(function()
+        clear()
+        for i, entry in ipairs(now or {}) do
+          local row = create and create(entry, i) or entry
+          if row then bound_rows[#bound_rows + 1] = place(row) end
+        end
+      end)
     end, { owner = node })
     handle.unbind = function() if stop then stop:dispose() end clear() end
   end
   if spec.model then handle.bind_model(spec.model, spec.create_row) end
   function handle.get_row(i) local e = placed[i] return e and e.row end
-  function handle.set_title(s) spec.title = s end
-  function handle.get_title() return spec.title end
-  function handle.get_description() return spec.description end
-  function handle.get_header_suffix() return spec.header_suffix end
-  function handle.get_separate_rows() return spec.separate_rows == true end
+  function handle.get_separate_rows() return G(spec.separate_rows) == true end
   function handle.remove(n)
     for i, entry in ipairs(placed) do
       if entry.row == n or entry.node == n then
