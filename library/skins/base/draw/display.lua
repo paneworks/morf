@@ -116,11 +116,11 @@ return function(S, theme, draw)
   --- name changes each letter morphs into its new one as they slide to
   --- where they sit, and a letter that comes or goes fades. Other
   --- scripts are written as text.
-  local function initials(size, shown, ink)
+  local function initials(size, shown, ink, first)
     local fs = math.floor(size * 0.4)
     local cap, room = fs * 0.73, fs * 1.4
-    local key = tostring(shown)
-    local now_text = shown()
+    local key = tostring(shown) .. "." .. size
+    local now_text = first or shown()
     local target = morf.signal("kit.default.avatar.target." .. key, now_text)
     local progress = morf.signal("kit.default.avatar.morph." .. key, 0)
     local glide = { duration = theme.reduced and 0 or 320, easing = "in_out_cubic" }
@@ -201,28 +201,37 @@ return function(S, theme, draw)
   --- (drawn without initials; "person"), `custom_image` (a picture file or
   --- a node over both; `source` the same).
   function S.avatar(spec)
-    local size = spec.size or 32
+    local function size() return get(spec.size) or 32 end
     local function name() return tostring(get(spec.text) or "") end
     local function colors() return AVATAR[draw.avatar_color(name())] end
-    local node = ui.Rect(place(spec, { width = size, height = size, radius = size / 2, clip = true,
-      gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
+    local node = ui.Rect(place(spec, { width = size, height = size, radius = function() return size() / 2 end,
+      clip = true, gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
     local function shown()
       if get(spec.show_initials) == false then return "" end
       return draw.initials(name())
     end
-    local letters = initials(size, shown, function() return colors()[3] end)
-    letters.visible = function() return shown() ~= "" end
-    ui.reparent(letters, node)
-    ui.reparent(draw.icon(spec.icon_name or "person", math.floor(size / 2), function() return colors()[3] end,
-      { anchors = { center_in = true }, visible = function() return shown() == "" end }), node)
-    local image = spec.custom_image or spec.source
-    if type(image) == "userdata" or (type(image) == "table" and image.id ~= nil) then
-      image.anchors = { fill = true }
-      ui.reparent(image, node)
-    elseif image then
-      ui.reparent(ui.Image { anchors = { fill = true }, source = image, fill_mode = "preserve_aspect_crop",
-        visible = function() return (get(image) or "") ~= "" end }, node)
-    end
+    -- The initials as last shown, so a new size starts from them.
+    local now = ""
+    morf.effect("kit.default.avatar.now." .. tostring(node), function() now = shown() end, { owner = node })
+    local function image() return get(spec.custom_image) or get(spec.source) end
+    local function is_node(v) return type(v) == "userdata" or (type(v) == "table" and v.id ~= nil) end
+    -- What a size or a picture given as a node changes, made again.
+    require("lib.kit.props").fill(node, "kit.default.avatar.fill." .. tostring(node), function()
+      local s, pic = size(), image()
+      local ink = function() return colors()[3] end
+      local letters = initials(s, shown, ink, now)
+      letters.visible = function() return shown() ~= "" end
+      local out = { letters, draw.icon(function() return get(spec.icon_name) or "person" end, math.floor(s / 2), ink,
+        { anchors = { center_in = true }, visible = function() return shown() == "" end }) }
+      if is_node(pic) then
+        pic.anchors = { fill = true }
+        out[#out + 1] = pic
+      elseif pic ~= nil then
+        out[#out + 1] = ui.Image { anchors = { fill = true }, source = function() return image() or "" end,
+          fill_mode = "preserve_aspect_crop", visible = function() return (image() or "") ~= "" end }
+      end
+      return out
+    end, is_node)
     node.accessible_role, node.accessible_name = "image", spec.accessible_name or name
     return node
   end
@@ -366,35 +375,49 @@ return function(S, theme, draw)
       local w = get(spec.width)
       return math.max(1, math.min(600, (type(w) == "number" and w or 424) - 24))
     end
-    local head = { gap = 12, align = "center" }
-    local worded = spec.title ~= nil or spec.description ~= nil
     local under = small and 12 or 24
-    if spec.paintable then
-      local p = spec.paintable
-      head[#head + 1] = worded and ui.Item { width = function() return p.layout_width or 0 end,
-        height = function() return (p.layout_height or 0) + under end, p } or p
-    elseif spec.icon_name then
-      local size = spinning and 64 or (compact and 96 or 128)
-      local icon = draw.icon(spec.icon_name, size, function() return fade(P().window_fg, 0.55) end)
-      head[#head + 1] = worded and ui.Item { width = size, height = size + under, icon } or icon
-    end
-    if spec.title then
-      local face = theme.type[small and "title_2" or "title_1"]
-      head[#head + 1] = draw.text { text = spec.title, font_size = face.size,
-        font_weight = face.weight, horizontal_alignment = "center", wrap = true, width = inner,
-        accessible_role = "heading" }
-    end
-    if spec.description then
-      head[#head + 1] = draw.text { text = spec.description, horizontal_alignment = "center", wrap = true,
-        width = inner }
-    end
-    local body = { gap = margin, align = "center", ui.Column(head) }
-    if spec.child then body[#body + 1] = spec.child end
-    for _, child in ipairs(spec) do body[#body + 1] = child end
-    local column = ui.Column(body)
+    local column = ui.Column { gap = margin, align = "center" }
+    local node
+    -- The icon or picture, the words and the children, made again when one is set.
+    local given = {}
+    for _, child in ipairs(spec) do given[child] = true end
+    local function caller(n) return given[n] == true end
+    local shown_picture, pieces
+    require("lib.kit.props").fill(column, "kit.default.status_page." .. tostring(column), function()
+      local head = { gap = 12, align = "center" }
+      local title, description, p, icon_name = get(spec.title), get(spec.description), get(spec.paintable), get(spec.icon_name)
+      local worded = title ~= nil or description ~= nil
+      shown_picture = p
+      if p then
+        given[p] = true
+        head[#head + 1] = worded and ui.Item { width = function() return p.layout_width or 0 end,
+          height = function() return (p.layout_height or 0) + under end, p } or p
+      elseif icon_name then
+        local size = spinning and 64 or (compact and 96 or 128)
+        local icon = draw.icon(icon_name, size, function() return fade(P().window_fg, 0.55) end)
+        head[#head + 1] = worded and ui.Item { width = size, height = size + under, icon } or icon
+      end
+      if title then
+        local face = theme.type[small and "title_2" or "title_1"]
+        head[#head + 1] = draw.text { text = title, font_size = face.size,
+          font_weight = face.weight, horizontal_alignment = "center", wrap = true, width = inner,
+          accessible_role = "heading" }
+      end
+      if description then
+        head[#head + 1] = draw.text { text = description, horizontal_alignment = "center", wrap = true,
+          width = inner }
+      end
+      pieces = {}
+      for i = 1, #head do pieces[i] = head[i] end
+      if node then draw.holds(node, pieces) end
+      local out = { ui.Column(head) }
+      local child = get(spec.child)
+      if child then given[child] = true out[#out + 1] = child end
+      for _, c in ipairs(spec) do out[#out + 1] = c end
+      return out
+    end, caller, function() return { shown_picture } end)
     column.x = function() return math.floor(((get(spec.width) or 424) - (column.layout_width or 0)) / 2) end
     local function tall() return (column.layout_height or 0) + 2 * margin end
-    local node
     if spec.height == nil then
       node = ui.Item(place(spec, { width = 424, height = tall }))
       column.y = margin
@@ -407,60 +430,72 @@ return function(S, theme, draw)
       ui.reparent((require("lib.kit.archetypes.scroll").make("scrolled_window", { width = spec.width or 424,
         height = spec.height, clip = true, focus_policy = "none", content })), node)
     end
-    return draw.holds(node, head)
+    return draw.holds(node, pieces)
   end
 
-  --- GtkShortcutLabel: `accelerator` ("Ctrl+Shift+T"), each key a keycap;
-  --- `disabled_text`, dim, when it has none.
+
   function S.shortcut_label(spec)
     local h = spec.height or 22
-    local row = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible, gap = 4,
-      align = "center", accessible_role = "label", accessible_name = spec.accelerator }
-    local keys = tostring(get(spec.accelerator) or "")
-    if keys == "" and spec.disabled_text then
-      row[#row + 1] = draw.text { text = spec.disabled_text, font_size = theme.size.normal,
-        color = function() return P().dim_fg end }
-      row.accessible_name = spec.disabled_text
-    end
-    for key in keys:gmatch("[^+]+") do
-      local width = math.max(h + 2, utf8.len(key) * 8 + 14)
-      row[#row + 1] = ui.Item { width = width, height = h,
-        ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
-          border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
-        draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1, font_weight = 700,
-          color = function() return P().dim_fg end } }
-    end
-    return ui.Row(row)
+    local function keys() return tostring(get(spec.accelerator) or "") end
+    local row = ui.Row { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible, gap = 4,
+      align = "center", accessible_role = "label",
+      accessible_name = function() local k = keys() if k == "" then return get(spec.disabled_text) or "" end return k end }
+    -- One keycap per key, made again when the accelerator is set.
+    return require("lib.kit.props").fill(row, "kit.default.shortcut_label." .. tostring(row), function()
+      local out, now, disabled = {}, keys(), get(spec.disabled_text)
+      if now == "" and disabled then
+        out[1] = draw.text { text = disabled, font_size = theme.size.normal, color = function() return P().dim_fg end }
+      end
+      for key in now:gmatch("[^+]+") do
+        local width = math.max(h + 2, utf8.len(key) * 8 + 14)
+        out[#out + 1] = ui.Item { width = width, height = h,
+          ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
+            border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
+          draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1, font_weight = 700,
+            color = function() return P().dim_fg end } }
+      end
+      return out
+    end)
   end
 
-  --- AdwWindowTitle: `title` bold and `subtitle` dim under it, centred.
+
   function S.window_title(spec)
-    local column = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
+    local column = ui.Column { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
       visible = spec.visible, gap = 0, align = "center", accessible_role = "heading",
-      draw.text { text = spec.title or "", font_weight = 700, elide = "right", width = spec.width,
-        horizontal_alignment = "center" } }
-    if spec.subtitle then
-      column[#column + 1] = draw.text { text = spec.subtitle, font_size = theme.size.small, elide = "right",
-        width = spec.width, horizontal_alignment = "center", color = function() return P().dim_fg end }
-    end
-    return ui.Column(column)
+      accessible_name = function() return tostring(get(spec.title) or "") end }
+    -- The subtitle's line is there only while it has one.
+    return require("lib.kit.props").fill(column, "kit.default.window_title." .. tostring(column), function()
+      local out = { draw.text { text = tostring(get(spec.title) or ""), font_weight = 700,
+        elide = "right", width = spec.width, horizontal_alignment = "center" } }
+      local subtitle = get(spec.subtitle)
+      if subtitle ~= nil and subtitle ~= "" then
+        out[2] = draw.text { text = tostring(subtitle),
+          font_size = theme.size.small, elide = "right", width = spec.width, horizontal_alignment = "center",
+          color = function() return P().dim_fg end }
+      end
+      return out
+    end)
   end
 
-  --- AdwButtonContent: `icon_name` before `label`, as a button's child;
-  --- `use_underline` underlines the letter after an underscore,
-  --- `can_shrink` with a `width` elides the label to fit.
+
   function S.button_content(spec)
     local color = spec.color or function() return P().window_fg end
-    local props = { font_weight = 700, color = color }
-    local label = spec.label or ""
-    if spec.use_underline and type(label) == "string" then props.spans = require("lib.kit.archetypes.press").mnemonic(label) else props.text = label end
-    if spec.can_shrink and spec.width then
-      props.width = math.max(1, spec.width - (spec.icon_name and 22 or 0))
-      props.elide = "right"
-    end
-    return ui.Row { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
-      visible = spec.visible, gap = 6, align = "center",
-      spec.icon_name and draw.icon(spec.icon_name, 16, color) or nil,
-      draw.text(props) }
+    local row = ui.Row { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
+      visible = spec.visible, gap = 6, align = "center" }
+    -- The icon and label, made again when one of them is set.
+    require("lib.kit.props").fill(row, "kit.default.button_content." .. tostring(row), function()
+      local props = { font_weight = 700, color = color }
+      local label, icon_name, width = get(spec.label) or "", get(spec.icon_name), get(spec.width)
+      if get(spec.use_underline) and type(label) == "string" then props.spans = require("lib.kit.archetypes.press").mnemonic(label) else props.text = label end
+      if get(spec.can_shrink) and width then
+        props.width = math.max(1, width - (icon_name and 22 or 0))
+        props.elide = "right"
+      end
+      local out = {}
+      if icon_name then out[1] = draw.icon(icon_name, 16, color) end
+      out[#out + 1] = draw.text(props)
+      return out
+    end)
+    return row
   end
 end

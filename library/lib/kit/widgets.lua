@@ -63,9 +63,36 @@ for _, group in ipairs { "archetypes", "editor" } do
     end
   end
 end
+-- A display widget's libadwaita properties, each with a getter and a setter
+-- on its handle (`widgets.handle(node)`).
+local props = require("lib.kit.props")
+local SETTABLE = {
+  avatar = { "text", "size", "show_initials", "icon_name", "custom_image" },
+  status_page = { "title", "description", "icon_name", "paintable", "child" },
+  shortcut_label = { "accelerator", "disabled_text" },
+  window_title = { "title", "subtitle" },
+  button_content = { "label", "icon_name", "use_underline", "can_shrink" },
+}
 for _, widget in ipairs(contract.display) do
-  M[widget.name] = function(spec) return skin.draw(widget.name, spec) end
+  local fields = SETTABLE[widget.name]
+  M[widget.name] = function(spec)
+    if not fields then return skin.draw(widget.name, spec) end
+    local s, api = props.settable(spec, fields)
+    local node, a, b = skin.draw(widget.name, s)
+    if widget.name == "avatar" then
+      function api.draw_to_texture(scale)
+        local now = {}
+        for _, f in ipairs(fields) do now[f] = api["get_" .. f]() end
+        return M.avatar_texture(now, scale)
+      end
+    end
+    return props.keep(node, api), a, b
+  end
 end
+
+--- The getters and setters of a widget made by the kit that returns only
+--- its node (an avatar's `set_text`, a status page's `set_title`), or nil.
+function M.handle(node) return props.handle(node) end
 for _, group in ipairs { "composites", "shell" } do
   for _, widget in ipairs(contract[group]) do
     M[widget.name] = function(spec) return require("lib.kit.composites")[widget.name](spec) end
@@ -74,11 +101,25 @@ end
 
 --- AdwBin: an item holding its child.
 function M.bin(spec)
-  local props, child = {}, spec and spec.child
-  for k, v in pairs(spec or {}) do if k ~= "child" then props[k] = v end end
-  local node = require("morf.ui").Item(props)
-  if child then require("morf.ui").reparent(child, node) end
-  return node
+  local ui = require("morf.ui")
+  local s = {}
+  for k, v in pairs(spec or {}) do if k ~= "child" then s[k] = v end end
+  local node = ui.Item(s)
+  local child, shelf
+  local api = {}
+  function api.get_child() return child end
+  --- The child in place of the one before, which is taken out.
+  function api.set_child(c)
+    if child and child ~= c then
+      shelf = shelf or ui.Item { visible = false, width = 0, height = 0 }
+      ui.reparent(shelf, node)
+      ui.reparent(child, shelf)
+    end
+    child = c
+    if c then ui.reparent(c, node) end
+  end
+  api.set_child(spec and spec.child)
+  return props.keep(node, api)
 end
 
 --- AdwResponseAppearance's and AdwDialogPresentationMode's values, and
