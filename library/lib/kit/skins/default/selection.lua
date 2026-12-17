@@ -265,18 +265,23 @@ return function(S, theme, draw)
   end
 
   --- AdwViewSwitcher: no trough; each view an icon over its name (the
-  --- narrow policy) or beside it (wide), the chosen one under the selected
-  --- wash, which slides between them.
+  --- narrow policy) or beside it (wide, on a plate a button high), the
+  --- chosen one under the selected wash, which slides between them.
   function S.view_switcher(t, spec)
-    local track = glide(t, inset(4))
     local function wide() return get(spec.policy) == "wide" end
+    local function tall(h) return math.max(0, wide() and math.min(34, h - 8) or h - 8) end
+    local function fit(x, y, w, h) return x + 4, y + (h - tall(h)) / 2, math.max(0, w - 8), tall(h) end
+    local track = glide(t, fit)
     return delegated(spec, {
       background = nothing(),
-      indicator = beneath(t, inset(4), R.medium, plate(track, R.medium, wash("selected"))),
+      indicator = beneath(t, fit, R.medium, plate(track, R.medium, wash("selected"))),
       item = function(_, value, s)
         local function ink() return P().window_fg end
-        return ui.Item { anchors = { fill = true },
-          hover(t, s, R.medium, { margins = 4, flowing = true }),
+        local cell = ui.Item { anchors = { fill = true } }
+        return ui.Item { anchors = { fill = true }, cell,
+          hover(t, s, R.medium, { flowing = true,
+            anchors = { left = true, right = true, vertical_center = true, left_margin = 4, right_margin = 4 },
+            height = function() return tall(cell.layout_height or 0) end }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
             visible = function() return not wide() end,
             badged(value, 20, ink, s), caption(label_of(value), s, { color = ink }) },
