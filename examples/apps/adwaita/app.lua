@@ -48,7 +48,7 @@ local function holder_of(build)
       built_size = w .. "x" .. h
       local ok, made = pcall(build, math.floor(area.width), area.height)
       if not ok then
-        print("gallery: page failed: " .. tostring(made))
+        morf.log.error("gallery: page failed: " .. tostring(made))
         made = widgets.status_page { width = w, height = area.height, icon_name = "error", title = "This page failed",
           description = tostring(made) }
       end

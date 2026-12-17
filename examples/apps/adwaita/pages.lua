@@ -29,11 +29,18 @@ local function captioned(text, node, width)
     widgets.label { text = text, variant = "heading", width = width, horizontal_alignment = "center" }, node }
 end
 
+-- A pill that runs a demo, as the demo's pages have.
+local function run(id, label, fn)
+  return widgets.button { id = id, label = label, variant = "pill", height = 44, on_clicked = fn }
+end
+
 -- A page as the demo has it: a status page with the widget's icon, name
 -- and purpose over `groups` (nodes, or group specs), 24 px apart.
-local function page(key, icon, title, description, groups)
+-- `icon` is an icon name, or `{ paintable = function(col) end, variant }`;
+-- `wide` lets the column take the status page's 600 px.
+local function page(key, icon, title, description, groups, wide)
   return function(width, height)
-    local col = math.max(1, math.min(400, width - 24))
+    local col = math.max(1, math.min(wide and 600 or 400, width - 24))
     local list = { gap = 24, width = col }
     for _, g in ipairs(groups(col)) do
       if type(g) == "table" and g.kind == nil and (g.rows or g.title) then
@@ -43,9 +50,11 @@ local function page(key, icon, title, description, groups)
       end
       list[#list + 1] = g
     end
-    return ui.Item { id = "gallery-" .. key, width = width, height = height,
-      widgets.status_page { width = width, height = height, icon_name = icon, title = title,
-        description = description, ui.Column(list) } }
+    local look = type(icon) == "table" and icon or { icon_name = icon }
+    local status = { width = width, height = height, icon_name = look.icon_name, variant = look.variant,
+      paintable = look.paintable and look.paintable(col) or nil, title = title, description = description }
+    if #list > 0 then status[1] = ui.Column(list) end
+    return ui.Item { id = "gallery-" .. key, width = width, height = height, widgets.status_page(status) }
   end
 end
 
@@ -132,34 +141,57 @@ local tab_view = page("tab_view", "tab", "Tab View", "A dynamic tabbed container
   return { widgets.box { variant = "card", width = w, height = 264, bar, ground, pages } }
 end)
 
-local toasts_page = page("toasts", "notifications", "Toasts", "Small messages, shown at the bottom.", function(w)
-  local holder = ui.Item { width = w, height = 120 }
+local toasts_page = page("toasts", "notifications", "Toasts", "Transient in-app notifications", function(w)
+  local holder = ui.Item { width = w, height = 1 }
   local _, toasts = composites.toast_overlay { id = "gallery-toasts", root = window_root or holder, width = 360 }
-  local undo = 0
-  local function button(id, label, toast)
-    return widgets.button { id = id, label = label, width = 180, on_clicked = function() toasts.add_toast(toast()) end }
-  end
-  ui.reparent(flow(w, {
-    button("gallery-toast-simple", "Show a toast", function() return widgets.toast { title = "A simple toast" } end),
-    button("gallery-toast-undo", "Toast with action", function()
-      undo = undo + 1
-      return widgets.toast { title = ("‘Item %d’ deleted"):format(undo), button_label = "Undo" }
-    end),
-    button("gallery-toast-high", "Urgent toast", function()
-      return widgets.toast { title = "Something happened", priority = "high" }
-    end),
-  }), holder)
-  return { holder }
+  local deleted, undo_shown = 0, morf.signal("gallery.toast.undo", false)
+  local function show(id, fn) return widgets.button { id = id, label = "Show", height = 34, on_clicked = fn } end
+  local undo = widgets.button { icon = "delete", variant = "flat circular", accessible_name = "Undo",
+    enabled = function() return undo_shown:get() end }
+  return { holder, { rows = {
+    { kind = "action_row", title = "Simple Toast", suffix = show("gallery-toast-simple", function()
+      toasts.add_toast(widgets.toast { title = "Simple Toast" }) end) },
+    { kind = "action_row", title = "Toast With an Action", suffix = { undo, show("gallery-toast-undo", function()
+      deleted = deleted + 1
+      undo_shown:set(true)
+      toasts.add_toast(widgets.toast { title = ("‘Lorem Ipsum’ deleted (%d)"):format(deleted), button_label = "_Undo",
+        use_underline = true, on_dismissed = function() undo_shown:set(false) end })
+    end) }, suffix_width = 80 },
+    { kind = "action_row", title = "Toast With a Long Title", suffix = show("gallery-toast-long", function()
+      toasts.add_toast(widgets.toast { title = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do " ..
+        "eiusmod tempor incididunt ut labore et dolore magnam aliquam quaerat voluptatem." })
+    end) },
+    { kind = "action_row", title = "Dismiss all Toasts", suffix = widgets.button { id = "gallery-toast-dismiss",
+      label = "Dismiss", height = 34, on_clicked = function() toasts.dismiss_all() end } } } } }
 end)
 
-local banners = page("banners", "campaign", "Banner", "A bar with contextual information.", function(w)
-  local shown = morf.signal("gallery.banner", true)
-  local banner = composites.banner { id = "gallery-banner", width = w, title = "Metered connection — updates paused",
-    button_label = "Network settings", button_style = "suggested", revealed = function() return shown:get() end }
-  return { banner, (composites.preferences_group { width = w, rows = {
-    { kind = "switch_row", id = "gallery-banner-shown", title = "Show the banner",
-      active = function() return shown:get() end, on_toggled = function(on) shown:set(on) end } } }) }
-end)
+-- AdwBanner across the top of the page, set from the rows under it.
+local banners = function(width, height)
+  local st = morf.state { shown = true, title = "Metered connection — updates paused",
+    button = "_Network Settings", with_button = true, suggested = false }
+  local banner = composites.banner { id = "gallery-banner", width = width, use_underline = true,
+    title = function() return st.title end,
+    button_label = function() return st.with_button and st.button or nil end,
+    button_style = function() return st.suggested and "suggested" or "default" end,
+    revealed = function() return st.shown end }
+  local col = math.max(1, math.min(400, width - 24))
+  local rows = composites.preferences_group { width = col, rows = {
+    { kind = "switch_row", id = "gallery-banner-shown", title = "Show Banner",
+      active = function() return st.shown end, on_toggled = function(on) st.shown = on end },
+    { kind = "entry_row", title = "Title", text = st.title, on_changed = function(t) st.title = t end },
+    { kind = "entry_row", title = "Button", text = st.button, on_changed = function(t) st.button = t end,
+      suffix = widgets.switch { id = "gallery-banner-with-button", active = true,
+        on_toggled = function(on) st.with_button = on end,
+        accessible_name = "Show the button" }, suffix_width = 46 },
+    { kind = "switch_row", id = "gallery-banner-suggested", title = "Suggested Style",
+      active = function() return st.suggested end,
+      on_toggled = function(on) st.suggested = on end } } }
+  local function top() return banner.layout_height or 0 end
+  return ui.Item { id = "gallery-banners", width = width, height = height, banner,
+    ui.Item { y = top, width = width, height = function() return height - top() end,
+      widgets.status_page { width = width, height = function() return height - top() end, icon_name = "campaign",
+        title = "Banner", description = "A bar with contextual information", rows } } }
+end
 
 local carousel = page("carousel", "view_carousel", "Carousel", "A widget for paginated scrolling.", function(w)
   local node = widgets.carousel { id = "gallery-carousel", width = w, height = 260,
@@ -218,9 +250,20 @@ local lists = page("lists", "list", "Boxed Lists", "Rows for the boxed list patt
   }
 end)
 
-local buttons = page("buttons", "smart_button", "Buttons", "Buttons in every style the stylesheet gives.", function(w)
+local buttons = page("buttons", "smart_button", "Buttons", "Button helper widgets", function(w)
   local function b(spec) spec.width = spec.width or 120 return widgets.button(spec) end
+  local MENU = { { label = "Open in New Window" }, { label = "Open Recent…" } }
+  local function splits(flat)
+    local v = flat and "flat" or nil
+    return ui.Row { gap = 12, align = "center",
+      (composites.split_button { id = flat and "gallery-split-flat" or "gallery-split-icon", icon = "folder_open",
+        variant = v, items = MENU, accessible_name = "Open" }),
+      (composites.split_button { label = "Open", variant = v, items = MENU }),
+      (composites.split_button { variant = v, items = MENU, child = widgets.button_content { icon_name = "folder_open",
+        label = "Open" } }) }
+  end
   return {
+    ui.Column { gap = 12, align = "center", width = w, splits(false), splits(true) },
     captioned("Styles", flow(w, {
       b { label = "Regular" }, b { label = "Flat", variant = "flat" }, b { label = "Suggested", variant = "suggested" },
       b { label = "Destructive", variant = "destructive" }, b { label = "Opaque", variant = "opaque",
@@ -248,27 +291,34 @@ local buttons = page("buttons", "smart_button", "Buttons", "Buttons in every sty
   }
 end)
 
-local toggles = page("toggles", "toggle_on", "Toggle Groups", "A group of exclusive toggles.", function(w)
-  local view = morf.signal("gallery.toggle", "list")
+local toggles = page("toggles", "toggle_on", "Toggle Groups", "A group of toggle buttons", function(w)
+  local function icons(list)
+    local out = {}
+    for i, name in ipairs(list) do out[i] = widgets.toggle { name = name, icon_name = name, tooltip = name } end
+    return out
+  end
+  local function group(id, toggles, extra)
+    local spec = { id = id, toggles = toggles, active = 1 }
+    for k, v in pairs(extra or {}) do spec[k] = v end
+    return (widgets.toggle_group(spec))
+  end
   return {
-    captioned("Labels", widgets.toggle_group { id = "gallery-toggle-labels", toggles = {
-      widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
-      widgets.toggle { name = "month", label = "Month" } }, active = 2, item_width = 90 }, w),
-    captioned("Round", widgets.toggle_group { id = "gallery-toggle-round", variant = "round", toggles = {
-      widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
-      widgets.toggle { name = "month", label = "Month" } }, active = 1, item_width = 90 }, w),
-    captioned("Flat", widgets.toggle_group { id = "gallery-toggle-flat", variant = "flat", toggles = {
-      widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
-      widgets.toggle { name = "month", label = "Month" } }, active = 3, item_width = 90 }, w),
-    captioned("Icons", widgets.toggle_group { id = "gallery-toggle-icons",
-      toggles = { widgets.toggle { name = "list", icon_name = "view_list", tooltip = "List" },
-        widgets.toggle { name = "grid", icon_name = "grid_view", tooltip = "Grid" } },
-      active_name = function() return view:get() end,
-      on_active_changed = function(_, name) view:set(name) end, item_width = 50 }, w),
-    captioned("As wide as what they show", widgets.toggle_group { id = "gallery-toggle-natural", homogeneous = false,
-      toggles = { widgets.toggle { name = "a", label = "A" }, widgets.toggle { name = "medium", label = "Medium" },
-        widgets.toggle { name = "long", label = "Rather long label" },
-        widgets.toggle { name = "off", label = "Disabled", enabled = false } }, active = 1 }, w),
+    { rows = {
+      { kind = "action_row", title = "Group with Labels", suffix = group("gallery-toggle-labels", {
+        widgets.toggle { name = "24", label = "24-hour" }, widgets.toggle { name = "12", label = "AM / PM" } }) },
+      { kind = "action_row", title = "Group with Icons",
+        suffix = group("gallery-toggle-icons", icons { "grid_view", "view_list", "view_column" }) },
+      { kind = "action_row", title = "Flat Group", suffix = group("gallery-toggle-flat",
+        icons { "format_align_left", "format_align_center", "format_align_right", "format_align_justify" },
+        { variant = "flat" }) },
+      { kind = "action_row", title = "Round Group", suffix = group("gallery-toggle-round",
+        icons { "photo_camera", "videocam" }, { variant = "round" }) } } },
+    { title = "Sizing", rows = {
+      { kind = "action_row", title = "Homogeneous", suffix = group("gallery-toggle-homogeneous", {
+        widgets.toggle { name = "day", label = "Day" }, widgets.toggle { name = "week", label = "Week" },
+        widgets.toggle { name = "month", label = "Month" } }, { homogeneous = true, active = 2 }) },
+      { kind = "action_row", title = "Disabled Toggle", suffix = group("gallery-toggle-natural", {
+        widgets.toggle { name = "on", label = "On" }, widgets.toggle { name = "off", label = "Off", enabled = false } }) } } },
   }
 end)
 
@@ -291,67 +341,161 @@ local view_switcher = page("view_switcher", "view_week", "View Switcher",
   }
 end)
 
-local avatar = page("avatar", "account_circle", "Avatar",
-  "A user avatar: initials on a colour from the name, an icon, or a picture.", function(w)
-  local name = morf.signal("gallery.avatar", "Ada Lovelace")
-  local entry = (widgets.entry { id = "gallery-avatar-name", width = 260, height = 40, placeholder = "Name",
-    inset = { 10, 0, 10, 0 }, vertical_alignment = "center",
-    text = name:get(), well = true, on_edited = function(text) name:set(text) end })
-  local list = {}
-  for _, who in ipairs { "Grace Hopper", "Alan Turing", "Margaret Hamilton", "Linus", "Katherine Johnson" } do
-    list[#list + 1] = widgets.avatar { text = who, size = 48 }
+local CONTACTS = { "Owen Franco", "Charlotte Lawrence", "Aiko Tanaka", "Mateo Ruiz", "Nadia Petrova",
+  "Kwame Mensah", "Ingrid Larsen", "Priya Raman", "Tomás Oliveira", "Lena Hoffmann", "Yusuf Demir", "Sofia Rossi" }
+
+-- AdwAvatar at the size the spin row gives, from the rows under it, over a
+-- list of contacts.
+local function avatar(width, height)
+  local st = morf.state { name = "Rachid Galinier", initials = true, size = 128, file = "" }
+  local holder = ui.Item { width = function() return st.size end, height = function() return st.size end }
+  local shown, built
+  local function build(size)
+    if shown then ui.destroy(shown, true) end
+    built = size
+    shown = widgets.avatar { id = "gallery-avatar-image", size = size, text = function() return st.name end,
+      show_initials = function() return st.initials end, custom_image = function() return st.file end }
+    ui.reparent(shown, holder)
   end
-  list[#list + 1] = widgets.avatar { text = "No initials", size = 48, show_initials = false }
-  return {
-    captioned("Live", ui.Column { gap = 16, align = "center",
-      widgets.avatar { id = "gallery-avatar", text = function() return name:get() end, size = 128 }, entry }, w),
-    captioned("Names", flow(w, list), w),
-  }
-end)
-
-local spinner = page("spinner", "progress_activity", "Spinner", "A widget showing a loading state.", function(w)
-  return {
-    captioned("Sizes", flow(w, { widgets.spinner { size = 16 }, widgets.spinner { size = 32 },
-      widgets.spinner { size = 64 } }, 24), w),
-    captioned("As a picture", widgets.status_page { width = w, height = 220, title = "Loading",
-      paintable = widgets.spinner_paintable { id = "gallery-spinner-paintable", size = 64 },
-      description = "A spinner where a status page's icon goes." }, w),
-  }
-end)
-
-local clamp = page("clamp", "fit_width", "Clamp", "A widget that constrains its child's width.", function(w)
-  -- A frame as wide as the scale says, the clamp inside it, and the width
-  -- the clamp gives its child written on the child.
-  local most = math.max(200, w - 40)
-  local room = morf.signal("gallery.clamp.room", most)
-  local panel = ui.Rect { height = 84, radius = 8, color = tokens.color("accent_bg", 0.12),
-    border_width = 1, border_color = tokens.color("accent_bg", 0.45) }
-  ui.reparent(widgets.label { anchors = { center_in = true }, variant = "heading", color = tokens.color("accent"),
-    text = function() return string.format("%d px", math.floor((panel.layout_width or 0) + 0.5)) end }, panel)
-  local frame = ui.Rect { x = function() return (w - room:get()) / 2 end, y = 20, width = function() return room:get() end,
-    height = 108, radius = 12, color = tokens.color("window_fg", 0.03), border_width = 1,
-    border_color = tokens.color("window_fg", 0.18),
-    (widgets.clamp { x = 12, y = 12, width = function() return room:get() - 24 end, height = 84,
-      maximum_size = 400, tightening_threshold = 300, child = panel }) }
-  local card = widgets.box { variant = "card", width = w, height = 200, frame,
-    widgets.label { x = 20, y = 146, text = "Available width", variant = "caption dim" },
-    (widgets.scale { id = "gallery-clamp-room", x = 14, y = 160, width = w - 28, height = 34, from = 160, to = most,
-      value = function() return room:get() end, on_moved = function(v) room:set(v) end,
-      accessible_name = "Available width" }) }
-  return { card, widgets.label { width = w, wrap = true, horizontal_alignment = "center", variant = "dim",
-    text = "The child is never wider than 400 px, and eases toward that once the room passes 300 px." } }
-end)
-
-local wrap_box = page("wrap_box", "wrap_text", "Wrap Box", "Children in lines that wrap.", function(w)
-  local tags = { child_spacing = 6, line_spacing = 6, width = w, justify = "none" }
-  for _, word in ipairs { "GNOME", "libadwaita", "GTK", "Rust", "Lua", "Wayland", "Vulkan", "morf", "Adwaita Sans",
-    "Accessibility", "Adaptive", "Design" } do
-    tags[#tags + 1] = widgets.button { label = word, variant = "pill", height = 34 }
+  build(st.size)
+  morf.effect("gallery.avatar.size." .. tostring(holder), function()
+    if st.size ~= built then morf.time.timer(1, function() if st.size ~= built then build(st.size) end end, false) end
+  end, { owner = holder })
+  local picker
+  local function choose()
+    if not picker then
+      local chooser = composites.file_chooser { id = "gallery-avatar-chooser", width = 640, height = 440,
+        mode = "open", path = "~", filters = { { name = "Images", patterns = { "png", "jpg", "jpeg", "webp", "svg" } } },
+        on_accepted = function(path) st.file = path picker.close() end,
+        on_cancelled = function() picker.close() end }
+      picker = widgets.dialog { id = "gallery-avatar-file", root = window_root, width = 640, height = 440,
+        content = chooser }
+    end
+    picker.open()
   end
-  return { (widgets.wrap_box(tags)) }
-end)
+  local function base(path) return path:match("[^/]+$") or path end
+  local file_button = widgets.button { id = "gallery-avatar-file-button", height = 34, on_clicked = choose,
+    accessible_name = "Choose a picture",
+    child = widgets.button_content { icon_name = "folder_open",
+      label = function() return st.file == "" and "(None)" or base(st.file) end } }
+  local clear = widgets.button { id = "gallery-avatar-file-clear", icon = "delete", variant = "flat circular",
+    accessible_name = "Remove the picture", enabled = function() return st.file ~= "" end,
+    on_clicked = function() st.file = "" end }
+  return page("avatar", { paintable = function() return holder end }, "Avatar",
+    "A user avatar with generated fallback", function(w)
+    local people = { variant = "boxed_list", width = w }
+    for _, who in ipairs(CONTACTS) do
+      people[#people + 1] = ui.Item { width = w, height = 68,
+        widgets.avatar { x = 12, y = 14, size = 40, text = who },
+        widgets.label { x = 64, width = w - 76, text = who, elide = "right", anchors = { vertical_center = true } } }
+    end
+    return {
+      { rows = {
+        { kind = "entry_row", id = "gallery-avatar-name", title = "Text", text = st.name,
+          on_changed = function(t) st.name = t end },
+        { kind = "switch_row", id = "gallery-avatar-initials", title = "Show Initials",
+          active = function() return st.initials end, on_toggled = function(on) st.initials = on end },
+        { kind = "action_row", title = "File", suffix = { file_button, clear } },
+        { kind = "spin_row", id = "gallery-avatar-size", title = "Size", value = st.size, from = 24, to = 320,
+          step = 8, on_changed = function(v) st.size = math.floor(v) end } } },
+      widgets.box(people),
+    }
+  end)(width, height)
+end
 
-local styles = page("styles", "palette", "Style Classes", "The stylesheet's type, colours and surfaces.", function(w)
+local spinner = page("spinner", { variant = "spinner", paintable = function()
+  return widgets.spinner_paintable { id = "gallery-spinner-paintable", size = 64 }
+end }, "Spinner", "A modern spinner widget", function() return {} end)
+
+-- The page itself clamped by the rows on it (AdwClamp's own settings);
+-- the group is built again at each new width.
+local function clamp(width, height)
+  local adaptive = require("lib.kit.archetypes.adaptive")
+  local UNITS = adaptive.length_units
+  local st = morf.state { max = 400, threshold = 300, unit = 3 }
+  local limits = { maximum_size = function() return st.max end,
+    tightening_threshold = function() return st.threshold end, unit = function() return UNITS[st.unit] end }
+  local room = math.max(1, width - 24)
+  local function inner() return math.max(1, math.floor(adaptive.clamp_size(limits, room))) end
+  local shown, built
+  local holder = ui.Item { width = room, height = function() return shown and shown.layout_height or 0 end }
+  local function build(w)
+    if shown then ui.destroy(shown, true) end
+    built = w
+    local group = composites.preferences_group { width = w, rows = {
+      { kind = "spin_row", id = "gallery-clamp-max", title = "Maximum Width", value = st.max, from = 0, to = 10000,
+        step = 10, on_changed = function(v) st.max = v end },
+      { kind = "spin_row", id = "gallery-clamp-threshold", title = "Tightening Threshold", value = st.threshold,
+        from = 0, to = 10000, step = 10, on_changed = function(v) st.threshold = v end },
+      { kind = "combo_row", id = "gallery-clamp-unit", title = "Unit", items = UNITS, selected = st.unit,
+        on_changed = function(i) st.unit = i end } } }
+    shown = ui.Item { id = "gallery-clamp-box", x = math.floor((room - w) / 2), width = w,
+      height = function() return group.layout_height or 0 end, group }
+    ui.reparent(shown, holder)
+  end
+  build(inner())
+  morf.effect("gallery.clamp.width." .. tostring(holder), function()
+    if inner() ~= built then morf.time.timer(1, function() if inner() ~= built then build(inner()) end end, false) end
+  end, { owner = holder })
+  return ui.Item { id = "gallery-clamp", width = width, height = height,
+    widgets.status_page { width = width, height = height, icon_name = "fit_width", title = "Clamp",
+      description = "This page is clamped to smoothly grow up to a maximum width", holder } }
+end
+
+local WORDS = { "Lorem", "Ipsum", "Dolor", "Sit", "Amet", "Consectetur", "Adipiscing", "Elit", "Sed", "Do",
+  "Eiusmod", "Tempor", "Incididunt", "Ut", "Labore", "Et", "Dolore", "Magna", "Aliqua" }
+
+-- Tags in an AdwWrapBox: each closes itself, the last button adds one.
+local function wrap_box(width, height)
+  local tags, st = {}, morf.state { version = 0 }
+  local serial = 0
+  local function add(word)
+    serial = serial + 1
+    tags[#tags + 1] = { id = serial, word = word }
+    st.version = st.version + 1
+  end
+  for i = 1, 10 do add(WORDS[i]) end
+  return page("wrap_box", "wrap_text", "Wrap Box", "A box-like widget that can wrap into multiple lines.",
+    function(w)
+    local box
+    local function tag(item)
+      local close = widgets.button { id = "gallery-wrap-close-" .. item.id, icon = "close", variant = "flat circular",
+        width = 24, height = 24,
+        accessible_name = "Remove " .. item.word,
+        on_clicked = function()
+          for i = 1, #tags do if tags[i].id == item.id then table.remove(tags, i) break end end
+          st.version = st.version + 1
+        end }
+      local label = widgets.label { text = item.word }
+      local row = ui.Row { x = 12, gap = 6, align = "center", anchors = { vertical_center = true }, label, close }
+      return ui.Rect { height = 32, radius = 16, color = tokens.color("window_fg", 0.1),
+        width = function() return (row.layout_width or 0) + 16 end, row }
+    end
+    local plus = widgets.button { id = "gallery-wrap-add", icon = "add", variant = "flat circular", width = 32, height = 32,
+      accessible_name = "Add a tag", on_clicked = function() add(WORDS[(serial % #WORDS) + 1]) end }
+    local holder = ui.Item { width = w, height = function() return box and box.layout_height or 0 end }
+    local shown
+    morf.effect("gallery.wrap.tags." .. tostring(holder), function()
+      local _ = st.version
+      local items = {}
+      for i = 1, #tags do items[i] = tags[i] end
+      morf.time.timer(1, function()
+        ui.reparent(plus, holder)
+        if shown then ui.destroy(shown, true) end
+        local spec = { id = "gallery-wrap", child_spacing = 6, line_spacing = 6, width = w, justify = "none" }
+        for _, item in ipairs(items) do spec[#spec + 1] = tag(item) end
+        spec[#spec + 1] = plus
+        shown = widgets.wrap_box(spec)
+        box = shown
+        ui.reparent(shown, holder)
+      end, false)
+    end, { owner = holder })
+    return { holder }
+  end, true)(width, height)
+end
+
+-- The style classes, in a dialog of their own as the demo opens them.
+local function style_content(w)
   local type_rows = { variant = "boxed_list", width = w }
   for _, class in ipairs { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption_heading", "caption",
     "monospace" } do
@@ -378,12 +522,36 @@ local styles = page("styles", "palette", "Style Classes", "The stylesheet's type
       widgets.box { variant = "osd", width = 140, height = 80,
         widgets.label { text = "osd", anchors = { center_in = true } } } }), w),
   }
-end)
+end
+
+local function styles(width, height)
+  local dialog
+  local function open()
+    if not dialog then
+      local W, H = 480, 600
+      local col = { gap = 24, width = W - 48, align = "center" }
+      for _, n in ipairs(style_content(W - 48)) do col[#col + 1] = n end
+      local column = ui.Column(col)
+      column.x, column.y = 24, 24
+      local content = ui.Item { width = W, height = function() return (column.layout_height or 0) + 48 end, column }
+      local HEAD = 47
+      local head = widgets.header_bar { width = W, title = "Style Classes", controls = false, variant = "flat",
+        ["end"] = { widgets.button { id = "gallery-styles-close", icon = "close", variant = "flat circular",
+          accessible_name = "Close", on_clicked = function() dialog.close() end } } }
+      local body = ui.Item { width = W, height = H, head,
+        ui.Item { y = HEAD, width = W, height = H - HEAD,
+          (widgets.scrolled_window { width = W, height = H - HEAD, clip = true, content }) } }
+      dialog = widgets.dialog { id = "gallery-styles", root = window_root, title = "Style Classes", width = W,
+        height = H, content = body }
+    end
+    dialog.open()
+  end
+  return page("styles", "palette", "Style Classes", "Various widget styles available for use", function(w)
+    return { flow(w, { run("gallery-open-styles", "Run the Demo", open) }) }
+  end)(width, height)
+end
 
 -- A pill under a page's status page that opens what the page shows.
-local function run(id, label, fn)
-  return widgets.button { id = id, label = label, variant = "pill", width = 200, height = 44, on_clicked = fn }
-end
 
 local alert_dialog = page("alert_dialog", "chat_info", "Alert Dialog", "Adaptive alert dialog", function(w)
   local alert = widgets.alert_dialog { id = "gallery-alert", root = window_root, heading = "Save Changes?",
@@ -417,14 +585,14 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
     run("gallery-open-shortcuts", "Shortcuts Dialog", function() keys.open() end) } }
 end)
 
-local about = page("about", "info", "About Dialog", "A dialog showing information about the application.",
+local about = page("about", "info", "About Dialog", "An about dialog",
   function(w)
   local _, dialog = composites.about_dialog { id = "gallery-about", root = window_root,
     app_name = "Adwaita Gallery", version = "1.0", icon = "palette", developer_name = "The morf authors",
     comments = "A tour of the libadwaita widgets in morf's widget kit.",
     developers = { "The morf authors" }, designers = { "GNOME Design Team" }, license_type = "mit_x11",
     copyright = "© 2026 The morf authors" }
-  return { flow(w, { run("gallery-open-about", "About Dialog", function() dialog.open() end) }) }
+  return { flow(w, { run("gallery-open-about", "Run Demo", function() dialog.open() end) }) }
 end)
 
 -- AdwBottomSheet: the page is the sheet's content, the bar at its foot
@@ -504,7 +672,8 @@ local animations = function(width, height)
   local function playing() local _ = p:get() return running ~= nil and running.state() == "playing" end
   local controls = ui.Row { gap = 12, align = "center",
     widgets.button { id = "gallery-anim-reset", icon = "skip_previous", variant = "flat circular",
-      accessible_name = "Reset", on_clicked = function() if running then running.reset() end p:set(0) end },
+      accessible_name = "Reset", enabled = function() return p:get() > 0 end,
+      on_clicked = function() if running then running.reset() end p:set(0) end },
     widgets.button { id = "gallery-anim-play", variant = "circular suggested", width = 48, height = 48,
       icon = function() return playing() and "pause" or "play_arrow" end, accessible_name = "Play",
       on_clicked = function()
@@ -514,8 +683,17 @@ local animations = function(width, height)
       end },
     widgets.button { id = "gallery-anim-skip", icon = "skip_next", variant = "flat circular", accessible_name = "Skip",
       on_clicked = function() (running or make()).skip() end } }
+  local CURVES = { quad = "Quadratic", cubic = "Cubic", quart = "Quartic", quint = "Quintic", sine = "Sine",
+    expo = "Exponential", circ = "Circular", elastic = "Elastic", back = "Back", bounce = "Bounce" }
   local names = {}
-  for i, e in ipairs(easings) do names[i] = e:gsub("_", " "):gsub("^%l", string.upper) end
+  for i, e in ipairs(easings) do
+    local way, curve = e:match("^(ease_[%a_]-)_(%a+)$")
+    if way and CURVES[curve] then
+      names[i] = ("%s (%s)"):format(way:gsub("_", "-"):gsub("^e", "E"), CURVES[curve])
+    else
+      names[i] = (e:gsub("_", "-"):gsub("^%l", string.upper))
+    end
+  end
   local function num(key) return function(v) cfg[key] = v end end
   local timed = composites.preferences_group { width = col, rows = {
     { kind = "combo_row", title = "Easing", items = names, selected = cfg.easing, on_changed = function(i) cfg.easing = i end },
@@ -536,7 +714,8 @@ local animations = function(width, height)
     on_active_changed = function(_, name) cfg.kind = name if running then running.reset() end p:set(0) end }
   return ui.Item { id = "gallery-animations", width = width, height = height,
     widgets.status_page { width = width, height = height, title = "Animations", description = "Simple transitions",
-      ui.Column { gap = 24, align = "center", width = col, ui.Item { width = col, height = 24, ball }, controls, kinds,
+      paintable = ui.Item { width = col, height = 24, ball },
+      ui.Column { gap = 24, align = "center", width = col, controls, kinds,
         ui.Item { width = col, height = function()
           return ((cfg.kind == "timed" and timed or spring).layout_height or 0)
         end, timed, spring } } } }
