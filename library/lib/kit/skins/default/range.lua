@@ -135,9 +135,16 @@ return function(S, theme, draw)
 
   --- The value as text that can be typed over: Return or leaving it gives
   --- the range the text, which shows the value again.
+  local spins = 0
   local function typed_value(t, send, format, w, h, align)
     local input
     local function shown() return format(t.value or 0) end
+    -- Shown, the value's digits are one field that morphs as it steps;
+    -- typed into, it is the input's own text.
+    spins = spins + 1
+    local editing = morf.signal("kit.default.spin.editing." .. spins, false)
+    local digits, drawn = draw.morph_digits { text = shown, width = w, height = h, align = align or "left" }
+    digits.x, digits.visible = 10, function() return not editing:get() end
     local function give()
       if input.text ~= shown() then send("typed", input.text) end
       input.text = shown()
@@ -145,14 +152,19 @@ return function(S, theme, draw)
     input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
       horizontal_alignment = align,
       font_family = theme.font, font_size = theme.size.normal, text = shown(),
-      color = function() return P().window_fg end, selection_color = function() return fade(P().accent_bg, 0.3) end,
+      color = function()
+        local p = P()
+        if drawn() and not editing:get() then return fade(p.window_fg, 0) end
+        return p.window_fg
+      end,
+      selection_color = function() return fade(P().accent_bg, 0.3) end,
       on_accepted = give, on_escape = function() input.text = shown() end,
-      on_focus_changed = function(on) if not on then give() end end }
+      on_focus_changed = function(on) editing:set(on) if not on then give() end end }
     morf.effect("kit.default.spin." .. tostring(input), function()
       local text = shown()
       if not input.focused then input.text = text end
     end, { owner = input })
-    return input
+    return ui.Item { width = w + 10, height = h, input, digits }
   end
 
   --- GtkSpinButton: the value in an entry's well, minus and plus at its

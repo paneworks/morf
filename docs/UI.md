@@ -2010,7 +2010,9 @@ of the place it leaves like a drop, thins as it stretches, and pools into
 the place it lands; at rest it is a plain box. A scale's knob squashes
 and stretches with its own speed and swells a little while it is held. An
 avatar's initials are letters of one distance field: given a new name,
-each morphs into its new letter as they slide to their places. A toast rises out of the
+each morphs into its new letter as they slide to their places, and a
+spin button's value does the same as it steps, digit by digit from the
+end. A toast rises out of the
 window's bottom edge the same way: its pill and a strip under the edge
 are one field, and their seam lets go once the toast is up. A dialog
 pours out of the button that opened it: its ground travels from the
