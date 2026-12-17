@@ -377,13 +377,13 @@ return function(S, theme, draw)
     })
   end
 
-  --- AdwCarouselIndicatorDots: small dots, and one accent pill that runs to the
-  --- current slide as a liquid drop (draw.liquid). Under it the dots are one
-  --- grey field with a shape that follows the pill, so while it moves the
-  --- dots it passes reach out and melt into it.
+  --- AdwCarouselIndicatorDots: small grey dots, and one larger dark dot that
+  --- runs to the current slide as a liquid drop (draw.liquid). Under it the
+  --- dots are one grey field with a shape that follows the drop, so while it
+  --- moves the dots it passes reach out and melt into it.
   function S.carousel_indicator_dots(t, spec)
     local field
-    local track = glide(t, function(x, y, w, h) return x + w / 2 - 11, y + h / 2 - 4, 22, 8 end, function(duration)
+    local track = glide(t, function(x, y, w, h) return x + w / 2 - 4, y + h / 2 - 4, 8, 8 end, function(duration)
       if not field then return end
       field.blend = 6
       morf.time.timer(duration, function() if field then field.blend = 0 end end, false)
@@ -391,7 +391,7 @@ return function(S, theme, draw)
     local grey = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end
     field = ui.Sdf { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
       ui.SdfShape { shape = "box", radius = 4, track = track, operation = "smooth_union", fill_color = grey } }
-    local pill = plate(track, 4, function() return P().accent_bg end)
+    local pill = plate(track, 4, function() local p = P() return fade(p.window_fg, p.strong and 1 or 0.85) end)
     local dots = {}
     return delegated(spec, {
       background = nothing(),
@@ -401,7 +401,7 @@ return function(S, theme, draw)
           for _, shape in ipairs(dots) do ui.destroy(shape, true) end
           dots = {}
         end
-        local dot = ui.Item { anchors = { center_in = true }, width = 8, height = 8 }
+        local dot = ui.Item { anchors = { center_in = true }, width = 6, height = 6 }
         if field then
           dots[#dots + 1] = ui.SdfShape { shape = "circle", track = dot, operation = "smooth_union",
             fill_color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end }
@@ -428,13 +428,13 @@ return function(S, theme, draw)
     return slots
   end
 
-  --- AdwCarouselIndicatorLines: a short bar per page, the current one in
-  --- the accent, the bar running to it.
+  --- AdwCarouselIndicatorLines: a short bar per page, the current one dark,
+  --- the bar running to it.
   function S.carousel_indicator_lines(t, spec)
     local track = glide(t, function(x, y, w, h) return x + 2, y + h / 2 - 2, math.max(0, w - 4), 4 end)
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, 2, function() return P().accent_bg end),
+      indicator = plate(track, 2, function() local p = P() return fade(p.window_fg, p.strong and 1 or 0.85) end),
       item = function(_, _, s)
         return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { left = true, right = true, vertical_center = true, left_margin = 2, right_margin = 2 },
