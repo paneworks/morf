@@ -3279,7 +3279,11 @@ builds from `items`, `title`, `body` and `buttons`; the theme's skin
 draws its `background` and says how it comes in (`popup_motion`). An
 `alert_dialog`'s title and body are centred and its buttons are as wide
 as each other: side by side when every caption fits, else stacked with
-the last on top, a destructive one in red on a tint of it.
+the last on top, a destructive one in red on a tint of it. A
+`bottom_sheet` (AdwBottomSheet, lib.kit.archetypes.dialog) is as tall as
+its `sheet` unless `sheet_height` says, with a 54 by 6 drag handle over
+its top, and dims what is under it by twice the shade. A dialog's
+`content` is the whole of it, its header bar too, as AdwDialog's child.
 `on_opened`, `on_closed(reason)` and `on_about_to_close(reason)` --
 returning false keeps it open -- follow it. `popup.track(node, spec)`
 gives a node that stays where it is (a drawer) the same behaviour:
