@@ -50,6 +50,11 @@ function M.make(widget, spec)
   spec = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do spec[k] = v end
   for k, v in pairs(given) do spec[k] = v end
+  -- A leading glyph keeps the text clear of it, and a clear or reveal
+  -- button at the end the same.
+  if spec.inset == nil and spec.icon and (widget == "search_entry" or widget == "password_entry") then
+    spec.inset = { 38, 0, (spec.clear or spec.reveal) and 30 or 0, 0 }
+  end
   local input_props, control_props = {}, {}
   for k, v in pairs(spec) do
     if type(k) == "number" then input_props[k] = v
