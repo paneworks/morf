@@ -28,6 +28,7 @@ local HOST = [[
   morf.ipc.seen = function() return table.concat(seen, ";") end
   morf.ipc.bad = function() return pcall(appearance.override, "scheme", "sepia") end
   morf.ipc.collect = function() collectgarbage("collect") return true end
+  morf.ipc.stated = function(name) return appearance.stated(name) end
 ]]
 
 local function write(path, text) assert(morf.fs.write(path, text, { parents = true })) end
@@ -96,6 +97,17 @@ test.it("follows a file rewritten, made or removed while it runs", function()
   test.eq(test.ipc("get", "corners"), 0)
   morf.fs.remove(USER .. "/morf/appearance.json")
   until_reads("skin", "base")
+end)
+
+test.it("says which fields are stated rather than defaulted", function()
+  reset()
+  write(USER .. "/morf/appearance.json", '{ "scheme": "auto" }')
+  load { MORF_SKIN = "adwaita" }
+  test.eq(test.ipc("stated", "scheme"), true)
+  test.eq(test.ipc("stated", "skin"), true)
+  test.eq(test.ipc("stated", "density"), false)
+  test.ipc("override", "density", "compact")
+  test.eq(test.ipc("stated", "density"), true)
 end)
 
 test.it("follows the file after a garbage collection", function()

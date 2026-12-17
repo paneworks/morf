@@ -2717,7 +2717,9 @@ and `MORF_CONTRAST` set those fields for one process.
 `auto` follows the desktop (`morf.prefers`). A value of the wrong kind is
 ignored with a warning. Each field read in a binding is followed;
 `override` sets fields for this process only (an application pinning its
-scheme, a gallery previewing a skin) and `save` writes the user's file.
+scheme, a gallery previewing a skin) and `save` writes the user's file;
+`stated(name)` says whether a file, the environment or an override gives
+the field rather than its default.
 
 ```lua
 local appearance = require("lib.kit.appearance")

@@ -59,7 +59,7 @@ local ENV = { skin = "MORF_SKIN", scheme = "MORF_SCHEME", contrast = "MORF_CONTR
 
 local signals = {}
 for _, name in ipairs(M.FIELDS) do signals[name] = morf.signal("kit.appearance." .. name, M.DEFAULTS[name]) end
-local overrides, listeners = {}, {}
+local overrides, listeners, stated = {}, {}, {}
 
 local function env(name)
   local value = morf.env(name)
@@ -106,18 +106,19 @@ end
 --- Reads every file again and sets what changed; returns the changed
 --- fields' names.
 function M.reload()
-  local merged = {}
+  local merged, said = {}, {}
   for name, value in pairs(M.DEFAULTS) do merged[name] = value end
   local files = M.files()
   for i = #files.system, 1, -1 do
-    for name, value in pairs(read(files.system[i])) do merged[name] = value end
+    for name, value in pairs(read(files.system[i])) do merged[name], said[name] = value, true end
   end
-  for name, value in pairs(read(files.user)) do merged[name] = value end
+  for name, value in pairs(read(files.user)) do merged[name], said[name] = value, true end
   for name, var in pairs(ENV) do
     local value = env(var)
-    if value and valid(name, value, var) then merged[name] = value end
+    if value and valid(name, value, var) then merged[name], said[name] = value, true end
   end
-  for name, value in pairs(overrides) do merged[name] = value end
+  for name, value in pairs(overrides) do merged[name], said[name] = value, true end
+  stated = said
   local changed = {}
   for _, name in ipairs(M.FIELDS) do
     if signals[name]:get() ~= merged[name] then
@@ -148,6 +149,10 @@ local function watch()
     if handle then watches[#watches + 1] = handle end
   end
 end
+
+--- Whether a file, the environment or an override gives field `name`,
+--- rather than its default standing.
+function M.stated(name) return stated[name] == true end
 
 --- A field's value; read in a binding, it is followed.
 function M.get(name)
