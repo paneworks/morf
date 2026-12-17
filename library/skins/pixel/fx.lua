@@ -22,10 +22,6 @@ function M.held(n, value)
   return keys
 end
 
-local BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
---- The 4 x 4 ordered dither's threshold at cell (`i`, `j`), 0..1.
-function M.bayer(i, j) return (BAYER[(j % 4) * 4 + (i % 4) + 1] + 0.5) / 16 end
-
 -- The rain under a forming edge (halo's px-matrix): each of eight columns'
 -- runs of cells, { first row, rows }, out of twelve.
 local RAIN = {
@@ -113,89 +109,44 @@ function M.form(node, o)
   return h
 end
 
--- ---------------------------------------------------------------- press --
+-- ------------------------------------------------------------- feedback --
 
---- Path data for a checker of `cell` px over `w` x `h`, each cell kept where
---- `density(cx, cy)` (0..1, at its middle) beats the dither there.
-local function checker(w, h, cell, density)
-  local parts = {}
-  for j = 0, math.ceil(h / cell) - 1 do
-    for i = 0, math.ceil(w / cell) - 1 do
-      if (i + j) % 2 == 0 then
-        local cx, cy = (i + 0.5) * cell, (j + 0.5) * cell
-        if density(cx, cy) > M.bayer(i, j) then
-          parts[#parts + 1] = ("M%d %dh%dv%dh%dz"):format(i * cell, j * cell, cell, cell, -cell)
-        end
-      end
+--- Keyframes through `points` ({ at, value }), each stretch between two
+--- held in `n` steps as a stylesheet's steps(n) holds it.
+function M.stepped(points, n)
+  local keys = {}
+  for k = 1, #points - 1 do
+    local a, b = points[k], points[k + 1]
+    for i = 0, n - 1 do
+      local v = a[2] + (b[2] - a[2]) * i / n
+      keys[#keys + 1] = { at = a[1] + (b[1] - a[1]) * i / n, value = v }
+      keys[#keys + 1] = { at = a[1] + (b[1] - a[1]) * (i + 1) / n - 1e-3, value = v }
     end
   end
-  return table.concat(parts, " ")
+  keys[#keys + 1] = { at = points[#points][1], value = points[#points][2] }
+  return keys
 end
 
--- Bright at the top and bottom edges, faint across the middle (halo's
--- edge mask: black, 27 % between 36 and 64 %, black).
-local function edges(y, h)
-  local u = h > 0 and y / h or 0
-  if u < 0.36 then return 1 - (1 - 0.27) * u / 0.36 end
-  if u > 0.64 then return 0.27 + (1 - 0.27) * (u - 0.64) / 0.36 end
-  return 0.27
+local SHIMMER = M.stepped({ { 0, 0.84 }, { 0.55, 0.46 }, { 1, 0.84 } }, 4)
+local DROP_FADE = M.stepped({ { 0, 0 }, { 0.24, 1 }, { 1, 0 } }, 7)
+local DROP_FALL = M.stepped({ { 0, 0 }, { 1, 14 } }, 7)
+M.TAP = M.stepped({ { 0, 0 }, { 0.32, -2 }, { 0.74, 1 }, { 1, 0 } }, 3)
+
+--- A mask opaque along the top and bottom edges and `low` between `from`
+--- and `to` (halo's px-edges).
+local function edges(low, from, to)
+  return { gradient = { angle = 180, stops = { 1, { low, from }, { low, to }, 1 } } }
 end
 
---- A press as halo's Pixel answers it, in `ink` (a binding): a checker
---- scan dithered round where it went down (`t.press_x`), revealed downwards
---- in eight steps and faded in five, and five pixels falling out of the
---- control's foot. Made at the first press.
-function M.press(t, ink)
-  local holder = ui.Item { anchors = { fill = true }, z = 30 }
-  local scan, path, drops, running, was
-  local function make()
-    path = ui.Path { fill_color = ink }
-    scan = ui.Item { clip = true, opacity = 0, path }
-    drops = {}
-    for k = 1, 5 do
-      local s = k % 2 == 1 and 3 or 2
-      drops[k] = ui.Rect { width = s, height = s, color = ink, opacity = 0 }
-      ui.reparent(drops[k], holder)
-    end
-    ui.reparent(scan, holder)
-  end
-  morf.effect("pixel.press." .. tostring(holder), function()
-    local on = t.down == true
-    if on == was then return end
-    was = on
-    if not on then return end
-    if not scan then make() end
-    local W, H = t.width or 0, t.height or 0
-    if W <= 0 or H <= 0 then return end
-    local x = t.press_x or -1
-    if x < 0 then x = W / 2 end
-    path.width, path.height, path.view_box = W, H, { 0, 0, W, H }
-    path.d = checker(W, H, 4, function(cx, cy)
-      return math.max(0, 1 - math.abs(cx - x) / 60) * edges(cy, H)
-    end)
-    scan.width, scan.height, scan.opacity = W, 0, 1
-    local steps = {
-      { node = scan, property = "height", from = 0, to = H, duration = 200, easing = M.steps(8) },
-      { node = scan, property = "opacity", from = 0.46, to = 0, duration = 290, easing = M.steps(5) },
-    }
-    local at = math.max(W * 0.2, math.min(W * 0.8, x))
-    local pitch = math.min(W * 0.09, 8)
-    for k, drop in ipairs(drops) do
-      drop.x, drop.y, drop.translate_y = at + (k - 3) * pitch - 2, H - 3, 0
-      local d = k % 3 == 0 and 250 or 350
-      local delay = k % 2 == 1 and 50 or 0
-      steps[#steps + 1] = { node = drop, property = "translate_y", from = 0, to = 14, duration = d, delay = delay,
-        easing = M.steps(7) }
-      steps[#steps + 1] = { node = drop, property = "opacity", duration = d, delay = delay,
-        keyframes = M.held(7, function(u) return u < 0.24 and u / 0.24 or 1 - (u - 0.24) / 0.76 end) }
-    end
-    if running then running:stop() end
-    running = morf.animation.play { { parallel = steps }, on_finished = function() running = nil end }
-  end, { owner = holder })
-  return holder
+--- A blob of `ink` (a binding) at `alpha` in its middle, fading out to its
+--- `rx` by `ry` ellipse.
+local function blob(rx, ry, ink, alpha)
+  return ui.Rect { width = 2 * rx, height = 2 * ry,
+    gradient = function()
+      local c = get(ink)
+      return { kind = "radial", at = { 0.5, 0.5 }, radius = 0.5, stops = { c:alpha(alpha or 1), c:alpha(0) } }
+    end }
 end
-
--- ---------------------------------------------------------------- hover --
 
 -- halo's px-specks: a 32 x 20 tile of squares, { x, y, size, half }.
 local SPECKS = {
@@ -204,22 +155,16 @@ local SPECKS = {
   { 29, 9, 2, true },
 }
 
---- Path data for the specks over `w` x `h` round (`cx`, `cy`): those of one
---- weight (`half`), kept where the blob (radii 78 and 48) and the edges say.
-local function specks(w, h, cx, cy, half)
-  local parts = {}
-  for ty = 0, math.ceil(h / 20) - 1 do
-    for tx = 0, math.ceil(w / 32) - 1 do
-      for k, s in ipairs(SPECKS) do
-        if (s[4] == true) == half then
-          local x, y = tx * 32 + s[1], ty * 20 + s[2]
-          if x < w and y < h then
-            local dx, dy = (x - cx) / 78, (y - cy) / 48
-            local blob = math.max(0, 1 - math.sqrt(dx * dx + dy * dy))
-            if blob * edges(y, h) * 1.6 > M.bayer(k + tx, ty) then
-              parts[#parts + 1] = ("M%d %dh%dv%dh%dz"):format(x, y, s[3], s[3], -s[3])
-            end
-          end
+--- Path data for the specks of one weight (`half`) tiled over `w` x `h`,
+--- the tile scaled by `s`.
+local function specks(w, h, s, half)
+  local parts, tw, th = {}, 32 * s, 20 * s
+  for ty = 0, math.ceil(h / th) - 1 do
+    for tx = 0, math.ceil(w / tw) - 1 do
+      for _, p in ipairs(SPECKS) do
+        if (p[4] == true) == half then
+          local x, y, d = tx * tw + p[1] * s, ty * th + p[2] * s, p[3] * s
+          if x < w and y < h then parts[#parts + 1] = ("M%g %gh%gv%gh%gz"):format(x, y, d, d, -d) end
         end
       end
     end
@@ -227,29 +172,72 @@ local function specks(w, h, cx, cy, half)
   return table.concat(parts, " ")
 end
 
---- What the pointer raises on a control (halo's pixel-feedback): specks of
---- `ink` (a binding) dithered round its middle, revealed downwards in eight
---- steps and shimmering in four, and a glow line along its top. Shown while
---- `t.hovered` (none while pressed or disabled).
+--- A mask of the specks, the tile scaled by `s`, and its sizer.
+local function speck_mask(s)
+  local full = ui.Path { fill_color = "#ffffff" }
+  local half = ui.Path { fill_color = "#ffffff80" }
+  return ui.Item { full, half }, function(W, H)
+    for _, p in ipairs { full, half } do p.width, p.height, p.view_box = W, H, { 0, 0, W, H } end
+    full.d, half.d = specks(W, H, s, false), specks(W, H, s, true)
+  end
+end
+
+--- Path data for halo's px-check: a 4 px checker over `w` x `h`.
+local function checker(w, h)
+  local parts = {}
+  for j = 0, math.ceil(h / 4) - 1 do
+    for i = 0, math.ceil(w / 4) - 1 do
+      if (i + j) % 2 == 1 then parts[#parts + 1] = ("M%d %dh4v4h-4z"):format(i * 4, j * 4) end
+    end
+  end
+  return table.concat(parts, " ")
+end
+
+--- What the pointer raises on a control (halo's pixel-feedback), in `ink`
+--- (a binding), round where it is (`t.pointer_x`, `t.pointer_y`): a glow
+--- line along the top and a faint spark, specks lit (revealed downwards in
+--- eight steps, shimmering in four), and a flash of finer specks as it comes
+--- over, which a press takes away. Shown while hovered or focused from the
+--- keyboard, and not disabled.
 function M.hover(t, ink)
-  local full = ui.Path { fill_color = ink }
-  local half = ui.Path { fill_color = ink, opacity = 0.5 }
-  local shine = ui.Item { opacity = 0.8, full, half }
-  local reveal = ui.Item { clip = true, shine }
-  local line = ui.Rect { height = 2, width = 42,
-    gradient = function() local c = get(ink) return { angle = 90, stops = { c:alpha(0), c, c:alpha(0) } } end }
-  local glow = ui.Item { clip = true, line }
-  local node = ui.Item { anchors = { fill = true }, z = 29, visible = false, reveal, glow }
+  local glow, spark = blob(42, 2, ink), blob(64, 32, ink, 0.12)
+  glow.y = -2
+  local before = ui.Item { clip = true, glow, spark }
+  local lit = blob(78, 48, ink)
+  local lit_mask, lit_size = speck_mask(1)
+  local lit_in = ui.Item { mask = lit_mask, lit }
+  local shine = ui.Item { mask = edges(0.067, 0.32, 0.68), opacity = 0.84, lit_in }
+  local after = ui.Item { clip = true, shine }
+  local flash = blob(68, 1, ink)
+  local flash_mask, flash_size = speck_mask(0.75)
+  local flash_in = ui.Item { mask = flash_mask, flash }
+  local span = ui.Item { mask = edges(0.067, 0.32, 0.68), opacity = 0, flash_in }
+  local fresh = ui.Item { clip = true, span }
+  local node = ui.Item { anchors = { fill = true }, z = 29, visible = false, before, after, fresh }
   local running, shimmer, size, was
+  local function place(x, y)
+    if not size then return end
+    local W, H = size[1], size[2]
+    if (x or -1) < 0 or (y or -1) < 0 then x, y = W / 2, H / 2 end
+    glow.x = x - 42
+    spark.x, spark.y = x - 64, y - 32
+    lit.x, lit.y = x - 78, y - 48
+    flash.x, flash.y = x - 68, y - H
+  end
+  morf.effect("pixel.hover.at." .. tostring(node), function() place(t.pointer_x, t.pointer_y) end, { owner = node })
+  morf.effect("pixel.hover.down." .. tostring(node), function() if t.down == true then fresh.visible = false end end,
+    { owner = node })
   morf.effect("pixel.hover." .. tostring(node), function()
-    local on = t.hovered == true and t.enabled ~= false
+    local on = (t.hovered == true or t.visual_focus == true) and t.enabled ~= false
     local W, H = t.width or 0, t.height or 0
     if on and W > 0 and H > 0 and (not size or size[1] ~= W or size[2] ~= H) then
       size = { W, H }
-      for _, p in ipairs { full, half } do p.width, p.height, p.view_box = W, H, { 0, 0, W, H } end
-      full.d, half.d = specks(W, H, W / 2, H / 2, false), specks(W, H, W / 2, H / 2, true)
-      reveal.width, glow.width = W, W
-      line.x = W / 2 - 21
+      lit_size(W, H)
+      flash_size(W, H)
+      for _, n in ipairs { lit_in, shine, flash_in, span } do n.width, n.height = W, H end
+      before.width, after.width, fresh.width = W, W, W
+      flash.height = 2 * H
+      place(t.pointer_x, t.pointer_y)
     end
     if on == was then return end
     was = on
@@ -257,15 +245,77 @@ function M.hover(t, ink)
     if shimmer then shimmer:stop() shimmer = nil end
     node.visible = on
     if not on or not size then return end
-    reveal.height, glow.height = 0, 0
+    before.height, after.height, fresh.height = 0, 0, 0
+    fresh.visible, span.opacity = true, 0.46
     running = morf.animation.play { { parallel = {
-      { node = reveal, property = "height", from = 0, to = H, duration = 280, easing = M.steps(8) },
-      { node = glow, property = "height", from = 0, to = H, duration = 200, easing = M.steps(8) },
+      { node = before, property = "height", from = 0, to = H, duration = 200, easing = M.steps(8) },
+      { node = after, property = "height", from = 0, to = H, duration = 280, easing = M.steps(8) },
+      { node = fresh, property = "height", from = 0, to = H, duration = 300, easing = M.steps(10) },
+      { node = span, property = "opacity", from = 0.46, to = 0, duration = 400, easing = M.steps(6) },
     } }, on_finished = function() running = nil end }
-    shimmer = morf.animation.play { loops = "forever", { node = shine, property = "opacity", duration = 1800,
-      keyframes = M.held(4, function(u) return 0.84 - 0.38 * math.sin(math.pi * u) end) } }
+    shimmer = morf.animation.play { loops = "forever",
+      { node = shine, property = "opacity", duration = 1800, keyframes = SHIMMER } }
   end, { owner = node })
   return node
+end
+
+--- A press as halo's Pixel answers it, in `ink` (a binding): a checker scan
+--- lit round where it went down (`t.press_x`), revealed downwards in eight
+--- steps and faded in five, and five pixels falling out of the control's
+--- foot. Made at the first press.
+function M.press(t, ink)
+  local holder = ui.Item { anchors = { fill = true }, z = 30 }
+  local hit, cells, inner, scan, reveal, drops, running, was, size
+  local function make()
+    hit = blob(60, 1, ink)
+    cells = ui.Path { fill_color = "#ffffff" }
+    inner = ui.Item { mask = cells, hit }
+    scan = ui.Item { mask = edges(0.267, 0.36, 0.64), opacity = 0, inner }
+    reveal = ui.Item { clip = true, scan }
+    ui.reparent(reveal, holder)
+    drops = {}
+    for k = 1, 5 do
+      local s = k % 2 == 1 and 2 or 3
+      drops[k] = ui.Rect { width = s, height = s, color = ink, opacity = 0 }
+      ui.reparent(drops[k], holder)
+    end
+  end
+  morf.effect("pixel.press." .. tostring(holder), function()
+    local on = t.down == true
+    if on == was then return end
+    was = on
+    if not on then return end
+    if not hit then make() end
+    local W, H = t.width or 0, t.height or 0
+    if W <= 0 or H <= 0 then return end
+    if not size or size[1] ~= W or size[2] ~= H then
+      size = { W, H }
+      cells.width, cells.height, cells.view_box, cells.d = W, H, { 0, 0, W, H }, checker(W, H)
+      inner.width, inner.height, scan.width, scan.height = W, H, W, H
+      hit.height = 2 * H
+    end
+    local x = t.press_x or -1
+    if x < 0 then x = W / 2 end
+    hit.x, hit.y = x - 60, -H / 2
+    reveal.width, reveal.height, scan.opacity = W, 0, 0.46
+    local tracks = {
+      { node = reveal, property = "height", from = 0, to = H, duration = 200, easing = M.steps(8) },
+      { node = scan, property = "opacity", from = 0.46, to = 0, duration = 290, easing = M.steps(5) },
+    }
+    local at = math.max(W * 0.2, math.min(W * 0.8, x))
+    local pitch = math.min(W * 0.09, 8)
+    for k, drop in ipairs(drops) do
+      local s = drop.width
+      drop.x, drop.y, drop.translate_y, drop.opacity = at + (k - 3) * pitch - 2 + (3 - s) / 2, H - 3 + (3 - s) / 2, 0, 0
+      local d = k % 3 == 0 and 250 or 350
+      local delay = k % 2 == 1 and 50 or 0
+      tracks[#tracks + 1] = { node = drop, property = "translate_y", duration = d, delay = delay, keyframes = DROP_FALL }
+      tracks[#tracks + 1] = { node = drop, property = "opacity", duration = d, delay = delay, keyframes = DROP_FADE }
+    end
+    if running then running:stop() end
+    running = morf.animation.play { { parallel = tracks }, on_finished = function() running = nil end }
+  end, { owner = holder })
+  return holder
 end
 
 return M

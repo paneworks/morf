@@ -1,10 +1,10 @@
 -- The pixel skin's presses, halo's Pixel: square-cornered buttons on the
 -- panel ground edged in the strong line, the ink's select tone and edge
 -- under the pointer, the ink itself for a suggested action, all changing
--- tone in three steps; a press sinks the face 2 px in two. Under the
--- pointer, specks of ink dither in and shimmer; a press sweeps a checker
--- scan and drops pixels out of the foot (skins.pixel.fx), built when first
--- reached. A switch is a block that steps across its trough, a check a
+-- tone in three steps; a press sinks the whole button 2 px in two, and
+-- its icon taps as the pointer comes over. Specks of ink light round the
+-- pointer and shimmer; a press sweeps a checker scan and drops pixels out
+-- of the foot (skins.pixel.fx), built when first reached. A switch is a block that steps across its trough, a check a
 -- square that fills with a pixel tick. Every other press is the parent's.
 local morf = require("morf")
 local ui = require("morf.ui")
@@ -58,12 +58,14 @@ return function(S, theme, draw)
     local function edge() local _, e = look(t, spec) return e end
     local function ink() local _, _, i = look(t, spec) return i end
     local icon_only = spec.icon and not spec.label
-    local content
+    local content, glyph
     if spec.child then
       content = ui.Item { width = spec.width, height = function() return height(t) end, spec.child }
     elseif icon_only then
-      content = draw.icon(spec.icon, 16, ink, { anchors = { center_in = true } })
+      glyph = draw.icon(spec.icon, 16, ink)
+      content = ui.Item { width = 16, height = 16, anchors = { center_in = true }, glyph }
     else
+      glyph = spec.icon and draw.icon(spec.icon, 14, ink) or nil
       local shown, runs = spec.label, nil
       if spec.use_underline and type(spec.label) == "string" then
         runs = press.mnemonic(spec.label)
@@ -72,7 +74,7 @@ return function(S, theme, draw)
         shown = table.concat(plain)
       end
       content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = 12, right = 12,
-        before = spec.icon and { draw.icon(spec.icon, 14, ink) } or {},
+        before = glyph and { glyph } or {},
         measure = draw.text { text = shown or "", font_weight = 500, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
         label = function(w)
@@ -81,14 +83,34 @@ return function(S, theme, draw)
         end }
     end
     local face = content
-    local sinking
+    local sunk, sinking, tapping, lit = { face }, nil, nil, false
     morf.effect("pixel.button.sink." .. tostring(face), function()
       local down = t.down == true
       if sinking then sinking:stop() sinking = nil end
-      if theme.reduced then face.translate_y = down and 2 or 0 return end
-      sinking = morf.animation.play { { node = face, property = "translate_y", to = down and 2 or 0, duration = 100,
-        easing = fx.steps(2) }, on_finished = function() sinking = nil end }
+      if theme.reduced then for _, n in ipairs(sunk) do n.translate_y = down and 2 or 0 end return end
+      local tracks = {}
+      for _, n in ipairs(sunk) do
+        tracks[#tracks + 1] = { node = n, property = "translate_y", to = down and 2 or 0, duration = 100,
+          easing = fx.steps(2) }
+      end
+      sinking = morf.animation.play { { parallel = tracks }, on_finished = function() sinking = nil end }
     end, { owner = face })
+    local function sink(node)
+      node.translate_y = t.down == true and 2 or 0
+      sunk[#sunk + 1] = node
+      return node
+    end
+    if glyph then
+      morf.effect("pixel.button.tap." .. tostring(glyph), function()
+        local on = (t.hovered == true or t.visual_focus == true) and t.enabled ~= false
+        if on == lit then return end
+        lit = on
+        if not on or theme.reduced then return end
+        if tapping then tapping:stop() end
+        tapping = morf.animation.play { { node = glyph, property = "translate_y", duration = 280, keyframes = fx.TAP },
+          on_finished = function() tapping = nil end }
+      end, { owner = glyph })
+    end
     if spec.loading then
       content.visible = function() return not get(spec.loading) end
       content = ui.Item { anchors = { fill = true }, content,
@@ -98,11 +120,11 @@ return function(S, theme, draw)
       border_color = edge, behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
     local ink_of = feedback_ink(spec)
     return {
-      background = plate,
+      background = sink(plate),
       content = content,
       indicator = ring(t, radius),
       badge = function()
-        return ui.Item { anchors = { fill = true }, fx.hover(t, ink_of), fx.press(t, ink_of) }
+        return sink(ui.Item { anchors = { fill = true }, fx.hover(t, ink_of), fx.press(t, ink_of) })
       end,
     }
   end
