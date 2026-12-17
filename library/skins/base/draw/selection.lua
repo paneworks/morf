@@ -182,21 +182,27 @@ return function(S, theme, draw)
     local track = glide(t, inset(d))
     local edge = round and function(h) return h / 2 end or (G.radius or R.toggle or R.small)
     local ground = round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))
-    local chosen = plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })
+    local chosen
     if flat then
       chosen = plate(track, edge, wash("selected"))
     elseif G.plate then
       chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
         ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end },
       } or nil)
+    else
+      chosen = plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })
     end
-    local background = flat and nothing() or trough(ground)
-    if not flat and G.trough == "lines" then
+    local background
+    if flat then
+      background = nothing()
+    elseif G.trough == "lines" then
       background = ui.Rect { anchors = { fill = true }, radius = R.small, color = function() return P().surface_raised end,
         border_width = 1, border_color = function() return P().line_strong end }
-    elseif not flat and G.trough == "soft" then
+    elseif G.trough == "soft" then
       background = ui.Rect { anchors = { fill = true }, radius = ground,
         color = function() local p = P() return p.field or p.surface_side end }
+    else
+      background = trough(ground)
     end
     local look = {
       background = background,
