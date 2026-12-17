@@ -97,7 +97,7 @@ return function(S, theme, draw)
         ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end,
           visible = function() return (t.checked == true or t.down == true) and not has(spec, "suggested") end } }
     end
-    if H.motion == "tap" then content = ui.Item { y = function() return t.down and 1 or 0 end, content } end
+    if H.motion == "tap" then content.translate_y = function() return t.down and 1 or 0 end end
     return { background = background, content = content, indicator = ring(t, radius) }
   end
 
