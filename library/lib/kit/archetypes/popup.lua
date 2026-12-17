@@ -236,6 +236,8 @@ function M.make(widget, spec)
   -- wide as the root.
   local sheet_anchor
   local function sheet() return t ~= nil and t.presented == "bottom_sheet" and spec.root ~= nil end
+  -- An AdwBottomSheet hangs from the root's bottom edge too, at its own width.
+  local function footed() return sheet() or (widget == "bottom_sheet" and spec.root ~= nil) end
   local function build()
     if root then return end
     local content = build_content(widget, spec, close)
@@ -284,13 +286,14 @@ function M.make(widget, spec)
   local function place(ghost, on_close)
     generation = generation + 1
     local mine = generation
-    if sheet() and not sheet_anchor then
+    if footed() and not sheet_anchor then
       sheet_anchor = ui.Item { width = 1, height = 1, accessible_hidden = true,
-        anchors = { bottom = true, horizontal_center = true } }
+        anchors = { bottom = true, horizontal_center = true, bottom_margin = -1 } }
       ui.reparent(sheet_anchor, spec.root)
     end
-    local options = { anchor = sheet() and sheet_anchor or anchor_now, root = spec.root,
-      placement = sheet() and "top" or t.placement, gap = sheet() and 0 or (spec.gap or (motion and motion.gap)),
+    local options = { anchor = footed() and sheet_anchor or anchor_now, root = spec.root,
+      placement = footed() and "top" or t.placement, gap = footed() and 0 or (spec.gap or (motion and motion.gap)),
+      margin = footed() and 0 or nil,
       except = spec.except,
       on_close = function(reason) if mine == generation then on_close(reason) end end }
     -- (A ghost takes no input at all: a press goes through it to what is

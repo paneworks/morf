@@ -194,15 +194,15 @@ test.it("opened again while it leaves, it is taken back from where it was", func
   test.eq(test.ipc("log"), "opened,closed:closed,opened,paste,closed:closed")
 end)
 
-test.it("a bottom sheet rises by its own height and keeps its opacity", function()
+test.it("a bottom sheet rises from the root's foot by its own height and keeps its opacity", function()
   load(DEFAULT)
   test.ipc("open", "sheet")
   samples("sheet", {
-    { 0, { s = 1, ty = 248, op = 1, ox = 0.5, oy = 0.5, box = { 200, 448, 400, 200 } } },
+    { 0, { s = 1, ty = 248, op = 1, ox = 0.5, oy = 0.5, box = { 200, 648, 400, 200 } } },
     { 48, { ty = 174.50682, op = 1 } },
   })
   test.settle()
-  expect("sheet", { ty = 0, op = 1, box = { 200, 200, 400, 200 } }, "at rest")
+  expect("sheet", { ty = 0, op = 1, box = { 200, 400, 400, 200 } }, "at rest")
   test.ipc("close", "sheet")
   samples("sheet", { { 48, { ty = 73.49318, op = 1 } } })
   test.advance(200)
