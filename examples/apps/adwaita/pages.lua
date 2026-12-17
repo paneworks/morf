@@ -215,6 +215,16 @@ local toasts_page = page("toasts", "notifications", "Toasts", "Transient in-app 
       toasts.add_toast(widgets.toast { title = ("‘Lorem Ipsum’ deleted (%d)"):format(deleted), button_label = "_Undo",
         use_underline = true, on_dismissed = function() undo_shown:set(false) end })
     end) }, suffix_width = 80 },
+    { kind = "action_row", title = "Toast With a Detailed Action", suffix = show("gallery-toast-action", function()
+      local actions = require("lib.kit.actions")
+      if not actions.has("gallery.restore") then
+        actions.add("gallery.restore", function(target)
+          toasts.add_toast(widgets.toast { title = ("Restored %s"):format(tostring(target)) })
+        end)
+      end
+      local t = widgets.toast { title = "‘notes.txt’ moved to the trash", button_label = "_Restore" }
+      t.set_detailed_action_name("gallery.restore::notes.txt")
+      toasts.add_toast(t) end) },
     { kind = "action_row", title = "Toast With a Long Title", suffix = show("gallery-toast-long", function()
       toasts.add_toast(widgets.toast { title = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do " ..
         "eiusmod tempor incididunt ut labore et dolore magnam aliquam quaerat voluptatem." })
@@ -318,7 +328,10 @@ local lists = page("lists", "list", "Boxed Lists", "Rows for the boxed list patt
     { rows = {
       { kind = "action_row", id = "gallery-row-action", title = "Rows Have a Title", subtitle = "They also have a subtitle" },
       { kind = "action_row", title = "Rows Can Have Suffix Widgets",
-        suffix = widgets.button { label = "Action", width = 70, height = 34 } } } },
+        suffix = widgets.button { label = "Action", width = 70, height = 34 } },
+      { kind = "action_row", title = "Rows Can Have a Body", subtitle = "Under the subtitle",
+        body = widgets.label { text = "A body is any widget, laid out under the title and subtitle.", variant = "caption",
+          wrap = true, width = 300 } } } },
     { rows = {
       { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(true) },
       { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(false) } } },
@@ -326,15 +339,28 @@ local lists = page("lists", "list", "Boxed Lists", "Rows for the boxed list patt
       { kind = "entry_row", title = "Entry Row" },
       { kind = "entry_row", title = "Entry With Confirmation", show_apply_button = true },
       { kind = "entry_row", title = "Entry With Suffix", suffix = flat_icon("content_copy", "Copy") },
+      { kind = "entry_row", id = "gallery-entry-emoji", title = "Emoji Completion (type :smile)",
+        enable_emoji_completion = true, root = window_root },
+      { kind = "entry_row", title = "Uppercase Entry", input_hints = { "uppercase_chars" },
+        attributes = { weight = 700 } },
       { kind = "password_entry_row", title = "Password Entry" } } },
     { title = "Spin Rows", rows = {
-      { kind = "spin_row", title = "Spin Row", value = 50, from = 0, to = 100, step = 1 } } },
+      { kind = "spin_row", title = "Spin Row", value = 50, from = 0, to = 100, step = 1 },
+      { kind = "spin_row", title = "Spin Row With an Adjustment", digits = 1,
+        adjustment = { value = 5, lower = 0, upper = 10, step_increment = 0.5, page_increment = 2 } } } },
     { title = "Switch Rows", rows = {
       { kind = "switch_row", id = "gallery-row-switch", title = "Switch Row" } } },
     { title = "Combo Rows", rows = {
       { kind = "combo_row", title = "Combo Row", items = { "Foo", "Bar", "Baz" }, selected = 1 },
       { kind = "combo_row", title = "Enumeration Combo Row", subtitle = "This combo row was created from an enumeration",
-        items = { "None", "Start", "End", "Center" }, selected = 1 } } },
+        items = { "None", "Start", "End", "Center" }, selected = 1 },
+      { kind = "combo_row", id = "gallery-combo-sections", title = "Combo Row With Sections", selected = 1,
+        items = { { label = "Apple", section = "Fruit" }, { label = "Pear", section = "Fruit" },
+          { label = "Carrot", section = "Vegetables" }, { label = "Leek", section = "Vegetables" } },
+        factory = function(item) return widgets.label { text = item.label, variant = "accent" } end,
+        header_factory = function(section)
+          return widgets.label { text = section, variant = "caption_heading dim", x = 10, anchors = { vertical_center = true } }
+        end } } },
     { title = "Expander Rows", rows = {
       { kind = "expander_row", title = "Expander Row", rows = { { kind = "action_row", title = "Nested Row" } } },
       { kind = "expander_row", title = "Expander Row With an Action", suffix = flat_icon("content_copy", "Copy"),
@@ -712,7 +738,9 @@ local about = page("about", "info", "About Dialog", "An about dialog",
     app_name = "Adwaita Gallery", version = "1.0", icon = "palette", developer_name = "The morf authors",
     comments = "A tour of the libadwaita widgets in morf's widget kit.",
     developers = { "The morf authors" }, designers = { "GNOME Design Team" }, license_type = "mit_x11",
-    copyright = "© 2026 The morf authors" }
+    copyright = "© 2026 The morf authors",
+    other_apps = { { appid = "dev.morf.Notes", name = "Notes", summary = "Write things down" },
+      { appid = "dev.morf.Clock", name = "Clock", summary = "Alarms and timers" } } }
   return { flow(w, { run("gallery-open-about", "Run Demo", function() dialog.open() end) }) }
 end)
 

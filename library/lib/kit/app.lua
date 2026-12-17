@@ -117,6 +117,8 @@ function M.window(spec)
     color = "#242424", visible = function() return preview.on end }
   holder.width = function() return win.width end
   holder.height = function() return win.height end
+  -- (Ctrl+Shift+M, as GTK's inspector has it.)
+  holder.shortcuts = { ["ctrl+shift+m"] = function() preview.on = not preview.on return true end }
   ui.reparent(backdrop, holder)
   ui.reparent(frame, holder)
   local content = spec.build and spec.build(view)

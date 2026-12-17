@@ -105,7 +105,7 @@ return function(spec)
       menu.close()
     end
     for i = 1, 6 do
-      ui.reparent(widgets.button { id = spec.id and (spec.id .. "-emoji-" .. i) or nil, width = 36, height = 36,
+      ui.reparent(widgets.button { id = spec.id and (spec.id .. "-emoji-" .. i) or nil, height = 36,
         variant = "flat", accessible_name = function() rev:get() return found[i] and found[i].name or "" end,
         label = function() rev:get() return found[i] and found[i].emoji or "" end,
         visible = function() rev:get() return found[i] ~= nil end,

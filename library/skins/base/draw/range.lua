@@ -206,9 +206,13 @@ return function(S, theme, draw)
   local function spin_button(t, spec, send)
     local W, Hh = num(spec.width, 150), num(spec.height, 34)
     local B = Hh - 4
-    local digits = spec.digits or (num(spec.step, 1) >= 1 and 0 or 2)
+    -- GtkSpinButton's digits: exactly that many decimals when given (a
+    -- value or a binding), else none for whole steps and up to two.
     local format = spec.format or spec.output or function(v)
+      local given = get(spec.digits)
+      local digits = given or (num(spec.step, 1) >= 1 and 0 or 2)
       if digits == 0 then return ("%d"):format(math.floor(v + 0.5)) end
+      if given then return ("%." .. math.floor(digits) .. "f"):format(v) end
       return trim(v)
     end
     if require("lib.kit.archetypes.press").has(spec, "row") then
