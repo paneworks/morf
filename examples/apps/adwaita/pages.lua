@@ -96,11 +96,13 @@ local split_views = page("split_views", "view_sidebar", "Split Views",
       variant = "flat", start = { toggle } }),
     sidebar = side { { label = "Inbox", icon = "inbox" }, { label = "Starred", icon = "star" },
       { label = "Sent", icon = "send" } },
-    content = ui.Item { width = w, height = 254, card(w - 220, 214, "Content", 20, 20) } }
+    content = ui.Item { anchors = { fill = true },
+      widgets.label { text = "Content", variant = "title_2", anchors = { center_in = true } } } }
   local nav_node = widgets.navigation_split_view { width = w, height = 300, breakpoints = { 300, 500 },
     sidebar_width = 180, sidebar = side { { label = "Wi-Fi", icon = "wifi" },
       { label = "Bluetooth", icon = "bluetooth" }, { label = "Display", icon = "desktop_windows" } },
-    content = ui.Item { width = w - 180, height = 300, card(w - 220, 260, "Wi-Fi", 20, 20) } }
+    content = ui.Item { anchors = { fill = true },
+      widgets.label { text = "Wi-Fi", variant = "title_2", anchors = { center_in = true } } } }
   return { captioned("Overlay split view", widgets.box { variant = "card", width = w, height = 300, overlay_node }, w),
     captioned("Navigation split view", widgets.box { variant = "card", width = w, height = 300, nav_node }, w) }
 end)
