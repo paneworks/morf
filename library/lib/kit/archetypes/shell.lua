@@ -413,9 +413,24 @@ function M.header_bar(spec)
   local win = spec.window
   local gap = 6
   local flat = press.has(spec, "flat")
+  -- Adwaita's minimize and maximize glyphs: a low bar, an open square.
+  local function glyph(name)
+    local ink = tokens.color("window_fg")
+    if name == "minimize" then
+      return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
+        ui.Rect { x = 4, y = 10, width = 8, height = 2, radius = 1, color = ink } }
+    end
+    if name == "maximize" then
+      return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
+        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = 1.5, color = "#00000000",
+          border_width = 1.5, border_color = ink } }
+    end
+  end
   local function control(name, icon, label, action)
-    return press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = icon,
-      variant = "flat circular", accessible_name = label, on_clicked = action })
+    local child = glyph(name)
+    return press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = not child and icon or nil,
+      child = child, variant = name == "back" and "flat circular" or "flat circular titlebutton",
+      accessible_name = label, on_clicked = action })
   end
   local nav = spec.navigation
   local CONTROLS = {

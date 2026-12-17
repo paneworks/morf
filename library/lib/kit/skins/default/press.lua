@@ -24,6 +24,7 @@ return function(S, theme, draw)
     local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
     local flat, raised, osd = has(spec, "flat"), has(spec, "raised"), has(spec, "osd")
     local round = has(spec, "pill") or has(spec, "circular")
+    local titlebutton = has(spec, "titlebutton")
     local filled = suggested or destructive or opaque
     local icon_only = spec.icon and not spec.label
     local function radius() return round and height(t) / 2 or R.small end
@@ -48,6 +49,7 @@ return function(S, theme, draw)
         if t.hovered then return c:mix(p.accent_fg, 0.1) end
         return c
       end
+      if titlebutton then return fade(p.window_fg, t.down and 0.3 or (t.hovered and 0.15 or 0.1)) end
       if osd then
         if flat then return morf.color("#ffffff"):alpha(t.down and 0.25 or (t.hovered and 0.15 or 0)) end
         local a = t.down and 0.9 or (t.hovered and 0.78 or 0.65)
@@ -83,7 +85,7 @@ return function(S, theme, draw)
     if spec.child then
       content = ui.Item { width = spec.width, height = function() return height(t) end, spec.child }
     elseif icon_only then
-      local glyph = math.max(16, math.min(24, math.floor(height(t) * 0.5)))
+      local glyph = titlebutton and 16 or math.max(16, math.min(24, math.floor(height(t) * 0.5)))
       content = draw.icon(spec.icon, glyph, ink, { anchors = { center_in = true } })
     else
       local side = has(spec, "pill") and 32 or 10
@@ -101,6 +103,14 @@ return function(S, theme, draw)
       content.visible = function() return not get(spec.loading) end
       content = ui.Item { anchors = { fill = true }, content,
         draw.spinner(16, ink, { anchors = { center_in = true }, visible = function() return get(spec.loading) == true end }) }
+    end
+    if titlebutton then
+      return {
+        background = ui.Rect { anchors = { center_in = true }, width = 24, height = 24, radius = 12, color = ground,
+          behavior = { color = quick() } },
+        content = content,
+        indicator = ring(t, radius),
+      }
     end
     return {
       background = ui.Rect { anchors = { fill = true }, radius = radius, color = ground,
