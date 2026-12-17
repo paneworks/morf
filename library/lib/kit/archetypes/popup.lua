@@ -31,7 +31,7 @@ local function get(v) if type(v)=="function" then return v() end return v end
 -- What each widget is unless its spec says otherwise; `dropdown`, `toast`
 -- and the dialogs a composite opens are kinds of their own.
 local DEFAULTS = {
-  popover_menu = { placement = "bottom-start", close_policy = "escape+outside" },
+  popover_menu = { placement = "bottom", close_policy = "escape+outside" },
   popover_menu_bar = { placement = "bottom-start", close_policy = "escape+outside" },
   popover = { placement = "bottom", close_policy = "escape+outside" },
   dropdown = { placement = "bottom-start", close_policy = "escape+outside" },
@@ -259,7 +259,7 @@ function M.make(widget, spec)
     local opened, poses = motion and pose(true), { open = { when = shown, set = {} }, shut = { set = {} } }
     for k, v in pairs(motion or {}) do
       if k == "behavior" then props.behavior = v
-      elseif k ~= "linger" and spec[k] == nil then poses.shut.set[k], poses.open.set[k] = v, opened[k] end
+      elseif k ~= "linger" and k ~= "gap" and spec[k] == nil then poses.shut.set[k], poses.open.set[k] = v, opened[k] end
     end
     root, t, ctl = control.make("Popup", widget, spec, { children = { content }, props = props })
     if motion then ui.claims(root, poses) end
@@ -290,7 +290,7 @@ function M.make(widget, spec)
       ui.reparent(sheet_anchor, spec.root)
     end
     local options = { anchor = sheet() and sheet_anchor or anchor_now, root = spec.root,
-      placement = sheet() and "top" or t.placement, gap = sheet() and 0 or spec.gap,
+      placement = sheet() and "top" or t.placement, gap = sheet() and 0 or (spec.gap or (motion and motion.gap)),
       except = spec.except,
       on_close = function(reason) if mine == generation then on_close(reason) end end }
     -- (A ghost takes no input at all: a press goes through it to what is

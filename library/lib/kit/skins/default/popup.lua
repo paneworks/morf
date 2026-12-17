@@ -85,9 +85,12 @@ return function(S, theme, draw)
     local rest = pose(widget, spec.placement, known(spec.width, 280), known(spec.height, 280))
     local function now() return rest end
     local function shut(key, rest) return function() if state.open() then return rest end return now()[key] end end
+    local beak = (widget == "popover" or widget == "popover_menu") and spec.has_arrow ~= false
     return {
       -- How long it stays in the layer once shut, while it goes.
       linger = (theme.reduced or (theme.duration.small or 0) <= 0) and 0 or (how == "drip" and 480 or 220),
+      -- How far it hangs from its anchor: past the beak's tip.
+      gap = beak and 12 or nil,
       behavior = { scale = grow, scale_x = grow, translate_x = glide, translate_y = rise,
         opacity = { duration = theme.duration.small, easing = theme.ease.decelerate } },
       transform_origin_x = function() return now().ox end, transform_origin_y = function() return now().oy end,
@@ -128,7 +131,10 @@ return function(S, theme, draw)
   local BEAK, ROOM = 18, 24
   --- A body with a beak filleted into it as one distance field, its edge
   --- and shadow drawn round both: `radius`, `color`, `border`, `width`,
-  --- `depth`. The beak sits on the side facing the anchor.
+  --- `depth`. The beak sits on the side facing the anchor. Opening, a
+  --- strip at the beak's tip joins the field and the seam is wide, so the
+  --- body pours out of its button through a thick neck that thins to the
+  --- beak; shutting, it melts back.
   local function beaked(t, o)
     local function at()
       local side, align = placement(t)
@@ -139,7 +145,18 @@ return function(S, theme, draw)
       if side == "right" then return -10.5, along(h) - 9, -90 end
       if side == "left" then return w - 7.5, along(h) - 9, 90 end
     end
-    local field = ui.Sdf(shadow({ anchors = { fill = true, margins = -ROOM }, blend = 6, blend_profile = "circular",
+    local function neck()
+      local side, align = placement(t)
+      local w, h = t.width or 0, t.height or 0
+      local function along(len) return align == "start" and 22 or (align == "end" and len - 22 or len / 2) end
+      if side == "bottom" then return along(w) - 18, -12, 36, 2 end
+      if side == "top" then return along(w) - 18, h + 10, 36, 2 end
+      if side == "right" then return -12, along(h) - 18, 2, 36 end
+      if side == "left" then return w + 10, along(h) - 18, 2, 36 end
+    end
+    local pour = theme.reduced and { duration = 0 } or { duration = 380, easing = "out_cubic" }
+    local field = ui.Sdf(shadow({ anchors = { fill = true, margins = -ROOM }, blend_profile = "circular",
+      blend = function() return (t.open or theme.reduced) and 6 or 18 end, behavior = { blend = pour },
       fill_color = o.color or raised, stroke_color = o.border or hairline, stroke_width = o.width or edge,
       ui.SdfShape { shape = "box", anchors = { fill = true, margins = ROOM }, radius = o.radius or R.large },
       ui.SdfShape { shape = "triangle", operation = "smooth_union", width = BEAK, height = BEAK,
@@ -147,6 +164,14 @@ return function(S, theme, draw)
         x = function() local x = at() return (x or 0) + ROOM end,
         y = function() local _, y = at() return (y or 0) + ROOM end,
         rotation = function() local _, _, r = at() return r or 0 end },
+      ui.SdfShape { shape = "box", operation = "smooth_union", radius = 2,
+        visible = function() return neck() ~= nil end,
+        x = function() local x = neck() return (x or 0) + ROOM end,
+        y = function() local _, y = neck() return (y or 0) + ROOM end,
+        width = function() local _, _, w = neck() return w or 0 end,
+        height = function() local _, _, _, h = neck() return h or 0 end,
+        opacity = function() return (t.open or theme.reduced) and 0 or 1 end,
+        behavior = { opacity = theme.reduced and { duration = 0 } or { duration = 300, easing = "in_quad" } } },
     }, o.depth or 1))
     return ui.Item { anchors = { fill = true }, field }
   end
