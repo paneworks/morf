@@ -5,6 +5,8 @@ return {
   palette = "skins.pixel.palette",
   tokens = "skins.pixel.tokens",
   motion = "skins.pixel.motion",
+  -- halo mixes translucent colours as a browser does.
+  blend = "srgb",
   draw = { "skins.pixel.draw.press", "skins.pixel.draw.popup", "skins.pixel.draw.marks", "skins.halo.details",
     "skins.halo.sprites" },
 }
