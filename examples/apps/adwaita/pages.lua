@@ -684,9 +684,15 @@ local bottom_sheet = function(width, height)
     ui.Rect { anchors = { fill = true }, color = tokens.color("window_bg") },
     ui.Rect { width = width, height = 1, color = tokens.color("window_fg", 0.12) },
     widgets.label { text = "Pull Up Here", anchors = { center_in = true } } }
-  local sheet = widgets.status_page { width = width, height = math.floor(H * 0.6) - 36, icon_name = "bottom_panel_open",
-    title = "Bottom Sheet", description = "Drag it down, press outside it or Escape to close it.", variant = "compact" }
-  local node = widgets.bottom_sheet { id = "gallery-bottom-sheet", width = width, height = H, sheet = sheet,
+  local handle
+  local sheet = ui.Item { width = width, height = 246,
+    widgets.image { icon = "expand_more", pixel_size = 192, color = tokens.color("window_fg", 0.55),
+      anchors = { center_in = true } },
+    widgets.button { id = "gallery-bottom-sheet-close", icon = "close", variant = "circular",
+      x = width - 36, y = 11, width = 24, height = 24, accessible_name = "Close",
+      on_clicked = function() handle.close() end } }
+  local node
+  node, handle = widgets.bottom_sheet { id = "gallery-bottom-sheet", width = width, height = H, sheet = sheet,
     bottom_bar = bar, bottom_bar_height = 46,
     content = widgets.status_page { width = width, height = H - 46, icon_name = "bottom_panel_open",
       title = "Bottom Sheet", description = "A bottom sheet with an optional bottom bar" } }
@@ -698,32 +704,32 @@ end
 local multi_layout_view = page("multi_layout_view", "dashboard", "Multi-Layout View",
   "A widget for switching between different layouts", function(w)
   local adaptive = require("lib.kit.archetypes.adaptive")
-  local which = morf.signal("gallery.mlv", "wide")
-  local function pane(text, color)
-    return ui.Rect { radius = 9, color = tokens.color(color, 0.18), border_width = 1,
-      border_color = tokens.color(color, 0.5), widgets.label { text = text, variant = "heading", anchors = { center_in = true } } }
-  end
-  local view, mlv = adaptive.multi_layout_view { id = "gallery-mlv", width = w - 24, height = 220,
-    layouts = {
-      adaptive.layout("wide", function(slot)
-        return ui.Row { gap = 12, slot("list", { width = 140, height = 220, fill = true }),
-          slot("detail", { width = w - 176, height = 220, fill = true }) }
-      end),
-      adaptive.layout("narrow", function(slot)
-        return ui.Column { gap = 12, slot("detail", { width = w - 24, height = 136, fill = true }),
-          slot("list", { width = w - 24, height = 72, fill = true }) }
-      end) },
-    children = { list = pane("Sidebar", "accent_bg"), detail = pane("Content", "success_bg") },
-    layout_name = which:get() }
-  morf.effect("gallery.mlv", function() mlv.layout_name = which:get() end, { owner = view })
-  view.x, view.y = 12, 12
-  return {
-    flow(w, { (widgets.toggle_group { id = "gallery-mlv-layout", toggles = {
-      widgets.toggle { name = "wide", label = "Wide" }, widgets.toggle { name = "narrow", label = "Narrow" } },
-      active_name = function() return which:get() end, on_active_changed = function(_, name) which:set(name) end,
-      item_width = 100 }) }),
-    widgets.box { variant = "card", width = w, height = 244, view },
-  }
+  local open = demo_dialog("gallery-mlv-demo", "Multi-Layout View", 640, 460, function(W, H)
+    local which = morf.signal("gallery.mlv", "wide")
+    local function pane(text, color)
+      return ui.Rect { radius = 12, color = tokens.color(color, 0.18), border_width = 1,
+        border_color = tokens.color(color, 0.5), widgets.label { text = text, variant = "heading", anchors = { center_in = true } } }
+    end
+    local IW, IH = W - 24, H - 24
+    local view, mlv = adaptive.multi_layout_view { id = "gallery-mlv", width = IW, height = IH,
+      layouts = {
+        adaptive.layout("wide", function(slot)
+          return ui.Row { gap = 12, slot("list", { width = 200, height = IH, fill = true }),
+            slot("detail", { width = IW - 212, height = IH, fill = true }) }
+        end),
+        adaptive.layout("narrow", function(slot)
+          return ui.Column { gap = 12, slot("detail", { width = IW, height = IH - 112, fill = true }),
+            slot("list", { width = IW, height = 100, fill = true }) }
+        end) },
+      children = { list = pane("Sidebar", "accent_bg"), detail = pane("Content", "success_bg") },
+      layout_name = which:get() }
+    morf.effect("gallery.mlv", function() mlv.layout_name = which:get() end, { owner = view })
+    view.x, view.y = 12, 12
+    return ui.Item { width = W, height = H, view }, { title_widget = (widgets.toggle_group { id = "gallery-mlv-layout",
+      toggles = { widgets.toggle { name = "wide", label = "Wide" }, widgets.toggle { name = "narrow", label = "Narrow" } },
+      active_name = function() return which:get() end, on_active_changed = function(_, name) which:set(name) end }) }
+  end)
+  return { flow(w, { run("gallery-open-mlv", "Run the Demo", open) }) }
 end)
 
 -- AdwTimedAnimation and AdwSpringAnimation moving a ball across, as the
