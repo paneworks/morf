@@ -29,39 +29,8 @@ return function(S, theme, draw)
 
   -- --------------------------------------------------------- travel --
 
-  local function ease_out(u, power) return 1 - (1 - u) ^ (power or 3) end
-  local N = 18
-  --- Moves `node` from box `a` to box `b` ({x, y, w, h}) with its two
-  --- edges on each axis apart: the leading one in the first 55 % of the
-  --- time, the trailing one from a fifth of the way in.
-  local function travel(node, a, b, duration)
-    local tracks = {}
-    for _, axis in ipairs { { "x", "width", 1, 3 }, { "y", "height", 2, 4 } } do
-      local l0, r0 = a[axis[3]], a[axis[3]] + a[axis[4]]
-      local l1, r1 = b[axis[3]], b[axis[3]] + b[axis[4]]
-      if l0 == l1 and r0 == r1 then
-        node[axis[1]], node[axis[2]] = l1, r1 - l1
-      else
-        local forward = l1 >= l0
-        local pos, len = {}, {}
-        for i = 0, N do
-          local u = i / N
-          local function edge(from, to, leading)
-            local k = leading and ease_out(math.min(1, u / 0.55), 3) or ease_out(math.max(0, (u - 0.2) / 0.8), 2)
-            return from + (to - from) * k
-          end
-          local l = edge(l0, l1, not forward)
-          local r = edge(r0, r1, forward)
-          pos[#pos + 1] = { at = u, value = l }
-          len[#len + 1] = { at = u, value = math.max(0, r - l) }
-        end
-        tracks[#tracks + 1] = { node = node, property = axis[1], duration = duration, keyframes = pos }
-        tracks[#tracks + 1] = { node = node, property = axis[2], duration = duration, keyframes = len }
-      end
-    end
-    if #tracks == 0 then return nil end
-    return morf.animation.play { { parallel = tracks } }
-  end
+  --- What drives each track: the liquid body a plate made of it.
+  local bodies = setmetatable({}, { __mode = "k" })
 
   --- An invisible track that follows the current entry's box, given
   --- through `fit(x, y, w, h)` (the box a look wants in it: a disc, an
@@ -73,15 +42,21 @@ return function(S, theme, draw)
       local x, y, w, h = t.current_x, t.current_y, t.current_width, t.current_height
       if t.current < 1 or w <= 0 or h <= 0 then return end
       local box = { fit(x, y, w, h) }
+      local body = bodies[track]
       if not last or theme.reduced or t.following then
-        track.x, track.y, track.width, track.height = box[1], box[2], box[3], box[4]
+        if running then running:stop() running = nil end
+        if body then body.place(box) else track.x, track.y, track.width, track.height = box[1], box[2], box[3], box[4] end
       elseif box[1] ~= last[1] or box[2] ~= last[2] or box[3] ~= last[3] or box[4] ~= last[4] then
-        if running then running:stop() end
-        local far = math.abs(box[1] - last[1]) + math.abs(box[2] - last[2])
-        local duration = math.floor(math.min(460, 260 + far * 0.6))
-        running = travel(track, { track.x or last[1], track.y or last[2], track.width or last[3],
-          track.height or last[4] }, box, duration)
-        if on_move then on_move(duration) end
+        local duration
+        if body then
+          duration = body.go(box)
+        else
+          if running then running:stop() end
+          local from = { track.x or last[1], track.y or last[2], track.width or last[3], track.height or last[4] }
+          duration = math.floor(math.min(520, 280 + (math.abs(box[1] - last[1]) + math.abs(box[2] - last[2])) * 0.5))
+          running = draw.travel(track, from, box, duration)
+        end
+        if on_move and duration then on_move(duration) end
       end
       last = box
     end, { owner = track })
@@ -97,16 +72,15 @@ return function(S, theme, draw)
     end
   end
 
-  --- The moving layer: a field box of `radius` (a number or a function of
-  --- the track's height) in `color` riding `track`, with `extra` nodes
-  --- (an outline, a check) inside the track.
-  local function plate(track, radius, color, extra)
-    for _, node in ipairs(extra or {}) do ui.reparent(node, track) end
-    return ui.Item { anchors = { fill = true },
-      ui.Sdf { anchors = { fill = true },
-        ui.SdfShape { shape = "box", track = track, fill_color = color,
-          radius = type(radius) == "function" and function() return radius(track.height or 0) end or radius } },
-      track }
+  --- The moving layer: a liquid body (draw.liquid) riding `track`, boxes
+  --- of `radius` in `color`; `look` may give a `stroke` and a `depth`,
+  --- `extra` nodes (a check) ride the track.
+  local function plate(track, radius, color, extra, look)
+    look = look or {}
+    local body = draw.liquid { track = track, radius = radius, color = color, extra = extra,
+      stroke = look.stroke, depth = look.depth }
+    bodies[track] = body
+    return body.node
   end
 
   --- The pointer's wash and the keyboard's ring on one entry.
@@ -117,6 +91,7 @@ return function(S, theme, draw)
     props.radius = radius
     props.color = function()
       local p = P()
+      if s.current() then return fade(p.window_fg, 0) end
       if s.down() then return fade(p.window_fg, p.wash.active) end
       return s.hovered() and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
     end
@@ -137,7 +112,7 @@ return function(S, theme, draw)
     props.text = text
     props.font_size = props.font_size or theme.size.small
     props.font_weight = props.font_weight or 700
-    props.color = props.color or function() local p = P() return s.current() and p.window_fg or p.dim_fg end
+    props.color = props.color or function() return P().window_fg end
     props.behavior = { color = quick() }
     return draw.text(props)
   end
@@ -149,12 +124,12 @@ return function(S, theme, draw)
     return p.active_toggle_bg or (p.dark and fade(p.window_fg, 0.16) or p.view_bg)
   end
   local function raised_edge()
-    return ui.Rect { anchors = { fill = true }, color = "transparent", radius = R.toggle or R.small,
-      border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0 or 0.7) end }
+    local p = P()
+    return p.strong and p.window_fg or fade(p.shade, p.dark and 0 or 0.7)
   end
 
   local function delegated(spec, slots)
-    if spec.delegate then slots.indicator = nothing() end
+    if spec.delegate and not spec.plate then slots.indicator = nothing() end
     return slots
   end
 
@@ -168,11 +143,11 @@ return function(S, theme, draw)
     local track = glide(t, inset(3))
     return delegated(spec, {
       background = trough(R.group or (R.medium + 2)),
-      indicator = plate(track, R.toggle or R.small, raised, { raised_edge() }),
+      indicator = plate(track, R.toggle or R.small, raised, nil, { stroke = raised_edge, depth = 1 }),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local label = label_of(value)
-        local ink = function() local p = P() return s.current() and p.window_fg or p.dim_fg end
+        local ink = function() return P().window_fg end
         local own = get(spec.homogeneous) == false
         local look = ui.Item { anchors = { fill = true }, hover(t, s, R.toggle or R.small, { margins = 3 }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
@@ -223,7 +198,7 @@ return function(S, theme, draw)
       background = nothing(),
       indicator = plate(track, R.medium, wash("selected")),
       item = function(_, value, s)
-        local function ink() local p = P() return s.current() and p.window_fg or p.dim_fg end
+        local function ink() return P().window_fg end
         return ui.Item { anchors = { fill = true },
           hover(t, s, R.medium, { margins = 4 }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
@@ -245,12 +220,10 @@ return function(S, theme, draw)
         ui.Rect { anchors = { fill = true }, radius = function() return (t.height or 0) / 2 end,
           color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
           border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end } },
-      indicator = plate(track, pill, raised, {
-        ui.Rect { anchors = { fill = true }, color = "transparent", radius = function() return (track.height or 0) / 2 end,
-          border_width = 1, border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0 or 0.7) end } }),
+      indicator = plate(track, pill, raised, nil, { stroke = raised_edge, depth = 1 }),
       item = function(_, value, s)
         local glyph = icon_of(value)
-        local function ink() local p = P() return s.current() and p.window_fg or p.dim_fg end
+        local function ink() return P().window_fg end
         return ui.Item { anchors = { fill = true },
           hover(t, s, nil, { margins = 3 }),
           ui.Row { anchors = { center_in = true }, gap = 6, align = "center",

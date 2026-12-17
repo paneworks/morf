@@ -1,0 +1,133 @@
+-- The default kit's liquid motion: a body drawn as one distance field
+-- that, moving between two boxes, stretches out of the one like a drop,
+-- thins as it goes and pools into the other. Selections' plates, a
+-- switch's knob and anything else that travels between places share it.
+local morf = require("morf")
+local ui = require("morf.ui")
+
+return function(_, theme, draw)
+  local P = theme.P
+
+  local function ease_out(u, power) return 1 - (1 - u) ^ (power or 3) end
+  local N = 20
+  --- Moves `node` from box `a` to box `b` ({x, y, w, h}) as a liquid
+  --- would: on each axis the leading edge leaves first (the first 55 % of
+  --- the time) and the trailing one follows from a fifth of the way in, and
+  --- across the way it mostly goes the body thins as it stretches, keeping
+  --- its area, to no less than half nor by more than 24 px; it is never
+  --- more than `reach` longer than it rests, so a long way is a drop.
+  function draw.travel(node, a, b, duration)
+    local dx = math.abs((b[1] + b[3] / 2) - (a[1] + a[3] / 2))
+    local dy = math.abs((b[2] + b[4] / 2) - (a[2] + a[4] / 2))
+    local main = dx >= dy and 1 or 2
+    local across = 3 - main
+    local reach = math.max(24, math.min(a[main + 2], b[main + 2]) * 1.5, math.min(a[across + 2], b[across + 2]) * 0.5)
+    local keys = { {}, {}, {}, {} }
+    for i = 0, N do
+      local u = i / N
+      local box = {}
+      for axis = 1, 2 do
+        local l0, r0, l1, r1 = a[axis], a[axis] + a[axis + 2], b[axis], b[axis] + b[axis + 2]
+        local forward = l1 + r1 >= l0 + r0
+        local function edge(from, to, leading)
+          local k = leading and ease_out(math.min(1, u / 0.55), 3) or ease_out(math.max(0, (u - 0.2) / 0.8), 2)
+          return from + (to - from) * k
+        end
+        local l, r = edge(l0, l1, not forward), edge(r0, r1, forward)
+        if axis == main then
+          local most = (a[axis + 2] + (b[axis + 2] - a[axis + 2]) * u) + reach
+          if r - l > most then
+            if forward then l = r - most else r = l + most end
+          end
+        end
+        box[axis], box[axis + 2] = l, math.max(0, r - l)
+      end
+      local rest = a[main + 2] + (b[main + 2] - a[main + 2]) * u
+      local long = box[main + 2] / math.max(1, rest)
+      if long > 1 then
+        local cross = box[across + 2]
+        local size = math.max(cross * 0.5, cross / long, cross - 24)
+        box[across] = box[across] + (cross - size) / 2
+        box[across + 2] = size
+      end
+      for k = 1, 4 do keys[k][#keys[k] + 1] = { at = u, value = box[k] } end
+    end
+    local tracks = {}
+    for k, property in ipairs { "x", "y", "width", "height" } do
+      tracks[#tracks + 1] = { node = node, property = property, duration = duration, keyframes = keys[k] }
+    end
+    return morf.animation.play { { parallel = tracks } }
+  end
+
+  --- A liquid body: one field in `o.color` of three boxes of `o.radius`
+  --- (a number, or a function of the track's height for a shape that
+  --- keeps its own): the body riding `o.track` (made when not given), a
+  --- cup where it set out and one where it lands. On a journey the cup it
+  --- leaves fades out and the one it lands in fades in, all three melted
+  --- by a seam most of the box wide that is gone again when it lands, and
+  --- a plain box's corners round off on the way. `o.stroke` (a colour)
+  --- and `o.depth` (a shadow) dress the field; `o.extra` nodes ride the
+  --- track. Returns `{ node, track, go(box[, duration]), place(box) }`.
+  function draw.liquid(o)
+    local track = o.track or ui.Item { visible = o.visible }
+    track.stretch = { stiffness = 300, damping = 18, scale = 0.1, max = 0.2 }
+    for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
+    local radius, round = o.radius, type(o.radius) ~= "function"
+    local function r(h) if round then return radius end return radius(h or track.height or 0) end
+    local cups = {}
+    for i = 1, 2 do cups[i] = ui.SdfShape { shape = "box", operation = "smooth_union", opacity = 0, radius = r } end
+    cups[3] = ui.SdfShape { shape = "box", track = track, radius = round and radius or function() return r() end }
+    local field = { anchors = { fill = true }, fill_color = o.color, blend = 0, cups[3], cups[1], cups[2] }
+    if o.stroke then field.stroke_color, field.stroke_width = o.stroke, 1 end
+    if o.depth then
+      field.shadow_color = function()
+        local p = P()
+        return p.strong and p.window_fg:alpha(0) or morf.color("#000000"):alpha(p.dark and 0.3 or 0.1)
+      end
+      field.shadow_blur, field.shadow_offset_y = 2 + o.depth * 2, o.depth
+    end
+    local sdf = ui.Sdf(field)
+    local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, track } }
+    local running, moving, token = nil, nil, 0
+    local function stop()
+      if running then running:stop() running = nil end
+      if moving then moving:stop() moving = nil end
+    end
+    function h.place(b)
+      stop()
+      sdf.blend, cups[1].opacity, cups[2].opacity = 0, 0, 0
+      if round then cups[3].radius = radius end
+      track.x, track.y, track.width, track.height = b[1], b[2], b[3], b[4]
+    end
+    function h.go(b, duration)
+      local a = { track.x or b[1], track.y or b[2], track.width or b[3], track.height or b[4] }
+      if a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4] then return end
+      if theme.reduced then return h.place(b) end
+      stop()
+      duration = duration or math.floor(math.min(520, 280 + (math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])) * 0.5))
+      moving = draw.travel(track, a, b, duration)
+      for i, box in ipairs { a, b } do
+        cups[i].x, cups[i].y, cups[i].width, cups[i].height = box[1], box[2], box[3], box[4]
+      end
+      cups[1].opacity, cups[2].opacity = 1, 0
+      local seam = math.max(6, math.min(20, math.min(b[3], b[4]) * 0.55))
+      local bloat = math.max(round and radius or 0, math.min(b[3], b[4]) * 0.5)
+      local steps = {
+        { node = sdf, property = "blend", duration = duration, keyframes = {
+          { at = 0, value = 0 }, { at = 0.2, value = seam }, { at = 0.7, value = seam }, { at = 1, value = 0 } } },
+        { node = cups[1], property = "opacity", to = 0, duration = math.floor(duration * 0.5), easing = "in_quad" },
+        { node = cups[2], property = "opacity", to = 1, delay = math.floor(duration * 0.45),
+          duration = math.floor(duration * 0.55), easing = "out_quad" } }
+      if round then
+        steps[#steps + 1] = { node = cups[3], property = "radius", duration = duration, keyframes = {
+          { at = 0, value = radius }, { at = 0.25, value = bloat }, { at = 0.75, value = bloat }, { at = 1, value = radius } } }
+      end
+      running = morf.animation.play { { parallel = steps } }
+      token = token + 1
+      local mine = token
+      morf.time.timer(duration + 16, function() if mine == token then cups[2].opacity = 0 end end, false)
+      return duration
+    end
+    return h
+  end
+end

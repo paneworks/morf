@@ -26,7 +26,7 @@ local contract = require("lib.kit.contract")
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 
 -- In order: the helpers the later files draw with come first.
-local FILES = { "text", "containers", "display", "press", "range", "plane", "selection", "popup", "text_field",
+local FILES = { "text", "liquid", "containers", "display", "press", "range", "plane", "selection", "popup", "text_field",
   "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
 
 --- The palette reader of a tokens table: `(variant, accent)` to a variant's

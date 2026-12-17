@@ -101,13 +101,12 @@ return function(spec)
   local function entry(item, s, rail)
     local width = rail and RAIL or W - 8
     local look = ui.Item { anchors = { fill = true }, opacity = item.enabled == false and 0.5 or 1,
-      ui.Rect { anchors = { fill = true, margins = 2 }, radius = 10,
+      ui.Rect { anchors = { fill = true }, radius = tokens.shape("button_radius") or 9,
         color = function()
-          local c, a = tokens.color("window_fg")(), s.current() and 0.10 or 0
-          if s.hovered() then a = a + (s.current() and 0.03 or 0.07) end
-          return c:alpha((c.a or 1) * a)
-        end } }
-    local ink = function() return (s.current() and tokens.color("accent") or tokens.color("window_fg", 0.55))() end
+          local c = tokens.color("window_fg")()
+          return c:alpha((c.a or 1) * (s.hovered() and (s.current() and 0.03 or 0.07) or 0))
+        end, behavior = { color = { duration = 120 } } } }
+    local ink = tokens.color("window_fg")
     if item.icon then
       ui.reparent(widgets.image { icon = item.icon, pixel_size = 20, color = ink,
         anchors = rail and { center_in = true } or { left = true, left_margin = 12, vertical_center = true } }, look)
@@ -121,7 +120,7 @@ return function(spec)
       local x = item.icon and 44 or 14
       ui.reparent(widgets.label { anchors = { left = true, left_margin = x, vertical_center = true },
         width = width - x - 44, elide = "right", text = item.label or key_of(item),
-        color = function() return (s.current() and tokens.color("window_fg") or tokens.color("window_fg", 0.55))() end },
+        color = tokens.color("window_fg") },
         look)
     end
     if page_mode and not rail then
@@ -149,7 +148,7 @@ return function(spec)
     local items = shown[s_index]
     local list = selection.make("sidebar_list", { id = sid("list-" .. s_index), accessible_name = section.title,
       x = 4, items = items, item_width = W - 8, item_height = ROW, gap = 2, orientation = "vertical",
-      item_id = function(_, item) return sid("item-" .. key_of(item)) end,
+      item_id = function(_, item) return sid("item-" .. key_of(item)) end, plate = true,
       current = function()
         for i, item in ipairs(items) do if key_of(item) == st.current then return i end end
         return 0
@@ -183,7 +182,7 @@ return function(spec)
   local all = flat
   local rail = selection.make("sidebar_list", { id = sid("rail"), accessible_name = spec.accessible_name or "Sections",
     y = TOP, items = all, item_width = RAIL, item_height = ROW, gap = 2, orientation = "vertical",
-    item_id = function(_, item) return sid("rail-" .. key_of(item)) end,
+    item_id = function(_, item) return sid("rail-" .. key_of(item)) end, plate = true,
     current = function()
       for i, item in ipairs(all) do if key_of(item) == st.current then return i end end
       return 0

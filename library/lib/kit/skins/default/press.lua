@@ -118,8 +118,24 @@ return function(S, theme, draw)
     }
   end
 
+  --- A switch's white knob as a liquid body (draw.liquid): flipped, it
+  --- pulls out of its end of the trough, thins across it and pools into
+  --- the other; moved by the layout alone, it is put there.
+  local function knob(t, TW, TH, K, ox, oy)
+    local body = draw.liquid { radius = K / 2, color = function() return P().knob end, depth = 1,
+      stroke = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end }
+    local was
+    morf.effect("kit.default.switch." .. tostring(body.track), function()
+      local on = t.checked ~= (t.mirrored == true)
+      local box = { ox() + (on and (TW - K - 2) or 2), oy() + (TH - K) / 2, K, K }
+      if was == nil or was == on then body.place(box) else body.go(box, 300) end
+      was = on
+    end, { owner = body.track })
+    return body.node
+  end
+
   --- GtkSwitch: a pill trough, grey off and the accent on, and a white
-  --- knob that slides across.
+  --- knob that pours across.
   local function switch(t)
     local TW, TH, K = 46, 26, 22
     local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
@@ -134,13 +150,7 @@ return function(S, theme, draw)
         border_width = function() return P().strong and 1 or 0 end,
         border_color = function() return P().border end,
         behavior = { color = quick() } },
-      indicator = ui.Rect { width = K, height = K, radius = K / 2,
-        y = function() return oy() + (TH - K) / 2 end,
-        x = function() return ox() + ((t.checked ~= (t.mirrored == true)) and (TW - K - 2) or 2) end,
-        color = function() return P().knob end,
-        border_width = 1,
-        border_color = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end,
-        behavior = { x = draw.spring(420, 40) } },
+      indicator = knob(t, TW, TH, K, ox, oy),
       badge = ring(t, TH / 2),
     }
   end
