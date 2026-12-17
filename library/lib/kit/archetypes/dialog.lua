@@ -171,6 +171,9 @@ function M.bottom_sheet(spec)
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local W, H = spec.width or 400, spec.height or 600
   local BAR = spec.bottom_bar and (spec.bottom_bar_height or 56) or 0
+  -- AdwBottomSheet's reveal_bottom_bar: the bar shown, the content above it.
+  local reveal = morf.signal("kit.bottom_sheet.reveal." .. tostring(spec), spec.reveal_bottom_bar ~= false)
+  local function bar_h() return reveal:get() and BAR or 0 end
   -- The sheet as tall as what it holds (or `sheet_height`), never past the top.
   local holder
   local function SH()
@@ -231,11 +234,11 @@ function M.bottom_sheet(spec)
       end,
       opacity = function() return p:get() end } }
   local bar = spec.bottom_bar and ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = H - BAR, z = 18,
-    opacity = function() return 1 - p:get() end, visible = function() return p:get() < 0.999 end,
+    opacity = function() return 1 - p:get() end, visible = function() return reveal:get() and p:get() < 0.999 end,
     on_clicked = function() set(true) end, spec.bottom_bar } or nil
   local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, clip = true,
     shortcuts = { Escape = function() if not is_open() then return false end set(false) return true end },
-    ui.Item { width = W, height = H - BAR, spec.content }, scrim, bar, sheet }
+    ui.Item { width = W, height = function() return H - bar_h() end, spec.content }, scrim, bar, sheet }
   local function track(node, opening)
     swipe.track(node, { snap_points = { 0, 1 }, distance = SH, orientation = "vertical", reversed = true,
       allow_mouse_drag = true, progress = function() return p:get() end,
@@ -249,6 +252,21 @@ function M.bottom_sheet(spec)
   function handle.open() set(true) end
   function handle.close() set(false) end
   handle.is_open = is_open
+  handle.get_open = is_open
+  function handle.set_open(on) set(on == true) end
+  function handle.get_reveal_bottom_bar() return reveal:get() end
+  function handle.set_reveal_bottom_bar(on) reveal:set(on ~= false) end
+  function handle.get_bottom_bar_height() return bar_h() end
+  function handle.get_sheet_height() return SH() end
+  function handle.get_can_open() return spec.can_open ~= false end
+  function handle.set_can_open(on) spec.can_open = on end
+  function handle.get_can_close() return spec.can_close ~= false end
+  function handle.set_can_close(on) spec.can_close = on end
+  function handle.get_modal() return spec.modal ~= false end
+  function handle.set_modal(on) spec.modal = on end
+  function handle.get_content() return spec.content end
+  function handle.get_sheet() return spec.sheet end
+  function handle.get_bottom_bar() return spec.bottom_bar end
   handle.node = root
   return root, handle
 end

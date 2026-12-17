@@ -10,9 +10,10 @@
 -- `title_lines` and `subtitle_lines` (unset: one line, elided; 0: as many
 -- as it takes; n: at most n), `title_selectable` and `subtitle_selectable`
 -- (read-only text a pointer can select and copy), `icon`, `prefix` and
--- `suffix` (a node or a list of them). A frame's handle: `set_title`,
+-- `suffix` (a node or a list of them), `body` (a node under the
+-- subtitle), `use_underline`. A frame's handle: `set_title`,
 -- `set_subtitle`, `title()`, `subtitle()`, `add_prefix`, `add_suffix`,
--- `remove`.
+-- `remove`, `get_body`, `set_body`.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local widgets = require("lib.kit.widgets")
@@ -84,6 +85,11 @@ function M.frame(spec, parts)
   local PAD = M.PAD
   local title, set_title = slot(spec, "title", spec.title)
   local sub, set_subtitle = slot(spec, "subtitle", spec.subtitle)
+  -- AdwPreferencesRow's use_underline: `_x` marks a mnemonic, `__` is an underscore.
+  if spec.use_underline then
+    local raw = title
+    title = function() return (raw():gsub("_(.)", "%1")) end
+  end
   local prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
   local suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
   local lead = parts.lead
@@ -118,6 +124,8 @@ function M.frame(spec, parts)
     end
     column = ui.Column { x = function() return PAD + lead_w() end, width = tw, gap = 2,
       anchors = { vertical_center = true }, top, under }
+    -- AdwActionRow's body (1.11): a node under the subtitle.
+    if spec.body then ui.reparent(spec.body, column) end
   end
   local H = spec.height or function()
     return math.max(54, column and (column.layout_height or 0) + 16 or 0)
@@ -130,6 +138,7 @@ function M.frame(spec, parts)
   if parts.on_clicked then
     local listed = morf.signal(M.key(spec, "listed"), false)
     node = (control.make("Press", "action_row", { widget = "action_row", id = spec.id, width = W, height = H,
+      x = spec.x, y = spec.y, anchors = spec.anchors,
       cursor = "pointer", on_clicked = parts.on_clicked,
       listed = function() return listed:get() end,
       accessible_name = spec.accessible_name or title },
@@ -137,7 +146,7 @@ function M.frame(spec, parts)
     press.listed[node] = function(on) listed:set(on == true) end
   else
     local props = { id = spec.id, width = W, height = H, accessible_role = "group",
-      accessible_name = title }
+      accessible_name = title, x = spec.x, y = spec.y, anchors = spec.anchors }
     for i, child in ipairs(children) do props[i] = child end
     node = ui.Item(props)
   end
@@ -146,6 +155,12 @@ function M.frame(spec, parts)
   function frame.add_prefix(n) ui.reparent(n, prefix) end
   function frame.add_suffix(n) ui.reparent(n, suffix) end
   function frame.remove(n) ui.destroy(n, true) end
+  function frame.get_body() return spec.body end
+  function frame.set_body(n)
+    if spec.body and spec.body ~= n then ui.destroy(spec.body, true) end
+    spec.body = n
+    if n and column then ui.reparent(n, column) end
+  end
   return node, frame
 end
 

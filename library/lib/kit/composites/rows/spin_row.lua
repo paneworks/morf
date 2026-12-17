@@ -4,14 +4,29 @@
 -- (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
 -- `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
 -- `output(v)` (or `format`) writing the value and `input(text)` reading
--- typed text (nil refuses it). The handle adds `value()` and `set(v)` to
+-- typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
+-- step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
+-- `set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
+-- climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to
 -- the frame's.
 local widgets = require("lib.kit.widgets")
 local rows = require("lib.kit.composites.rows")
 
+-- A GtkAdjustment: `{ value, lower, upper, step_increment, page_increment }`.
+local function adjusted(spec)
+  local a = spec.adjustment
+  if not a then return end
+  spec.from, spec.to = a.lower or spec.from, a.upper or spec.to
+  spec.step, spec.page_step = a.step_increment or spec.step, a.page_increment or spec.page_step
+  if spec.value == nil then spec.value = a.value end
+end
+
 return function(spec)
   spec = spec or {}
+  adjusted(spec)
   local value = morf.signal(rows.key(spec, "spin"), tonumber(rows.get(spec.value)) or spec.from or 0)
+  local bounds = morf.state { from = spec.from or 0, to = spec.to or 100, step = spec.step or 1,
+    page_step = spec.page_step or 10, digits = spec.digits or 0, climb_rate = spec.climb_rate or 0 }
   local function current()
     if type(spec.value) == "function" then return tonumber(spec.value()) or 0 end
     return value:get()
@@ -21,8 +36,10 @@ return function(spec)
   if wraps == nil then wraps = spec.wrapped end
   local spin = widgets.spin_button { id = spec.id and (spec.id .. "-value") or nil, width = SW, height = 34,
     variant = "row",
-    from = spec.from or 0, to = spec.to or 100, step = spec.step or 1, page_step = spec.page_step,
-    digits = spec.digits, climb_rate = spec.climb_rate, numeric = spec.numeric, wrap = wraps,
+    from = function() return bounds.from end, to = function() return bounds.to end,
+    step = function() return bounds.step end, page_step = function() return bounds.page_step end,
+    digits = function() return bounds.digits end, climb_rate = function() return bounds.climb_rate end,
+    numeric = spec.numeric, wrap = wraps,
     update_policy = spec.update_policy, snap = spec.snap_to_ticks == false and "none" or "always",
     format = spec.output or spec.format, input = spec.input,
     value = current, accessible_name = spec.title,
@@ -33,5 +50,38 @@ return function(spec)
     end }
   local node, frame = rows.frame(spec, { suffix = spin })
   frame.value, frame.set = current, function(v) value:set(v) end
+  frame.get_value, frame.set_value = current, frame.set
+  --- GtkSpinButton's range: the value kept inside it.
+  function frame.set_range(lo, hi)
+    bounds.from, bounds.to = lo, hi
+    local v = current()
+    if v < lo then frame.set(lo) elseif v > hi then frame.set(hi) end
+  end
+  function frame.get_range() return bounds.from, bounds.to end
+  function frame.get_adjustment()
+    return { value = current(), lower = bounds.from, upper = bounds.to, step_increment = bounds.step,
+      page_increment = bounds.page_step, page_size = 0 }
+  end
+  function frame.set_adjustment(a)
+    bounds.step, bounds.page_step = a.step_increment or bounds.step, a.page_increment or bounds.page_step
+    frame.set_range(a.lower or bounds.from, a.upper or bounds.to)
+    if a.value then frame.set(a.value) end
+  end
+  --- adw_spin_row_configure: the adjustment, the climb rate and the digits at once.
+  function frame.configure(a, climb_rate, digits)
+    if a then frame.set_adjustment(a) end
+    if climb_rate then bounds.climb_rate = climb_rate end
+    if digits then bounds.digits = digits end
+  end
+  function frame.set_digits(d) bounds.digits = d end
+  function frame.get_digits() return bounds.digits end
+  function frame.set_climb_rate(r) bounds.climb_rate = r end
+  function frame.get_climb_rate() return bounds.climb_rate end
+  function frame.set_increments(step, page) bounds.step, bounds.page_step = step, page or bounds.page_step end
+  --- adw_spin_row_update: the value again, from what was typed, as Return would.
+  function frame.update()
+    local v = math.max(bounds.from, math.min(bounds.to, current()))
+    frame.set(v)
+  end
   return node, frame
 end

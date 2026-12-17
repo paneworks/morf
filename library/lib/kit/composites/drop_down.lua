@@ -104,7 +104,7 @@ local function plain_list(spec, items, highlight, pick, item_id)
   local most = spec.visible_items or 8
   local list, t = selection.make("sidebar_list", {
     id = spec.id and (spec.id .. "-list") or nil, items = items, orientation = "vertical", gap = 0,
-    item_width = W, item_height = ITEM_H, press_activates = true,
+    item_width = W, item_height = ITEM_H, press_activates = true, delegate = spec.delegate,
     current = function() return highlight:get() end,
     on_current_changed = function(i) highlight:set(i) end,
     on_activated = function(i) pick(i) end,

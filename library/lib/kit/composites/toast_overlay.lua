@@ -55,7 +55,13 @@ function M.make(spec)
   local function sid(part, key) return id and ("%s-%s-%s"):format(id, part, key) or nil end
   local corner = ui.Item { width = 1, height = 1, accessible_hidden = true,
     anchors = { bottom = true, horizontal_center = true, bottom_margin = 16 } }
-  if spec.root then ui.reparent(corner, spec.root) end
+  -- AdwToastOverlay's child: the content the toasts float over.
+  local wrap
+  if spec.child then
+    wrap = ui.Item { id = id and (id .. "-overlay") or nil, x = spec.x, y = spec.y, anchors = spec.anchors,
+      width = spec.width, height = spec.height, spec.child }
+    ui.reparent(corner, wrap)
+  elseif spec.root then ui.reparent(corner, spec.root) end
   local toasts, cards = {}, {}
   local q, timer
   local handle = { node = corner }
@@ -188,6 +194,14 @@ function M.make(spec)
   end
   handle.clear = handle.dismiss_all
   for _, toast in ipairs(spec.toasts or {}) do handle.add_toast(toast) end
+  function handle.get_child() return spec.child end
+  function handle.set_child(n)
+    if not wrap then return end
+    if spec.child and spec.child ~= n then ui.destroy(spec.child, true) end
+    spec.child = n
+    if n then ui.reparent(n, wrap) ui.reparent(corner, wrap) end
+  end
+  if wrap then handle.node = wrap return wrap, handle end
   return corner, handle
 end
 

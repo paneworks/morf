@@ -282,6 +282,21 @@ local function make(spec)
     return out
   end
   handle.filter = function(text) if input then input.text = text end query:set(text) refilter(text) end
+  --- adw_shortcuts_dialog_add: a section (`{ title, items }`) at the end.
+  function handle.add(section)
+    if type(spec.sections) == "function" or type(spec.groups) == "function" then return end
+    if spec.groups and not spec.sections then
+      local shortcuts = {}
+      for n, it in ipairs(section.items or section.shortcuts or {}) do
+        shortcuts[n] = { keys = it.accelerator or it.keys, description = it.title or it.description }
+      end
+      spec.groups[#spec.groups + 1] = { title = section.title, shortcuts = shortcuts }
+    else
+      spec.sections = spec.sections or {}
+      spec.sections[#spec.sections + 1] = section
+    end
+    refilter(query:get())
+  end
   return node, handle
 end
 

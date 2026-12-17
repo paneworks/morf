@@ -21,7 +21,11 @@
 -- content a node or a builder) slides over with a back button; Escape or
 -- Alt+Left goes back. Escape or the close button closes the dialog and
 -- focus goes back to what opened it. Other fields: `width` (560),
--- `height` (520), `presentation`, `on_closed(reason)`. Ids:
+-- `height` (520), `presentation`, `on_closed(reason)`. A page's `title`
+-- (`use_underline`) and `icon_name` show it in the switcher, `name` names
+-- it, `banner` lies over it. `add(page)` and `remove(page or name)` change
+-- the pages (shown from its next opening); `get_visible_page_name`,
+-- `set_visible_page_name`, `get_visible_page` (its spec and handle). Ids:
 -- `<id>-close`, `<id>-switcher`, `<id>-pages`, `<id>-search`,
 -- `<id>-search-button`, `<id>-result-<n>`, `<id>-back`, `<id>-popup`, a toast's
 -- `<id>-toasts-toast-<key>`.
@@ -44,27 +48,30 @@ return function(spec)
   local key = "kit.composites.preferences_dialog." .. tostring(id) .. "." .. serial
   local pages_spec = spec.pages or {}
   local order, pages = {}, {}
-  for i, page in ipairs(pages_spec) do
-    local name = page.name or ("Page " .. i)
-    order[i] = name
-    pages[name] = function()
-      return (require("lib.kit.composites").preferences_page { width = W, height = H - HEAD, groups = page.groups,
-        description = page.description, description_centered = page.description_centered,
-        use_markup = page.use_markup })
-    end
-  end
   -- Every row, for the search: its title and subtitle, and its page.
   local index = {}
   local function now(v) if type(v) == "function" then v = v() end return tostring(v or "") end
-  for i, page in ipairs(pages_spec) do
+  local made = {}
+  local function register(page)
+    local name = page.name or page.title or ("Page " .. (#order + 1))
+    page.name = name
+    order[#order + 1] = name
+    pages[name] = function()
+      local node, p = require("lib.kit.composites").preferences_page { width = W, height = H - HEAD,
+        groups = page.groups, description = page.description, description_centered = page.description_centered,
+        use_markup = page.use_markup, banner = page.banner }
+      made[name] = p
+      return node
+    end
     for _, group in ipairs(page.groups or {}) do
       for _, row in ipairs(group.rows or {}) do
-        if row.title then
-          index[#index + 1] = { page = order[i], title = row.title, subtitle = row.subtitle }
-        end
+        if row.title then index[#index + 1] = { page = name, title = row.title, subtitle = row.subtitle } end
       end
     end
   end
+  for _, page in ipairs(pages_spec) do register(page) end
+  -- Pages added or taken away: built again when it next opens.
+  local stale = false
   local current = morf.signal(key, 1)
   local query = morf.signal(key .. ".query", "")
   local searching = morf.signal(key .. ".searching", false)
@@ -94,7 +101,11 @@ return function(spec)
     local top
     if #order > 1 then
       local items = {}
-      for i, page in ipairs(pages_spec) do items[i] = { label = order[i], icon = page.icon } end
+      for i, page in ipairs(pages_spec) do
+        local label = page.title or order[i]
+        if page.use_underline then label = tostring(label):gsub("_(.)", "%1") end
+        items[i] = { label = label, icon = page.icon or page.icon_name }
+      end
       local SW = math.min(W - 160, #order * 110)
       top = selection.make("inline_view_switcher", { id = sid("switcher"), accessible_name = "Pages",
         items = items, item_width = math.floor(SW / #order), item_height = 34, width = SW, height = 34,
@@ -163,8 +174,38 @@ return function(spec)
   end
   function handle.open(anchor)
     if menu and menu.is_open() then return end
+    if stale and menu then
+      if menu.node then ui.destroy(menu.node, true) end
+      menu, content, nav, stack, toasts = nil, nil, nil, nil, nil
+      sub_order, sub_pages, subpages = { "main" }, {}, 0
+      depth:set(0)
+    end
+    stale = false
     ensure().open(anchor)
   end
+  --- AdwPreferencesDialog's add and remove: a page spec, or a page's name.
+  function handle.add(page)
+    pages_spec[#pages_spec + 1] = page
+    register(page)
+    stale = content ~= nil
+  end
+  function handle.remove(page)
+    local name = type(page) == "table" and page.name or page
+    for i, p in ipairs(pages_spec) do if p.name == name then table.remove(pages_spec, i) break end end
+    for i, n in ipairs(order) do if n == name then table.remove(order, i) break end end
+    pages[name], made[name] = nil, nil
+    for i = #index, 1, -1 do if index[i].page == name then table.remove(index, i) end end
+    stale = content ~= nil
+  end
+  function handle.get_visible_page_name() return order[current:get()] end
+  function handle.set_visible_page_name(name) handle.show(name) end
+  function handle.get_visible_page()
+    local name = order[current:get()]
+    for _, p in ipairs(pages_spec) do if p.name == name then return p, made[name] end end
+  end
+  function handle.set_visible_page(page) handle.show(type(page) == "table" and page.name or page) end
+  function handle.get_search_enabled() return spec.search_enabled == true end
+  function handle.set_search_enabled(on) spec.search_enabled = on stale = content ~= nil end
   handle.close = close
   function handle.is_open() return menu ~= nil and menu.is_open() end
   function handle.show(name) build() if nav then nav.go(name) end end

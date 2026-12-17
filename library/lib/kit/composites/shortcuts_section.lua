@@ -7,7 +7,8 @@
 --     }
 --
 -- An entry of `items` is an item's spec or a node made already. The same
--- sections, as `sections`, fill a shortcuts dialog.
+-- sections, as `sections`, fill a shortcuts dialog. The handle: `add(item)`,
+-- `get_n_items()`, `get_item(i)`.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 
@@ -21,8 +22,10 @@ local function make(spec)
     ui.reparent(widgets.label { text = spec.title, variant = "heading", width = W, height = 32,
       vertical_alignment = "center", accessible_role = "heading" }, column)
   end
-  local made = {}
-  for i, entry in ipairs(spec.items or {}) do
+  local made, specs = {}, {}
+  local handle = { node = column, items = made }
+  --- adw_shortcuts_section_add: an item's spec or node at the end.
+  function handle.add(entry)
     local node = entry
     if type(entry) == "table" then
       local s = {}
@@ -30,10 +33,17 @@ local function make(spec)
       s.width = s.width or W
       node = item(s)
     end
-    made[i] = node
+    made[#made + 1] = node
+    specs[#specs + 1] = entry
     ui.reparent(node, column)
+    return node
   end
-  return column, { node = column, items = made }
+  for _, entry in ipairs(spec.items or {}) do handle.add(entry) end
+  --- GListModel's: how many items, and the nth.
+  function handle.get_n_items() return #made end
+  function handle.get_item(i) return specs[i], made[i] end
+  function handle.get_title() return spec.title end
+  return column, handle
 end
 
 return { make = make }

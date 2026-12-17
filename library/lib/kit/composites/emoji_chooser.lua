@@ -302,7 +302,7 @@ local function parse(categories)
 end
 local parsed
 
-return function(spec)
+local function make(spec)
   spec = spec or {}
   local id = spec.id
   local categories
@@ -419,3 +419,13 @@ return function(spec)
   function handle.focus() search.focus = true end
   return root, handle
 end
+
+--- The built-in emoji, every category's in one list: `{ emoji, name, keywords }`.
+local function all()
+  parsed = parsed or parse(BUILT_IN)
+  local out = {}
+  for _, category in ipairs(parsed) do for _, e in ipairs(category.list) do out[#out + 1] = e end end
+  return out
+end
+
+return { make = make, all = all }
