@@ -110,17 +110,27 @@ function M.breakpoint_bin(spec)
   return node, handle
 end
 
+local function limits_of(spec)
+  local unit, scale = get(spec.unit) or "px", get(spec.text_scale) or 1
+  return native.length_to_px(get(spec.maximum_size) or 600, unit, scale),
+    native.length_to_px(get(spec.tightening_threshold) or 400, unit, scale)
+end
+
+--- The size AdwClamp gives its child out of `room`, from `spec`'s
+--- `maximum_size`, `tightening_threshold`, `unit` and `text_scale`
+--- (each a value or a binding).
+function M.clamp_size(spec, room)
+  local max, threshold = limits_of(spec)
+  return native.clamp_child(max, threshold, 0, room)
+end
+
 --- AdwClampLayout: `measure` and `place` for a `ui.Layout` holding one
 --- child, from `maximum_size` (600), `tightening_threshold` (400), `unit`,
---- `text_scale` and `orientation`.
+--- `text_scale` (each a value or a binding) and `orientation`.
 function M.clamp_layout(spec)
   spec = spec or {}
   local vertical = spec.orientation == "vertical"
-  local function limits()
-    local unit, scale = spec.unit or "px", spec.text_scale or 1
-    return native.length_to_px(spec.maximum_size or 600, unit, scale),
-      native.length_to_px(spec.tightening_threshold or 400, unit, scale)
-  end
+  local function limits() return limits_of(spec) end
   local l = {}
   function l.measure(available, children)
     local c = children[1] or { width = 0, height = 0 }
