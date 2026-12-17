@@ -14,6 +14,9 @@ examples/
   demos/TOPIC/*.lua    one-file demos: sdf, motion, render, text, desktop
   demos/assets/        the demos' pictures
   demos/tests/         the demos' specs, and specs of the engine's own behaviour
+  skins/probe/         a skin package written outside the library
+  skins/desk.lua       a desktop's bar on the live skin
+  skins/tests/         the probe's spec
 ```
 
 The library's own specs are in [`../library/tests`](../library/tests).
@@ -41,6 +44,24 @@ make apply --example impasto       # then: morf, or morf -c impasto
 | [`chillpill`](shells/chillpill) | a port of ChillPill-Shell, the pill bar for Hyprland |
 | [`impasto`](shells/impasto) | a port of andreumassanet/impasto: an island, a dock, a desk |
 | [`panacea`](shells/panacea) | a port of Panacea: one capsule at the top edge is the whole shell |
+
+## Skins
+
+[`skins/probe`](skins/probe) is a skin package written outside morf's
+library: square corners, one monospace face, a fixed palette, a `travel`
+that jumps and a `press` that flashes, and its own switch and button. Put
+it on a module root to use it:
+
+```sh
+morf check --skin examples/skins/probe                     # its checks
+cp -r examples/skins/probe ~/.local/share/morf/site/skins/
+MORF_SKIN=probe morf examples/skins/desk.lua               # a bar drawn in it
+```
+
+[`skins/desk.lua`](skins/desk.lua) is a desktop's bar that follows the
+appearance's skin live; `tests/probe_spec.lua` installs the probe in a
+scratch site folder and turns the bar and the Adwaita gallery to it and
+back by writing the appearance file.
 
 ## Demos
 

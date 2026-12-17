@@ -2756,6 +2756,10 @@ wants and inherits the rest:
 4. Choose it: `appearance.save { skin = "<id>" }` for every process,
    `MORF_SKIN=<id>` for one.
 
+`examples/skins/probe` is one written outside the library, under 200
+lines: a fixed palette, square corners, one monospace face, its own
+`travel` and `press`, its own switch and button.
+
 A drawing module replaces what it names and may hand the rest to its
 parent's; this one squares a plain button's ground and leaves every other
 press control as it was:
