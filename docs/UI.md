@@ -3271,17 +3271,19 @@ New" page), `support_url` and `issue_url` (links), `debug_info` (a
 copyright, license_type, license }`). Sections added after it first
 opens are not shown.
 
-The pages -- "about", "credits", "legal" -- are a view stack under a
-view switcher: a press on a tab, Ctrl+Tab / Ctrl+Shift+Tab, or
-`show(page)` changes the page, which slides in from its side. A page
-with nothing to say (no credits, no legal text or licence) is left
-out. Escape or the close button closes the dialog and focus goes back to
+The first page shows the icon, the name, the developer, the version on
+an accent pill and the comments, over a boxed list of the links and one
+of the other pages -- "whats_new", "credits", "legal",
+"troubleshooting" -- a navigation view whose rows push them, each under
+a back button and its title. A page with nothing to say (no credits, no
+legal text or licence) is left out. `show(page)` goes to a page.
+Escape or the close button closes the dialog and focus goes back to
 what opened it. `inline = true` returns the dialog as a node to place.
-Other fields: `width` (420), `height` (460), `developers`, `designers`,
-`artists`, `translators` (lists of names, folded into the credits),
-`website` (a first link), `on_closed(reason)`. Ids: `<id>-tabs`,
-`<id>-tab-<n>`, `<id>-pages`, `<id>-link-<n>`, `<id>-close`,
-`<id>-popup`.
+Other fields: `width` (360), `height` (as tall as the first page),
+`developers`, `designers`, `artists`, `translators` (lists of names,
+folded into the credits), `website` (a first link),
+`on_closed(reason)`. Ids: `<id>-pages`, `<id>-row-<page>`,
+`<id>-link-<n>`, `<id>-back-<page>`, `<id>-close`, `<id>-popup`.
 
 #### action_row (AdwActionRow)
 

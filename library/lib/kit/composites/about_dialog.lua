@@ -25,30 +25,33 @@
 -- copyright, license_type, license }`). Sections added after it first
 -- opens are not shown.
 --
--- The pages -- "about", "credits", "legal" -- are a view stack under a
--- view switcher: a press on a tab, Ctrl+Tab / Ctrl+Shift+Tab, or
--- `show(page)` changes the page, which slides in from its side. A page
--- with nothing to say (no credits, no legal text or licence) is left
--- out. Escape or the close button closes the dialog and focus goes back to
--- what opened it. `inline = true` returns the dialog as a node to place.
--- Other fields: `width` (420), `height` (460), `developers`, `designers`,
--- `artists`, `translators` (lists of names, folded into the credits),
--- `website` (a first link), `on_closed(reason)`. Ids: `<id>-tabs`,
--- `<id>-tab-<n>`, `<id>-pages`, `<id>-link-<n>`, `<id>-close`,
--- `<id>-popup`.
+-- The first page shows the icon, the name, the developer, the version on
+-- an accent pill and the comments, over a boxed list of the links and one
+-- of the other pages -- "whats_new", "credits", "legal",
+-- "troubleshooting" -- a navigation view whose rows push them, each under
+-- a back button and its title. A page with nothing to say is left out.
+-- `show(page)` goes to a page. Escape or the close button closes the
+-- dialog and focus goes back to what opened it. `inline = true` returns
+-- the dialog as a node to place. Other fields: `width` (360), `height`
+-- (as tall as the first page), `developers`, `designers`, `artists`, `translators` (lists of
+-- names, folded into the credits), `website` (a first link),
+-- `on_closed(reason)`. Ids: `<id>-pages`, `<id>-row-<page>`,
+-- `<id>-link-<n>`, `<id>-back-<page>`, `<id>-close`, `<id>-popup`.
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
-local selection = require("lib.kit.archetypes.selection")
 local navigation = require("lib.kit.archetypes.navigation")
 local scroll = require("lib.kit.archetypes.scroll")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local preferences_group = require("lib.kit.composites.rows.preferences_group")
 
 -- A word on a pill of the accent's tint: the version, the licence.
-local function tag(text)
-  local label = widgets.label { text = text, variant = "caption_heading accent", anchors = { center_in = true } }
-  return ui.Rect { height = 24, radius = 12, color = tokens.color("accent_bg", 0.14),
-    width = function() return (label.layout_width or 0) + 20 end, label }
+local function tag(text, height)
+  height = height or 24
+  local label = widgets.label { text = text, variant = height > 24 and "heading accent" or "caption_heading accent",
+    anchors = { center_in = true } }
+  return ui.Rect { height = height, radius = height / 2, color = tokens.color("accent_bg", 0.14),
+    width = function() return (label.layout_width or 0) + height end, label }
 end
 
 -- AppStream description markup as text: paragraphs, and items as bullets.
@@ -73,11 +76,9 @@ local function make(given)
   spec.icon = spec.icon or spec.application_icon
   spec.license = spec.license or (spec.license_type and (LICENSES[spec.license_type] or spec.license_type))
   local id = spec.id
-  local W, H = spec.width or 420, spec.height or 460
-  local PAD = 16
-  local TAB_H = 64
-  local PAGE_Y = PAD + TAB_H + 4
-  local PW, PH = W - 2 * PAD, H - PAGE_Y - PAD
+  local W, H = spec.width or 360, spec.height or 0
+  local PAD, HEAD = 12, 48
+  local PW = W - 2 * PAD
   local menu, nav, content
   local function is_open() return menu ~= nil and menu.is_open() end
   local function close(reason) if menu then menu.close(reason or "closed") end end
@@ -85,8 +86,8 @@ local function make(given)
   -- The credits: given sections, then the named roles.
   local credits = {}
   for _, section in ipairs(spec.credits or {}) do credits[#credits + 1] = section end
-  for _, role in ipairs { { "developers", "Developers" }, { "designers", "Design" }, { "artists", "Artwork" },
-    { "documenters", "Documentation" }, { "translators", "Translation" } } do
+  for _, role in ipairs { { "developers", "Code by" }, { "designers", "Design by" }, { "artists", "Artwork by" },
+    { "documenters", "Documentation by" }, { "translators", "Translated by" } } do
     if spec[role[1]] and #spec[role[1]] > 0 then credits[#credits + 1] = { title = role[2], names = spec[role[1]] } end
   end
   if spec.translator_credits then
@@ -100,7 +101,7 @@ local function make(given)
   local links = {}
   if spec.website then links[#links + 1] = { label = "Website", url = spec.website } end
   if spec.support_url then links[#links + 1] = { label = "Support Questions", url = spec.support_url } end
-  if spec.issue_url then links[#links + 1] = { label = "Report an Issue", url = spec.issue_url, icon = "bug_report" } end
+  if spec.issue_url then links[#links + 1] = { label = "Report an Issue", url = spec.issue_url } end
   for _, link in ipairs(spec.links or {}) do links[#links + 1] = link end
   local order = {}
   local function pages_now()
@@ -112,97 +113,149 @@ local function make(given)
     if spec.debug_info then order[#order + 1] = "troubleshooting" end
   end
   pages_now()
+  -- Without a `height`, as tall as the first page's column.
+  if H == 0 then
+    local lines = spec.comments and math.ceil(#tostring(spec.comments) * 7.4 / (PW - 24)) or 0
+    H = HEAD + 176 + (spec.developer_name and 26 or 0) + (spec.version and 42 or 0)
+      + (spec.comments and 12 + 21 * lines or 0) + (#links > 0 and 24 + 51 * #links or 0)
+      + (#order > 1 and (#links > 0 and 18 or 24) + 51 * (#order - 1) or 0) + 2 * PAD
+    H = math.max(360, math.min(640, H))
+  end
   local current = morf.signal("kit.composites.about." .. tostring(id) .. "." .. tostring(spec), 1)
 
-  local function scrolled(column)
-    local node = scroll.make("scrolled_window", { width = PW, height = PH, clip = true, column })
+  -- A page's column, centred and scrolled below `top`; groups of rows.
+  local function space(h) return ui.Item { width = 1, height = h } end
+  local function scrolled(top, items)
+    local column = { width = W, align = "center" }
+    for _, item in ipairs(items) do column[#column + 1] = item end
+    column[#column + 1] = space(PAD * 2)
+    local node = scroll.make("scrolled_window", { y = top, width = W, height = H - top, clip = true, ui.Column(column) })
     return node
+  end
+  local function group(title, rows)
+    return (preferences_group { title = title, width = PW, rows = rows })
+  end
+  local function subpage(name, items)
+    local back = widgets.button { id = id and (id .. "-back-" .. name) or nil, icon = "arrow_back",
+      variant = "flat circular", width = 34, height = 34, x = 7, y = (HEAD - 34) / 2, accessible_name = "Back",
+      on_clicked = function() if nav then nav.pop() end end }
+    local title = ui.Item { x = 48, width = W - 96, height = HEAD,
+      widgets.label { text = TITLES[name], variant = "heading", width = W - 96, horizontal_alignment = "center",
+        elide = "right", anchors = { vertical_center = true } } }
+    return ui.Item { width = W, height = H, title, back, scrolled(HEAD, items) }
   end
 
   local function about_page()
-    local mark = ui.Rect { width = 72, height = 72, radius = 20, color = tokens.color("accent_bg", 0.16),
-      widgets.image { icon = spec.icon or "apps", pixel_size = 42, variant = "accent", anchors = { center_in = true } } }
-    local column = { width = PW, gap = 8, align = "center", mark,
+    local items = { space(HEAD),
+      ui.Rect { width = 128, height = 128, radius = 32, color = tokens.color("accent_bg", 0.14),
+        widgets.image { icon = spec.icon or "apps", pixel_size = 72, variant = "accent", anchors = { center_in = true } } },
+      space(12),
       widgets.label { text = spec.app_name or "Application", width = PW, horizontal_alignment = "center",
-        variant = "title_1", elide = "right" },
-    }
+        variant = "title_1", elide = "right" } }
     if spec.developer_name then
-      column[#column + 1] = widgets.label { text = spec.developer_name, width = PW, horizontal_alignment = "center",
-        variant = "dim" }
+      items[#items + 1] = space(4)
+      items[#items + 1] = widgets.label { text = spec.developer_name, width = PW, horizontal_alignment = "center" }
     end
-    if spec.version then column[#column + 1] = tag(spec.version) end
+    if spec.version then
+      items[#items + 1] = space(12)
+      items[#items + 1] = tag(spec.version, 30)
+    end
     if spec.comments then
-      column[#column + 1] = widgets.label { text = spec.comments, width = PW - 24, wrap = true,
-        horizontal_alignment = "center", variant = "dim" }
+      items[#items + 1] = space(12)
+      items[#items + 1] = widgets.label { text = spec.comments, width = PW - 24, wrap = true,
+        horizontal_alignment = "center" }
     end
     if #links > 0 then
-      local row = { gap = 8, align = "center" }
+      local rows = {}
       for n, link in ipairs(links) do
-        local label = tostring(link.label or link.url)
-        row[#row + 1] = widgets.button { id = id and (id .. "-link-" .. n) or nil, variant = "flat", label = label,
-          icon = link.icon or "open_in_new", height = 34, accessible_name = label, accessible_role = "link",
-          on_clicked = function()
+        rows[n] = { kind = "action_row", id = id and (id .. "-link-" .. n) or nil, title = tostring(link.label or link.url),
+          suffix = widgets.image { icon = link.icon or "open_in_new", pixel_size = 16 },
+          on_activated = function()
             if link.on_clicked then link.on_clicked(link) end
             if spec.on_link then spec.on_link(link.url, link) end
           end }
       end
-      column[#column + 1] = ui.Item { width = 1, height = 4 }
-      column[#column + 1] = ui.Flex { direction = "row", wrap = true, justify = "center", gap = 8, width = PW,
-        table.unpack(row) }
+      items[#items + 1] = space(24)
+      items[#items + 1] = group(nil, rows)
     end
-    return scrolled(ui.Column(column))
+    if #order > 1 then
+      local rows = {}
+      for n = 2, #order do
+        local name = order[n]
+        rows[#rows + 1] = { kind = "action_row", id = id and (id .. "-row-" .. name) or nil, title = TITLES[name],
+          on_activated = function() if nav then nav.push(name) end end }
+      end
+      items[#items + 1] = space(#links > 0 and 18 or 24)
+      items[#items + 1] = group(nil, rows)
+    end
+    return ui.Item { width = W, height = H, scrolled(0, items) }
   end
 
   local function credits_page()
-    local column = { width = PW, gap = 6 }
+    local items = { space(6) }
     for i, section in ipairs(credits) do
-      if i > 1 then column[#column + 1] = ui.Item { width = 1, height = 8 } end
-      column[#column + 1] = widgets.label { text = section.title or "", variant = "heading" }
-      for _, name in ipairs(section.names or {}) do
-        column[#column + 1] = widgets.label { text = name, width = PW, elide = "right" }
-      end
+      local rows = {}
+      for _, name in ipairs(section.names or {}) do rows[#rows + 1] = { kind = "action_row", title = name } end
+      if i > 1 then items[#items + 1] = space(18) end
+      items[#items + 1] = group(section.title, rows)
     end
-    return scrolled(ui.Column(column))
+    return subpage("credits", items)
   end
 
   local function legal_page()
-    local column = { width = PW, gap = 8 }
-    if spec.copyright then column[#column + 1] = widgets.label { text = spec.copyright, width = PW, wrap = true } end
-    if spec.license then
-      column[#column + 1] = ui.Row { gap = 8, align = "center",
-        widgets.label { text = "Licence", variant = "heading" }, tag(spec.license) }
+    local items = { space(6) }
+    local function block(title, copyright, license, text)
+      if title then
+        items[#items + 1] = widgets.label { text = title, width = PW, variant = "heading" }
+        items[#items + 1] = space(6)
+      end
+      if copyright then items[#items + 1] = widgets.label { text = copyright, width = PW, wrap = true } end
+      if license then
+        items[#items + 1] = space(8)
+        items[#items + 1] = widgets.label { width = PW, wrap = true, variant = "dim",
+          text = "This application comes with absolutely no warranty. See the " .. license .. " licence for details." }
+      end
+      if text then
+        items[#items + 1] = space(8)
+        items[#items + 1] = widgets.label { text = text, width = PW, wrap = true, variant = "dim" }
+      end
     end
-    if spec.legal then
-      column[#column + 1] = widgets.label { text = spec.legal, width = PW, wrap = true, variant = "dim" }
-    end
+    block(spec.app_name, spec.copyright, spec.license, spec.legal)
     for _, section in ipairs(legal_sections) do
-      column[#column + 1] = ui.Item { width = 1, height = 8 }
-      column[#column + 1] = widgets.label { text = section.title or "", variant = "heading" }
-      if section.copyright then column[#column + 1] = widgets.label { text = section.copyright, width = PW, wrap = true } end
+      items[#items + 1] = space(18)
       local license = section.license or (section.license_type and (LICENSES[section.license_type] or section.license_type))
-      if license then column[#column + 1] = tag(license) end
+      block(section.title or "", section.copyright, nil, nil)
+      if license then
+        items[#items + 1] = space(8)
+        items[#items + 1] = ui.Item { width = PW, height = 24, tag(license) }
+      end
     end
-    return scrolled(ui.Column(column))
+    return subpage("legal", items)
   end
 
   local function whats_new_page()
-    local column = { width = PW, gap = 8 }
+    local items = { space(6) }
     if spec.release_notes_version or spec.version then
-      column[#column + 1] = widgets.label { text = "Version " .. tostring(spec.release_notes_version or spec.version),
-        variant = "heading" }
+      items[#items + 1] = widgets.label { text = "Version " .. tostring(spec.release_notes_version or spec.version),
+        width = PW, variant = "heading" }
+      items[#items + 1] = space(8)
     end
-    column[#column + 1] = widgets.label { width = PW, wrap = true, text = notes_text(spec.release_notes) }
-    return scrolled(ui.Column(column))
+    items[#items + 1] = widgets.label { width = PW, wrap = true, text = notes_text(spec.release_notes) }
+    return subpage("whats_new", items)
   end
 
   local function troubleshooting_page()
-    return scrolled(ui.Column { width = PW, gap = 8,
+    local items = { space(6),
       widgets.label { text = "To assist in troubleshooting, please include the following information.", width = PW,
         wrap = true, variant = "dim" },
+      space(8),
       ui.Rect { width = PW, height = 160, radius = 8, color = tokens.color("window_fg", 0.06), clip = true,
-        widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info, font_family = "monospace" } },
-      widgets.label { text = spec.debug_info_filename or "", variant = "caption dim",
-        visible = spec.debug_info_filename ~= nil } })
+        widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info, font_family = "monospace" } } }
+    if spec.debug_info_filename then
+      items[#items + 1] = space(6)
+      items[#items + 1] = widgets.label { text = spec.debug_info_filename, width = PW, variant = "caption dim" }
+    end
+    return subpage("troubleshooting", items)
   end
 
   local BUILD = { about = about_page, whats_new = whats_new_page, credits = credits_page, legal = legal_page,
@@ -212,31 +265,21 @@ local function make(given)
     if content then return content end
     pages_now()
     local pages = {}
-    for _, name in ipairs(order) do pages[name] = BUILD[name] end
+    for _, name in ipairs(order) do
+      pages[name] = name == "about" and BUILD[name]
+        or navigation.page { title = TITLES[name], can_pop = true, child = BUILD[name] }
+    end
     local pages_node
-    pages_node, nav = navigation.make("view_stack", {
-      id = id and (id .. "-pages") or nil, x = PAD, y = PAGE_Y, width = PW, height = PH,
-      order = order, pages = pages, current = order[1],
+    pages_node, nav = navigation.make("navigation_view", {
+      id = id and (id .. "-pages") or nil, width = W, height = H, pages = pages, current = "about",
       on_current_changed = function(name)
         for n, page in ipairs(order) do if page == name then current:set(n) end end
       end,
     })
-    local names = {}
-    for n, page in ipairs(order) do names[n] = { name = TITLES[page], label = TITLES[page] } end
-    local TW = W - 2 * PAD - (spec.inline and 0 or 44)
-    local tabs = selection.make("view_switcher", {
-      id = id and (id .. "-tabs") or nil, x = PAD, y = PAD, items = names, orientation = "horizontal",
-      width = TW, height = TAB_H,
-      item_width = math.floor(TW / #names), item_height = TAB_H, press_activates = true,
-      item_id = id and function(n) return id .. "-tab-" .. n end or nil,
-      current = function() return current:get() end,
-      on_current_changed = function(n) if order[n] and nav then nav.go(order[n]) end end,
-      accessible_name = "Pages",
-    })
     local close_button = not spec.inline and widgets.button { id = id and (id .. "-close") or nil, icon = "close",
-      variant = "flat circular", width = 34, height = 34, x = W - PAD - 34, y = PAD + 2, accessible_name = "Close",
-      on_clicked = function() close("closed") end } or nil
-    content = ui.Item { width = W, height = H, z = 1, tabs, close_button, pages_node }
+      variant = "flat circular titlebutton", width = 32, height = 32, x = W - 40, y = (HEAD - 32) / 2, z = 5,
+      accessible_name = "Close", on_clicked = function() close("closed") end } or nil
+    content = ui.Item { width = W, height = H, z = 1, clip = true, pages_node, close_button }
     return content
   end
 
@@ -264,7 +307,7 @@ local function make(given)
     function handle.open(anchor)
       if is_open() then return end
       ensure()
-      if nav then nav.go(order[1]) end
+      if nav then nav.pop_to_tag("about") end
       menu.open(anchor)
     end
     handle.close = close
@@ -280,7 +323,12 @@ local function make(given)
   end
   handle.pages = function() return order end
   handle.page = function() return order[current:get()] end
-  handle.show = function(name) build() if nav then nav.go(name) end end
+  handle.show = function(name)
+    build()
+    if not nav then return end
+    nav.pop_to_tag("about")
+    if name ~= "about" then nav.push(name) end
+  end
   return node, handle
 end
 

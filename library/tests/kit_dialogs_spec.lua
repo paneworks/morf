@@ -48,6 +48,7 @@ local HOST = [[
   morf.ipc.subs = function() return prefs.subpages() end
   morf.ipc.toast = function() prefs.add_toast { title = "Saved", key = "saved" } end
   morf.ipc.about_pages = function() return table.concat(about.pages(), ",") end
+  morf.ipc.about_page = function() return about.page() end
   morf.ipc.sheet = function(open) if open then sheet.open() else sheet.close() end end
   morf.ipc.sheet_open = function() return sheet.is_open() end
   morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
@@ -128,7 +129,12 @@ test.it("the about dialog's pages follow its fields", function()
   load()
   test.eq(test.ipc("about_pages"), "about,whats_new,legal,troubleshooting")
   test.ipc("open", "about") test.settle(400)
-  test.truthy(test.find("about-tab-4"))
+  local row = test.get("about-row-troubleshooting")
+  test.click(row.x + 40, row.y + row.height / 2) test.settle(700)
+  test.eq(test.ipc("about_page"), "troubleshooting")
+  local back = test.get("about-back-troubleshooting")
+  test.click(back.x + back.width / 2, back.y + back.height / 2) test.settle(700)
+  test.eq(test.ipc("about_page"), "about")
 end)
 
 test.it("a persistent bottom sheet opens and closes, by call and by its scrim", function()
