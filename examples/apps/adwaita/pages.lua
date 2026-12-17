@@ -9,6 +9,7 @@ local widgets = require("lib.kit.widgets")
 local composites = require("lib.kit.composites")
 local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
+local style_manager = require("lib.kit.style")
 
 local M = {}
 
@@ -176,7 +177,20 @@ local tab_view = page("tab_view", "tab", "Tab View", "A modern tab widget", func
     local pages, view = widgets.tab_view { id = "gallery-tabs", width = W, height = H - 44,
       tabs = { { title = "Tab 1", content = content(1) }, { title = "Tab 2", content = content(2) },
         { title = "Tab 3", content = content(3) } },
-      on_add = function() count = count + 1 return { title = "Tab " .. count, content = content(count) } end }
+      on_add = function() count = count + 1 return { title = "Tab " .. count, content = content(count) } end,
+      default_icon = "tab",
+      menu_model = function(page)
+        local v, at = page.view, page.view.page_position(page) or 1
+        return {
+          { label = page.pinned and "Unpin Tab" or "Pin Tab", on_clicked = function() v.set_page_pinned(page, not page.pinned) end },
+          { label = "Move Left", enabled = at > 1 + (page.pinned and 0 or v.n_pinned_pages()),
+            on_clicked = function() v.reorder_backward(page) end },
+          { label = "Move Right", enabled = at < (page.pinned and v.n_pinned_pages() or v.n_pages()),
+            on_clicked = function() v.reorder_forward(page) end },
+          { label = "Close Other Tabs", enabled = v.n_pages() > 1, on_clicked = function() v.close_other_pages(page) end },
+          { label = "Close", enabled = not page.pinned, on_clicked = function() v.close_page(page) end },
+        }
+      end }
     local bar = composites.tab_bar { id = "gallery-tab-bar", view = view, width = W }
     pages.y = 44
     return ui.Item { width = W, height = H, bar, pages,
@@ -669,7 +683,12 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
           enable_search = true, search_match_mode = "prefix" } } },
         { title = "About", rows = { { kind = "action_row", title = "Version", subtitle = "morf 0.6.6",
           subtitle_selectable = true }, { kind = "action_row", title = "gallery@morf.dev", subtitle = "Contact",
-          title_selectable = true } } } } },
+          title_selectable = true } } },
+        { title = "Fonts", description = "As the desktop sets them", rows = {
+          { kind = "action_row", title = "Document", subtitle = function() return style_manager.document_font_name() end },
+          { kind = "action_row", title = "Monospace", subtitle = function() return style_manager.monospace_font_name() end },
+          { kind = "action_row", title = "System accent", subtitle = function()
+            return style_manager.system_supports_accent_colors() and "Offered by the desktop" or "Not offered" end } } } } },
       { name = "Sound", icon = "volume_up", groups = { { title = "Output", rows = {
         { kind = "action_row", title = "Speakers" } } } } } } }
   local _, keys = composites.shortcuts_dialog { id = "gallery-shortcuts", root = window_root,

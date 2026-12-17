@@ -1056,8 +1056,14 @@ where it is. Other tokens change at once.
 
 `morf.prefers` is the desktop's own settings, read from the settings
 portal and kept current: `color_scheme` (`"dark"`, `"light"`, `"none"`),
-`contrast`, `accent_color` (a colour or nil), `reduced_motion`, and the
-driven output's `scale`. Each is a field a binding follows. A derived
+`contrast`, `accent_color` (a colour or nil), `reduced_motion`,
+`document_font` and `monospace_font` (Pango names with a size, `""` while
+the desktop names none), and the driven output's `scale`. Each is a field
+a binding follows. `lib.kit.style` reads the fonts as AdwStyleManager does:
+`document_font_name()`, `monospace_font_name()` (Adwaita Sans 11 and
+Adwaita Mono 11 by default), `parse_font(name)` (family, points, weight)
+and `system_supports_accent_colors()`; the adwaita skin's `monospace`
+face is the desktop's. A derived
 token that reads one switches palette with the desktop. When
 `reduced_motion` is on, every behavior, group and spring lands on its
 target on the next tick: a configuration written with motion ends up in
@@ -3528,7 +3534,12 @@ pinned pages come first (`view.set_page_pinned`) and a reorder stays
 within its part; `view.close(i)` asks `on_close_page(page)` first (true
 closes, false keeps, nil waits for `view.close_page_finish(page,
 confirm)`); `view.transfer_page(page, other)` and `view.create_window(page)`
-move a page to another view; Ctrl+Tab, Ctrl+Page Up/Down, Ctrl+Home/End,
+move a page to another view (`view.is_transferring_page()` while it
+goes); `on_page_attached`, `on_page_detached` and `on_page_reordered`
+get the page and its position. `menu_model` (items, or
+`function(page)` giving them) is the tab's right-click menu;
+`on_setup_menu(page)` runs before it opens and `on_setup_menu(nil)` after
+it closes. A pinned tab without an icon shows `default_icon`. Ctrl+Tab, Ctrl+Page Up/Down, Ctrl+Home/End,
 their Shift forms and Alt+digits are AdwTabViewShortcuts (`shortcuts`).
 A page's `indicator_icon`, `loading` and `needs_attention` show on its
 tab; `page.set(field, value)` changes them. The skin's `transition(from, to, direction,
@@ -4250,7 +4261,10 @@ button). An indicator is pressed when `indicator_activatable`. A tab
 dragged off the strip is carried (a drag of `tabs.MIME`) to the tab bar
 it is dropped on, which takes the page where it lands; dropped where no
 bar takes it, its view's `create_window` is asked for a new one.
-`handle.drop(token, x)` takes a carried tab as a drop at `x` does. Ids:
+`handle.drop(token, x)` takes a carried tab as a drop at `x` does;
+`handle.tabs_revealed()` and `handle.is_overflowing()` ask. A right
+press on a tab opens its view's `menu_model`; a pinned tab with no icon
+shows the view's `default_icon`. Ids:
 `<id>-tabs`, `<id>-pinned`, `<id>-tab-<i>`, `<id>-close-<i>`,
 `<id>-indicator-<i>`, `<id>-add`, `<id>-drop`.
 
