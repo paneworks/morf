@@ -8,6 +8,7 @@
 local M = {}
 
 local themes = {}
+local chains = {}
 local current = morf.signal("kit.skin.theme", "")
 -- Every live control, so a theme switch can reach it.
 local live = setmetatable({}, { __mode = "k" })
@@ -15,6 +16,7 @@ local live = setmetatable({}, { __mode = "k" })
 --- Defines (or replaces) a theme's skins.
 function M.define(name, theme, options)
   theme = theme or {}
+  chains = {}
   themes[name] = {
     skins = theme.skins or {},
     defaults = theme.defaults or {},
@@ -67,16 +69,23 @@ function M.current() return current:get() end
 --- Whether a theme is defined.
 function M.has(name) return themes[name] ~= nil end
 
---- The theme and those it extends, nearest first.
+--- The theme and those it extends, nearest first (kept until a define).
 local function chain(name)
-  local out, seen = {}, {}
+  local kept = chains[name]
+  if kept then return kept end
+  local out, seen, from = {}, {}, name
   while name and themes[name] and not seen[name] do
     seen[name] = true
     out[#out + 1] = themes[name]
     name = themes[name].extends
   end
+  chains[from] = out
   return out
 end
+
+-- The keys a build keeps a skin's result under, by depth along the chain.
+local WIDGET_KEY, ARCHETYPE_KEY = {}, {}
+for depth = 1, 16 do WIDGET_KEY[depth], ARCHETYPE_KEY[depth] = "w" .. depth, "a" .. depth end
 
 --- A control's slots, `{ [slot] = node }`: `t` its live state, `spec` its
 --- settings, `node` the control, `send` an event to its archetype.
@@ -95,8 +104,8 @@ function M.build(widget, archetype, slots, t, spec, theme, node, send)
   for _, slot in ipairs(slots) do
     local filled
     for depth, theme_entry in ipairs(themes_chain) do
-      filled = from(theme_entry.skins[widget], slot, "w" .. depth)
-        or (widget ~= archetype and from(theme_entry.skins[archetype], slot, "a" .. depth)) or nil
+      filled = from(theme_entry.skins[widget], slot, WIDGET_KEY[depth] or "w" .. depth)
+        or (widget ~= archetype and from(theme_entry.skins[archetype], slot, ARCHETYPE_KEY[depth] or "a" .. depth)) or nil
       if filled then break end
     end
     if not filled then

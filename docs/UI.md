@@ -2807,6 +2807,8 @@ package's.
 **Slots.** A drawing is a function of the live state returning slot trees,
 or a table of one such function per slot; a slot given as a function is
 built lazily, the first time the control is hovered, pressed or focused.
+A control with an `id` names each slot's root `<id>-<slot>` (`volume-track`,
+`volume-handle`) unless the drawing named it.
 `skin.define` makes one in a configuration, without a package:
 
 ```lua

@@ -109,6 +109,20 @@ local SPOKEN = { checked = true, partial = true, expanded = true, value = true, 
 
 local function value(v) if type(v) == "function" then return v() end return v end
 
+-- An archetype's settings, as a list and a set, and its slot names, made
+-- once per archetype.
+local FIELDS, SLOT_NAMES = {}, {}
+local function fields_of(archetype)
+  local kept = FIELDS[archetype]
+  if kept then return kept[1], kept[2] end
+  local list, set = {}, {}
+  for _, field in ipairs(BASE) do list[#list + 1] = field end
+  for _, field in ipairs(SETTINGS[archetype] or {}) do list[#list + 1] = field end
+  for _, field in ipairs(list) do set[field] = true end
+  FIELDS[archetype] = { list, set }
+  return list, set
+end
+
 -- The axis each archetype's drag moves along, from its spec.
 local AXIS = {
   Range = function(spec)
@@ -197,10 +211,9 @@ function M.make(archetype, widget, spec, extra)
   if spec.mirrored == nil then
     spec.mirrored = function() return root ~= nil and root.effective_direction == "rtl" end
   end
-  local slot_names = native.slots(archetype)
-  local fields = {}
-  for _, field in ipairs(BASE) do fields[#fields + 1] = field end
-  for _, field in ipairs(SETTINGS[archetype] or {}) do fields[#fields + 1] = field end
+  local slot_names = SLOT_NAMES[archetype] or native.slots(archetype)
+  SLOT_NAMES[archetype] = slot_names
+  local fields, is_setting = fields_of(archetype)
   local settings = {}
   for _, field in ipairs(fields) do
     local v = spec[field]
@@ -373,10 +386,14 @@ function M.make(archetype, widget, spec, extra)
   for i, child in ipairs(extra.children or {}) do props[i] = child end
   -- (A field that is one of the archetype's settings -- a collection's
   -- `layout` -- is the archetype's, not the node's.)
-  local is_setting = {}
-  for _, field in ipairs(fields) do is_setting[field] = true end
-  for field in pairs(NODE) do
-    if spec[field] ~= nil and not is_setting[field] then props[field] = spec[field] end
+  if getmetatable(spec) == nil then
+    for field, v in pairs(spec) do
+      if NODE[field] and not is_setting[field] then props[field] = v end
+    end
+  else
+    for field in pairs(NODE) do
+      if spec[field] ~= nil and not is_setting[field] then props[field] = spec[field] end
+    end
   end
   local padding, insets = sides(spec.padding), sides(spec.insets)
   -- Bumped once the slots are built, so the size binding reads the new ones.
@@ -406,6 +423,7 @@ function M.make(archetype, widget, spec, extra)
   if props.width == nil then props.width = spec.width or function() return implicit("width") end end
   if props.height == nil then props.height = spec.height or function() return implicit("height") end end
   root = ui.MouseArea(props)
+  local named = type(props.id) == "string" and props.id ~= "" and props.id or nil
   -- The behaviour goes with its node, however the node goes.
   if native.own then native.own(id, root) end
   -- What a screen reader is told: the role the archetype and widget give,
@@ -462,9 +480,10 @@ function M.make(archetype, widget, spec, extra)
     if slots then for _, node in pairs(slots) do ui.destroy(node, true) end end
     slots, waiting, builders = {}, nil, {}
     local built = skin.build(widget, archetype, slot_names, t, spec, nil, root, send)
+    local given = extra.builders
     for _, name in ipairs(slot_names) do
       local node = built[name]
-      if (extra.builders or {})[name] then
+      if given and given[name] then
         -- Not a node: what the control builds its parts with (a
         -- selection's item delegates).
         builders[name] = node
@@ -476,6 +495,8 @@ function M.make(archetype, widget, spec, extra)
         -- A ground goes under what the configuration put in the control (a
         -- popup's content, a card's children); the other slots over it.
         if name == "background" and (node.z or 0) == 0 then node.z = -1 end
+        -- A slot of a control with an id is `<id>-<slot>`, unless named.
+        if named and (node.id or "") == "" then node.id = named .. "-" .. name end
         ui.reparent(node, root)
       end
     end
@@ -498,9 +519,7 @@ end
 --- used.
 function M.headless(archetype, spec)
   spec = spec or {}
-  local fields = {}
-  for _, field in ipairs(BASE) do fields[#fields + 1] = field end
-  for _, field in ipairs(SETTINGS[archetype] or {}) do fields[#fields + 1] = field end
+  local fields = fields_of(archetype)
   local settings = {}
   for _, field in ipairs(fields) do
     local v = spec[field]
