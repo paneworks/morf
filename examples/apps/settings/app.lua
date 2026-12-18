@@ -13,6 +13,8 @@ local ui = require("morf.ui")
 local app = require("lib.kit.app")
 app.kit()
 local composites = require("lib.kit.composites")
+local style = require("lib.kit.style")
+local tokens = require("lib.kit.tokens")
 local widgets = require("lib.kit.widgets")
 
 -- What the settings hold: in a real application, a settings store.
@@ -71,7 +73,11 @@ local PAGES = {
   appearance = page {
     { title = "Style", rows = {
       { kind = "switch_row", id = "dark", title = "Dark style", subtitle = "Follow it at night",
-        active = function() return state.dark end, on_toggled = function(on) state.dark = on end },
+        active = function() return style.dark() end,
+        on_toggled = function(on)
+          state.dark = on
+          style.set_color_scheme(on and "force_dark" or "force_light")
+        end },
       { kind = "combo_row", id = "scale", title = "Interface scale", items = { "75%", "100%", "125%", "150%" },
         selected = function() return state.scale end, on_changed = function(i) state.scale = i end },
       { kind = "spin_row", id = "font-size", title = "Text size", value = function() return state.font_size end,
@@ -132,17 +138,21 @@ app.application {
   title = "Settings", app_id = "dev.morf.Settings",
   width = 980, height = 660, minimum_width = 340, minimum_height = 480,
   build = function(win)
+    local HEADER = tokens.space("header_height") or 47
+    local SIDEBAR = 240
     local function W() return win.width end
     local function H() return win.height end
-    local content = ui.Item { width = function() return W() end, height = function() return H() - 46 end }
     local nav_node, nav
     local layout_node, layout
     local toggle = widgets.button { id = "settings-show-sections", width = 32, height = 32, icon = "menu",
       variant = "flat circular", accessible_name = "Show sections", on_clicked = function() layout.toggle_sidebar() end }
-    local header = widgets.header_bar { id = "settings-header", width = W, window = win,
-      title = "Settings", subtitle = function() return NAMES[state.page] end, start = { toggle } }
-    local side = composites.sidebar { id = "settings-sidebar", width = 240,
-      height = function() return H() - 46 end, sections = SECTIONS,
+    local side_header = widgets.header_bar { id = "settings-sidebar-header", width = SIDEBAR, height = HEADER,
+      window = win, variant = "flat", title = "Settings", controls = false }
+    local page_header = widgets.header_bar { id = "settings-header", width = function() return area.width end,
+      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end,
+      start = { toggle } }
+    local side = composites.sidebar { id = "settings-sidebar", y = HEADER, width = SIDEBAR, toggle = false,
+      height = function() return H() - HEADER end, sections = SECTIONS,
       current = function() return state.page end,
       on_changed = function(key)
         state.page = key
@@ -152,16 +162,18 @@ app.application {
       end }
     local builders = {}
     for key, make in pairs(PAGES) do builders[key] = make end
-    nav_node, nav = widgets.view_stack { id = "settings-pages",
+    nav_node, nav = widgets.view_stack { id = "settings-pages", y = HEADER,
       width = function() return area.width end, height = function() return area.height end,
       current = "appearance", order = { "appearance", "sound", "network", "power", "about" }, pages = builders }
+    local sidebar = ui.Item { width = SIDEBAR, height = H, side_header, side }
+    local content = ui.Item { width = function() return area.width end, height = H, page_header, nav_node }
     layout_node, layout = widgets.overlay_split_view { id = "settings-layout", width = W, height = H,
-      header_bar = header, header_height = 46, sidebar = side, sidebar_width = 240, content = nav_node,
+      sidebar = sidebar, sidebar_width = SIDEBAR, content = content,
       breakpoints = { 640, 960 }, title = "Settings", sidebar_name = "Sections", content_name = "Settings page" }
     -- The page area follows the window and the sidebar folding.
     morf.effect("settings.area", function()
-      area.width = W() - (layout.t.collapsed and 0 or 240)
-      area.height = H() - 46
+      area.width = W() - (layout.t.collapsed and 0 or SIDEBAR)
+      area.height = H() - HEADER
     end, { owner = layout_node })
     -- Shown only while the sections are a drawer (bound now the layout is there).
     toggle.visible = function() return layout.t.collapsed end
@@ -171,7 +183,8 @@ app.application {
       buttons = {
         { label = "Cancel", id = "settings-reset-cancel" },
         { label = "Reset", id = "settings-reset-confirm", destructive = true, on_clicked = function()
-          state.dark, state.scale, state.font_size, state.reduce_motion = false, 2, 11, false
+          style.set_color_scheme("default")
+          state.dark, state.scale, state.font_size, state.reduce_motion = style.dark(), 2, 11, false
           state.wifi, state.airplane, state.volume, state.mute, state.dim, state.suspend = true, false, 70, false, true, 3
           state.battery_saver = false
         end },
@@ -191,6 +204,6 @@ app.application {
 }
 -- Exposed for tests and scripting.
 morf.ipc["settings-state"] = function()
-  return { page = state.page, dark = state.dark, wifi = state.wifi, scale = state.scale, volume = state.volume,
+  return { page = state.page, dark = style.dark(), wifi = state.wifi, scale = state.scale, volume = state.volume,
     font_size = state.font_size }
 end

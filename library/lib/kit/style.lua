@@ -29,8 +29,7 @@ local scheme = morf.signal("kit.style.color_scheme", "default")
 local chosen = morf.signal("kit.style.accent", "")
 
 local function prefers(field)
-  local ok, value = pcall(function() return morf.prefers and morf.prefers[field] end)
-  if ok then return value end
+  return morf.prefers and morf.prefers[field]
 end
 
 local function one_of(list, name)

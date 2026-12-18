@@ -40,19 +40,26 @@ end
 local function area_w() return area.width end
 local function area_h() return area.height end
 
+local function run_batch(fn)
+  if morf.batch then morf.batch(fn) else fn() end
+end
+
 -- Builds each page once with reactive area dimensions.
 local function holder_of(build)
   return function()
     local holder = ui.Item { width = area_w, height = area_h }
-    local ok, made = props.untracked(function()
-      return pcall(build, area_w, area_h)
+    local ok, made
+    run_batch(function()
+      ok, made = props.untracked(function()
+        return pcall(build, area_w, area_h)
+      end)
+      if not ok then
+        morf.log.error("gallery: page failed: " .. tostring(made))
+        made = widgets.status_page { width = area_w, height = area_h, icon_name = "error", title = "This page failed",
+          description = tostring(made) }
+      end
+      ui.reparent(made, holder)
     end)
-    if not ok then
-      morf.log.error("gallery: page failed: " .. tostring(made))
-      made = widgets.status_page { width = area_w, height = area_h, icon_name = "error", title = "This page failed",
-        description = tostring(made) }
-    end
-    ui.reparent(made, holder)
     return holder
   end
 end
@@ -60,7 +67,7 @@ end
 -- The style the header's menu sets: the desktop's, or one of the kit's.
 local SCHEMES = { { "Follow the system", "default" }, { "Light", "force_light" }, { "Dark", "force_dark" } }
 -- The skins the page header switches between, for this window.
-local SHOWN = { "pixel", "tsugumori", "material" }
+local SHOWN = { "adwaita", "pixel", "tsugumori", "material" }
 
 app.application {
   title = "Adwaita Gallery", app_id = "dev.morf.AdwaitaGallery",
@@ -74,7 +81,7 @@ app.application {
     local toggle = widgets.button { id = "gallery-show-pages", width = 34, height = 34, icon = "side_navigation",
       variant = "flat circular", accessible_name = "Show pages", on_clicked = function() layout.toggle_sidebar() end }
     local MW = 256
-    local IW = MW - 8
+    local IW = MW - 12
     local function style_menu()
       local rows = { gap = 0 }
       local idx = 0
@@ -121,7 +128,8 @@ app.application {
     local side_header = widgets.header_bar { id = "gallery-sidebar-header", width = SIDEBAR, height = HEADER,
       window = win, variant = "flat", title = "Adwaita Gallery", controls = false, start = { find }, ["end"] = { scheme } }
     local page_header = widgets.header_bar { id = "gallery-header", width = function() return area.width end,
-      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end, show_title = false,
+      height = HEADER, window = win, variant = "flat", title = function() return NAMES[state.page] end,
+      show_title = function() return (layout and layout.t.collapsed) == true end,
       start = { toggle }, ["end"] = skins and { skins } or nil }
     local function top() return HEADER + (search_node.layout_height or 0) end
     local side = composites.sidebar { id = "gallery-sidebar", y = top, width = SIDEBAR, toggle = false,

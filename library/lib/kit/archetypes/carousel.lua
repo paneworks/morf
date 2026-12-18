@@ -46,7 +46,7 @@ function M.make(spec)
   local function H() return H_dyn and (H_raw() or 300) or H_raw end
   local indicator = spec.indicator
   if indicator == nil then indicator = "dots" end
-  local BAR = indicator and 28 or 0
+  local BAR = indicator and 40 or 0
   local function SH() return math.max(1, H() - BAR) end
   local W_prop = W_dyn and W or W_raw
   local H_prop = H_dyn and H or H_raw

@@ -243,7 +243,8 @@ return function(spec)
   if addable then
     ui.reparent(ui.Item { width = function() settings_rev:get() return end_node and 36 or 40 end, height = BAR,
       widgets.button { id = sid("add"), accessible_name = "New tab", width = 32, height = 32, icon = "add",
-        variant = "flat", x = 2, anchors = { vertical_center = true }, on_clicked = function() view.add() end } },
+        variant = "flat", anchors = { right = true, right_margin = 6, vertical_center = true },
+        on_clicked = function() view.add() end } },
       buttons)
   end
   local end_slot = ui.Item { width = function() settings_rev:get() return end_node and 40 or 0 end, height = BAR }

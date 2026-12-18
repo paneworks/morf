@@ -35,7 +35,11 @@ return function(spec)
   spec = spec or {}
   local H = spec.height or 34
   local AW = spec.arrow_width or 30
-  local MW = spec.width and (spec.width - AW - 1) or nil
+  local halo = tokens.extra("halo")
+  local has_lines = type(halo) == "table" and halo.lines == true
+  local flat = press.has(spec, "flat")
+  local show_divider = flat or not has_lines
+  local MW = spec.width and (spec.width - AW - (show_divider and 1 or 0)) or nil
   local node, main, arrow, menu
   spec.icon = spec.icon or spec.icon_name
   spec.items = spec.items or spec.menu_model
@@ -46,10 +50,10 @@ return function(spec)
   local t = model.t
   local menu_spec = {}
   for k, v in pairs(spec) do menu_spec[k] = v end
-  menu_spec.placement = spec.placement or t.placement
+  menu_spec.placement = spec.placement or t.placement or "bottom"
   menu_spec.on_opened = function() model.send("opened") if spec.on_opened then spec.on_opened() end end
   menu_spec.on_closed = function(reason) model.send("closed") if spec.on_closed then spec.on_closed(reason) end end
-  menu = menu_button.menu(menu_spec, function() return node end)
+  menu = menu_button.menu(menu_spec, function() return arrow end)
   local function keys(part)
     return function(_, _, modifiers, _, name) return model.send("key", part, name or "", modifiers or "").handled end
   end
@@ -76,6 +80,7 @@ return function(spec)
       accessible_name = spec.accessible_name or spec.label })
     arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,
       icon = function() return t.arrow_icon end, corners = arrow_corners, width = AW, height = H,
+      checked = function() return menu.open_now:get() end,
       on_clicked = function() model.send("click", "arrow") end, on_key_pressed = keys("arrow"),
       on_focus_changed = function(on) if on then model.send("focus", "arrow") end end,
       accessible_name = spec.dropdown_tooltip or "More options" })
@@ -83,22 +88,25 @@ return function(spec)
     if spec.dropdown_tooltip then popup.tooltip(arrow, spec.dropdown_tooltip) end
   end
   halves()
-  local flat = press.has(spec, "flat")
   local suggested = press.has(spec, "suggested")
   local destructive = press.has(spec, "destructive")
   local divider
   if flat then
     divider = ui.Item { width = 1, height = H,
       ui.Rect { width = 1, height = H - 12, anchors = { vertical_center = true },
-        color = function() return tokens.color("window_fg")():alpha(0.3) end } }
-  else
+        color = tokens.color("border") } }
+  elseif show_divider then
     divider = ui.Rect { width = 1, height = H, color = function()
       if suggested then return tokens.color("accent_bg")():mix(tokens.color("accent_fg")(), 0.25) end
       if destructive then return tokens.color("destructive_bg")():mix(tokens.color("destructive_fg")(), 0.25) end
       return tokens.color("border")()
     end }
   end
-  node = ui.Row { x = spec.x, y = spec.y, gap = 0, align = "center", main, divider, arrow, shelf }
+  local row_props = { x = spec.x, y = spec.y, gap = 0, align = "center", main }
+  if divider then row_props[#row_props + 1] = divider end
+  row_props[#row_props + 1] = arrow
+  row_props[#row_props + 1] = shelf
+  node = ui.Row(row_props)
   local handle = { node = node, t = t, open = menu.open, close = menu.close, is_open = menu.is_open,
     toggle = menu.toggle, keys = menu.keys }
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end
@@ -120,7 +128,10 @@ return function(spec)
       spec[KEY[k] or k] = v
       if k == "child" and old and old ~= v then ui.reparent(old, shelf) end
       halves()
-      for _, n in ipairs { main, divider, arrow, shelf } do ui.reparent(n, node) end
+      ui.reparent(main, node)
+      if divider then ui.reparent(divider, node) end
+      ui.reparent(arrow, node)
+      ui.reparent(shelf, node)
     end
   end
   -- A menu model or a popover, each in place of the other.

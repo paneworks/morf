@@ -240,8 +240,9 @@ function M.make(widget, spec)
   local side, scrim
   if sidebar then
     -- Collapsed, the sidebar slides over the content from its edge.
-    side = region(sidebar, "navigation", spec.sidebar_name or "Sidebar", {
-      y = top, width = side_w, height = body_h, z = 20, clip = true,
+    local side_inner = ui.Item { anchors = { fill = true }, clip = true, sidebar }
+    side = region(side_inner, "navigation", spec.sidebar_name or "Sidebar", {
+      y = top, width = side_w, height = body_h, z = 20,
       x = side_x })
     holders.sidebar = side
     -- A ground under it, so as a drawer it covers the page it slides over:
@@ -536,12 +537,12 @@ function M.header_bar(spec)
     local function r(v) return (tokens.shape("button_radius") or 0) == 0 and 0 or v end
     if name == "minimize" then
       return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 4, y = 10, width = 8, height = 2, radius = function() return r(1) end, color = ink } }
+        ui.Rect { x = 3, y = 10, width = 10, height = 1.75, radius = function() return r(0.875) end, color = ink } }
     end
     if name == "maximize" then
       return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = function() return r(1.5) end, color = "transparent",
-          border_width = 1.5, border_color = ink } }
+        ui.Rect { x = 3.5, y = 3.5, width = 9, height = 9, radius = function() return r(1.5) end, color = "transparent",
+          border_width = 1.75, border_color = ink } }
     end
   end
   local function control(name, icon, label, action)

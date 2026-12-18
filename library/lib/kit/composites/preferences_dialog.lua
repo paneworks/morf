@@ -156,7 +156,7 @@ return function(spec)
     stack_node, stack = navigation.make("navigation_view", { width = W, height = H,
       order = function() sub_names:get() return sub_order end, pages = sub_pages, current = "main",
       on_popped = function() subpages = math.max(0, subpages - 1) depth:set(subpages) end })
-    content = ui.Item { width = W, height = H, z = 1, stack_node }
+    content = ui.Item { width = W, height = H, z = 1, clip = true, stack_node }
     local _, overlay = require("lib.kit.composites").toast_overlay { id = sid("toasts"), root = content,
       width = math.min(540, W - 32) }
     toasts = overlay

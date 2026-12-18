@@ -140,13 +140,15 @@ local function make(given)
     -- Without a `height`, as tall as the first page's column.
     if not spec.height then
       local row_h = tokens.space("row_height") or 54
-      local lines = spec.comments and math.ceil(#tostring(spec.comments) * 8.2 / math.max(1, PW - 24)) or 0
-      H = HEAD + 184 + (spec.developer_name and 28 or 0) + (spec.version and 42 or 0)
-        + (spec.comments and 12 + 22 * lines or 0)
-        + (#links > 0 and 24 + 8 + (row_h + 1) * #links or 0)
-        + (#order > 1 and (#links > 0 and 18 or 24) + 8 + (row_h + 1) * (#order - 1) or 0) + 2 * PAD
-        + (#others > 0 and 18 + 34 + (math.max(66, row_h + 12) + 1) * #others or 0)
-      H = math.max(360, math.min(700, H))
+      local lines = spec.comments and math.ceil(#tostring(spec.comments) * 7.6 / math.max(1, PW - 24)) or 0
+      H = HEAD + 172 + (spec.developer_name and 24 or 0) + (spec.version and 42 or 0)
+        + (spec.comments and 12 + 20 * lines or 0)
+        + (#links > 0 and 24 + (row_h + 1) * #links or 0)
+        + (#order > 1 and (#links > 0 and 18 or 24) + (row_h + 1) * (#order - 1) or 0) + PAD * 2
+        + (#others > 0 and 18 + 28 + (row_h + 4) * #others or 0)
+      local root_h = spec.root and (spec.root.layout_height or (type(spec.root.height) == "number" and spec.root.height))
+      local max_h = (root_h and root_h > 424) and math.min(620, math.floor(root_h - 64)) or 620
+      H = math.max(360, math.min(max_h, H))
     end
   end
   derive()
@@ -257,31 +259,33 @@ local function make(given)
 
   local function legal_page()
     local items = { space(6) }
-    local function block(title, copyright, license, text)
-      if title then
-        items[#items + 1] = widgets.label { text = title, width = PW, variant = "heading" }
-        items[#items + 1] = space(6)
-      end
-      if copyright then items[#items + 1] = widgets.label { text = copyright, width = PW, wrap = true } end
+    local card_pad = 16
+    local inner_w = PW - card_pad * 2
+    local function make_card(parts)
+      local col = ui.Column { x = card_pad, y = card_pad, width = inner_w, gap = 8 }
+      for _, p in ipairs(parts) do ui.reparent(p, col) end
+      return widgets.box { variant = "card", width = PW,
+        height = function() return (col.layout_height or 0) + card_pad * 2 end, col }
+    end
+    local function block_parts(title, copyright, license, text)
+      local parts = {}
+      if title then parts[#parts + 1] = widgets.label { text = title, width = inner_w, variant = "heading" } end
+      if copyright then parts[#parts + 1] = widgets.label { text = copyright, width = inner_w, wrap = true } end
       if license then
-        items[#items + 1] = space(8)
-        items[#items + 1] = widgets.label { width = PW, wrap = true, variant = "dim",
+        parts[#parts + 1] = widgets.label { width = inner_w, wrap = true, variant = "dim",
           text = "This application comes with absolutely no warranty. See the " .. license .. " licence for details." }
       end
-      if text then
-        items[#items + 1] = space(8)
-        items[#items + 1] = widgets.label { text = text, width = PW, wrap = true, variant = "dim" }
-      end
+      if text then parts[#parts + 1] = widgets.label { text = text, width = inner_w, wrap = true, variant = "dim" } end
+      return parts
     end
-    block(spec.app_name, spec.copyright, spec.license, spec.legal)
+    local main_parts = block_parts(spec.app_name, spec.copyright, spec.license, spec.legal)
+    if #main_parts > 0 then items[#items + 1] = make_card(main_parts) end
     for _, section in ipairs(legal_sections) do
-      items[#items + 1] = space(18)
+      items[#items + 1] = space(12)
       local license = section.license or (section.license_type and (LICENSES[section.license_type] or section.license_type))
-      block(section.title or "", section.copyright, nil, nil)
-      if license then
-        items[#items + 1] = space(8)
-        items[#items + 1] = ui.Item { width = PW, height = 24, tag(license) }
-      end
+      local parts = block_parts(section.title or "", section.copyright, nil, nil)
+      if license then parts[#parts + 1] = ui.Item { width = inner_w, height = 24, tag(license) } end
+      items[#items + 1] = make_card(parts)
     end
     return subpage("legal", items)
   end

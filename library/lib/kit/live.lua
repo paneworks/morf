@@ -13,7 +13,7 @@ local LOOK = { scheme = true, contrast = true, seed = true, palette_variant = tr
 local BATCH, HOLD = 16, 3000
 
 local active, held, following, refused
-local surfaces, before_listeners, listeners, serial = {}, {}, {}, 0
+local surfaces, before_listeners, listeners, serial, switch_gen = {}, {}, {}, 0, 0
 
 local function copy(t, more)
   local out = {}
@@ -120,6 +120,8 @@ function M.switch(id, how)
     local ok, problem = pcall(fn, kit, old)
     if not ok then morf.log("warn", "kit.live: a before_switch listener failed: " .. tostring(problem)) end
   end
+  switch_gen = switch_gen + 1
+  local gen = switch_gen
   local ready, released
   local function release()
     if released or not handles or not ready then return end
@@ -127,14 +129,16 @@ function M.switch(id, how)
     for _, handle in ipairs(handles) do if handle.go then handle.go() end end
   end
   kit.use { batch = BATCH, done = function()
-    ready = true
-    for _, fn in ipairs(copy(listeners)) do
-      local ok, problem = pcall(fn, kit, old)
-      if not ok then morf.log("warn", "kit.live: a switch listener failed: " .. tostring(problem)) end
-    end
-    release()
+    morf.time.timer(1, function()
+      if gen ~= switch_gen then ready = true release() return end
+      ready = true
+      for _, fn in ipairs(copy(listeners)) do
+        local ok, problem = pcall(fn, kit, old)
+        if not ok then morf.log("warn", "kit.live: a switch listener failed: " .. tostring(problem)) end
+      end
+      release()
+    end, false)
   end }
-  release()
   morf.time.timer(HOLD, function() ready = true release() end, false)
   return kit
 end

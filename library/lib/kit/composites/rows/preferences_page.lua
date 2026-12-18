@@ -63,7 +63,7 @@ return function(spec)
   local column = ui.Column(col)
   local scroller, flick = scroll.make("scrolled_window", { y = top, width = W,
     height = function() return H - top() end,
-    clip = true, focus_policy = "none", variant = spec.variant or "undershoot_top", column })
+    clip = true, focus_policy = "none", variant = spec.variant or "undershoot_top undershoot_bottom", column })
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, width = W, height = H, scroller }
   if banner then ui.reparent(banner, node) banner.width = W end
   local handle = { node = node, flick = flick }

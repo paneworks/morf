@@ -74,7 +74,7 @@ return function(spec)
   local handle, ensure_apply, emoji_ready, emoji_setup
   local field, input, t, ctl = text_field.make("entry_row", {
     id = spec.id and (spec.id .. "-entry") or nil, width = W, height = H, label = spec.title,
-    inset = { 14 + lead, 24, (password and 44 or 14) + tail, 6 }, echo = password and "password" or nil,
+    inset = { 14 + lead, 22, (password and 44 or 14) + tail, 8 }, echo = password and "password" or nil,
     reveal = password or nil, text = spec.text, placeholder = spec.placeholder,
     validator = validator or PURPOSE[spec.input_purpose or ""],
     max_length = spec.max_length and function() return opts.max_length end or nil,

@@ -196,7 +196,7 @@ local function build(id, options)
   made.use = false
   local fine, kit = pcall(require("skins.base.kit").make, made)
   if not fine then return nil, "it did not build: " .. tostring(kit) end
-  local problems = require("lib.kit.check").kit(kit)
+  local problems = require("lib.kit.check").kit(kit, { composites = options.check_composites == true })
   if #problems > 0 then return nil, "it fails the kit check: " .. table.concat(problems, "; ") end
   kit.package = loaded
   return kit

@@ -27,7 +27,7 @@ end
 
 -- A row of nodes that wraps, centred lines apart.
 local function flow(width, list, gap)
-  local f = ui.Flex { direction = "row", wrap = true, gap = gap or 12, width = width, justify = "center" }
+  local f = ui.Flex { direction = "row", wrap = true, gap = gap or 12, width = width, justify = "center", align = "center" }
   for _, node in ipairs(list) do ui.reparent(node, f) end
   return f
 end
@@ -152,13 +152,26 @@ local split_views = page("split_views", "view_sidebar", "Split Views",
     return ui.Item { anchors = { fill = true },
       widgets.label { text = text, variant = "title_2", anchors = { center_in = true } } }
   end
-  local open_nav = demo_dialog("gallery-nav-split-demo", "Navigation Split View", 720, 480, function(W, H)
+  local open_nav = demo_dialog("gallery-nav-split-demo", "Navigation Split View", 720, 480, function(W, H, close)
+    local head = tokens.space("header_height") or 47
     local nav_items = { { label = "Wi-Fi", icon = "wifi" }, { label = "Bluetooth", icon = "bluetooth" },
       { label = "Display", icon = "desktop_windows" } }
     local picked = morf.signal("gallery.nav_split.item", 1)
-    return (widgets.navigation_split_view { width = W, height = H, breakpoints = { 300, 500 }, sidebar_width = 220,
-      sidebar = side(nav_items, 220, function(i) picked:set(i) end),
-      content = centred(function() local it = nav_items[picked:get()] return it and it.label or "" end) })
+    local sidebar_pane = ui.Item { width = 220, height = H + head,
+      widgets.header_bar { width = 220, height = head, title = "Sidebar", controls = false, variant = "flat" },
+      ui.Item { y = head, width = 220, height = H, side(nav_items, 220, function(i) picked:set(i) end) } }
+    local content_w = W - 220
+    local content_pane = ui.Item { width = content_w, height = H + head,
+      widgets.header_bar { width = content_w, height = head,
+        title = function() local it = nav_items[picked:get()] return it and it.label or "Content" end,
+        controls = false, variant = "flat",
+        ["end"] = { widgets.button { id = "gallery-nav-split-demo-close", icon = "close",
+          variant = "flat circular titlebutton", width = 32, height = 32,
+          accessible_name = "Close", on_clicked = close } } },
+      ui.Item { y = head, width = content_w, height = H,
+        centred(function() local it = nav_items[picked:get()] return it and it.label or "" end) } }
+    return (widgets.navigation_split_view { width = W, height = H + head, breakpoints = { 300, 500 },
+      sidebar_width = 220, sidebar = sidebar_pane, content = content_pane }), false
   end)
   local open_overlay = demo_dialog("gallery-overlay-split-demo", "Overlay Split View", 720, 480, function(W, H, close)
     local head = tokens.space("header_height") or 47
@@ -187,13 +200,14 @@ end)
 local tab_view = page("tab_view", "tab", "Tab View", "A modern tab widget", function(w)
   local open = demo_dialog("gallery-tabs-demo", "Tab View", 640, 460, function(W, H)
     local count = 3
+    local bar_h = 38
     local function content(n)
       return function()
-        return ui.Item { width = W, height = H - 44,
+        return ui.Item { width = W, height = H - bar_h,
           widgets.label { text = "Tab " .. n, variant = "title_1", anchors = { center_in = true } } }
       end
     end
-    local pages, view = widgets.tab_view { id = "gallery-tabs", width = W, height = H - 44,
+    local pages, view = widgets.tab_view { id = "gallery-tabs", width = W, height = H - bar_h,
       tabs = { { title = "Tab 1", content = content(1) }, { title = "Tab 2", content = content(2) },
         { title = "Tab 3", content = content(3) } },
       on_add = function() count = count + 1 return { title = "Tab " .. count, content = content(count) } end,
@@ -210,10 +224,13 @@ local tab_view = page("tab_view", "tab", "Tab View", "A modern tab widget", func
           { label = "Close", enabled = not page.pinned, on_clicked = function() v.close_page(page) end },
         }
       end }
-    local bar = composites.tab_bar { id = "gallery-tab-bar", view = view, width = W, height = 44 }
-    pages.y = 44
-    return ui.Item { width = W, height = H, bar, pages,
-      ui.Rect { y = 44, width = W, height = 1, color = tokens.color("headerbar_shade") } }
+    local bar = composites.tab_bar { id = "gallery-tab-bar", view = view, width = W, height = bar_h }
+    pages.y = bar_h
+    return ui.Item { width = W, height = H,
+      ui.Rect { width = W, height = bar_h, color = tokens.role("surface_top") },
+      ui.Rect { y = 0, width = W, height = 1, color = tokens.color("border") },
+      bar, pages,
+      ui.Rect { y = bar_h, width = W, height = 1, color = tokens.color("border") } }
   end)
   return { flow(w, { run("gallery-open-tabs", "Run the Demo", open) }) }
 end)
@@ -223,18 +240,24 @@ local toasts_page = function(width, height)
     and function() return math.max(1, math.min(400, width() - 24)) end
     or math.max(1, math.min(400, width - 24))
   local toasts
-  local deleted, undo_shown = 0, morf.signal("gallery.toast.undo", false)
+  local deleted, undo_shown, undo_toast = 0, morf.signal("gallery.toast.undo", false), nil
   local function show(id, fn) return widgets.button { id = id, label = "Show", height = 34, on_clicked = fn } end
-  local undo = widgets.button { icon = "delete", variant = "flat circular", accessible_name = "Undo",
-    enabled = function() return undo_shown:get() end }
+  local undo = widgets.button { icon = "delete", variant = "flat circular", accessible_name = "Dismiss",
+    enabled = function() return undo_shown:get() end,
+    on_clicked = function()
+      if undo_toast then undo_toast.dismiss() undo_toast = nil end
+      undo_shown:set(false)
+    end }
   local group = composites.preferences_group { width = col, rows = {
     { kind = "action_row", title = "Simple Toast", suffix = show("gallery-toast-simple", function()
       toasts.add_toast(widgets.toast { title = "Simple Toast" }) end) },
     { kind = "action_row", title = "Toast With an Action", suffix = { undo, show("gallery-toast-undo", function()
       deleted = deleted + 1
       undo_shown:set(true)
-      toasts.add_toast(widgets.toast { title = ("‘Lorem Ipsum’ deleted (%d)"):format(deleted), button_label = "_Undo",
-        use_underline = true, on_dismissed = function() undo_shown:set(false) end })
+      undo_toast = toasts.add_toast(widgets.toast { title = ("‘Lorem Ipsum’ deleted (%d)"):format(deleted),
+        button_label = "_Undo", use_underline = true,
+        on_button_clicked = function() undo_shown:set(false) undo_toast = nil end,
+        on_dismissed = function() undo_shown:set(false) undo_toast = nil end })
     end) }, suffix_width = 80 },
     { kind = "action_row", title = "Toast With a Detailed Action", suffix = show("gallery-toast-action", function()
       local actions = require("lib.kit.actions")
@@ -450,7 +473,7 @@ local buttons = page("buttons", "smart_button", "Buttons", "Button helper widget
         label = "_New Tab", use_underline = true } },
       b { width = 200, accessible_name = "A label that is long enough to shrink",
         child = widgets.button_content { icon_name = "document_scanner",
-          label = "A label that is long enough to shrink", can_shrink = true, width = 176 } },
+          label = "A label that is long enough to shrink", can_shrink = true, width = 168 } },
     }), w),
   }
 end)
@@ -508,8 +531,8 @@ local view_switcher = page("view_switcher", "view_week", "View Switcher",
           widgets.inline_view_switcher(bound { id = "gallery-view-inline", item_width = 132 }),
           (widgets.inline_view_switcher(bound { id = "gallery-view-inline-round", variant = "round", item_width = 132 })) } },
       bar }
-    return body, { title_widget = widgets.view_switcher(bound { id = "gallery-view-wide", item_width = 128,
-      policy = "wide" }) }
+    return body, { title_widget = widgets.view_switcher(bound { id = "gallery-view-wide", item_width = 112,
+      policy = "wide" }), centering_policy = "strict" }
   end)
   return { flow(w, { run("gallery-open-view-switcher", "Run the Demo", open) }) }
 end)
@@ -599,13 +622,13 @@ local function clamp(width, height)
       from = 0, to = 10000, step = 10, on_changed = function(v) st.threshold = v end },
     { kind = "combo_row", id = "gallery-clamp-unit", title = "Unit", items = UNITS, selected = st.unit,
       on_changed = function(i) st.unit = i end } } }
-  local shown = ui.Item { id = "gallery-clamp-box",
-    x = function() return math.floor((room() - inner()) / 2) end, width = inner,
+  local shown = ui.Item { id = "gallery-clamp-box", width = inner,
     height = function() return group.layout_height or 0 end, group }
-  local holder = ui.Item { width = room, height = function() return shown.layout_height or 0 end, shown }
+  local function clamped_w() return math.min(val(width), inner() + 24) end
   return ui.Item { id = "gallery-clamp", width = width, height = height,
-    widgets.status_page { width = width, height = height, icon_name = "fit_width", title = "Clamp",
-      description = "This page is clamped to smoothly grow up to a maximum width", holder } }
+    ui.Item { x = function() return math.floor((val(width) - clamped_w()) / 2) end, width = clamped_w, height = height,
+      widgets.status_page { width = clamped_w, height = height, icon_name = "fit_width", title = "Clamp",
+        description = "This page is clamped to smoothly grow up to a maximum width", shown } } }
 end
 
 local WORDS = { "Lorem", "Ipsum", "Dolor", "Sit", "Amet", "Consectetur", "Adipiscing", "Elit", "Sed", "Do",
@@ -633,13 +656,13 @@ local function wrap_box(width, height)
           st.version = st.version + 1
         end }
       local label = widgets.label { text = item.word }
-      local row = ui.Row { x = 10, gap = 6, align = "center", anchors = { vertical_center = true }, label, close }
+      local row = ui.Row { x = 12, gap = 4, align = "center", anchors = { vertical_center = true }, label, close }
       return ui.Rect { height = 32,
         radius = function() local br = tokens.shape("button_radius") or 0 return br >= 9 and 16 or br end,
-        color = tokens.color("window_fg", 0.1), border_width = 1, border_color = tokens.color("border"),
-        width = function() return (row.layout_width or 0) + 20 end, row }
+        color = tokens.role("surface_side"), border_width = 1, border_color = tokens.role("line_strong"),
+        width = function() return (row.layout_width or 0) + 16 end, row }
     end
-    local plus = widgets.button { id = "gallery-wrap-add", icon = "add", variant = "flat circular", width = 32, height = 32,
+    local plus = widgets.button { id = "gallery-wrap-add", icon = "add", variant = "circular", width = 32, height = 32,
       accessible_name = "Add a tag", on_clicked = function() add(WORDS[(serial % #WORDS) + 1]) end }
     local holder = ui.Item { width = w, height = function() return box and box.layout_height or 0 end }
     local shown
@@ -706,7 +729,7 @@ local function styles(width, height)
     local column = ui.Column(col)
     column.x, column.y = 24, 24
     local content = ui.Item { width = W, height = function() return (column.layout_height or 0) + 48 end, column }
-    return (widgets.scrolled_window { width = W, height = H, clip = true, variant = "undershoot_top", content })
+    return (widgets.scrolled_window { width = W, height = H, clip = true, variant = "undershoot_top undershoot_bottom", content })
   end)
   return page("styles", "palette", "Style Classes", "Various widget styles available for use", function(w)
     return { flow(w, { run("gallery-open-styles", "Run the Demo", open) }) }
@@ -784,13 +807,15 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
     end
     keys.open()
   end
+  local btn_w = type(w) == "function" and function() return math.min(w(), 220) end or math.min(w, 220)
   return { ui.Column { gap = 12, align = "center", width = w,
-    run("gallery-open-dialog", "Dialog", open_dialog),
-    run("gallery-open-rename", "Rename Dialog", rename),
-    (widgets.label { id = "gallery-renamed", text = function() return named:get() end, variant = "dim",
-      horizontal_alignment = "center", width = w }),
-    run("gallery-open-preferences", "Preferences Dialog", open_prefs),
-    run("gallery-open-shortcuts", "Shortcuts Dialog", open_keys) } }
+    run("gallery-open-dialog", "Dialog", open_dialog, btn_w),
+    ui.Column { gap = 4, align = "center", width = w,
+      run("gallery-open-rename", "Rename Dialog", rename, btn_w),
+      (widgets.label { id = "gallery-renamed", text = function() return named:get() end, variant = "dim",
+        horizontal_alignment = "center", width = w }) },
+    run("gallery-open-preferences", "Preferences Dialog", open_prefs, btn_w),
+    run("gallery-open-shortcuts", "Shortcuts Dialog", open_keys, btn_w) } }
 end)
 
 local about = page("about", "info", "About Dialog", "An about dialog",
@@ -817,8 +842,10 @@ local bottom_sheet = function(width, height)
   local function H() return math.max(240, math.floor(val(height))) end
   local bar = ui.Item { width = width, height = 46,
     ui.Rect { anchors = { fill = true }, color = tokens.color("headerbar_bg") },
-    ui.Rect { width = width, height = 1, color = tokens.color("headerbar_shade") },
-    widgets.label { text = "Pull Up Here", anchors = { center_in = true } } }
+    ui.Rect { width = width, height = 1, color = tokens.color("border") },
+    ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
+      widgets.image { icon = "expand_less", pixel_size = 18, color = tokens.color("window_fg", 0.65) },
+      widgets.label { text = "Pull Up Here" } } }
   local handle
   local sheet = ui.Item { width = width, height = 246,
     widgets.image { icon = "expand_more", pixel_size = 192, color = tokens.color("window_fg", 0.55),
@@ -935,7 +962,7 @@ local animations = function(width, height)
   local spring = composites.preferences_group { width = col, rows = {
     { kind = "spin_row", title = "Damping Ratio", value = 1, from = 0, to = 10, step = 0.1, digits = 1, on_changed = num("damping") },
     { kind = "spin_row", title = "Mass", value = 1, from = 1, to = 100, step = 1, on_changed = num("mass") },
-    { kind = "spin_row", title = "Stiffness", value = 100, from = 1, to = 1000, step = 10, on_changed = num("stiffness") },
+    { kind = "spin_row", title = "Stiffness", value = 100, from = 1, to = 1000, step = 1, page_step = 10, on_changed = num("stiffness") },
     { kind = "switch_row", title = "Clamp", active = false, on_toggled = function(on) cfg.clamp = on end } } }
   timed.visible = function() return cfg.kind == "timed" end
   spring.visible = function() return cfg.kind == "spring" end

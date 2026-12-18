@@ -291,17 +291,22 @@ function M.make(spec)
   end
   local function crumb_width(label) return math.min(180, (utf8.len(label) or #label) * 9 + 28) end
   -- The path, a flat button per folder, made again as the path changes.
-  local crumb_bar = ui.Row { id = sid("crumbs"), gap = 2, height = 32, accessible_role = "navigation",
+  local crumb_bar = ui.Row { id = sid("crumbs"), gap = 2, height = 32, align = "center", accessible_role = "navigation",
     accessible_name = "Path" }
   local crumb_nodes = {}
   local function rebuild(list)
     for _, node in ipairs(crumb_nodes) do ui.destroy(node, true) end
     crumb_nodes = {}
     for i, c in ipairs(list) do
+      if i > 1 then
+        local sep = widgets.image { icon = "chevron_right", pixel_size = 14, color = dim }
+        crumb_nodes[#crumb_nodes + 1] = sep
+        ui.reparent(sep, crumb_bar)
+      end
       local label = tostring(c.label)
       local button = widgets.button { id = sid("crumb-" .. i), variant = "flat", label = label, height = 32,
         width = crumb_width(label), on_clicked = function() navigate(c.path) end }
-      crumb_nodes[i] = button
+      crumb_nodes[#crumb_nodes + 1] = button
       ui.reparent(button, crumb_bar)
     end
   end
@@ -335,11 +340,12 @@ function M.make(spec)
       function() nav.pop() end, 44),
     tool("up", "arrow_upward", "Up", function() return st.path ~= root_path end, up, 82),
     ui.Item { x = 124, y = 6, height = 32, clip = true, width = function() return header_width() - 130 end, crumb_bar },
-    path_node }
+    path_node,
+    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("border") } }
 
   -- The places.
   local place_list = selection.make("sidebar_list", { id = sid("places"), accessible_name = "Places", x = 6, y = 8,
-    items = places, item_width = SB - 12, item_height = 36, gap = 2, orientation = "vertical",
+    items = places, item_width = SB - 12, item_height = 36, gap = 2, orientation = "vertical", plate = true,
     item_id = function(i) return sid("place-" .. i) end,
     current = function()
       for i, p in ipairs(places) do if p.path == st.path then return i end end
@@ -380,7 +386,8 @@ function M.make(spec)
   -- The first line: the name (save) or what is chosen; the second the
   -- filter, as wide as the buttons beside it leave room for, and them.
   local function line_width() return footer_width() - 20 end
-  local name_node, name_input = entry { id = sid("name"), accessible_name = "Name", x = 10, y = 8, height = 36,
+  local CTRL_H = tokens.space("control_height") or 34
+  local name_node, name_input = entry { id = sid("name"), accessible_name = "Name", x = 10, y = 8, height = CTRL_H,
     width = line_width, inset = { 10, 0, 10, 0 },
     placeholder = "File name", text = function() return st.name end,
     on_focus_changed = function(on) typing.name = on end,
@@ -396,7 +403,7 @@ function M.make(spec)
     W0 - ((W0 < (spec.collapse_below or 520)) and 0 or SB) - 20 - BUTTONS - 8))
   if #filters > 0 then
     filter_node = require("lib.kit.composites").drop_down { id = sid("filter"), accessible_name = "Show",
-      x = 10, y = 52, width = filter_w0, height = 36, items = filter_names,
+      x = 10, y = 52, width = filter_w0, height = CTRL_H, items = filter_names,
       icon = filter_w0 >= 150 and "filter_list" or nil,
       selected = function() return st.filter end, placement = "top-start",
       on_changed = function(i)
@@ -412,7 +419,9 @@ function M.make(spec)
   end
   -- (Set on the node: a theme's field need not take `visible`.)
   name_node.visible = function() return mode() == "save" end
-  local footer = ui.Item { y = H0 - HEAD - FOOT, width = footer_width, height = FOOT, name_node }
+  local footer = ui.Item { y = H0 - HEAD - FOOT, width = footer_width, height = FOOT,
+    ui.Rect { anchors = { left = true, right = true, top = true }, height = 1, color = tokens.color("border") },
+    name_node }
   if filter_node then ui.reparent(filter_node, footer) end
   for _, part in ipairs {
     -- What is chosen, or what went wrong: on the first line, or (save,
@@ -430,9 +439,9 @@ function M.make(spec)
         return ""
       end },
     ui.Row { anchors = { right = true, right_margin = 10 }, y = 52, gap = 8,
-      widgets.button { id = sid("cancel"), label = "Cancel", width = 84, height = 34,
+      widgets.button { id = sid("cancel"), label = "Cancel", width = 84, height = CTRL_H,
         on_clicked = function() if spec.on_cancelled then spec.on_cancelled() end end },
-      widgets.button { id = sid("accept"), label = accept_label, width = 92, height = 34, variant = "suggested",
+      widgets.button { id = sid("accept"), label = accept_label, width = 92, height = CTRL_H, variant = "suggested",
         on_clicked = function() handle.accept() end } } } do ui.reparent(part, footer) end
   local content = ui.Item { width = function() return cw() end, height = function() return (get(Hf) or H0) - HEAD end,
     folders, footer }

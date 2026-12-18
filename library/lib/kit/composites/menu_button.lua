@@ -62,7 +62,7 @@ function M.menu(spec, anchor)
     local MW = measure_width(items)
     menu = popup.make(own and "popover" or "popover_menu", {
       id = id and (id .. "-menu") or nil, items = not own and items or nil, content = own, item_id = spec.item_id,
-      width = own and (own.width or MW) or MW, height = own and own.height or nil, padding = 4,
+      width = own and (own.width or MW) or MW, height = own and own.height or nil, padding = 6,
       placement = spec.placement or "bottom",
       on_opened = spec.on_opened,
       on_closed = function(reason) open:set(false) if spec.on_closed then spec.on_closed(reason) end end,

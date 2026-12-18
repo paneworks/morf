@@ -67,18 +67,20 @@ local function field_of(spec)
       x = pad, anchors = { vertical_center = true } }
     x = pad + 26
   end
+  local chevron_margin = spec.passive and 0 or 10
+  local tail_pad = chevron_margin + 24
   local hi, lo = tokens.color("window_fg"), tokens.color("window_fg", 0.55)
   if spec.label_visible ~= false then
     local label_w = type(W) == "function"
-      and function() return math.max(1, (get(W) or 220) - x - 34) end
-      or math.max(1, W - x - 34)
+      and function() return math.max(1, (get(W) or 220) - x - tail_pad) end
+      or math.max(1, W - x - tail_pad)
     children[#children + 1] = widgets.label { x = x, anchors = { vertical_center = true },
       width = label_w, elide = "right", text = spec.text,
       horizontal_alignment = spec.label_align == "end" and "right" or nil,
       color = function() return (spec.placeholder and spec.placeholder()) and lo() or hi() end }
   end
   children[#children + 1] = ui.Item { width = 20, height = 20,
-    anchors = { right = true, right_margin = 10, vertical_center = true },
+    anchors = { right = true, right_margin = chevron_margin, vertical_center = true },
     rotation = function() return spec.open and spec.open() and 180 or 0 end,
     behavior = { rotation = { duration = 200, easing = "out_cubic" } },
     widgets.image { icon = "expand_more", pixel_size = 20 } }
@@ -102,14 +104,14 @@ end
 -- The list of a plain combo: a Selection in a Scroll, kept in sight of its
 -- current entry.
 local function plain_list(spec, items, highlight, pick, item_id, selected)
-  local W = (get(spec.list_width) or get(spec.width) or 220) - 8
+  local W = (get(spec.list_width) or get(spec.width) or 220) - 12
   local ITEM_H = spec.item_height or 36
   local most = spec.visible_items or 8
   local delegate = spec.delegate
   if not delegate then
     delegate = function(index, value, s)
       if type(value) == "table" and value.header ~= nil then
-        local head = ui.Item { width = W, height = ITEM_H, accessible_hidden = true,
+        local head = ui.Item { width = W, height = 30, accessible_hidden = true,
           widgets.label { x = 10, width = math.max(1, W - 20), elide = "right", variant = "heading",
             anchors = { vertical_center = true }, text = tostring(value.header) } }
         if index > 1 then
@@ -183,7 +185,7 @@ local function make(spec)
     -- (Over the popup's ground, which its skin adds after it.)
     content.z = 1
     menu = popup.make("dropdown", {
-      id = id and (id .. "-popup") or nil, content = content, padding = 4,
+      id = id and (id .. "-popup") or nil, content = content, padding = 6,
       width = (spec.list_width or W),
       placement = spec.placement or "bottom", has_arrow = spec.has_arrow, close_policy = "escape+outside",
       focus_on_open = not spec.search, except = spec.except,
@@ -269,7 +271,7 @@ local function make(spec)
       close("activated")
     end
     local ITEM_H = spec.item_height or 36
-    local LW = (spec.list_width or W) - 8
+    local LW = (spec.list_width or W) - 12
     local list_h = function() return math.max(1, math.min(#filtered:get(), spec.visible_items or 8)) * ITEM_H end
     build_content = function()
     local list, list_handle = collection.make("list_view", {

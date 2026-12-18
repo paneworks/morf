@@ -81,12 +81,12 @@ return function(spec)
     local LW = spec.list_width or ((opt.use_subtitle or opt.search or factory) and math.max(220, math.min(280, est + 16))
       or math.max(dw_num, math.min(280, est + 16)))
     local delegate
-    if list_factory or header_factory then
-      local lf, hf = list_factory, header_factory
+    if list_factory or factory or header_factory then
+      local lf, hf = list_factory or factory, header_factory
       delegate = function(index, value, s)
-        local IW = (LW or DW) - 8
+        local IW = (LW or DW) - 12
         if type(value) == "table" and value.header ~= nil then
-          local head = ui.Item { width = IW, height = 36, accessible_hidden = true,
+          local head = ui.Item { width = IW, height = 30, accessible_hidden = true,
             hf and hf(value.header) or widgets.label { text = tostring(value.header), variant = "heading", x = 10,
               anchors = { vertical_center = true } } }
           if index > 1 then
@@ -101,9 +101,15 @@ return function(spec)
           color = function()
             return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)()
           end }
-        local body = lf and lf(items[i], i)
-          or widgets.label { text = label_of(labels[i]), x = 10, width = math.max(1, IW - 42), elide = "right",
+        local body
+        if lf then
+          local made_item = lf(items[i], i)
+          body = ui.Item { x = 10, width = math.max(1, IW - 42), height = 36, clip = true,
+            ui.Row { anchors = { vertical_center = true }, align = "center", made_item } }
+        else
+          body = widgets.label { text = label_of(labels[i]), x = 10, width = math.max(1, IW - 42), elide = "right",
             anchors = { vertical_center = true } }
+        end
         local check = widgets.image { icon = "check", pixel_size = 16, color = tokens.color("window_fg"),
           anchors = { right = true, right_margin = 10, vertical_center = true },
           visible = function() return chosen() == i end }

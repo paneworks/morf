@@ -103,7 +103,7 @@ function M.make(spec)
     local function shown() if toast.shown_title then return toast.shown_title() end return tostring(toast.title or "") end
     local text = not toast.use_markup and shown or nil
     local markup = toast.use_markup and shown or nil
-    local measure = not toast.custom_title and widgets.label { variant = "heading", text = text, markup = markup,
+    local measure = not toast.custom_title and widgets.label { variant = "body", text = text, markup = markup,
       opacity = 0, accessible_hidden = true } or nil
     local function natural()
       if measure then return measure.layout_width or 0 end
@@ -111,7 +111,7 @@ function M.make(spec)
     end
     local function width() return math.min(max_w(), 18 + math.min(natural(), room()) + 12 + tail()) end
     local title = toast.custom_title
-      or widgets.label { color = white, variant = "heading", elide = "right", text = text, markup = markup,
+      or widgets.label { color = white, variant = "body", elide = "right", text = text, markup = markup,
         width = function() return math.max(1, math.min(natural(), room())) end }
     local area = ui.MouseArea { id = sid("toast", key), width = width, height = H,
       accessible_role = "alert", accessible_name = shown,

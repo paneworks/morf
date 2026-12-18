@@ -75,6 +75,10 @@ M.preview_presets = {
   { name = "Tablet", width = 768, height = 1024 }, { name = "Tablet (landscape)", width = 1024, height = 768 },
 }
 
+local function run_batch(fn)
+  if morf.batch then morf.batch(fn) else fn() end
+end
+
 function M.window(spec)
   local holder = ui.Item {}
   local following = {}
@@ -118,8 +122,13 @@ function M.window(spec)
   -- (Ctrl+Shift+M, as GTK's inspector has it.)
   holder.shortcuts = { ["ctrl+shift+m"] = function() preview.on = not preview.on return true end }
   ui.reparent(frame, holder)
-  local content = spec.build and spec.build(view)
-  if content then ui.reparent(content, frame) end
+  local content
+  if spec.build then
+    run_batch(function()
+      content = spec.build(view)
+      if content then ui.reparent(content, frame) end
+    end)
+  end
   local preview_built = false
   local function ensure_preview()
     if preview_built then return end
@@ -155,9 +164,11 @@ function M.window(spec)
     following[#following + 1] = live.on_switch(function()
       local e = extras[win]
       if not e then return end
-      if e.content then ui.destroy(e.content, true) end
-      e.content = spec.build(view)
-      if e.content then ui.reparent(e.content, frame) end
+      run_batch(function()
+        if e.content then ui.destroy(e.content, true) end
+        e.content = spec.build(view)
+        if e.content then ui.reparent(e.content, frame) end
+      end)
     end)
   end
   extras[win].breakpoints = require("lib.kit.archetypes.adaptive").breakpoints(holder, {

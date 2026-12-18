@@ -73,7 +73,7 @@ local function make(spec)
   local key = "kit.composites.shortcuts_dialog." .. tostring(spec.id) .. "." .. serial
   local id = spec.id
   local W = spec.width or 480
-  local PAD, FIELD_H = 12, 36
+  local PAD, FIELD_H = 18, 36
   local ROW_H, HEAD_H = 46, 40
   local LW = W - 2 * PAD
   local LIST_Y = PAD + FIELD_H + PAD

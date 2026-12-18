@@ -142,6 +142,7 @@ function M.frame(spec, parts)
         top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 18 or 22,
           font_family = property and (cap_type.family or body_type.family) or body_type.family,
           font_size = property and (cap_type.size or 12) or (body_type.size or 15),
+          font_weight = property and (cap_type.weight or 400) or (body_type.weight or 400),
           vertical_alignment = "center",
           color = tokens.color("window_fg", property and 0.55 or 1) }
       else
@@ -152,6 +153,7 @@ function M.frame(spec, parts)
         if v[3] then
           under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18,
             font_family = cap_type.family or body_type.family, font_size = cap_type.size or 12,
+            font_weight = cap_type.weight or 400,
             vertical_alignment = "center",
             color = tokens.color("window_fg", 0.55) }
         else
@@ -161,14 +163,17 @@ function M.frame(spec, parts)
       end
       local out = { top }
       if under then out[#out + 1] = under end
-      if body then out[#out + 1] = body end
+      if body then
+        out[#out + 1] = ui.Item { width = 1, height = 4 }
+        out[#out + 1] = body
+      end
       return out
     end, { keep = function(n) return n == body end })
   end
   local H = spec.height or function()
     local base = tokens.space("row_height") or 54
     if sub() ~= "" then base = math.max(base, 54) end
-    local col_h = column and (column.layout_height or 0) + 16 or 0
+    local col_h = column and (column.layout_height or 0) + 20 or 0
     if ends_rev and (not prefix or not suffix) then ends_rev:get() end
     local pre_h = prefix and ((prefix.layout_height or 0) + 12) or 12
     local suf_h = suffix and ((suffix.layout_height or 0) + 12) or 12

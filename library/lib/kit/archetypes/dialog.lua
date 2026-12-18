@@ -193,7 +193,7 @@ function M.bottom_sheet(spec)
   local function SH()
     local h = Hn()
     if spec.sheet_height then return math.min(h, spec.sheet_height) end
-    return math.max(1, math.min(h, (holder and holder.layout_height or math.floor(h * 0.6)) + handle_h()))
+    return math.max(1, math.min(h, holder and holder.layout_height or math.floor(h * 0.6)))
   end
   local p = morf.signal("kit.bottom_sheet." .. tostring(spec), spec.open and 1 or 0)
   local running
@@ -228,16 +228,16 @@ function M.bottom_sheet(spec)
   local fg = tokens.color("window_fg")
   local border = tokens.color("border")
   local shade_tok = tokens.color("shade")
-  -- Drag handle band above the sheet content.
-  local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 28, z = 1,
+  -- Drag handle overlaid at the top center of the sheet.
+  local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 22, z = 1,
     visible = function() return get(spec.show_drag_handle) ~= false end,
-    ui.Rect { width = 54, height = 6, radius = handle_radius, anchors = { horizontal_center = true }, y = 11,
+    ui.Rect { width = 54, height = 5, radius = handle_radius, anchors = { horizontal_center = true }, y = 9,
       color = function() return fg():alpha(style.high_contrast() and 0.8 or 0.25) end } }
-  holder = ui.Item { width = sheet_w, y = handle_h, height = function()
+  holder = ui.Item { width = sheet_w, y = 0, height = function()
     held:get()
     local s = spec.sheet
     if s and (s.layout_height or 0) > 0 then return s.layout_height end
-    return math.max(1, (spec.sheet_height or math.floor(Hn() * 0.6)) - handle_h())
+    return math.max(1, spec.sheet_height or math.floor(Hn() * 0.6))
   end, spec.sheet }
   local sheet = ui.Rect { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
     x = function() return math.floor((Wn() - sheet_w()) * (tonumber(get(spec.align)) or 0.5)) end,

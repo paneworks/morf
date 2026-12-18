@@ -376,8 +376,8 @@ return function(spec)
         local top = function() return first_shown(s_index) and 0 or 12 end
         local tail = section.suffix and ((section.suffix.width or 24) + 8) or 0
         local head = ui.Item { width = W, height = function() return top() + 29 end,
-          widgets.label { x = 12, y = top, width = W - 24 - tail, elide = "right", text = section.title, variant = "heading",
-            accessible_role = "heading", color = tokens.color("window_fg") } }
+          widgets.label { x = 18, y = top, width = W - 30 - tail, elide = "right", text = section.title,
+            variant = "caption_heading dim", accessible_role = "heading" } }
         if section.suffix then
           section.suffix.anchors = { right = true, right_margin = 12 }
           section.suffix.y = function() return top() - 4 end
@@ -397,14 +397,14 @@ return function(spec)
   end
   end
   build()
-  ui.reparent(ui.Item { width = 1, height = 2 }, column)
+  ui.reparent(ui.Item { width = 1, height = 10 }, column)
   slots.placeholder = ui.Item { id = sid("placeholder"), width = W,
     height = function() return math.max(120, Hn() - TOP - 8) end,
     visible = function() held_rev:get() return st.count == 0 and held.placeholder ~= nil end, held.placeholder }
   ui.reparent(slots.placeholder, column)
   if held.placeholder then held.placeholder.anchors = { center_in = true } end
   local scroller, flick = widgets.scrolled_window { id = sid("scroll"), y = TOP, width = W, height = function() return Hn() - TOP end, clip = true,
-    scroll_policy_x = "never", column }
+    variant = "undershoot_top undershoot_bottom", scroll_policy_x = "never", column }
   local expanded_view = ui.Item { width = W, height = H, clip = true,
     opacity = function() return st.collapsed and 0 or 1 end,
     visible = function() return not st.collapsed end,

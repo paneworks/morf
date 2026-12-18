@@ -43,11 +43,13 @@ function M.kit(kit, options)
       problems[#problems + 1] = ("display %s: kit.skins.%s is missing"):format(entry.name, entry.name)
     end
   end
-  local composites = require("lib.kit.composites")
-  for _, group in ipairs { "composites", "shell" } do
-    for _, entry in ipairs(contract[group]) do
-      if not composites.has(entry.name) and contract.due(entry, stage) then
-        problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(group, entry.name, entry.name)
+  if not options or options.composites ~= false then
+    local composites = require("lib.kit.composites")
+    for _, group in ipairs { "composites", "shell" } do
+      for _, entry in ipairs(contract[group]) do
+        if not composites.has(entry.name) and contract.due(entry, stage) then
+          problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(group, entry.name, entry.name)
+        end
       end
     end
   end
@@ -236,7 +238,7 @@ function M.skin(id)
   end
   local made
   for _, variant in ipairs { "light", "dark", "high_contrast" } do
-    local kit, refused = packages.try(id, { use = false, variant = variant })
+    local kit, refused = packages.try(id, { use = false, variant = variant, check_composites = true })
     if not kit then
       problems[#problems + 1] = variant .. ": refused: " .. tostring(refused)
     else

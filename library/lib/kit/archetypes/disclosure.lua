@@ -17,6 +17,7 @@
 -- skin's to draw.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local props_lib = require("lib.kit.props")
 
 local M = {}
 
@@ -33,21 +34,63 @@ function M.make(widget, spec)
   local props = { width = spec.width, clip = true, focus_policy = spec.focus_policy or (revealer and "none" or "tab") }
   for _, k in ipairs { "id", "x", "y", "anchors", "visible", "z" } do props[k] = spec[k] end
   props.height = math.max(1e-3, header_h)
-  props.behavior = spec.animated == false and nil or { height = { duration = 240, easing = "out_cubic" } }
   local root, ctl
   root, t, ctl = control.make("Disclosure", widget, full, { children = { holder }, props = props })
-  -- (Never quite 0 tall: a node asked for no height takes its content's.)
-  -- Closing, it shrinks with the control, so the content is cut away
-  -- from below as the control closes rather than gone at once.
   holder.height = function()
     if t.expanded then return content.layout_height or 0 end
     return math.max(1e-3, math.min(content.layout_height or 0, (root.layout_height or 0) - header_h))
   end
-  -- Shut, it is not drawn at all: a clip a hair tall still shows a row.
   holder.visible = function() return t.expanded or (root.layout_height or 0) - header_h > 0.5 end
-  -- (Bound once `t` is there: a binding that ran before it read nothing to
-  -- follow.)
-  root.height = function() return math.max(1e-3, header_h + (t.expanded and (content.layout_height or 0) or 0)) end
+  local last_expanded = t.expanded
+  local pending_open, anim, anim_target = false, nil, nil
+  local function stop_anim()
+    if anim then local a = anim anim, anim_target = nil, nil pcall(function() a:stop() end) end
+  end
+  local function animate_to(from, to)
+    stop_anim()
+    if math.abs(to - from) <= 0.5 then root.height = to return end
+    anim_target = to
+    local ok, handle = pcall(morf.animation.play, {
+      { node = root, property = "height", from = from, to = to, duration = 240, easing = "out_cubic" },
+      on_finished = function(reason)
+        if reason == "completed" and anim == handle then
+          anim, anim_target = nil, nil
+          root.height = to
+        end
+      end,
+    })
+    if ok then anim = handle else anim_target = nil root.height = to end
+  end
+  morf.effect("kit.disclosure.height." .. ctl.id, function()
+    local open = t.expanded
+    local ch = content.layout_height or 0
+    local h = math.max(1e-3, header_h + (open and ch or 0))
+    if spec.animated == false then
+      last_expanded, pending_open = open, false
+      stop_anim()
+      root.height = h
+      return
+    end
+    local cur = props_lib.untracked(function() return root.layout_height end) or math.max(1e-3, header_h)
+    if open ~= last_expanded then
+      last_expanded, pending_open = open, false
+      if open and ch <= 0.5 then
+        stop_anim()
+        pending_open = true
+      else
+        animate_to(cur, h)
+      end
+    elseif pending_open then
+      if ch > 0.5 then
+        pending_open = false
+        animate_to(cur, h)
+      end
+    elseif not anim then
+      root.height = h
+    elseif anim_target and math.abs(h - anim_target) > 0.5 then
+      animate_to(cur, h)
+    end
+  end, { owner = root })
   return root, t, ctl
 end
 

@@ -1,6 +1,6 @@
 -- AdwSpinRow: a row with a spin button at its end; `value` (a number or a
 -- binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
--- `numeric`, `snap_to_ticks` (true unless false), `update_policy`
+-- `numeric`, `snap_to_ticks` (false unless true), `update_policy`
 -- (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
 -- `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
 -- `output(v)` (`on_output`, or `format`) writing the value and `input(text)`
@@ -30,7 +30,7 @@ return function(spec)
   local bounds = { from = spec.from or 0, to = spec.to or 100, step = spec.step or 1,
     page_step = spec.page_step or 10, digits = spec.digits or 0, climb_rate = spec.climb_rate or 0,
     numeric = spec.numeric == true, wrap = wraps == true, update_policy = spec.update_policy or "always",
-    snap_to_ticks = spec.snap_to_ticks ~= false }
+    snap_to_ticks = spec.snap_to_ticks == true }
   local digits_sig = morf.signal(rows.key(spec, "digits"), bounds.digits)
   local function current()
     if type(spec.value) == "function" then return tonumber(spec.value()) or 0 end
