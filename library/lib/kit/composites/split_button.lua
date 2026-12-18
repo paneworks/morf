@@ -82,6 +82,7 @@ return function(spec)
     toggle = menu.toggle, keys = menu.keys }
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end
   function handle.direction() return t.direction end
+  handle.get_direction = handle.direction
   function handle.set_direction(d) model.configure("direction", d) end
   handle.popup, handle.popdown = menu.open, function() menu.close("closed") end
   --- GtkButton's `activate`: the main half pressed and let go, as a click.

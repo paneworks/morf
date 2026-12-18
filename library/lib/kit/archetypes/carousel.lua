@@ -201,6 +201,7 @@ function M.make(spec)
   function handle.previous() car.send("previous") end
   function handle.current() return t.current end
   function handle.position() return t.position end
+  handle.get_n_pages, handle.get_position = handle.n_pages, handle.position
 
   for _, page in ipairs(spec.pages or {}) do
     slots[#slots + 1] = make_slot(page, false)

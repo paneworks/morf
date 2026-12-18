@@ -130,6 +130,7 @@ function M.breakpoints(owner, spec)
   local handle = { t = h.t }
   function handle.current() local _ = h.t.current return applied end
   handle.current_breakpoint = handle.current
+  handle.get_current_breakpoint = handle.current
   -- Breakpoints added or taken away after: matched again at once.
   local function again()
     unapply()

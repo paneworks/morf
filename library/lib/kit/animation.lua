@@ -229,8 +229,10 @@ local function make(kind, spec)
   function a.value() return st.value end
   function a.elapsed() return elapsed end
   function a.estimated_duration() return total == math.huge and M.duration_infinite or total end
+  a.get_estimated_duration = a.estimated_duration
   if springy then
     function a.velocity() return select(2, native.spring_value(springy, math.min(elapsed, total))) end
+    a.get_velocity = a.velocity
     --- adw_spring_animation_calculate_value and _velocity: where the spring is, and how fast, at `ms`.
     function a.calculate_value(ms) return (native.spring_value(springy, ms)) end
     function a.calculate_velocity(ms) return select(2, native.spring_value(springy, ms)) end

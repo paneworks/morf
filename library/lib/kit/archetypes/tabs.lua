@@ -339,6 +339,9 @@ function M.tab_view(spec)
     transferring:set(false)
   end
   function view.is_transferring_page() return transferring:get() end
+  for _, k in ipairs { "is_transferring_page", "n_pages", "n_pinned_pages", "page_position", "pages", "selected_page" } do
+    view["get_" .. k] = function(...) return view[k](...) end
+  end
   view.default_icon = spec.default_icon
   view.menu_model = spec.menu_model
   function view.get_default_icon() return view.default_icon end

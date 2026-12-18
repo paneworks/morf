@@ -273,6 +273,8 @@ return function(spec)
   local handle = { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing,
     setup_extra_drop_target = setup_extra_drop_target, extra_drag_preferred_action = function() return preferred end,
     get_view = function() return view end }
+  handle.get_extra_drag_preferred_action = handle.extra_drag_preferred_action
+  handle.get_is_overflowing, handle.get_tabs_revealed = overflowing, revealed
   -- AdwTabBar's properties, read and set again.
   for _, k in ipairs { "autohide", "expand_tabs", "extra_drag_preload" } do
     handle["get_" .. k] = function()

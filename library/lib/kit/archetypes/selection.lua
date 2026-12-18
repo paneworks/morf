@@ -200,6 +200,7 @@ local function toggle_names(full)
   end
   for _, toggle in ipairs(list()) do attach(toggle) end
   function api.n_toggles() return #list() end
+  api.get_n_toggles = api.n_toggles
   function api.get_toggle(i) return list()[i] end
   function api.get_toggle_by_name(name) for i in ipairs(list()) do if name_at(i) == name then return list()[i] end end end
   function api.get_toggles() return list() end

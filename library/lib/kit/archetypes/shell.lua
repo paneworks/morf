@@ -408,6 +408,9 @@ function M.make(widget, spec)
     function handle.remove(bar) ui.reparent(bar, shelf) end
   end
   function handle.bottom_bar_height() return bottom_bars_h() end
+  handle.get_top_bar_height, handle.get_bottom_bar_height = handle.top_bar_height, handle.bottom_bar_height
+  function handle.get_show_content() return t.show_content == true end
+  function handle.get_show_sidebar() return t.sidebar_open == true end
   -- Adw's settings by name, read back and set again: what the model holds
   -- told to it, the rest kept here.
   local kept = {}

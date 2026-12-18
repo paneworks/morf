@@ -236,6 +236,7 @@ return function(spec)
   function handle.set_open(on) if on then handle.open() else handle.close() end end
   --- Whether a search is under way: the entry holds words or the focus.
   function handle.search_active() return query:get() ~= "" or focused:get() end
+  handle.get_search_active = handle.search_active
   function handle.setup_extra_drop_target(keys) extra_keys = keys refill() end
   function handle.get_view() return view end
   function handle.get_extra_drag_preferred_action() return preferred end

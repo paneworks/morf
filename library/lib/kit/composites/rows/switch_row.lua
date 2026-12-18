@@ -12,5 +12,6 @@ return function(spec)
   local node, frame = rows.frame(spec, { suffix = switch, on_clicked = function() set(not value()) end })
   frame.active, frame.set = value, set
   frame.set_active = set
+  frame.get_active = value
   return node, frame
 end

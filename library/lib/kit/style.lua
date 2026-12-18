@@ -118,6 +118,10 @@ function M.document_font_name() return font_pref("document_font", "Adwaita Sans 
 
 --- The desktop's monospace font, a Pango name with its size.
 function M.monospace_font_name() return font_pref("monospace_font", "Adwaita Mono 11") end
+for _, k in ipairs { "accent_color", "accent_color_rgba", "color_scheme", "dark", "display", "document_font_name",
+  "high_contrast", "monospace_font_name", "system_supports_accent_colors", "system_supports_color_schemes" } do
+  M["get_" .. k] = M["get_" .. k] or function(...) return M[k](...) end
+end
 
 local WEIGHTS = { thin = 100, ultralight = 200, light = 300, book = 380, regular = 400, medium = 500,
   semibold = 600, bold = 700, ultrabold = 800, heavy = 900 }

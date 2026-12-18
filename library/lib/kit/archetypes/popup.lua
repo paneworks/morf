@@ -598,6 +598,7 @@ function M.make(widget, spec)
     return b
   end
   function handle.current_breakpoint() return breakpoints() and points.current() or nil end
+  handle.get_current_breakpoint = handle.current_breakpoint
   function handle.force_close() close("forced") end
   function handle.set_can_close(on) spec.can_close = on if ctl then ctl.configure("can_close", on) end end
   function handle.presented() return t and t.presented or "floating" end

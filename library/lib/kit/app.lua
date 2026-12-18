@@ -195,6 +195,7 @@ function M.dialogs(win)
   return out
 end
 function M.visible_dialog(win) local list = M.dialogs(win) return list[#list] end
+M.get_current_breakpoint, M.get_dialogs, M.get_visible_dialog = M.current_breakpoint, M.dialogs, M.visible_dialog
 
 --- AdwApplication's style manager (lib.kit.style).
 function M.style_manager() return require("lib.kit.style") end

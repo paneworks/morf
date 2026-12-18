@@ -164,10 +164,7 @@ local HOST = [==[
   local has
   has = function(obj, m)
     if type(obj) == "table" then
-      if type(obj[m]) == "function" then return true end
-      local bare = m:match("^get_(.+)$") or m:match("^is_(.+)$")
-      if bare and type(obj[bare]) == "function" then return true end
-      return false
+      return type(obj[m]) == "function"
     end
     if type(obj) == "userdata" then
       local kept = w.handle(obj)

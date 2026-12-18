@@ -105,6 +105,7 @@ function M.stack_pages(stack)
     return first, last
   end
   model.selected_page = function() for _, p in ipairs(list()) do if p.name == stack.t.current then return p end end end
+  model.get_selected_page = model.selected_page
   return model
 end
 
@@ -423,6 +424,10 @@ function M.make(widget, spec)
   function handle.visible_child() return built[t.current] end
   handle.visible_child_name = handle.visible_page_tag
   function handle.transition_running() return running:get() end
+  for _, k in ipairs { "navigation_stack", "previous_page", "visible_page", "visible_page_tag", "pages",
+    "transition_running", "visible_child", "visible_child_name" } do
+    handle["get_" .. k] = handle[k]
+  end
   -- Adw's settings, read and set again: each read where it is used.
   for _, k in ipairs { "animate_transitions", "enable_transitions", "pop_on_escape", "hhomogeneous", "vhomogeneous",
     "transition_duration" } do

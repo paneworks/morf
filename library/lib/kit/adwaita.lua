@@ -219,6 +219,9 @@ end
 function M.major_version() return (version()) end
 function M.minor_version() return (select(2, version())) end
 function M.micro_version() return (select(3, version())) end
+--- ADW_MAJOR_VERSION, ADW_MINOR_VERSION, ADW_MICRO_VERSION and ADW_VERSION_S.
+M.MAJOR_VERSION, M.MINOR_VERSION, M.MICRO_VERSION = version()
+M.VERSION_S = M.reference.version
 
 --- The row of an Adw class (`AdwNavigationView`) or of a morf name.
 function M.find(key)

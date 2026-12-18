@@ -202,6 +202,23 @@ M.tab_view_shortcuts = require("lib.kit.archetypes.tabs").shortcuts
 --- AdwToast, for a toast overlay's `add_toast`; AdwToastPriority's and
 --- AdwBannerButtonStyle's values.
 function M.toast(spec) return require("lib.kit.composites.toast_overlay").toast(spec) end
+--- The constructors Adw names apart: adw_toast_new_format,
+--- adw_shortcuts_item_new_from_action, adw_spin_row_new_with_range and
+--- adw_navigation_page_new_with_tag.
+function M.toast_new_format(fmt, ...) return M.toast { title = fmt:format(...) } end
+function M.shortcuts_item_new_from_action(title, action_name, spec)
+  local s = { title = title, action_name = action_name }
+  for k, v in pairs(spec or {}) do s[k] = v end
+  return require("lib.kit.composites").shortcuts_item(s)
+end
+function M.spin_row_new_with_range(min, max, step, spec)
+  local s = { from = min, to = max, step = step }
+  for k, v in pairs(spec or {}) do s[k] = v end
+  return require("lib.kit.composites").spin_row(s)
+end
+function M.navigation_page_new_with_tag(child, title, tag)
+  return require("lib.kit.archetypes.navigation").page { child = child, title = title, tag = tag }
+end
 M.toast_priorities = { "normal", "high" }
 --- AdwToolbarStyle: a toolbar view's `top_bar_style` and `bottom_bar_style`.
 M.toolbar_styles = { "flat", "raised", "raised_border" }
