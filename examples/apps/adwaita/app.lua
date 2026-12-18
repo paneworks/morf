@@ -157,7 +157,31 @@ app.application {
     layout_node, layout = widgets.overlay_split_view { id = "gallery-layout", width = W, height = H,
       sidebar = sidebar, sidebar_width = SIDEBAR, content = content,
       breakpoints = { 640, 960 }, title = "Adwaita Gallery", sidebar_name = "Pages", content_name = "Page" }
-    pages.overlay(layout_node)
+    local palette
+    local function open_palette()
+      if not palette then
+        local cmds = {}
+        for _, p in ipairs(pages.PAGES) do
+          cmds[#cmds + 1] = { title = "Go to " .. p.title, icon = p.icon,
+            on_run = function() state.page = p.key if nav then nav.go(p.key) end end }
+        end
+        for _, id in ipairs(SHOWN) do
+          if installed[id] then
+            cmds[#cmds + 1] = { title = "Switch Skin: " .. installed[id].name, icon = "palette",
+              on_run = function() appearance.override { skin = id } end }
+          end
+        end
+        cmds[#cmds + 1] = { title = "Theme: Light Mode", icon = "light_mode",
+          on_run = function() style.set_color_scheme("force_light") end }
+        cmds[#cmds + 1] = { title = "Theme: Dark Mode", icon = "dark_mode",
+          on_run = function() style.set_color_scheme("force_dark") end }
+        _, palette = composites.command_palette { id = "gallery-command-palette", root = layout_node,
+          placeholder = "Jump to page or switch skin…", commands = cmds }
+      end
+      palette.open()
+    end
+    layout_node.shortcuts = { scope = "surface", ["ctrl+k"] = function() open_palette() return true end }
+    pages.overlay(layout_node, open_palette)
     morf.effect("gallery.area", function()
       area.width = W() - (layout.t.collapsed and 0 or SIDEBAR)
       area.height = H() - HEADER
@@ -174,6 +198,7 @@ app.application {
     end
     morf.ipc["gallery-pages"] = function() return table.concat(ORDER, " ") end
     morf.ipc["gallery-skin"] = function() return appearance.get("skin") end
+    morf.ipc["gallery-palette"] = function() open_palette() return true end
     return layout_node
   end,
 }

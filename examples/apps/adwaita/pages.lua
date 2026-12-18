@@ -15,10 +15,10 @@ local M = {}
 
 local function val(v) if type(v) == "function" then return v() end return v end
 
-local window_root, active_toasts
+local window_root, active_toasts, palette_opener
 local current_page = morf.signal("gallery.current_page", "welcome")
 --- Hands the pages the node their dialogs and toasts cover.
-function M.overlay(root) window_root = root end
+function M.overlay(root, open_palette) window_root = root palette_opener = open_palette end
 --- Dismisses page-scoped toasts when switching away from the toasts page.
 function M.on_page(key)
   current_page:set(key)
@@ -987,8 +987,9 @@ local animations = function(width, height)
         end, timed, spring } } } }
 end
 
--- The sidebar's sections, as the demo has them; each page's `section`.
-M.SECTIONS = { "", "Navigation", "Controls", "Display", "Dialogs", "Layout", "Miscellaneous" }
+-- The sidebar's sections, as the demo has them, plus extended kit categories.
+M.SECTIONS = { "", "Navigation", "Controls", "Display", "Dialogs", "Layout", "Miscellaneous",
+  "Floating & Overlays", "Inputs & Data", "Canvases" }
 
 M.PAGES = {
   { key = "welcome", section = 1, title = "Welcome", icon = "waving_hand", build = welcome },
@@ -1014,5 +1015,13 @@ M.PAGES = {
   { key = "styles", section = 7, title = "Style Classes", icon = "palette", build = styles },
   { key = "animations", section = 7, title = "Animations", icon = "animation", build = animations },
 }
+
+for _, p in ipairs(require("extra_pages").make {
+  page = page,
+  get_root = function() return window_root end,
+  open_palette = function() if palette_opener then palette_opener() end end,
+}) do
+  M.PAGES[#M.PAGES + 1] = p
+end
 
 return M
