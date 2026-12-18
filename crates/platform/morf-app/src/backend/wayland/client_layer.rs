@@ -461,6 +461,11 @@ impl LayerClient {
         self.frame_wait(self.floating_surface(id))
     }
 
+    /// [`Self::layer_frame_wait`] for a lock surface.
+    pub fn lock_frame_wait(&self, index: usize) -> Option<std::time::Duration> {
+        self.frame_wait(self.lock_surface(index))
+    }
+
     /// Commits pending state on one layer surface without attaching a buffer.
     pub fn commit_layer(&self, id: u64) {
         if let Some(surface) = self.layer_surface(id) {
@@ -470,9 +475,7 @@ impl LayerClient {
 
     /// Returns an owned raw-window target for one layer surface.
     pub fn layer_window_target(&self, id: u64) -> Option<WaylandWindowTarget> {
-        self.layer_surface(id).map(|surface| WaylandWindowTarget {
-            backend: self.connection.backend(),
-            surface: surface.clone(),
-        })
+        self.layer_surface(id)
+            .map(|surface| self.window_target_for(surface))
     }
 }

@@ -9,7 +9,7 @@ use crate::host::windows::Kind;
 use crate::paint::render_target::surface_backend;
 use crate::{
     host::layers::*, host::surfaces::*, input::keys::*, input::pointer::*, lock::*,
-    paint::pacing::*, paint::*,
+    paint::pacing::*,
 };
 
 pub fn handle_surface_event(
@@ -44,7 +44,14 @@ pub fn handle_surface_event(
         Err(event) => event,
     };
     match event {
-        Event::Configure { id, .. } | Event::Scale { id, .. } if id == PRIMARY_LAYER => {
+        Event::Configure { id, .. } if id == PRIMARY_LAYER => {
+            let (width, height) = client.physical_size();
+            crate::paint::cover::before_resize(state, client, name, (width, height));
+            state.painter.resize(width, height);
+            apply_primary_opaque(runtime, client);
+            repaint = true;
+        }
+        Event::Scale { id, .. } if id == PRIMARY_LAYER => {
             let (width, height) = client.physical_size();
             crate::paint::cover::before_resize(state, client, name, (width, height));
             state.painter.resize(width, height);
@@ -54,11 +61,6 @@ pub fn handle_surface_event(
                 .filter(|surface| surface.layer_config.is_none())
             {
                 if let Some(renderer) = &mut surface.renderer {
-                    // Still the layer's scale here, as a fallback: a compositor
-                    // with no fractional-scale protocol never sends `AuxScale`,
-                    // and these surfaces would otherwise never be resized at
-                    // all. Where it does, `AuxScale` arrives too and corrects
-                    // this with the surface's own.
                     let role = if surface.popup_config.is_some() {
                         WindowId::Popup(surface.id)
                     } else {
@@ -67,22 +69,24 @@ pub fn handle_surface_event(
                     let (width, height) = client.buffer_size(role).unwrap_or_else(|| {
                         physical_size((surface.width, surface.height), client.primary_scale_120())
                     });
-                    renderer.resize(width, height);
+                    if renderer.backend_mut().target_size() != (width, height) {
+                        renderer.resize(width, height);
+                        surface.needs_paint = true;
+                    }
                 }
             }
-            // The opaque region is a size, so it follows the new one.
             apply_primary_opaque(runtime, client);
             repaint = true;
         }
         Event::Configure { id, width, height } => {
-            layer_surface_configure(runtime, client, state, id, width, height)?;
+            repaint |= layer_surface_configure(runtime, client, state, id, width, height)?;
         }
-        Event::Scale { id, .. } => layer_surface_scale(runtime, client, state, id)?,
-        Event::Frame { id, time_ms } if id == PRIMARY_LAYER => {
-            repaint |= primary_frame(runtime, client, state, time_ms)?;
-            repaint |= std::mem::take(&mut state.primary_deferred);
+        Event::Scale { id, .. } => {
+            repaint |= layer_surface_scale(client, state, id)?;
         }
-        Event::Frame { id, .. } => layer_surface_frame(runtime, client, state, id)?,
+        Event::Frame { id, time_ms } => {
+            repaint |= tick_surface_frame(runtime, client, state, WindowId::Layer(id), time_ms)?;
+        }
         Event::Closed { id } if id == PRIMARY_LAYER => {
             return Err(crate::process::supervisor::SURFACE_CLOSED.to_owned());
         }
@@ -157,8 +161,6 @@ pub fn handle_surface_event(
                 let initial = surface.renderer.is_none() && surface.layout.is_none();
                 surface.width = width.max(1);
                 surface.height = height.max(1);
-                // Before the paint, so the bindings that read `win.width` and
-                // `win.height` lay the root out at the size it is drawn at.
                 runtime.set_window_surface_size(surface.id, surface.width, surface.height);
                 let (physical_width, physical_height) =
                     client.buffer_size(WindowId::Popup(id)).unwrap_or_else(|| {
@@ -168,17 +170,22 @@ pub fn handle_surface_event(
                         )
                     });
                 if let Some(renderer) = &mut surface.renderer {
-                    renderer.resize(physical_width, physical_height);
-                } else if state.painter.gpu().is_some() {
+                    if renderer.backend_mut().target_size() != (physical_width, physical_height) {
+                        renderer.resize(physical_width, physical_height);
+                    }
+                } else if state.painter.is_gpu() {
                     let target = client
                         .render_target(WindowId::Popup(id))
                         .ok_or_else(|| "configured popup disappeared".to_owned())?;
                     let backend = surface_backend(target, physical_width, physical_height)
                         .map_err(|error| error.to_string())?;
-                    surface.renderer = Some(RenderEngine::new(backend));
+                    let mut renderer = RenderEngine::new(backend);
+                    crate::host::run::register_shaders(runtime, &mut renderer)?;
+                    surface.renderer = Some(renderer);
                 }
                 if initial || surface.updates_enabled {
-                    paint_popup_surface(runtime, client, surface, state.painter.layout_only())?;
+                    surface.needs_paint = true;
+                    repaint = true;
                 }
             }
         }
@@ -186,31 +193,26 @@ pub fn handle_surface_event(
             repaint |= runtime.dispatch_shortcuts_inhibited(active);
         }
         Event::AuxScale { role, scale_120 } => {
-            // A popup on a 2x screen opened from a bar on a 1x one used to be
-            // rendered at the bar's scale and stretched. It has its own now.
             let surface = match role {
                 WindowId::Popup(id) => state.windows.get_mut(Kind::Popup, id),
                 WindowId::Toplevel(id) => state.windows.get_mut(Kind::Toplevel, id),
                 WindowId::Layer(_) | WindowId::Lock(_) => None,
             };
-            if let Some(surface) = surface
-                && let Some(renderer) = &mut surface.renderer
-            {
-                let (width, height) = client
-                    .buffer_size(role)
-                    .unwrap_or_else(|| physical_size((surface.width, surface.height), scale_120));
-                renderer.resize(width, height);
+            if let Some(surface) = surface {
+                if let Some(renderer) = &mut surface.renderer {
+                    let (width, height) = client.buffer_size(role).unwrap_or_else(|| {
+                        physical_size((surface.width, surface.height), scale_120)
+                    });
+                    if renderer.backend_mut().target_size() != (width, height) {
+                        renderer.resize(width, height);
+                    }
+                }
+                surface.needs_paint = true;
                 repaint = true;
             }
         }
-        Event::PopupFrame { id, .. } => {
-            if let Some(surface) = state
-                .windows
-                .get_mut(Kind::Popup, id)
-                .filter(|surface| surface.updates_enabled)
-            {
-                paint_popup_surface(runtime, client, surface, state.painter.layout_only())?;
-            }
+        Event::PopupFrame { id, time_ms } => {
+            repaint |= tick_surface_frame(runtime, client, state, WindowId::Popup(id), time_ms)?;
         }
         Event::PopupDone { id } => {
             if let Some(surface) = state.windows.remove(Kind::Popup, id) {
@@ -223,8 +225,6 @@ pub fn handle_surface_event(
                 let initial = surface.renderer.is_none() && surface.layout.is_none();
                 surface.width = width.max(1);
                 surface.height = height.max(1);
-                // Before the paint, so the bindings that read `win.width` and
-                // `win.height` lay the root out at the size it is drawn at.
                 runtime.set_window_surface_size(surface.id, surface.width, surface.height);
                 let (physical_width, physical_height) = client
                     .buffer_size(WindowId::Toplevel(id))
@@ -235,28 +235,27 @@ pub fn handle_surface_event(
                         )
                     });
                 if let Some(renderer) = &mut surface.renderer {
-                    renderer.resize(physical_width, physical_height);
-                } else if state.painter.gpu().is_some() {
+                    if renderer.backend_mut().target_size() != (physical_width, physical_height) {
+                        renderer.resize(physical_width, physical_height);
+                    }
+                } else if state.painter.is_gpu() {
                     let target = client
                         .render_target(WindowId::Toplevel(id))
                         .ok_or_else(|| "configured floating surface disappeared".to_owned())?;
                     let backend = surface_backend(target, physical_width, physical_height)
                         .map_err(|error| error.to_string())?;
-                    surface.renderer = Some(RenderEngine::new(backend));
+                    let mut renderer = RenderEngine::new(backend);
+                    crate::host::run::register_shaders(runtime, &mut renderer)?;
+                    surface.renderer = Some(renderer);
                 }
                 if initial || surface.updates_enabled {
-                    paint_floating_surface(runtime, client, surface, state.painter.layout_only())?;
+                    surface.needs_paint = true;
+                    repaint = true;
                 }
             }
         }
-        Event::ToplevelFrame { id, .. } => {
-            if let Some(surface) = state
-                .windows
-                .get_mut(Kind::Toplevel, id)
-                .filter(|surface| surface.updates_enabled)
-            {
-                paint_floating_surface(runtime, client, surface, state.painter.layout_only())?;
-            }
+        Event::ToplevelFrame { id, time_ms } => {
+            repaint |= tick_surface_frame(runtime, client, state, WindowId::Toplevel(id), time_ms)?;
         }
         Event::ToplevelClose { id } => {
             // A request, not a close: the window stays until the

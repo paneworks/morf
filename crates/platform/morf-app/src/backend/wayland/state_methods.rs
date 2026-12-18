@@ -1,3 +1,4 @@
+use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shm::slot::SlotPool;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::{wl_output, wl_shm};
@@ -124,16 +125,20 @@ impl LayerState {
                 let Some(manager) = &self.idle_inhibit_manager else {
                     return;
                 };
-                // Against the shell's own surface, because the protocol scopes
-                // inhibition to a surface. Looked up rather than taken through
-                // `layer()`, which panics when there is none: a configuration
-                // may ask for this before its surface exists, and refusing to
-                // inhibit is the right answer there rather than dying.
-                let Some(layer) = self.layers.get(&crate::backend::wayland::PRIMARY_LAYER) else {
+                let surface = self
+                    .layers
+                    .get(&crate::backend::wayland::PRIMARY_LAYER)
+                    .map(|layer| layer.surface.wl_surface())
+                    .or_else(|| {
+                        self.floatings
+                            .values()
+                            .next()
+                            .map(WaylandSurface::wl_surface)
+                    });
+                let Some(surface) = surface else {
                     return;
                 };
-                self.idle_inhibitor =
-                    Some(manager.create_inhibitor(layer.surface.wl_surface(), qh, ()));
+                self.idle_inhibitor = Some(manager.create_inhibitor(surface, qh, ()));
             }
         }
     }
@@ -160,9 +165,9 @@ impl LayerState {
         {
             return;
         }
-        let scale = self
-            .outputs
-            .info(&output)
+        let info = self.outputs.info(&output);
+        let output_id = info.as_ref().map(|info| info.id);
+        let scale = info
             .map(|info| info.scale_factor.max(1) as u32)
             .unwrap_or(1);
         let surface = self.compositor.create_surface(qh);
@@ -175,6 +180,7 @@ impl LayerState {
         self.lock_surfaces.push(LockSurface {
             surface,
             output,
+            output_id,
             size: (1, 1),
             scale,
             primer: None,

@@ -252,11 +252,27 @@ impl Backend for HeadlessBackend {
         self.frames.borrow_mut().insert(id.into());
     }
 
-    /// Outstanding, when paced, from the frame's asking to the clock's next
-    /// move: no time passes on this clock in between.
-    fn layer_frame_wait(&self, id: u64) -> Option<Duration> {
-        let asked = self.paced && self.frames.borrow().contains(&WindowId::Layer(id).into());
+    fn frame_wait(&self, id: WindowId) -> Option<Duration> {
+        let asked = self.paced && self.frames.borrow().contains(&id.into());
         asked.then_some(Duration::ZERO)
+    }
+
+    fn layer_frame_wait(&self, id: u64) -> Option<Duration> {
+        self.frame_wait(WindowId::Layer(id))
+    }
+
+    fn output_subpixel(&self, _id: WindowId) -> Option<(&'static str, &'static str)> {
+        self.outputs
+            .first()
+            .map(|output| (output.subpixel, output.transform))
+    }
+
+    fn update_toplevel(
+        &mut self,
+        id: u64,
+        _config: &crate::ToplevelConfig,
+    ) -> Result<bool, String> {
+        Ok(self.windows.contains_key(&WindowId::Toplevel(id).into()))
     }
 
     fn commit(&self, _id: WindowId) {}

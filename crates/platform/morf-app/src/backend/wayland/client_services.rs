@@ -78,23 +78,23 @@ impl LayerClient {
             tv_sec: timeout.as_secs().min(i64::MAX as u64) as i64,
             tv_nsec: timeout.subsec_nanos() as i64,
         });
-        let mut fds = Vec::with_capacity(2);
-        fds.push(PollFd::new(&self.queue, PollFlags::IN));
-        if let Some(wake) = wake {
-            fds.push(PollFd::from_borrowed_fd(wake, PollFlags::IN));
-        }
-        let ready = loop {
-            match poll(&mut fds, timeout.as_ref()) {
-                // A signal landing mid-sleep is not a reason to wake the
-                // shell; with no deadline it would otherwise look like one.
-                Err(rustix::io::Errno::INTR) if timeout.is_none() => continue,
-                Err(rustix::io::Errno::INTR) => break 0,
-                Err(error) => return Err(WaylandError(format!("Wayland poll failed: {error}"))),
-                Ok(ready) => break ready,
-            }
+        let (ready, queue_ready, alarm) = if let Some(wake) = wake {
+            let mut fds = [
+                PollFd::new(&self.queue, PollFlags::IN),
+                PollFd::from_borrowed_fd(wake, PollFlags::IN),
+            ];
+            let ready = poll_fds(&mut fds, timeout.as_ref())?;
+            (
+                ready,
+                !fds[0].revents().is_empty(),
+                !fds[1].revents().is_empty(),
+            )
+        } else {
+            let mut fds = [PollFd::new(&self.queue, PollFlags::IN)];
+            let ready = poll_fds(&mut fds, timeout.as_ref())?;
+            (ready, !fds[0].revents().is_empty(), false)
         };
-        let alarm = fds.get(1).is_some_and(|fd| !fd.revents().is_empty());
-        if ready == 0 || fds[0].revents().is_empty() {
+        if ready == 0 || !queue_ready {
             drop(guard);
             if self.fire_key_repeats() {
                 return Ok(Woke::Queued);
@@ -208,5 +208,16 @@ impl LayerClient {
     /// Returns whether the compositor exposes a clipboard data device.
     pub fn supports_clipboard(&self) -> bool {
         self.state.data_device_manager.is_some() && !self.state.data_devices.is_empty()
+    }
+}
+
+fn poll_fds(fds: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Result<usize, WaylandError> {
+    loop {
+        match poll(fds, timeout) {
+            Err(rustix::io::Errno::INTR) if timeout.is_none() => continue,
+            Err(rustix::io::Errno::INTR) => return Ok(0),
+            Err(error) => return Err(WaylandError(format!("Wayland poll failed: {error}"))),
+            Ok(ready) => return Ok(ready),
+        }
     }
 }

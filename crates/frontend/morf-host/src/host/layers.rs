@@ -9,9 +9,9 @@ use morf_lua::{LayerSurfaceConfig, Runtime, WindowSurfaceConfig, WindowSurfaceKi
 use morf_paint::RenderEngine;
 use std::collections::HashSet;
 
+use crate::host::surfaces::*;
 use crate::host::windows::{Kind, Windows};
 use crate::paint::render_target::surface_backend;
-use crate::{host::surfaces::*, paint::*};
 use morf_app::WindowId;
 use morf_app::WindowKind;
 
@@ -216,6 +216,10 @@ pub fn sync_layer_surfaces(
                     floating_config: None,
                     layer_config: Some(config.clone()),
                     needs_paint: true,
+                    last_frame: None,
+                    pacer: crate::paint::pacing::FramePacer::new(),
+                    forced_paint: None,
+                    skipped: false,
                     owns_root: false,
                     built_for: None,
                 },
@@ -262,12 +266,12 @@ pub fn layer_surface_configure(
     layer: u64,
     width: u32,
     height: u32,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let Some(id) = window_surface_id(layer) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(surface) = state.windows.get_mut(Kind::Layer, id) else {
-        return Ok(());
+        return Ok(false);
     };
     let initial = surface.renderer.is_none() && surface.layout.is_none();
     surface.width = width.max(1);
@@ -277,70 +281,52 @@ pub fn layer_surface_configure(
         .buffer_size(WindowId::Layer(layer))
         .unwrap_or_else(|| physical_size((surface.width, surface.height), scale));
     if let Some(renderer) = &mut surface.renderer {
-        renderer.resize(physical_width, physical_height);
-    } else if state.painter.gpu().is_some() {
+        if renderer.backend_mut().target_size() != (physical_width, physical_height) {
+            renderer.resize(physical_width, physical_height);
+        }
+    } else if state.painter.is_gpu() {
         let target = client
             .render_target(WindowId::Layer(layer))
             .ok_or_else(|| "configured layer surface disappeared".to_owned())?;
         let backend = surface_backend(target, physical_width, physical_height)
             .map_err(|error| error.to_string())?;
-        surface.renderer = Some(RenderEngine::new(backend));
+        let mut renderer = RenderEngine::new(backend);
+        crate::host::run::register_shaders(runtime, &mut renderer)?;
+        surface.renderer = Some(renderer);
     }
     if initial || surface.updates_enabled {
-        paint_layer_surface(runtime, client, surface, state.painter.layout_only())?;
+        surface.needs_paint = true;
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Resizes one configured layer surface after its preferred scale changed.
 pub fn layer_surface_scale(
-    runtime: &mut Runtime,
     client: &dyn Backend,
     state: &mut SurfaceEventState,
     layer: u64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let Some(id) = window_surface_id(layer) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(surface) = state.windows.get_mut(Kind::Layer, id) else {
-        return Ok(());
+        return Ok(false);
     };
     let scale = client.layer_scale_120(layer).unwrap_or(120);
     if let Some(renderer) = &mut surface.renderer {
         let (width, height) = client
             .buffer_size(WindowId::Layer(layer))
             .unwrap_or_else(|| physical_size((surface.width, surface.height), scale));
-        renderer.resize(width, height);
+        if renderer.backend_mut().target_size() != (width, height) {
+            renderer.resize(width, height);
+        }
     }
-    // And then draw into it. Resizing the swapchain without repainting leaves
-    // the surface showing whatever the old buffer held, at the new size, until
-    // something unrelated happens to mark it dirty — which on a static bar can
-    // be a very long time. Its two siblings, the primary-layer scale change and
-    // the configure for this same surface, both repaint here.
     if surface.updates_enabled {
-        paint_layer_surface(runtime, client, surface, state.painter.layout_only())?;
+        surface.needs_paint = true;
+        return Ok(true);
     }
-    Ok(())
-}
-
-/// Paints one configured layer surface when the compositor permits a frame.
-pub fn layer_surface_frame(
-    runtime: &mut Runtime,
-    client: &dyn Backend,
-    state: &mut SurfaceEventState,
-    layer: u64,
-) -> Result<(), String> {
-    let Some(id) = window_surface_id(layer) else {
-        return Ok(());
-    };
-    let Some(surface) = state
-        .windows
-        .get_mut(Kind::Layer, id)
-        .filter(|surface| surface.updates_enabled && surface.needs_paint)
-    else {
-        return Ok(());
-    };
-    paint_layer_surface(runtime, client, surface, state.painter.layout_only())
+    Ok(false)
 }
 
 /// Drops one configured layer surface the compositor closed.

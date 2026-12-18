@@ -14,7 +14,7 @@ use {crate::host::surfaces::SurfaceEventState, morf_lua::Runtime, morf_scene::No
 #[cfg(feature = "a11y")]
 mod live {
     use std::collections::HashMap;
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock};
     use std::time::{Duration, Instant};
 
     use morf_app::accesskit::{Accessibility, RequestKind};
@@ -24,25 +24,32 @@ mod live {
 
     use crate::host::surfaces::SurfaceEventState;
 
-    /// How stale a tree may get on layout alone (things moving with no
-    /// property written): bounds a screen reader reads are this fresh.
+    /// Minimum interval between layout-driven or motion-throttled tree rebuilds.
     const LAYOUT_STALE: Duration = Duration::from_millis(250);
+
+    fn no_a11y() -> bool {
+        static DISABLED: OnceLock<bool> = OnceLock::new();
+        *DISABLED.get_or_init(|| morf_value::env::debug("no_a11y"))
+    }
 
     struct Adapter {
         accessibility: Accessibility,
         built_revision: Option<u64>,
         built_at: Option<Instant>,
+        focus_dirty: bool,
     }
 
     #[derive(Default)]
     pub struct A11ySurfaces {
         adapters: HashMap<NodeHandle, Adapter>,
+        roots: Vec<NodeHandle>,
     }
 
     impl A11ySurfaces {
         pub fn window_focus(&mut self, root: NodeHandle, focused: bool) {
             if let Some(adapter) = self.adapters.get_mut(&root) {
                 adapter.accessibility.set_window_focused(focused);
+                adapter.focus_dirty = true;
             }
         }
 
@@ -53,21 +60,28 @@ mod live {
             name: &str,
             painted: bool,
         ) -> bool {
-            if morf_value::env::debug("no_a11y") {
+            if no_a11y() {
                 return false;
             }
-            let mut roots: Vec<NodeHandle> = vec![state.primary_root];
-            roots.extend(state.windows.values().map(|s| s.root));
-            self.adapters.retain(|root, _| roots.contains(root));
+            if self.adapters.is_empty() && !state.has_primary && state.windows.is_empty() {
+                return false;
+            }
+            self.roots.clear();
+            if state.has_primary {
+                self.roots.push(state.primary_root);
+            }
+            self.roots.extend(state.windows.values().map(|s| s.root));
+            self.adapters.retain(|root, _| self.roots.contains(root));
             let mut acted = false;
-            for root in &roots {
-                let adapter = self.adapters.entry(*root).or_insert_with(|| Adapter {
+            for &root in &self.roots {
+                let adapter = self.adapters.entry(root).or_insert_with(|| Adapter {
                     accessibility: Accessibility::new({
                         let waker = morf_io::waker();
                         Arc::new(move || waker.wake())
                     }),
                     built_revision: None,
                     built_at: None,
+                    focus_dirty: false,
                 });
                 for request in adapter.accessibility.take_requests() {
                     let (action, value) = match request.kind {
@@ -82,19 +96,31 @@ mod live {
                         RequestKind::SetText(t) => ("set_value", Some(IpcValue::String(t))),
                     };
                     let node = morf_scene::NodeHandle::from_bits(request.node);
-                    acted |= runtime.accessible_action(*root, node, action, value);
+                    acted |= runtime.accessible_action(root, node, action, value);
                 }
             }
-            for root in &roots {
-                let Some(adapter) = self.adapters.get_mut(root) else {
+            let moving = runtime.has_motion();
+            for &root in &self.roots {
+                let Some(adapter) = self.adapters.get_mut(&root) else {
                     continue;
                 };
                 if !adapter.accessibility.wants_tree() {
                     adapter.built_revision = None;
+                    adapter.focus_dirty = false;
                     continue;
                 }
                 let revision = runtime.scene_revision();
-                let fresh = adapter.accessibility.is_fresh() || adapter.built_revision.is_none();
+                let fresh = adapter.accessibility.is_fresh()
+                    || adapter.built_revision.is_none()
+                    || adapter.focus_dirty;
+                if moving
+                    && !fresh
+                    && adapter
+                        .built_at
+                        .is_some_and(|at| at.elapsed() < LAYOUT_STALE)
+                {
+                    continue;
+                }
                 let stale = painted
                     && adapter
                         .built_at
@@ -102,19 +128,19 @@ mod live {
                 if !fresh && !stale && adapter.built_revision == Some(revision) {
                     continue;
                 }
-                let layout = if *root == state.primary_root {
+                let layout = if state.has_primary && root == state.primary_root {
                     Some(&*state.layout)
                 } else {
                     state
                         .windows
                         .values()
-                        .find(|s| s.root == *root)
+                        .find(|s| s.root == root)
                         .and_then(|s| s.layout.as_deref())
                 };
                 let Some(layout) = layout else { continue };
                 let nodes = {
                     let scene = runtime.scene();
-                    scene.accessible_tree(*root, "window", name, &|node| {
+                    scene.accessible_tree(root, "window", name, &|node| {
                         layout
                             .surface_rect(&scene, node)
                             .map(|g| (g.x, g.y, g.width, g.height))
@@ -123,6 +149,7 @@ mod live {
                 adapter.accessibility.update(&nodes);
                 adapter.built_revision = Some(revision);
                 adapter.built_at = Some(Instant::now());
+                adapter.focus_dirty = false;
             }
             acted
         }

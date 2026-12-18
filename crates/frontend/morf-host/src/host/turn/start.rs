@@ -34,6 +34,8 @@ pub struct StartOptions {
     /// Say on stderr when a stage holds the output longer than a person
     /// notices (`MORF_PROFILE=slow`).
     pub report_slow: bool,
+    /// Whether this host owns a primary layer surface (false for `morf app`).
+    pub has_primary: bool,
 }
 
 /// What came before the shell's surface was first configured, for the
@@ -54,88 +56,134 @@ impl Host {
         options: StartOptions,
     ) -> Result<Self, String> {
         let name = options.name;
+        let has_primary = options.has_primary;
         let mut backend = dense(runtime, backend);
         let options_report = options.report_slow;
-        primary_surface_root(runtime)?;
         let layer_config = runtime.layer_surface_config();
-        // A clipboard or drop read finishing on its thread rings this loop,
-        // so it wakes for its answer rather than sleeping past it. Set
-        // before the first configure, since a read can start before it.
         backend.set_waker(crate::host::desktop::loop_wakeup());
-        let mut config = runtime_bar_config(&layer_config, &name)?;
-        if options.desktop_canvas {
-            config.output = None;
-        }
-        if !backend.has_window(WindowId::Layer(PRIMARY_LAYER)) {
-            backend.open(WindowId::Layer(PRIMARY_LAYER), WindowKind::Layer(config))?;
-        } else if runtime.density() != morf_value::density::Density::Compositor {
-            // Opened as the client connected, in morf's pixels taken for the
-            // compositor's: said again, so the density converts it.
-            backend.set_layer_geometry(PRIMARY_LAYER, &config)?;
-        } else {
-            // Kept, so a later change of density can send it again.
-            backend.adopt_layer(PRIMARY_LAYER, config);
-        }
-        open_reserve_layers(&mut *backend, &layer_config, &name)?;
-        open_backdrop_layer(&mut *backend, &layer_config, &name)?;
         refresh_idle_timeouts(runtime, &mut *desktop);
-        let configuring = Instant::now();
-        let first = wait_for_configure(&mut *backend)?;
-        slow(
-            options_report,
-            &name,
-            "waiting for the compositor's first configure",
-            configuring,
-        );
 
-        let gpu = Instant::now();
-        let mut painter = if options.gpu {
-            let (width, height) = backend.physical_size();
-            let target = backend
-                .render_target(WindowId::Layer(PRIMARY_LAYER))
-                .ok_or_else(|| "the primary surface is gone".to_owned())?;
-            let renderer =
-                surface_backend(target, width, height).map_err(|error| error.to_string())?;
-            Painter::Gpu(Box::new(RenderEngine::new(renderer)))
-        } else {
-            Painter::Layout(Box::new(TextSystem::new()))
-        };
-        if options.publish_capabilities {
-            // Known only now: the protocols came with the connection, the GPU
-            // with the renderer. Everything a configuration or `morf info`
-            // might ask.
-            let mut capabilities = capabilities_of(&*backend, &*desktop, &mut painter);
+        let (first, painter, primary_root, layout, clock, clock_second) = if has_primary {
+            primary_surface_root(runtime)?;
+            let mut config = runtime_bar_config(&layer_config, &name)?;
             if options.desktop_canvas {
-                for (key, value) in &mut capabilities {
-                    if key == "desktop_canvas" {
-                        *value = "true".to_owned();
+                config.output = None;
+            }
+            if !backend.has_window(WindowId::Layer(PRIMARY_LAYER)) {
+                backend.open(WindowId::Layer(PRIMARY_LAYER), WindowKind::Layer(config))?;
+            } else if runtime.density() != morf_value::density::Density::Compositor {
+                backend.set_layer_geometry(PRIMARY_LAYER, &config)?;
+            } else {
+                backend.adopt_layer(PRIMARY_LAYER, config);
+            }
+            open_reserve_layers(&mut *backend, &layer_config, &name)?;
+            open_backdrop_layer(&mut *backend, &layer_config, &name)?;
+            let configuring = Instant::now();
+            let first = wait_for_configure(&mut *backend)?;
+            slow(
+                options_report,
+                &name,
+                "waiting for the compositor's first configure",
+                configuring,
+            );
+
+            let gpu = Instant::now();
+            let mut painter = if options.gpu {
+                let (width, height) = backend.physical_size();
+                let target = backend
+                    .render_target(WindowId::Layer(PRIMARY_LAYER))
+                    .ok_or_else(|| "the primary surface is gone".to_owned())?;
+                let renderer =
+                    surface_backend(target, width, height).map_err(|error| error.to_string())?;
+                Painter::Gpu(Box::new(RenderEngine::new(renderer)))
+            } else {
+                Painter::Layout(Box::new(TextSystem::new()))
+            };
+            if options.publish_capabilities {
+                let mut capabilities = capabilities_of(&*backend, &*desktop, &mut painter);
+                if options.desktop_canvas {
+                    for (key, value) in &mut capabilities {
+                        if key == "desktop_canvas" {
+                            *value = "true".to_owned();
+                        }
                     }
                 }
+                runtime.set_capabilities(&capabilities);
             }
-            runtime.set_capabilities(&capabilities);
-        }
-        slow(options_report, &name, "starting the GPU", gpu);
-        if let Some(renderer) = painter.gpu() {
-            let shaders = Instant::now();
-            crate::host::run::register_shaders(runtime, renderer)?;
-            slow(options_report, &name, "building shaders", shaders);
-        }
+            slow(options_report, &name, "starting the GPU", gpu);
+            if let Some(renderer) = painter.gpu() {
+                let shaders = Instant::now();
+                crate::host::run::register_shaders(runtime, renderer)?;
+                slow(options_report, &name, "building shaders", shaders);
+            }
+            let clock_second = super::steps::unix_second();
+            let clock = clock_text();
+            runtime
+                .update_clock(&clock)
+                .map_err(|error| error.to_string())?;
+            apply_parent_transitions(runtime, &mut painter, &*backend)?;
+            let primary_root = primary_surface_root(runtime)?;
+            let painting = Instant::now();
+            let layout = paint(
+                runtime,
+                &mut painter,
+                &*backend,
+                primary_root,
+                None,
+                None,
+                runtime.shaders_animate(),
+            )?;
+            slow(options_report, &name, "the first frame", painting);
+            (first, painter, primary_root, layout, clock, clock_second)
+        } else {
+            let mut painter = if options.gpu {
+                Painter::GpuNoPrimary(Box::new(TextSystem::new()))
+            } else {
+                Painter::Layout(Box::new(TextSystem::new()))
+            };
+            if options.publish_capabilities {
+                let mut capabilities = capabilities_of(&*backend, &*desktop, &mut painter);
+                if options.desktop_canvas {
+                    for (key, value) in &mut capabilities {
+                        if key == "desktop_canvas" {
+                            *value = "true".to_owned();
+                        }
+                    }
+                }
+                runtime.set_capabilities(&capabilities);
+            }
+            let primary_root = primary_surface_root(runtime)
+                .unwrap_or_else(|_| morf_scene::NodeHandle::from_bits(0));
+            let (clock, clock_second) = if runtime.clock_precision().is_some() {
+                let sec = super::steps::unix_second();
+                let c = clock_text();
+                runtime
+                    .update_clock(&c)
+                    .map_err(|error| error.to_string())?;
+                (c, sec)
+            } else {
+                (String::new(), i64::MIN)
+            };
+            (
+                FirstFrame {
+                    early_pointer: None,
+                },
+                painter,
+                primary_root,
+                CachedLayout::uncached(morf_layout::Layout::default()),
+                clock,
+                clock_second,
+            )
+        };
         let animating_shaders = runtime.shaders_animate();
         let started = Instant::now();
-        let clock = clock_text();
-        runtime
-            .update_clock(&clock)
-            .map_err(|error| error.to_string())?;
-        apply_parent_transitions(runtime, &mut painter, &*backend)?;
-        let primary_root = primary_surface_root(runtime)?;
-        let painting = Instant::now();
-        let layout = paint(runtime, &mut painter, &*backend, primary_root, None, None)?;
-        slow(options_report, &name, "the first frame", painting);
         let windows_opening = Instant::now();
         let mut windows = Windows::default();
         runtime.take_window_surface_change();
         runtime.take_layer_surface_change();
-        apply_backdrop(&mut *backend, &runtime.layer_surface_config(), &name);
+        if has_primary {
+            apply_backdrop(&mut *backend, &runtime.layer_surface_config(), &name);
+        }
         let _ = sync_window_surfaces(runtime, &mut *backend, &mut windows, &name)?;
         apply_service_requests(runtime, &mut *backend, &mut *desktop);
         slow(
@@ -146,13 +194,14 @@ impl Host {
         );
 
         let state = SurfaceEventState {
+            has_primary,
             layout,
             primary_root,
             windows,
             animating_shaders,
             last_frame: None,
+            primary_last_frame: None,
             pacer: FramePacer::new(),
-            // Until a callback says otherwise, assume the commonest refresh.
             refresh: Duration::from_micros(16_667),
             input: PointerInput {
                 pointer: first.early_pointer,
@@ -160,6 +209,7 @@ impl Host {
             },
             drag: None,
             primary_deferred: false,
+            primary_skipped: false,
             keyboard_changes: Vec::new(),
             fallback_tick: None,
             forced_paint: None,
@@ -169,13 +219,16 @@ impl Host {
         };
         Ok(Self {
             native_contacts: Default::default(),
-            primary_configured: true,
+            primary_configured: has_primary,
             name,
             backend,
             desktop,
+            pending_desktop: std::collections::VecDeque::new(),
+            pending_toplevels_changed: false,
             state,
             reserve: layer_config.reserve,
             clock,
+            clock_second,
             started,
             a11y: crate::a11y::surface::A11ySurfaces::default(),
             layout_complaint: None,
@@ -205,27 +258,29 @@ impl Host {
         self.primary_configured = false;
         self.native_contacts.new_connection();
         let mut backend = dense(runtime, backend);
-        let config = runtime_bar_config(&runtime.layer_surface_config(), &self.name)?;
-        if runtime.density() != morf_value::density::Density::Compositor {
-            // Opened as the client connected: said again, so it converts.
-            backend.set_layer_geometry(PRIMARY_LAYER, &config)?;
-        } else {
-            backend.adopt_layer(PRIMARY_LAYER, config);
-        }
-        if self.state.painter.gpu().is_some() {
-            let (width, height) = backend.physical_size();
-            let target = backend
-                .render_target(WindowId::Layer(PRIMARY_LAYER))
-                .ok_or_else(|| "the primary surface is gone".to_owned())?;
-            let renderer =
-                surface_backend(target, width, height).map_err(|error| error.to_string())?;
-            self.state.painter = Painter::Gpu(Box::new(RenderEngine::new(renderer)));
-            // The adapter is new, so every pipeline it held is gone with it.
-            if let Some(renderer) = self.state.painter.gpu() {
-                crate::host::run::register_shaders(runtime, renderer)?;
+        if self.state.has_primary {
+            let config = runtime_bar_config(&runtime.layer_surface_config(), &self.name)?;
+            if runtime.density() != morf_value::density::Density::Compositor {
+                backend.set_layer_geometry(PRIMARY_LAYER, &config)?;
+            } else {
+                backend.adopt_layer(PRIMARY_LAYER, config);
+            }
+            if self.state.painter.gpu().is_some() {
+                let (width, height) = backend.physical_size();
+                let target = backend
+                    .render_target(WindowId::Layer(PRIMARY_LAYER))
+                    .ok_or_else(|| "the primary surface is gone".to_owned())?;
+                let renderer =
+                    surface_backend(target, width, height).map_err(|error| error.to_string())?;
+                self.state.painter = Painter::Gpu(Box::new(RenderEngine::new(renderer)));
+                if let Some(renderer) = self.state.painter.gpu() {
+                    crate::host::run::register_shaders(runtime, renderer)?;
+                }
             }
         }
         self.state.windows.clear();
+        self.pending_desktop.clear();
+        self.pending_toplevels_changed = false;
         backend.set_waker(crate::host::desktop::loop_wakeup());
         self.backend = backend;
         self.desktop = desktop;

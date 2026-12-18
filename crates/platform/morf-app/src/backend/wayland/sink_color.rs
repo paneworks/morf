@@ -10,29 +10,15 @@ use morf_value::present::Encoding;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::wp::color_management::v1::client::{
     wp_color_management_surface_v1::WpColorManagementSurfaceV1,
-    wp_color_manager_v1::{self, Primaries, RenderIntent, TransferFunction, WpColorManagerV1},
+    wp_color_manager_v1::{Primaries, RenderIntent, TransferFunction},
     wp_image_description_creator_params_v1::WpImageDescriptionCreatorParamsV1,
     wp_image_description_v1::{self, WpImageDescriptionV1},
 };
 
 use super::buffer_sink::{SinkState, WaylandBufferSink};
-use super::color::note_support;
 
 /// The reference white PQ implies when none is set, in cd/m².
 pub(crate) const PQ_REFERENCE_WHITE: u32 = 203;
-
-impl Dispatch<WpColorManagerV1, ()> for SinkState {
-    fn event(
-        state: &mut Self,
-        _: &WpColorManagerV1,
-        event: wp_color_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        note_support(&mut state.color, event);
-    }
-}
 
 impl Dispatch<WpImageDescriptionV1, ()> for SinkState {
     fn event(
@@ -133,15 +119,13 @@ impl WaylandBufferSink {
         described.map_err(|why| format!("the compositor refused the description: {why}"))
     }
 
-    /// Lets go of the colour objects, before the sink's surface goes.
+    /// Releases the per-surface color management handle.
     pub(super) fn drop_color(&mut self) {
         if let Some(surface) = self.color_surface.take()
             && surface.is_alive()
         {
             surface.destroy();
         }
-        if let Some(manager) = self.color_manager.take() {
-            manager.destroy();
-        }
+        self.color_manager = None;
     }
 }

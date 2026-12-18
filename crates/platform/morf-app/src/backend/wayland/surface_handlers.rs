@@ -299,6 +299,13 @@ impl PopupHandler for LayerState {
         // configure for the move it just asked for apart from a reactive one
         // the compositor sent on its own.
         let (width, height) = (config.width.max(1) as u32, config.height.max(1) as u32);
+        if let Some(viewport) = self
+            .aux_scales
+            .get(&WindowId::Popup(id))
+            .and_then(|entry| entry.viewport.as_ref())
+        {
+            viewport.set_destination(width as i32, height as i32);
+        }
         self.popup_sizes.insert(id, (width, height));
         self.events
             .push_back(Event::PopupConfigure { id, width, height });
@@ -310,10 +317,13 @@ impl PopupHandler for LayerState {
         }) else {
             return;
         };
-        self.popups.remove(&id);
+        if let Some(popup) = self.popups.remove(&id) {
+            self.frames_outstanding
+                .borrow_mut()
+                .remove(&wayland_client::Proxy::id(popup.wl_surface()));
+        }
         self.popup_parents.remove(&id);
-        // The scale objects go with the surface: keeping them would leak two
-        // protocol objects per popup, and a popup is opened per click.
+        self.popup_sizes.remove(&id);
         self.aux_scales.remove(&WindowId::Popup(id));
         self.popup_repositions.remove(&id);
         self.events.push_back(Event::PopupDone { id });
@@ -369,6 +379,13 @@ impl WindowHandler for LayerState {
         let previous = self.floating_sizes.get(&id).copied().unwrap_or((1, 1));
         let width = configure.new_size.0.map_or(previous.0, NonZeroU32::get);
         let height = configure.new_size.1.map_or(previous.1, NonZeroU32::get);
+        if let Some(viewport) = self
+            .aux_scales
+            .get(&WindowId::Toplevel(id))
+            .and_then(|entry| entry.viewport.as_ref())
+        {
+            viewport.set_destination(width as i32, height as i32);
+        }
         self.floating_sizes.insert(id, (width, height));
         self.events
             .push_back(Event::ToplevelConfigure { id, width, height });

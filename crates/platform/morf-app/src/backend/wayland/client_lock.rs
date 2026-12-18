@@ -99,10 +99,8 @@ impl LayerClient {
 
     /// Returns an owned raw-window target for one lock surface.
     pub fn lock_window_target(&self, index: usize) -> Option<WaylandWindowTarget> {
-        self.lock_surface(index).map(|surface| WaylandWindowTarget {
-            backend: self.connection.backend(),
-            surface: surface.clone(),
-        })
+        self.lock_surface(index)
+            .map(|surface| self.window_target_for(surface))
     }
 
     /// Requests a compositor frame callback for one lock surface.

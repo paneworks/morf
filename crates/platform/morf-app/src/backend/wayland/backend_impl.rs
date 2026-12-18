@@ -201,6 +201,9 @@ impl Backend for LayerClient {
             }),
         }
     }
+    fn output_subpixel(&self, id: WindowId) -> Option<(&'static str, &'static str)> {
+        LayerClient::output_subpixel(self, id)
+    }
     fn surface_scale_120(&self, id: WindowId) -> u32 {
         LayerClient::surface_scale_120(self, id)
     }
@@ -237,6 +240,14 @@ impl Backend for LayerClient {
     }
     fn lock_physical_size(&self, index: usize) -> Option<(u32, u32)> {
         LayerClient::lock_physical_size(self, index)
+    }
+    fn frame_wait(&self, id: WindowId) -> Option<Duration> {
+        match id {
+            WindowId::Layer(id) => LayerClient::layer_frame_wait(self, id),
+            WindowId::Popup(id) => LayerClient::popup_frame_wait(self, id),
+            WindowId::Toplevel(id) => LayerClient::floating_frame_wait(self, id),
+            WindowId::Lock(index) => LayerClient::lock_frame_wait(self, index),
+        }
     }
     fn layer_frame_wait(&self, id: u64) -> Option<Duration> {
         LayerClient::layer_frame_wait(self, id)
@@ -309,6 +320,9 @@ impl Backend for LayerClient {
     }
     fn reposition_popup(&mut self, id: u64, config: PopupConfig) -> Result<bool, String> {
         LayerClient::reposition_popup(self, id, config).map_err(|error| error.to_string())
+    }
+    fn update_toplevel(&mut self, id: u64, config: &crate::ToplevelConfig) -> Result<bool, String> {
+        LayerClient::update_floating(self, id, config).map_err(|error| error.to_string())
     }
 
     fn set_clipboard(&mut self, text: String) -> bool {

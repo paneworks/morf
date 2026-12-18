@@ -6,6 +6,7 @@
 //! clock), whether it paints with a GPU or only lays out, and whether a
 //! supervisor is on the other end of [`Links`].
 
+mod coalesce;
 mod frame;
 mod motion;
 mod stall;
@@ -17,14 +18,14 @@ use stats::FrameAccounting;
 use steps::Timed;
 
 use morf_app::{Backend, Event, PRIMARY_LAYER, Woke};
-use morf_desktop::Desktop;
+use morf_desktop::{Desktop, DesktopEvent};
 use morf_lua::profile::Stage;
 use morf_lua::{Runtime, Screen, SurfaceReserve};
+use std::collections::VecDeque;
 use std::os::fd::BorrowedFd;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use crate::host::desktop::dispatch_desktop;
 use crate::process::supervisor::LoadPolicy;
 use crate::{
     host::events::*,
@@ -75,10 +76,13 @@ pub struct Host {
     pub backend: Box<morf_app::Dense>,
     /// The desktop protocols: the compositor's, or a headless stand-in.
     pub desktop: Box<dyn Desktop>,
+    pending_desktop: VecDeque<DesktopEvent>,
+    pending_toplevels_changed: bool,
     pub state: SurfaceEventState,
     /// What the edge reservers were last built from.
     pub reserve: SurfaceReserve,
     clock: String,
+    clock_second: i64,
     started: Instant,
     a11y: crate::a11y::surface::A11ySurfaces,
     layout_complaint: Option<Instant>,
@@ -133,9 +137,7 @@ impl Host {
         }
     }
 
-    /// Waits until something is due: the backend sends something, a service
-    /// thread rings `wake`, or the first thing on the clock. Nothing else: an
-    /// idle shell sleeps until one of those.
+    /// Waits until something is due, filtering phantom compositor wakes caused by buffer releases.
     pub fn wait(
         &mut self,
         runtime: &Runtime,
@@ -143,14 +145,41 @@ impl Host {
     ) -> Result<Woke, String> {
         let sleep = Sleep::plan_with(
             runtime,
-            std::mem::take(&mut self.follow_up) || self.backend.has_queued_events(),
+            std::mem::take(&mut self.follow_up)
+                || self.backend.has_queued_events()
+                || !self.pending_desktop.is_empty()
+                || self.pending_toplevels_changed,
             motion_deadline(runtime, &*self.backend, &self.state),
             &mut self.pending_streak,
         );
         let slept = Instant::now();
-        let woke = self.backend.wait(sleep.timeout(), wake)?;
-        log_wake(&self.name, woke, &sleep, slept);
-        Ok(woke)
+        for _ in 0..64 {
+            let woke = self.backend.wait(sleep.timeout(), wake)?;
+            if woke != Woke::Compositor
+                || self.backend.has_queued_events()
+                || self.has_skipped_surface()
+            {
+                log_wake(&self.name, woke, &sleep, slept);
+                return Ok(woke);
+            }
+            self.desktop.dispatch_pending()?;
+            while let Some(event) = self.desktop.next_event() {
+                self.pending_desktop.push_back(event);
+            }
+            if self.desktop.capabilities().toplevels && self.desktop.take_toplevels_changed() {
+                self.pending_toplevels_changed = true;
+            }
+            if !self.pending_desktop.is_empty() || self.pending_toplevels_changed {
+                log_wake(&self.name, woke, &sleep, slept);
+                return Ok(woke);
+            }
+            if sleep.timeout().is_some_and(|t| t.is_zero()) {
+                log_wake(&self.name, Woke::Timeout, &sleep, slept);
+                return Ok(Woke::Timeout);
+            }
+        }
+        log_wake(&self.name, Woke::Timeout, &sleep, slept);
+        Ok(Woke::Timeout)
     }
 
     /// Whether the host has work for a turn at once, without waiting.
@@ -178,7 +207,8 @@ impl Host {
     ) -> Result<Turn, String> {
         self.frame_accounting.begin_turn();
         let base = morf_lua::profile::stage(Stage::Services);
-        let events: Vec<Event> = std::iter::from_fn(|| self.backend.next_event()).collect();
+        let events: Vec<Event> =
+            coalesce::coalesce_events(std::iter::from_fn(|| self.backend.next_event()).collect());
         if events.iter().any(steps::is_input) {
             self.last_input = Some(Instant::now());
         }
@@ -205,15 +235,11 @@ impl Host {
         events: Vec<Event>,
         commands: Vec<WorkerCommand>,
     ) -> Result<Turn, String> {
-        let name = self.name.clone();
         let mut repaint = std::mem::take(&mut self.containment_repaint);
-        repaint |= dispatch_desktop(runtime, &mut *self.desktop, self.state.painter.gpu())?;
+        repaint |= self.dispatch_desktop_events(runtime)?;
         self.report_motion(runtime);
-        // Before the services, so a callback reading the time reads it as it
-        // is now, not as it was when the loop last woke.
         repaint |= self.update_clock(runtime)?;
         self.report_jit(runtime);
-        // A long press due now waits for the input already queued.
         runtime.hold_long_press(events.iter().any(steps::is_input));
         repaint |= self.poll_stage(runtime);
         runtime.hold_long_press(false);
@@ -230,19 +256,18 @@ impl Host {
                         &mut self.state,
                         &*self.backend,
                         screens,
-                        &name,
+                        &self.name,
                     );
                 }
                 let reload = matches!(command, WorkerCommand::Reload { .. });
                 let mut update = {
                     let _timed =
-                        Timed::start(self.report_slow, &name, Stage::Handlers, "an IPC call");
+                        Timed::start(self.report_slow, &self.name, Stage::Handlers, "an IPC call");
                     handle_worker_command(runtime, Some(links.screen), links.policy, command)
                 };
                 if let Some(old) = update.retired.take() {
                     self.retired = Some((old, Instant::now()));
                 }
-                // Worked or not, a held frame waits for this reload no longer.
                 if let Some(turning) = self.state.turning.as_mut().filter(|_| reload) {
                     turning.rebuilt();
                 }
@@ -269,6 +294,12 @@ impl Host {
         repaint |= self.flush_touch(runtime);
         repaint |= self.handle_events(runtime, events, links, true)?;
         repaint |= runtime.poll_long_press();
+        repaint |= self.apply_runtime_changes(runtime)?;
+        if let Some(links) = links
+            && let Some(turn) = self.tell_supervisor(runtime, links)?
+        {
+            return Ok(turn);
+        }
         self.finish_turn(runtime, repaint)
     }
 
@@ -319,7 +350,11 @@ impl Host {
     /// handle for an unrelated node, or build an entirely different tree (a
     /// theme switch).
     pub fn reloaded(&mut self, runtime: &mut Runtime) -> Result<(), String> {
-        self.state.primary_root = primary_surface_root(runtime)?;
+        self.state.primary_root = if self.state.has_primary {
+            primary_surface_root(runtime)?
+        } else {
+            primary_surface_root(runtime).unwrap_or(self.state.primary_root)
+        };
         self.state.layout.invalidate_scene();
         self.state.animating_shaders = runtime.shaders_animate();
         if let Some(renderer) = self.state.painter.gpu() {
@@ -327,14 +362,18 @@ impl Host {
         }
         for surface in self.state.windows.values_mut() {
             surface.layout = None;
+            if let Some(renderer) = surface.renderer.as_mut() {
+                crate::host::run::register_shaders(runtime, renderer)?;
+            }
         }
         Ok(())
     }
 
-    /// `morf.surface` changed. Layer shell allows all of this on a mapped
-    /// surface, so the shell's own geometry follows without a reconnect; the
-    /// configure it provokes resizes the renderer in place.
+    /// Updates `morf.surface` geometry on the primary layer when present.
     fn layer_surface_changed(&mut self, runtime: &mut Runtime) -> Result<(), String> {
+        if !self.state.has_primary {
+            return Ok(());
+        }
         let config = runtime.layer_surface_config();
         self.backend
             .set_layer_geometry(PRIMARY_LAYER, &runtime_bar_config(&config, &self.name)?)?;

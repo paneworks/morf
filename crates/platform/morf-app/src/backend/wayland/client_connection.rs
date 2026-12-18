@@ -18,6 +18,7 @@ use wayland_protocols::ext::background_effect::v1::client::ext_background_effect
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use wayland_protocols::wp::color_management::v1::client::wp_color_manager_v1::WpColorManagerV1;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1;
@@ -25,12 +26,25 @@ use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 
+use crate::backend::wayland::buffer_sink::SinkGlobals;
 use crate::backend::wayland::{helpers::*, state_types::*, surface_types::*};
 
 impl LayerClient {
     /// Connects to the current Wayland compositor and creates a top layer bar.
     pub fn connect(config: LayerConfig) -> Result<Self, WaylandError> {
         Self::connect_inner(Some(config))
+    }
+
+    /// Connects in application mode without opening a primary layer surface.
+    pub fn connect_app(output: Option<&str>) -> Result<Self, WaylandError> {
+        let mut client = Self::connect_inner(None)?;
+        client.state.output_power_target = client.layer_output(output)?;
+        client.state.output_power_id = client
+            .state
+            .output_power_target
+            .as_ref()
+            .and_then(|target| client.state.outputs.info(target).map(|info| info.id));
+        Ok(client)
     }
 
     /// Connects without creating a visible surface for exclusive session locking.
@@ -116,6 +130,7 @@ impl LayerClient {
                 )
                 .ok(),
         );
+        let dmabuf = globals.bind::<ZwpLinuxDmabufV1, _, _>(&qh, 3..=3, ()).ok();
         let session_locks = SessionLockState::new(&globals, &qh);
         let has_session_lock = globals.contents().with_list(|list| {
             list.iter()
@@ -141,6 +156,7 @@ impl LayerClient {
             popup_repositions: HashMap::new(),
             floatings: HashMap::new(),
             floating_sizes: HashMap::new(),
+            floating_configs: HashMap::new(),
             fractional_manager,
             viewporter,
             events: VecDeque::new(),
@@ -192,6 +208,10 @@ impl LayerClient {
             text_input_requested: false,
             text_input_pending: TextInputState::default(),
             output_power_target: None,
+            output_power_id: None,
+            dmabuf,
+            dmabuf_formats: Vec::new(),
+            sink_cache: None,
             shm,
             background_effect,
             // Assumed absent until the manager says otherwise: the capability
@@ -208,6 +228,14 @@ impl LayerClient {
         queue
             .roundtrip(&mut state)
             .map_err(|error| WaylandError(format!("could not read Wayland outputs: {error}")))?;
+        state.sink_cache = state.dmabuf.clone().map(|dmabuf| {
+            Arc::new(SinkGlobals {
+                dmabuf,
+                formats: Arc::new(std::mem::take(&mut state.dmabuf_formats)),
+                color_manager: state.color.manager.clone(),
+                color: state.color.support,
+            })
+        });
         state.refresh_data_devices(&qh);
         let mut client = Self {
             connection,
@@ -216,6 +244,11 @@ impl LayerClient {
         };
         if let Some(config) = config {
             client.state.output_power_target = client.layer_output(config.output.as_deref())?;
+            client.state.output_power_id = client
+                .state
+                .output_power_target
+                .as_ref()
+                .and_then(|target| client.state.outputs.info(target).map(|info| info.id));
             client.open_layer(PRIMARY_LAYER, config)?;
         }
         Ok(client)

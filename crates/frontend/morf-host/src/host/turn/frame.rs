@@ -1,7 +1,6 @@
-//! The paint half of a turn: whether this turn paints, and the paint.
+//! The paint half of a turn: per-surface pacing, painting, containment, and a11y.
 
-use morf_app::Backend;
-use morf_app::{PRIMARY_LAYER, WindowId};
+use morf_app::{Backend, PRIMARY_LAYER, WindowId};
 use morf_lua::Runtime;
 use std::time::Instant;
 
@@ -13,96 +12,50 @@ use crate::{host::surfaces::*, input::pointer::answer_new_containment, paint::*}
 use super::{Host, Turn, complain_layout, is_layout_error, slow};
 
 impl Host {
-    /// Paints what changed (`repaint`, or motion with nothing else to drive
-    /// it, or a paint owed past a stall), then answers what the fresh
-    /// layouts made answerable: new `contains_pointer` questions and a
-    /// screen reader's tree.
-    pub(super) fn frame(
-        &mut self,
-        runtime: &mut Runtime,
-        mut repaint: bool,
-    ) -> Result<Turn, String> {
-        let name = self.name.clone();
-        let frame_wait = self.backend.layer_frame_wait(PRIMARY_LAYER);
-        // Motion with nothing to drive it: started where no turn noticed (a
-        // binding flushed after an animation's `on_finished`, say) while no
-        // frame callback is outstanding. The callbacks are its clock, and
-        // only a paint asks for one -- without this it waits, frozen, for
-        // whatever paints next: a pill that stays lit, a swell that shows
-        // seconds late.
-        if !repaint
-            && frame_wait.is_none()
-            && (runtime.has_motion() || self.state.turning.is_some())
-        {
-            repaint = true;
+    /// Paints dirty surfaces independently according to each surface's own frame wait.
+    pub(super) fn frame(&mut self, runtime: &mut Runtime, repaint: bool) -> Result<Turn, String> {
+        let now = Instant::now();
+        let moving = runtime.has_motion() || self.state.animating();
+        let primary_paint = self.plan_primary_paint(runtime, repaint, now);
+        let any_window_dirty = repaint
+            || moving
+            || self
+                .state
+                .windows
+                .values()
+                .any(|surface| surface.needs_paint || surface.layout.is_none());
+
+        let mut did_paint = false;
+        if primary_paint || any_window_dirty {
+            self.sync_renderers(runtime);
         }
-        // A paint owed for longer than a stall is made without the callback.
-        let owed = owed_paint_due(
-            self.state.primary_deferred,
-            frame_wait,
-            self.state.refresh,
-            self.state.forced_paint,
-            Instant::now(),
-        );
-        if owed {
-            self.state.primary_deferred = false;
-            self.state.forced_paint = Some(Instant::now());
-            repaint = true;
-        }
-        // A surface still waiting for its last frame callback is not
-        // presented to again: under FIFO the present blocks until that
-        // callback, and a surface the compositor is not showing (a fallback
-        // toplevel under another, in cage) never gets one -- which froze this
-        // whole output, every other surface and IPC with it. The callback,
-        // when it comes, makes the paint.
-        if repaint && !owed && frame_wait.is_some() {
-            self.state.primary_deferred = true;
-            let state = &mut self.state;
-            for (_, surface) in state.windows.of_kind_mut(Kind::Layer) {
-                surface.needs_paint |= surface.updates_enabled;
-            }
-            repaint = false;
-            // The layer surfaces are not held by the primary's callback;
-            // each paints when its own allows.
-            for (_, surface) in state.windows.of_kind_mut(Kind::Layer) {
-                if surface.updates_enabled {
-                    paint_layer_surface(
-                        runtime,
-                        &*self.backend,
-                        surface,
-                        state.painter.layout_only(),
-                    )?;
-                }
-            }
-        }
-        if repaint {
-            match self.paint(runtime)? {
-                Turn::Again => {}
+        if primary_paint {
+            match self.paint_primary(runtime)? {
+                Turn::Again => did_paint = true,
                 other => return Ok(other),
             }
         }
-        // Layout observation can rebuild a responsive authentication tree
-        // during paint. Draw that new tree before answering its pointer
-        // watchers, otherwise the first pointer position is consumed against
-        // removed nodes and monitor ownership stays wrong until the next move.
-        //
-        // A paint held back for the frame callback cannot happen this turn,
-        // so the tree stays newer than the layout until the callback comes:
-        // turning again at once spun the loop for the whole wait (10-40 ms
-        // a frame on a busy GPU), thousands of turns a second while anything
-        // ticked. The paint is owed instead; the callback, or the stall
-        // deadline when none comes, makes it.
-        if runtime.scene().layout_revision_of(self.state.primary_root) != self.state.layout.revision
+        if any_window_dirty {
+            did_paint |= self.paint_windows(runtime, repaint, now)?;
+        }
+
+        if self.state.has_primary
+            && runtime.scene().layout_revision_of(self.state.primary_root)
+                != self.state.layout.revision
         {
             self.containment_repaint = true;
-            if self.backend.layer_frame_wait(PRIMARY_LAYER).is_some() {
+            if self
+                .backend
+                .frame_wait(WindowId::Layer(PRIMARY_LAYER))
+                .is_some()
+            {
                 self.state.primary_deferred = true;
             } else {
                 self.follow_up = true;
             }
             return Ok(Turn::Again);
         }
-        // After the paints, so a node built this turn is laid out by now.
+
         let layouts = LayerLayouts {
             layout: &self.state.layout,
             windows: &self.state.windows,
@@ -111,17 +64,14 @@ impl Host {
             self.containment_repaint = true;
             self.follow_up = true;
         }
-        // A screen reader's tree and requests, once the layouts are fresh.
         for (root, focused) in self.state.keyboard_changes.drain(..) {
             self.a11y.window_focus(root, focused);
         }
-        if self.a11y.turn(runtime, &self.state, &name, repaint) {
+        if self.a11y.turn(runtime, &self.state, &self.name, did_paint) {
             self.follow_up = true;
         }
-        // A replaced runtime goes once nothing is moving, or once it has
-        // waited long enough.
         let quiet =
-            !repaint && !self.follow_up && !runtime.has_motion() && self.state.turning.is_none();
+            !did_paint && !self.follow_up && !runtime.has_motion() && self.state.turning.is_none();
         if self
             .retired
             .as_ref()
@@ -130,58 +80,72 @@ impl Host {
             self.retired = None;
             give_back_freed_memory();
         }
-        // Prepare unopened pages between events, without asking for frames.
-        // Each slice yields to input and stops while animation is running.
-        // A fresh layout alone is not a scheduler: once it settles, the rest
-        // of a budgeted glyph scan still needs quiet turns to finish.
-        if !repaint
-            && !self.follow_up
-            && !runtime.has_motion()
-            && !self.state.animating()
-            && let Some(renderer) = self.state.painter.gpu()
-        {
-            let backend = renderer.backend_mut();
-            backend.warm_hidden_text(
-                &runtime.scene(),
-                &self.state.layout.layout,
-                self.state.primary_root,
-                self.state.layout.scale_120,
-            );
-            self.follow_up = backend.text_warmup_pending();
+        if !did_paint && !self.follow_up && !runtime.has_motion() && !self.state.animating() {
+            self.warm_hidden_text(runtime);
         }
         Ok(Turn::Again)
     }
 
-    /// Paints the shell's own surface and every window that takes updates.
-    fn paint(&mut self, runtime: &mut Runtime) -> Result<Turn, String> {
-        let painted = Instant::now();
-        let paint_stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
-        let state = &mut self.state;
-        let client = &*self.backend;
-        // Before anything is drawn, tell the renderer what died. Its caches
-        // are keyed on nodes and it has no other way to find out; without
-        // this a shaped text buffer survives every view switch for the life
-        // of the process.
+    fn plan_primary_paint(&mut self, runtime: &Runtime, mut repaint: bool, now: Instant) -> bool {
+        if !self.state.has_primary {
+            return false;
+        }
+        let frame_wait = self.backend.frame_wait(WindowId::Layer(PRIMARY_LAYER));
+        if !repaint
+            && frame_wait.is_none()
+            && (runtime.has_motion() || self.state.turning.is_some())
+        {
+            repaint = true;
+        }
+        let owed = owed_paint_due(
+            self.state.primary_deferred,
+            frame_wait,
+            self.state.refresh,
+            self.state.forced_paint,
+            now,
+        );
+        if owed {
+            self.state.primary_deferred = false;
+            self.state.forced_paint = Some(now);
+            repaint = true;
+        }
+        if repaint && !owed && frame_wait.is_some() {
+            self.state.primary_deferred = true;
+            return false;
+        }
+        repaint
+    }
+
+    fn sync_renderers(&mut self, runtime: &mut Runtime) {
+        let elapsed = self.started.elapsed().as_secs_f32();
         let removed = runtime.take_removed_nodes();
-        if let Painter::Gpu(renderer) = &mut state.painter {
-            renderer
-                .backend_mut()
-                .set_elapsed(self.started.elapsed().as_secs_f32());
+        if let Painter::Gpu(renderer) = &mut self.state.painter {
+            renderer.backend_mut().set_elapsed(elapsed);
             if !removed.is_empty() {
                 renderer.backend_mut().forget_nodes(&removed);
             }
         }
-        if !removed.is_empty() {
-            for renderer in state
-                .windows
-                .values_mut()
-                .filter_map(|surface| surface.renderer.as_mut())
-            {
+        for renderer in self
+            .state
+            .windows
+            .values_mut()
+            .filter_map(|surface| surface.renderer.as_mut())
+        {
+            renderer.backend_mut().set_elapsed(elapsed);
+            if !removed.is_empty() {
                 renderer.backend_mut().forget_nodes(&removed);
             }
         }
+    }
+
+    fn paint_primary(&mut self, runtime: &mut Runtime) -> Result<Turn, String> {
+        let painted = Instant::now();
+        let paint_stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
+        let state = &mut self.state;
+        let client = &*self.backend;
         apply_parent_transitions(runtime, &mut state.painter, client)?;
         let shown = crate::paint::cover::shown(state, runtime, client);
+        let animating = state.animating();
         let painting = Instant::now();
         let painted_frame = paint(
             runtime,
@@ -190,22 +154,20 @@ impl Host {
             state.primary_root,
             Some(&mut state.layout),
             shown.as_ref(),
+            animating,
         );
         slow(self.report_slow, &self.name, "a frame", painting);
-        // Skipped for want of a buffer: owed, and painted on the next
-        // callback (or when the callback is overdue).
         let skipped = match &mut state.painter {
             Painter::Gpu(renderer) => renderer.backend_mut().take_skipped(),
-            Painter::Layout(_) => false,
+            Painter::GpuNoPrimary(_) | Painter::Layout(_) => false,
         };
+        state.primary_skipped = skipped;
         if skipped {
             state.primary_deferred = true;
-            // Nothing committed, so no callback may be coming: ask for one,
-            // or the owed paint waits for whatever paints next.
-            if client.layer_frame_wait(PRIMARY_LAYER).is_none() {
+            if client.frame_wait(WindowId::Layer(PRIMARY_LAYER)).is_none() {
                 client.request_frame(WindowId::Layer(PRIMARY_LAYER));
-                client.commit(WindowId::Layer(PRIMARY_LAYER));
             }
+            client.commit(WindowId::Layer(PRIMARY_LAYER));
         }
         match painted_frame {
             Ok(layout) => state.layout = layout,
@@ -215,23 +177,6 @@ impl Host {
             }
             Err(error) => return Err(error),
         }
-        for (_, surface) in state.windows.of_kind_mut(Kind::Popup) {
-            if surface.updates_enabled {
-                paint_popup_surface(runtime, client, surface, state.painter.layout_only())?;
-            }
-        }
-        for (_, surface) in state.windows.of_kind_mut(Kind::Toplevel) {
-            if surface.updates_enabled {
-                paint_floating_surface(runtime, client, surface, state.painter.layout_only())?;
-            }
-        }
-        for (_, surface) in state.windows.of_kind_mut(Kind::Layer) {
-            if surface.updates_enabled {
-                paint_layer_surface(runtime, client, surface, state.painter.layout_only())?;
-            }
-        }
-        // What this frame actually cost, which is what the next one is paced
-        // against.
         state.pacer.observed(painted.elapsed());
         drop(paint_stage);
         if !skipped {
@@ -240,6 +185,147 @@ impl Host {
                 .painted(state.refresh, shown, state.animating());
         }
         Ok(Turn::Again)
+    }
+
+    fn paint_windows(
+        &mut self,
+        runtime: &mut Runtime,
+        repaint: bool,
+        now: Instant,
+    ) -> Result<bool, String> {
+        let state = &mut self.state;
+        let client = &*self.backend;
+        let animating = state.animating_shaders;
+        let refresh = state.refresh;
+        let mut presented_any = false;
+
+        let is_gpu = state.painter.is_gpu();
+
+        for kind in [Kind::Popup, Kind::Toplevel, Kind::Layer] {
+            for (id, surface) in state.windows.of_kind_mut(kind) {
+                let unmapped = surface.layout.is_none();
+                if !surface.updates_enabled && !unmapped {
+                    continue;
+                }
+                if !repaint
+                    && !surface.needs_paint
+                    && !unmapped
+                    && !animating
+                    && !runtime.has_motion()
+                {
+                    continue;
+                }
+                let window_id = kind.window(id);
+                if is_gpu && !unmapped && !surface.needs_paint && !animating {
+                    let is_clean = surface.renderer.is_some()
+                        && surface.layout.as_ref().is_some_and(|cached| {
+                            let scene = runtime.scene();
+                            let rev = scene.layout_revision_of(surface.root);
+                            let stamp = scene.paint_stamp(surface.root).ok();
+                            let size = match kind {
+                                Kind::Layer => client
+                                    .layer_logical_size(crate::host::layers::window_layer_id(id))
+                                    .unwrap_or((surface.width, surface.height)),
+                                _ => (surface.width, surface.height),
+                            };
+                            let scale = client.surface_scale_120(window_id);
+                            let focus_ok = match &surface.layer_config {
+                                Some(cfg) => cached.keyboard_focus == cfg.keyboard_focus,
+                                None => true,
+                            };
+                            cached.painted.is_some()
+                                && cached.painted == stamp
+                                && cached.still_valid(rev, size, scale)
+                                && focus_ok
+                        });
+                    if is_clean {
+                        if runtime.has_motion() && client.frame_wait(window_id).is_none() {
+                            client.request_frame(window_id);
+                            client.commit(window_id);
+                        }
+                        continue;
+                    }
+                }
+                let wait = client.frame_wait(window_id);
+                let owed = owed_paint_due(true, wait, refresh, surface.forced_paint, now);
+                if !unmapped && wait.is_some() && !owed {
+                    surface.needs_paint = true;
+                    continue;
+                }
+                if owed {
+                    surface.forced_paint = Some(now);
+                }
+                let started = Instant::now();
+                let presented = match kind {
+                    Kind::Popup => paint_popup_surface(
+                        runtime,
+                        client,
+                        surface,
+                        state.painter.layout_only(),
+                        animating,
+                    )?,
+                    Kind::Toplevel => paint_floating_surface(
+                        runtime,
+                        client,
+                        surface,
+                        state.painter.layout_only(),
+                        animating,
+                    )?,
+                    Kind::Layer => paint_layer_surface(
+                        runtime,
+                        client,
+                        surface,
+                        state.painter.layout_only(),
+                        animating,
+                    )?,
+                    Kind::Lock => false,
+                };
+                if presented {
+                    surface.pacer.observed(started.elapsed());
+                    presented_any = true;
+                }
+            }
+        }
+        if presented_any && !state.has_primary {
+            let shown = runtime.scene().paint_revision();
+            self.frame_accounting
+                .painted(state.refresh, shown, state.animating());
+        }
+        Ok(presented_any)
+    }
+
+    fn warm_hidden_text(&mut self, runtime: &Runtime) {
+        if self.state.has_primary
+            && let Some(renderer) = self.state.painter.gpu()
+        {
+            let backend = renderer.backend_mut();
+            backend.warm_hidden_text(
+                &runtime.scene(),
+                &self.state.layout.layout,
+                self.state.primary_root,
+                self.state.layout.scale_120,
+            );
+            if backend.text_warmup_pending() {
+                self.follow_up = true;
+                return;
+            }
+        }
+        for (_, surface) in self.state.windows.of_kind_mut(Kind::Toplevel) {
+            let (Some(renderer), Some(cached)) = (&mut surface.renderer, &surface.layout) else {
+                continue;
+            };
+            let backend = renderer.backend_mut();
+            backend.warm_hidden_text(
+                &runtime.scene(),
+                &cached.layout,
+                surface.root,
+                cached.scale_120,
+            );
+            if backend.text_warmup_pending() {
+                self.follow_up = true;
+                return;
+            }
+        }
     }
 }
 

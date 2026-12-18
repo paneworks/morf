@@ -1,6 +1,6 @@
 //! Painting the auxiliary surfaces: popups and floating windows.
 
-use morf_app::{Backend, WindowId, physical_size};
+use morf_app::{Backend, WindowId};
 use morf_lua::Runtime;
 use morf_text::TextSystem;
 
@@ -76,19 +76,20 @@ impl AuxiliaryKind {
     }
 }
 
-/// `text`: the host's text system when it draws nothing (see
-/// [`crate::paint::painter::Painter::layout_only`]); the window is laid out
-/// with it instead.
 pub fn paint_popup_surface(
     runtime: &mut Runtime,
     client: &dyn Backend,
     surface: &mut Window,
     text: Option<&mut TextSystem>,
-) -> Result<(), String> {
+    animating: bool,
+) -> Result<bool, String> {
     let _stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
     match text {
-        Some(text) => lay_out_auxiliary(AuxiliaryKind::Popup, runtime, text, client, surface),
-        None => paint_auxiliary_surface(AuxiliaryKind::Popup, runtime, client, surface),
+        Some(text) => {
+            lay_out_auxiliary(AuxiliaryKind::Popup, runtime, text, client, surface)?;
+            Ok(true)
+        }
+        None => paint_auxiliary_surface(AuxiliaryKind::Popup, runtime, client, surface, animating),
     }
 }
 
@@ -97,45 +98,75 @@ pub fn paint_floating_surface(
     client: &dyn Backend,
     surface: &mut Window,
     text: Option<&mut TextSystem>,
-) -> Result<(), String> {
+    animating: bool,
+) -> Result<bool, String> {
     let _stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
     match text {
-        Some(text) => lay_out_auxiliary(AuxiliaryKind::Floating, runtime, text, client, surface),
-        None => paint_auxiliary_surface(AuxiliaryKind::Floating, runtime, client, surface),
+        Some(text) => {
+            lay_out_auxiliary(AuxiliaryKind::Floating, runtime, text, client, surface)?;
+            Ok(true)
+        }
+        None => {
+            paint_auxiliary_surface(AuxiliaryKind::Floating, runtime, client, surface, animating)
+        }
     }
 }
 
-/// Paints one popup or floating surface.
+/// Paints one popup or floating surface, returning whether a frame was presented.
 pub fn paint_auxiliary_surface(
     kind: AuxiliaryKind,
     runtime: &mut Runtime,
     client: &dyn Backend,
     surface: &mut Window,
-) -> Result<(), String> {
+    animating: bool,
+) -> Result<bool, String> {
     let Some(renderer) = &mut surface.renderer else {
-        return Ok(());
+        return Ok(false);
     };
+    let window_id = kind.role(surface.id);
+    let size = (surface.width, surface.height);
+    let scale_120 = client.surface_scale_120(window_id);
+    let (revision, paint_stamp) = {
+        let scene = runtime.scene();
+        (
+            scene.layout_revision_of(surface.root),
+            scene
+                .paint_stamp(surface.root)
+                .map_err(|error| error.to_string())?,
+        )
+    };
+    let was_mapped = surface.layout.is_some();
+    if !surface.needs_paint
+        && !animating
+        && let Some(cached) = &surface.layout
+        && cached.painted == Some(paint_stamp)
+        && cached.still_valid(revision, size, scale_120)
+    {
+        if runtime.has_motion() && client.frame_wait(window_id).is_none() {
+            kind.request_frame(client, surface.id);
+            kind.commit(client, surface.id);
+        }
+        return Ok(false);
+    }
+    surface.needs_paint = false;
     let what = format!("{} {}", kind.name(), surface.id);
     crate::paint::recover::recover_lost_device(runtime, renderer, &what)?;
     let blend = match kind {
         AuxiliaryKind::Popup => surface.popup_config.as_ref().map(|config| &config.blend),
         AuxiliaryKind::Floating => surface.floating_config.as_ref().map(|config| &config.blend),
     };
-    if let Some(blend) = blend {
-        apply_blend(renderer, blend);
+    if let Some(blend) = blend
+        && apply_blend(renderer, blend)
+    {
+        crate::host::run::register_shaders(runtime, renderer)?;
     }
     apply_subpixel(
         renderer,
         &runtime.layer_surface_config().subpixel_text,
         client,
+        window_id,
         false,
     );
-    let revision = runtime.scene().layout_revision_of(surface.root);
-    let size = (surface.width, surface.height);
-    // This surface's own scale, not the bar's. A popup opened from a panel on a
-    // 1x screen but shown on a 2x one was drawn at 1x and stretched -- and on a
-    // mixed-DPI desk that is most popups.
-    let scale_120 = client.surface_scale_120(kind.role(surface.id));
     let (layout, fresh) = layout_for(
         runtime,
         surface.layout.as_mut(),
@@ -146,43 +177,66 @@ pub fn paint_auxiliary_surface(
     runtime.sync_text_inputs(&layout, renderer.backend_mut().text_system());
     runtime.observe_stretch(&layout);
     let scene = runtime.scene();
-    let (width, height) = client
-        .buffer_size(kind.role(surface.id))
-        .unwrap_or_else(|| physical_size((surface.width, surface.height), scale_120));
-    if !renderer.backend_mut().declares_damage() {
-        kind.damage(client, surface.id, width, height)?;
+    if !client.has_window(window_id) {
+        return Err(format!(
+            "{} surface disappeared while painting",
+            kind.name()
+        ));
     }
-    let damage = match renderer.render(&scene, &layout, scale_120, |_| {}) {
+    let render = |renderer: &mut morf_paint::RenderEngine<morf_render::WgpuBackend>| {
+        let declare = !renderer.backend_mut().declares_damage();
+        renderer.render(&scene, &layout, scale_120, |damage| {
+            if damage.is_empty() {
+                return;
+            }
+            kind.request_frame(client, surface.id);
+            if declare {
+                for rect in damage {
+                    client.damage(
+                        window_id,
+                        rect.x as i32,
+                        rect.y as i32,
+                        rect.width as i32,
+                        rect.height as i32,
+                    );
+                }
+            }
+        })
+    };
+    let damage = match render(renderer) {
         Err(_) if crate::paint::recover::recover_lost_device(runtime, renderer, &what)? => {
-            renderer.render(&scene, &layout, scale_120, |_| {})
+            render(renderer)
         }
         rendered => rendered,
     }
     .map_err(|error| error.to_string())?;
-    // Only ask for another callback when this paint actually drew something.
-    //
-    // Asking unconditionally is a loop with no exit: the callback repaints, the
-    // repaint asks for a callback, and a popup that has been sitting still for
-    // an hour still costs a full paint every refresh. Anything that changes the
-    // scene repaints these surfaces through the main loop anyway, so the
-    // callback is a throttle for motion, not the thing that keeps them alive.
-    if damage.is_empty() {
+    let skipped = renderer.backend_mut().take_skipped();
+    surface.skipped = skipped;
+    if skipped {
+        surface.needs_paint = true;
+        if client.frame_wait(window_id).is_none() {
+            kind.request_frame(client, surface.id);
+        }
         kind.commit(client, surface.id);
-    } else {
-        kind.request_frame(client, surface.id);
     }
     drop(scene);
-    // After the render: what the images became is known once they were drawn.
     runtime.sync_images(&layout, renderer.backend_mut().image_cache());
     runtime.observe_layout_with(&layout, fresh);
-    // A binding on the layout moved this tree as the frame was observed (see
-    // `paint_layer_surface`): the frame callback repaints it, asked for here
-    // when the render did not.
-    if damage.is_empty() && runtime.scene().layout_revision_of(surface.root) != revision {
+    let layout_moved = runtime.scene().layout_revision_of(surface.root) != revision;
+    if layout_moved {
+        surface.needs_paint = true;
+    }
+    if damage.is_empty()
+        && !skipped
+        && was_mapped
+        && client.frame_wait(window_id).is_none()
+        && (layout_moved || runtime.has_motion() || animating)
+    {
         kind.request_frame(client, surface.id);
+        kind.commit(client, surface.id);
     }
     surface.layout = Some(CachedLayout {
-        painted: None,
+        painted: (!skipped).then_some(paint_stamp),
         layout,
         revision,
         size,
@@ -193,5 +247,5 @@ pub fn paint_auxiliary_surface(
         keyboard_focus: String::new(),
         band: None,
     });
-    Ok(())
+    Ok(!skipped && !damage.is_empty())
 }

@@ -75,12 +75,18 @@ impl LayerClient {
         self.state.layer().wl_surface()
     }
 
-    /// Returns an owned raw-window target suitable for wgpu surface creation.
-    pub fn window_target(&self) -> WaylandWindowTarget {
+    /// Builds a GPU presentation target sharing cached sink globals.
+    pub(crate) fn window_target_for(&self, surface: &wl_surface::WlSurface) -> WaylandWindowTarget {
         WaylandWindowTarget {
             backend: self.connection.backend(),
-            surface: self.state.layer().wl_surface().clone(),
+            surface: surface.clone(),
+            sink_cache: self.state.sink_cache.clone(),
         }
+    }
+
+    /// Returns an owned raw-window target suitable for wgpu surface creation.
+    pub fn window_target(&self) -> WaylandWindowTarget {
+        self.window_target_for(self.state.layer().wl_surface())
     }
 
     /// Returns the configured logical dimensions.
@@ -135,6 +141,23 @@ impl LayerClient {
     /// Returns the latest compositor output snapshot.
     pub fn screens(&self) -> &[Output] {
         &self.state.screens
+    }
+
+    /// Returns cached `(subpixel, transform)` for `id`'s output without allocating.
+    pub fn output_subpixel(&self, id: WindowId) -> Option<(&'static str, &'static str)> {
+        let target_id = match id {
+            WindowId::Lock(index) => self.state.lock_surfaces.get(index)?.output_id,
+            _ => self.state.output_power_id,
+        };
+        if let Some(target_id) = target_id
+            && let Some(screen) = self.state.screens.iter().find(|s| s.id == target_id)
+        {
+            return Some((screen.subpixel, screen.transform));
+        }
+        match self.state.screens.as_slice() {
+            [only] => Some((only.subpixel, only.transform)),
+            _ => None,
+        }
     }
 
     /// Builds the positioner describing one popup's requested geometry.
@@ -303,7 +326,12 @@ impl LayerClient {
 
     /// Destroys the current popup when present.
     pub fn close_popup(&mut self, id: u64) {
-        self.state.popups.remove(&id);
+        if let Some(popup) = self.state.popups.remove(&id) {
+            self.state
+                .frames_outstanding
+                .borrow_mut()
+                .remove(&popup.wl_surface().id());
+        }
         self.state.popup_parents.remove(&id);
         self.state.popup_sizes.remove(&id);
         self.state.aux_scales.remove(&WindowId::Popup(id));
@@ -326,9 +354,9 @@ impl LayerClient {
 
     /// Returns an owned raw-window target for the current popup.
     pub fn popup_window_target(&self, id: u64) -> Option<WaylandWindowTarget> {
-        self.state.popups.get(&id).map(|popup| WaylandWindowTarget {
-            backend: self.connection.backend(),
-            surface: popup.wl_surface().clone(),
-        })
+        self.state
+            .popups
+            .get(&id)
+            .map(|popup| self.window_target_for(popup.wl_surface()))
     }
 }

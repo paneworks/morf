@@ -16,6 +16,9 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
 };
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::{
+    self, ZwpLinuxDmabufV1,
+};
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3,
     zwp_text_input_v3::{self, ZwpTextInputV3},
@@ -382,6 +385,29 @@ wayland_client::delegate_noop!(LayerState: ignore wl_region::WlRegion);
 // The per-surface object is inert: it is only ever a handle to call
 // `set_blur_region` on, and it sends nothing back.
 wayland_client::delegate_noop!(LayerState: ignore ExtBackgroundEffectSurfaceV1);
+
+impl Dispatch<ZwpLinuxDmabufV1, ()> for LayerState {
+    fn event(
+        state: &mut Self,
+        _proxy: &ZwpLinuxDmabufV1,
+        event: zwp_linux_dmabuf_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+        if let zwp_linux_dmabuf_v1::Event::Modifier {
+            format,
+            modifier_hi,
+            modifier_lo,
+        } = event
+        {
+            state.dmabuf_formats.push((
+                format,
+                (u64::from(modifier_hi) << 32) | u64::from(modifier_lo),
+            ));
+        }
+    }
+}
 
 impl Dispatch<ExtBackgroundEffectManagerV1, ()> for LayerState {
     /// The manager's one event: what the compositor is currently willing to do.

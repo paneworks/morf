@@ -44,11 +44,22 @@ pub fn loop_wakeup() -> morf_app::transfer::Wakeup {
 pub fn dispatch_desktop(
     runtime: &mut Runtime,
     desktop: &mut dyn Desktop,
+    renderer: Option<&mut RenderEngine<WgpuBackend>>,
+) -> Result<bool, String> {
+    let mut empty = std::collections::VecDeque::new();
+    dispatch_desktop_with(runtime, desktop, renderer, &mut empty)
+}
+
+/// Dispatches both queued `pending` desktop events and newly arrived ones.
+pub fn dispatch_desktop_with(
+    runtime: &mut Runtime,
+    desktop: &mut dyn Desktop,
     mut renderer: Option<&mut RenderEngine<WgpuBackend>>,
+    pending: &mut std::collections::VecDeque<DesktopEvent>,
 ) -> Result<bool, String> {
     desktop.dispatch_pending()?;
     let mut repaint = false;
-    while let Some(event) = desktop.next_event() {
+    while let Some(event) = pending.pop_front().or_else(|| desktop.next_event()) {
         match event {
             DesktopEvent::Screencopy { request_id, result } => {
                 repaint |=
@@ -120,13 +131,16 @@ pub fn apply_service_requests(
 }
 
 /// Hands the compositor's window list to the configuration, when it changed.
-///
-/// Only when it changed. The list is rebuilt from scratch each time — cheap for
-/// a dozen windows, and cheaper than a diff that would have to decide what
-/// identity means for a renamed window — but doing it every frame would rebuild
-/// a dozen Lua tables sixty times a second to say nothing new.
 fn publish_windows(runtime: &mut Runtime, desktop: &mut dyn Desktop) {
     if !desktop.capabilities().toplevels || !desktop.take_toplevels_changed() {
+        return;
+    }
+    publish_windows_now(runtime, desktop);
+}
+
+/// Publishes the compositor's current window list unconditionally.
+pub fn publish_windows_now(runtime: &mut Runtime, desktop: &dyn Desktop) {
+    if !desktop.capabilities().toplevels {
         return;
     }
     let windows: Vec<Toplevel> = desktop

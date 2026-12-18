@@ -13,10 +13,8 @@ use std::time::{Duration, Instant};
 
 use morf_value::present::{BufferSink, ColorSupport, Damage, DmabufPlane, Encoding, SinkBuffer};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
     wl_buffer::{self, WlBuffer},
-    wl_registry::WlRegistry,
     wl_surface::WlSurface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
@@ -26,55 +24,29 @@ use wayland_protocols::wp::color_management::v1::client::{
 };
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1},
-    zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1},
+    zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
 };
 
 use crate::backend::wayland::WaylandWindowTarget;
+
+/// Cached connection-wide dmabuf and color globals shared across buffer sinks.
+#[derive(Debug)]
+pub(crate) struct SinkGlobals {
+    pub(crate) dmabuf: ZwpLinuxDmabufV1,
+    pub(crate) formats: Arc<Vec<(u32, u64)>>,
+    pub(crate) color_manager: Option<WpColorManagerV1>,
+    pub(crate) color: ColorSupport,
+}
 
 /// What the compositor said on the sink's queue.
 #[derive(Default)]
 pub(super) struct SinkState {
     /// Every (format, modifier) it takes.
-    formats: Vec<(u32, u64)>,
+    formats: Arc<Vec<(u32, u64)>>,
     /// What it can be told about colour.
     pub(super) color: ColorSupport,
     /// Its answer to the last image description made.
     pub(super) described: Option<Result<(), String>>,
-}
-
-impl Dispatch<WlRegistry, GlobalListContents> for SinkState {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: <WlRegistry as Proxy>::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ZwpLinuxDmabufV1, ()> for SinkState {
-    fn event(
-        state: &mut Self,
-        _: &ZwpLinuxDmabufV1,
-        event: zwp_linux_dmabuf_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let zwp_linux_dmabuf_v1::Event::Modifier {
-            format,
-            modifier_hi,
-            modifier_lo,
-        } = event
-        {
-            state.formats.push((
-                format,
-                (u64::from(modifier_hi) << 32) | u64::from(modifier_lo),
-            ));
-        }
-    }
 }
 
 impl Dispatch<ZwpLinuxBufferParamsV1, ()> for SinkState {
@@ -141,28 +113,23 @@ impl WaylandWindowTarget {
     /// A sink for this window's dmabufs, or why the compositor cannot take
     /// them.
     pub fn buffer_sink(&self) -> Result<Box<dyn BufferSink>, String> {
+        let Some(cache) = &self.sink_cache else {
+            return Err("no zwp_linux_dmabuf_v1 v3".to_owned());
+        };
         let connection = Connection::from_backend(self.backend.clone());
-        let (globals, mut queue) = registry_queue_init::<SinkState>(&connection)
-            .map_err(|error| format!("could not list the globals: {error}"))?;
-        let qh = queue.handle();
-        // Version 3: the one that lists formats and modifiers as events.
-        let dmabuf: ZwpLinuxDmabufV1 = globals
-            .bind(&qh, 3..=3, ())
-            .map_err(|error| format!("no zwp_linux_dmabuf_v1 v3: {error}"))?;
-        let color_manager = globals
-            .bind(&qh, 1..=super::color::MANAGER_VERSION, ())
-            .ok();
-        let mut state = SinkState::default();
-        queue
-            .roundtrip(&mut state)
-            .map_err(|error| format!("could not hear the dmabuf formats: {error}"))?;
+        let queue = connection.new_event_queue::<SinkState>();
+        let state = SinkState {
+            formats: Arc::clone(&cache.formats),
+            color: cache.color,
+            described: None,
+        };
         Ok(Box::new(WaylandBufferSink {
             connection,
             queue,
             state,
             surface: self.surface.clone(),
-            dmabuf,
-            color_manager,
+            dmabuf: cache.dmabuf.clone(),
+            color_manager: cache.color_manager.clone(),
             color_surface: None,
         }))
     }
@@ -275,7 +242,6 @@ impl BufferSink for WaylandBufferSink {
 impl Drop for WaylandBufferSink {
     fn drop(&mut self) {
         self.drop_color();
-        self.dmabuf.destroy();
         let _ = self.connection.flush();
     }
 }

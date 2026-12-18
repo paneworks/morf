@@ -3,7 +3,7 @@
 
 use morf_app::Backend;
 use morf_app::{ToplevelConfig, WindowId};
-use morf_lua::{Runtime, WindowSurfaceKind};
+use morf_lua::{Runtime, ToplevelSurfaceConfig, WindowSurfaceKind};
 use std::collections::{HashMap, HashSet};
 
 use crate::host::windows::{Kind, Windows};
@@ -87,32 +87,35 @@ pub fn sync_window_surfaces(
         let WindowSurfaceKind::Toplevel(config) = &surface.kind else {
             unreachable!();
         };
-        let changed = windows
+        let tracked = windows
             .get(Kind::Toplevel, id)
-            .is_none_or(|current| current.floating_config.as_ref() != Some(config))
+            .and_then(|current| current.floating_config.as_ref())
+            .filter(|_| client.has_window(WindowId::Toplevel(id)));
+        let mut structural = tracked
+            .is_none_or(|tracked| toplevel_change_is_structural(tracked, config))
             || config
                 .parent
                 .is_some_and(|parent| reopened.contains(&parent));
-        if changed {
+        let client_config = toplevel_client_config(config);
+        let mut live_updated = false;
+        if !structural && tracked != Some(config) {
+            if client
+                .update_toplevel(id, &client_config)
+                .map_err(|error| error.to_string())?
+            {
+                live_updated = true;
+            } else {
+                structural = true;
+            }
+        }
+        if structural {
             client.close(WindowId::Toplevel(id));
             client
                 .open(
                     WindowId::Toplevel(id),
                     WindowKind::Toplevel {
                         parent: config.parent,
-                        config: ToplevelConfig {
-                            width: config.width,
-                            height: config.height,
-                            minimum_width: config.minimum_width,
-                            minimum_height: config.minimum_height,
-                            maximum_width: config.maximum_width,
-                            maximum_height: config.maximum_height,
-                            title: config.title.clone(),
-                            app_id: config.app_id.clone(),
-                            minimized: config.minimized,
-                            maximized: config.maximized,
-                            fullscreen: config.fullscreen,
-                        },
+                        config: client_config,
                     },
                 )
                 .map_err(|error| error.to_string())?;
@@ -132,25 +135,30 @@ pub fn sync_window_surfaces(
                     floating_config: Some(config.clone()),
                     layer_config: None,
                     needs_paint: true,
+                    last_frame: None,
+                    pacer: crate::paint::pacing::FramePacer::new(),
+                    forced_paint: None,
+                    skipped: false,
                     owns_root: false,
                     built_for: None,
                 },
             );
         } else if let Some(current) = windows.get_mut(Kind::Toplevel, id) {
-            // The stored size is the compositor's, from its last configure,
-            // and is left alone: a change to the requested size is a change
-            // to the config and reopens the window above. Writing the
-            // requested size here put a window the person had resized back
-            // to its first size on every sync — until the next configure.
+            if live_updated {
+                let blend_changed = current
+                    .floating_config
+                    .as_ref()
+                    .is_some_and(|prev| prev.blend != config.blend);
+                current.floating_config = Some(config.clone());
+                if blend_changed {
+                    current.needs_paint = true;
+                    resumed = true;
+                }
+            }
             resumed |= !current.updates_enabled && surface.updates_enabled;
             let moved = current.root != surface.root;
             current.root = surface.root;
             current.updates_enabled = surface.updates_enabled;
-            // Only when the tree it lays out actually changed. `CachedLayout`
-            // already re-checks the revision, the size and the scale, so
-            // clearing it here on every sync threw away a valid layout — and
-            // with an anchored popup, which re-syncs whenever its anchor moves,
-            // that was every frame.
             if moved {
                 current.layout = None;
             }
@@ -184,7 +192,7 @@ pub fn sync_window_surfaces(
                 .map_err(|error| error.to_string())?;
         }
         if structural {
-            let parent = popup_parent_role(config, &surfaces_by_id)?;
+            let parent = resolve_popup_parent(config, &surfaces_by_id, client, windows)?;
             open_popup_surface(client, surface, config, parent, windows)?;
             reopened.insert(id);
         } else if let Some(current) = windows.get_mut(Kind::Popup, id) {
@@ -209,4 +217,27 @@ pub fn sync_window_surfaces(
         resumed |= runtime.dispatch_window_closed(id);
     }
     Ok(resumed)
+}
+
+fn toplevel_change_is_structural(
+    current: &ToplevelSurfaceConfig,
+    next: &ToplevelSurfaceConfig,
+) -> bool {
+    current.parent != next.parent || current.width != next.width || current.height != next.height
+}
+
+fn toplevel_client_config(config: &ToplevelSurfaceConfig) -> ToplevelConfig {
+    ToplevelConfig {
+        width: config.width,
+        height: config.height,
+        minimum_width: config.minimum_width,
+        minimum_height: config.minimum_height,
+        maximum_width: config.maximum_width,
+        maximum_height: config.maximum_height,
+        title: config.title.clone(),
+        app_id: config.app_id.clone(),
+        minimized: config.minimized,
+        maximized: config.maximized,
+        fullscreen: config.fullscreen,
+    }
 }

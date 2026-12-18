@@ -5,7 +5,7 @@ use morf_lua::Runtime;
 use morf_lua::profile::{Stage, StageGuard, stage};
 use std::time::Instant;
 
-use crate::host::desktop::apply_service_requests;
+use crate::host::desktop::{apply_service_requests, dispatch_desktop_with, publish_windows_now};
 use crate::lock::{SupervisorMessage, WorkerMessage};
 use crate::{host::surfaces::*, paint::*, process::services::*};
 
@@ -63,9 +63,63 @@ pub(super) fn is_input(event: &Event) -> bool {
     )
 }
 
+/// Current Unix timestamp in whole seconds.
+pub(super) fn unix_second() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
 impl Host {
-    /// `morf.time.clock`, when the second turned over since the last turn.
+    pub(super) fn has_skipped_surface(&self) -> bool {
+        self.state.primary_skipped || self.state.windows.values().any(|w| w.skipped)
+    }
+
+    pub(super) fn desktop_renderer(
+        &mut self,
+    ) -> Option<&mut morf_paint::RenderEngine<morf_render::WgpuBackend>> {
+        if let Some(renderer) = self.state.painter.gpu() {
+            return Some(renderer);
+        }
+        self.state
+            .windows
+            .of_kind_mut(crate::host::windows::Kind::Toplevel)
+            .find_map(|(_, window)| window.renderer.as_mut())
+    }
+
+    pub(super) fn dispatch_desktop_events(
+        &mut self,
+        runtime: &mut Runtime,
+    ) -> Result<bool, String> {
+        if std::mem::take(&mut self.pending_toplevels_changed) {
+            publish_windows_now(runtime, &*self.desktop);
+        }
+        let renderer = match &mut self.state.painter {
+            crate::paint::painter::Painter::Gpu(renderer) => Some(renderer.as_mut()),
+            _ => self
+                .state
+                .windows
+                .of_kind_mut(crate::host::windows::Kind::Toplevel)
+                .find_map(|(_, window)| window.renderer.as_mut()),
+        };
+        dispatch_desktop_with(
+            runtime,
+            &mut *self.desktop,
+            renderer,
+            &mut self.pending_desktop,
+        )
+    }
+
+    /// Updates `morf.time.clock` when a binding reads it and the Unix second changed.
     pub(super) fn update_clock(&mut self, runtime: &mut Runtime) -> Result<bool, String> {
+        if runtime.clock_precision().is_none() {
+            return Ok(false);
+        }
+        let sec = unix_second();
+        if sec == self.clock_second {
+            return Ok(false);
+        }
+        self.clock_second = sec;
         let next_clock = clock_text();
         if next_clock == self.clock {
             return Ok(false);
@@ -160,9 +214,12 @@ impl Host {
             repaint = true;
         }
         if runtime.take_window_surface_change() {
-            // The only thing that can move the primary root.
-            self.state.primary_root =
-                primary_surface_root_keeping(runtime, self.state.primary_root)?;
+            self.state.primary_root = if self.state.has_primary {
+                primary_surface_root_keeping(runtime, self.state.primary_root)?
+            } else {
+                primary_surface_root_keeping(runtime, self.state.primary_root)
+                    .unwrap_or(self.state.primary_root)
+            };
             repaint |= crate::host::surfaces::sync_window_surfaces(
                 runtime,
                 &mut *self.backend,
@@ -197,7 +254,6 @@ impl Host {
             if is_input(&event) {
                 self.last_input = Some(std::time::Instant::now());
             }
-            self.follow_up = true;
             let charged = match is_frame_callback(&event) {
                 true => Stage::Motion,
                 false => Stage::Handlers,
@@ -216,7 +272,7 @@ impl Host {
         repaint: bool,
     ) -> Result<Turn, String> {
         apply_service_requests(runtime, &mut *self.backend, &mut *self.desktop);
-        if let Some(renderer) = self.state.painter.gpu() {
+        if let Some(renderer) = self.desktop_renderer() {
             crate::capture::apply_capture_releases(runtime, renderer);
         }
         crate::host::actions::apply_window_surface_actions(

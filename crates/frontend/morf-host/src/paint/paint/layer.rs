@@ -31,29 +31,34 @@ pub fn paint_layer(
     config: &LayerSurfaceConfig,
     mut cache: Option<&mut CachedLayout>,
     cover: Option<&crate::paint::cover::Shown>,
+    animating: bool,
 ) -> Result<CachedLayout, String> {
     let (width, height) = client
         .layer_logical_size(layer)
         .ok_or_else(|| "layer surface disappeared while painting".to_owned())?;
+    let window_id = WindowId::Layer(layer);
+    let was_mapped = cache.is_some();
     let what = format!("layer {layer}");
     crate::paint::recover::recover_lost_device(runtime, renderer, &what)?;
-    // Read every paint like the keyboard focus below, so a configuration may
-    // change it at any time; the renderer rebuilds only when it moved, and
-    // its pipelines — the configuration's shaders among them — with it.
     if apply_blend(renderer, &config.blend) {
         crate::host::run::register_shaders(runtime, renderer)?;
     }
     let scale_120 = client.layer_scale_120(layer).unwrap_or(120);
-    apply_subpixel(renderer, &config.subpixel_text, client, config.opaque);
-    // `morf.surface.keyboard_focus` is read every paint, so a configuration
-    // may take the keyboard for a page and hand it back after, without a
-    // second surface. Sent only when it differs from the last paint's.
+    apply_subpixel(
+        renderer,
+        &config.subpixel_text,
+        client,
+        window_id,
+        config.opaque,
+    );
+    let mut pending_state = false;
     if cache
         .as_deref()
         .is_none_or(|cached| cached.keyboard_focus != config.keyboard_focus)
         && let Some(focus) = keyboard_focus_of(&config.keyboard_focus)
     {
         client.set_layer_keyboard_focus(layer, focus);
+        pending_state = true;
     }
     let mut split = FrameSplit::start();
     // This surface's tree's revision, not the scene's: a clock ticking on
@@ -94,7 +99,7 @@ pub fn paint_layer(
     let scene = runtime.scene();
     let painted = scene.paint_stamp(root).map_err(|error| error.to_string())?;
     let stamp = (!fresh).then(|| scene.input_stamp(root).ok()).flatten();
-    let (input, input_paint) = send_input_region(
+    let (input, input_paint, input_changed) = send_input_region_tracked(
         &scene,
         &layout,
         client,
@@ -103,6 +108,7 @@ pub fn paint_layer(
         cache.as_deref(),
         (stamp, band_input(band.as_ref())),
     )?;
+    pending_state |= input_changed;
     split.mark("input region");
     let mut backdrop = Vec::new();
     // Where the compositor should blur what is behind this surface. Nothing is
@@ -162,17 +168,15 @@ pub fn paint_layer(
             client
                 .set_layer_backdrop_region(layer, Some(&rectangles))
                 .map_err(|error| error.to_string())?;
+            pending_state = true;
         }
         backdrop = shapes;
     }
 
     split.mark("backdrop region");
-    client.request_frame(WindowId::Layer(layer));
-    if !client.has_window(WindowId::Layer(layer)) {
+    if !client.has_window(window_id) {
         return Err("layer surface disappeared while painting".to_owned());
     }
-    // A backend presenting through its own buffers declares the damage with
-    // the buffer itself (`WgpuBackend::declares_damage`).
     let render = |renderer: &mut RenderEngine<WgpuBackend>| {
         let declare = !renderer.backend_mut().declares_damage();
         let overlays: Vec<_> = cover
@@ -185,16 +189,16 @@ pub fn paint_layer(
             .chain(band_overlay(band.as_ref()))
             .collect();
         renderer.render_over(&scene, &layout, &overlays, scale_120, |damage| {
+            if damage.is_empty() {
+                return;
+            }
+            client.request_frame(window_id);
             if !declare {
                 return;
             }
-            // What actually changed, rather than the whole surface. A
-            // compositor recomposites the area a client declares, so a
-            // fullscreen overlay that declares everything costs a full screen
-            // of blending every frame however little of it moved.
             for rect in damage {
                 client.damage(
-                    WindowId::Layer(layer),
+                    window_id,
                     rect.x as i32,
                     rect.y as i32,
                     rect.width as i32,
@@ -239,14 +243,6 @@ pub fn paint_layer(
             damage.len()
         );
     }
-    if damage.is_empty() {
-        client.commit(WindowId::Layer(layer));
-    }
-    // After the frame is on its way, and only when nothing moves: text laid
-    // out but hidden -- a preloaded panel -- gets its glyphs made now, so
-    // the frame that shows it does not spend its time on them.
-    // The primary surface's host continues this work on quiet turns, outside
-    // the paint cost. Auxiliary layers retain their own preparation here.
     if layer != morf_app::PRIMARY_LAYER && fresh && !runtime.has_motion() {
         renderer
             .backend_mut()
@@ -254,10 +250,21 @@ pub fn paint_layer(
         split.mark("warm hidden text");
     }
     drop(scene);
-    // After the render: what the images became is known once they were drawn.
     runtime.sync_images(&layout, renderer.backend_mut().image_cache());
     runtime.observe_layout_with(&layout, fresh);
     split.mark("observe layout");
+    if damage.is_empty() {
+        let layout_moved = runtime.scene().layout_revision_of(root) != revision;
+        let needs_tick = was_mapped
+            && client.frame_wait(window_id).is_none()
+            && (layout_moved || runtime.has_motion() || animating);
+        if needs_tick {
+            client.request_frame(window_id);
+            client.commit(window_id);
+        } else if pending_state {
+            client.commit(window_id);
+        }
+    }
     split.finish();
     Ok(CachedLayout {
         painted: (!renderer.backend_mut().last_frame_skipped()).then_some(painted),
@@ -274,64 +281,77 @@ pub fn paint_layer(
 }
 
 /// Paints one configured layer surface into its own renderer.
-///
-/// `text`: the host's text system when it draws nothing; the surface is laid
-/// out with it instead.
 pub fn paint_layer_surface(
     runtime: &mut Runtime,
     client: &dyn Backend,
     surface: &mut Window,
     text: Option<&mut morf_text::TextSystem>,
-) -> Result<(), String> {
+    animating: bool,
+) -> Result<bool, String> {
     let _stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
     if let Some(text) = text {
-        return super::lay_out_layer_surface(runtime, text, client, surface);
+        super::lay_out_layer_surface(runtime, text, client, surface)?;
+        return Ok(true);
     }
-    // Cleared here rather than at one of the two call sites, because there are
-    // two: the frame callback honoured the flag and the main repaint block did
-    // not, so an animating configured layer surface was painted twice for every
-    // tick — once by each — and the flag it was supposed to be gated on was
-    // never cleared by the one that ignored it.
     let Some(renderer) = &mut surface.renderer else {
-        return Ok(());
+        return Ok(false);
     };
-    // Still waiting for the last frame's callback: presenting again would
-    // block a FIFO swapchain until it comes, and on a surface the compositor
-    // is not showing it never does. Kept owed; the callback paints it. A
-    // surface that has never painted is exempt, since it is not mapped until
-    // it does and an unmapped surface's callback waits for that.
-    if surface.layout.is_some()
-        && client
-            .layer_frame_wait(window_layer_id(surface.id))
-            .is_some()
-    {
-        surface.needs_paint = true;
-        return Ok(());
-    }
-    surface.needs_paint = false;
+    let layer = window_layer_id(surface.id);
+    let window_id = WindowId::Layer(layer);
     let config = surface
         .layer_config
         .clone()
         .ok_or_else(|| "layer surface lost its configuration".to_owned())?;
+    let size = client
+        .layer_logical_size(layer)
+        .unwrap_or((surface.width, surface.height));
+    let scale_120 = client.layer_scale_120(layer).unwrap_or(120);
+    let (revision, paint_stamp) = {
+        let scene = runtime.scene();
+        (
+            scene.layout_revision_of(surface.root),
+            scene
+                .paint_stamp(surface.root)
+                .map_err(|error| error.to_string())?,
+        )
+    };
+    if !surface.needs_paint
+        && !animating
+        && let Some(cached) = &surface.layout
+        && cached.painted == Some(paint_stamp)
+        && cached.still_valid(revision, size, scale_120)
+        && cached.keyboard_focus == config.keyboard_focus
+    {
+        if runtime.has_motion() && client.frame_wait(window_id).is_none() {
+            client.request_frame(window_id);
+            client.commit(window_id);
+        }
+        return Ok(false);
+    }
+    surface.needs_paint = false;
     let painted = paint_layer(
         runtime,
         renderer,
         client,
-        window_layer_id(surface.id),
+        layer,
         surface.root,
         &config,
         surface.layout.as_mut(),
         None,
+        animating,
     )?;
-    // A binding on this tree's layout geometry (`layout_width`, ...) hears
-    // the frame as it is observed, after the render, and may move the tree
-    // again: centred on its own measured width, a capture toolbar was drawn
-    // where the first frame put it, off centre, until something else
-    // repainted a surface that never does by itself. One more paint is owed;
-    // the frame callback `paint_layer` asked for makes it.
-    surface.needs_paint = runtime.scene().layout_revision_of(surface.root) != painted.revision;
+    let skipped = renderer.backend_mut().take_skipped();
+    surface.skipped = skipped;
+    if skipped {
+        surface.needs_paint = true;
+        if client.frame_wait(window_id).is_none() {
+            client.request_frame(window_id);
+        }
+        client.commit(window_id);
+    }
+    surface.needs_paint |= runtime.scene().layout_revision_of(surface.root) != painted.revision;
     surface.layout = Some(painted);
-    Ok(())
+    Ok(!skipped)
 }
 
 /// Stands in the input cache for "the configured mask, already sent".
@@ -358,29 +378,32 @@ pub fn send_input_region(
     layer: u64,
     config: &LayerSurfaceConfig,
     cache: Option<&CachedLayout>,
-    (stamp, band): (Option<u64>, Option<InputRect>),
+    stamp_and_band: (Option<u64>, Option<InputRect>),
 ) -> Result<(Vec<InputRect>, u64), String> {
-    // The same layout (`stamp` is only given when it was not redone) and a
-    // tree whose input stamp has not moved: what takes input is where it
-    // was, and the walk that finds it is the one thing every frame paid.
+    let (input, derived_at, _) =
+        send_input_region_tracked(scene, layout, client, layer, config, cache, stamp_and_band)?;
+    Ok((input, derived_at))
+}
+
+fn send_input_region_tracked(
+    scene: &morf_scene::Scene,
+    layout: &morf_layout::Layout,
+    client: &dyn Backend,
+    layer: u64,
+    config: &LayerSurfaceConfig,
+    cache: Option<&CachedLayout>,
+    (stamp, band): (Option<u64>, Option<InputRect>),
+) -> Result<(Vec<InputRect>, u64, bool), String> {
     if let (Some(stamp), Some(cached)) = (stamp, cache)
         && config.input_regions.is_none()
         && cached.input_paint == stamp
         && band_input(cached.band.as_ref()) == band
     {
-        return Ok((cached.input.clone(), stamp));
+        return Ok((cached.input.clone(), stamp, false));
     }
     let derived_at = stamp.unwrap_or(u64::MAX);
+    let mut changed = false;
     let input = if let Some(regions) = &config.input_regions {
-        // A configured mask is a static surface setting — nothing animates it —
-        // so rasterising it and re-sending it every paint asks the compositor
-        // to rebuild an identical region sixty times a second. The branch below
-        // has always deduped; this one opted out of the cache by returning an
-        // empty vector, which also made every frame look like a change.
-        //
-        // The sentinel is what the cache compares: an empty vector would match
-        // a surface that genuinely has no interactive area, so a shape that
-        // stands for "the configured mask, unchanged" is stored instead.
         let input = std::iter::once(MASK_SENTINEL)
             .chain(band)
             .collect::<Vec<_>>();
@@ -390,6 +413,7 @@ pub fn send_input_region(
             client
                 .set_layer_composed_input_region(layer, &regions)
                 .map_err(|error| error.to_string())?;
+            changed = true;
         }
         input
     } else {
@@ -413,8 +437,9 @@ pub fn send_input_region(
             .collect::<Vec<_>>();
         if cache.is_none_or(|cached| cached.input != input) {
             client.set_input_region(WindowId::Layer(layer), Some(&input));
+            changed = true;
         }
         input
     };
-    Ok((input, derived_at))
+    Ok((input, derived_at, changed))
 }

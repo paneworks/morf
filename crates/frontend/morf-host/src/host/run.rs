@@ -99,15 +99,27 @@ fn drive_surface(
     if session_lock {
         return await_lock(std::mem::take(runtime), path, stop, commands);
     }
-    primary_surface_root(runtime)?;
-
-    let layer_config = runtime.layer_surface_config();
-    let mut bar_config = runtime_bar_config(&layer_config, &name)?;
-    if desktop_canvas {
-        bar_config.output = None;
+    let has_primary = !crate::app::is_app();
+    if has_primary {
+        primary_surface_root(runtime)?;
     }
-    let client = LayerClient::connect(bar_config).map_err(|error| error.to_string())?;
-    let pending_provider = native_shell_provider(&client, &name, gate.clone());
+
+    let client = if has_primary {
+        let layer_config = runtime.layer_surface_config();
+        let mut bar_config = runtime_bar_config(&layer_config, &name)?;
+        if desktop_canvas {
+            bar_config.output = None;
+        }
+        LayerClient::connect(bar_config).map_err(|error| error.to_string())?
+    } else {
+        let output = (!desktop_canvas).then_some(name.as_str());
+        LayerClient::connect_app(output).map_err(|error| error.to_string())?
+    };
+    let pending_provider = if has_primary {
+        native_shell_provider(&client, &name, gate.clone())
+    } else {
+        None
+    };
     let desktop = desktop_for(&client)?;
     tx.send(SupervisorMessage::Worker(WorkerMessage::Screens {
         output: name.clone(),
@@ -124,6 +136,7 @@ fn drive_surface(
             publish_capabilities: true,
             desktop_canvas,
             report_slow: true,
+            has_primary,
         },
     )?;
     // Retire evidence before the backend on every exit, including errors.
@@ -174,8 +187,17 @@ fn drive_surface(
             Turn::Stop => return Ok(()),
             Turn::Recreate => {
                 drop(native_provider.take());
-                let replacement = connect_runtime_surface(runtime, &name)?;
-                let replacement_provider = native_shell_provider(&replacement, &name, gate.clone());
+                let replacement = if has_primary {
+                    connect_runtime_surface(runtime, &name)?
+                } else {
+                    let output = (!desktop_canvas).then_some(name.as_str());
+                    LayerClient::connect_app(output).map_err(|error| error.to_string())?
+                };
+                let replacement_provider = if has_primary {
+                    native_shell_provider(&replacement, &name, gate.clone())
+                } else {
+                    None
+                };
                 let desktop = desktop_for(&replacement)?;
                 tx.send(SupervisorMessage::Worker(WorkerMessage::Screens {
                     output: name.clone(),

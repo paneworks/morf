@@ -45,6 +45,10 @@ pub fn lock_window(index: usize, root: NodeHandle) -> Window {
         floating_config: None,
         layer_config: None,
         needs_paint: true,
+        last_frame: None,
+        pacer: crate::paint::pacing::FramePacer::new(),
+        forced_paint: None,
+        skipped: false,
         owns_root: false,
         built_for: None,
     }

@@ -1,28 +1,23 @@
 //! A surface's configuration applied to its renderer: subpixel text,
 //! opacity and blend space.
 
-use morf_app::Backend;
+use morf_app::{Backend, WindowId};
 use morf_paint::{BlendSpace, RenderEngine};
 use morf_render::WgpuBackend;
 
-/// Draws a renderer's text in subpixels where this output and the
-/// configuration allow it (morf-render's lcd.rs has the rules), and tells it
-/// whether the surface is declared opaque. A change draws the next frame in
-/// full.
+/// Applies output subpixel layout and surface opacity to a renderer.
 pub fn apply_subpixel(
     renderer: &mut RenderEngine<WgpuBackend>,
     setting: &str,
     client: &dyn Backend,
+    window: WindowId,
     opaque: bool,
 ) {
-    let text = client.own_output().and_then(|output| {
-        morf_paint::subpixel_text_for(
-            setting,
-            morf_paint::font_subpixel(),
-            output.subpixel,
-            output.transform,
-        )
-    });
+    let text = client
+        .output_subpixel(window)
+        .and_then(|(subpixel, transform)| {
+            morf_paint::subpixel_text_for(setting, morf_paint::font_subpixel(), subpixel, transform)
+        });
     let backend = renderer.backend_mut();
     let changed = backend.set_subpixel_text(text) | backend.set_opaque_surface(opaque);
     if changed {

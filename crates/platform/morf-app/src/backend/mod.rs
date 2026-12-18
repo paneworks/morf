@@ -120,6 +120,11 @@ pub trait Backend {
     fn window_output(&self, _id: WindowId) -> Option<Output> {
         self.own_output()
     }
+    /// The subpixel layout and transform of the output `id` is on.
+    fn output_subpixel(&self, id: WindowId) -> Option<(&'static str, &'static str)> {
+        self.window_output(id)
+            .map(|output| (output.subpixel, output.transform))
+    }
     /// Asks for a frame event when the window may draw again.
     fn request_frame(&self, id: WindowId);
     /// Commits the window's pending state.
@@ -231,6 +236,13 @@ pub trait Backend {
     fn lock_physical_size(&self, index: usize) -> Option<(u32, u32)> {
         self.buffer_size(WindowId::Lock(index))
     }
+    /// How long the window's last frame callback has been outstanding.
+    fn frame_wait(&self, id: WindowId) -> Option<Duration> {
+        match id {
+            WindowId::Layer(id) => self.layer_frame_wait(id),
+            _ => None,
+        }
+    }
     /// How long the layer's last frame callback has been outstanding.
     fn layer_frame_wait(&self, _id: u64) -> Option<Duration> {
         None
@@ -318,6 +330,10 @@ pub trait Backend {
     /// Moves an open popup. `Ok(false)`: it cannot be moved and has to be
     /// reopened.
     fn reposition_popup(&mut self, _id: u64, _config: PopupConfig) -> Result<bool, String> {
+        Ok(false)
+    }
+    /// Updates a live toplevel's metadata and window state in place.
+    fn update_toplevel(&mut self, _id: u64, _config: &ToplevelConfig) -> Result<bool, String> {
         Ok(false)
     }
 

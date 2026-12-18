@@ -1,32 +1,49 @@
-//! Motion while the compositor sends the shell's own surface no frame
-//! callbacks: when the wall clock has to tick it, and the tick itself.
+//! Wall-clock fallback motion when all active surfaces stall on compositor callbacks.
 
-use morf_app::Backend;
-use morf_app::PRIMARY_LAYER;
+use morf_app::{Backend, PRIMARY_LAYER, WindowId};
 use morf_lua::Runtime;
 use std::time::{Duration, Instant};
 
-use crate::host::windows::Kind;
-use crate::{host::surfaces::*, paint::*};
+use crate::host::surfaces::*;
 
-/// Advances motion from the wall clock while the shell's own surface gets no
-/// frame callbacks.
-///
-/// Motion is ticked by that surface's callbacks, so when a nested compositor
-/// hides it -- cage shows one toplevel, and without layer-shell every surface
-/// is one -- every animation on every surface stopped. Past a few refreshes
-/// with its callback outstanding, the clock ticks at the measured refresh and
-/// the other surfaces paint on their own callbacks. The next real callback
-/// takes over again from a clean timebase.
+/// Collects `(waiting_duration, owed, forced_paint)` across all active surfaces.
+fn surface_waits<'a>(
+    client: &'a dyn Backend,
+    state: &'a SurfaceEventState,
+) -> impl Iterator<Item = (Duration, bool, Option<Instant>)> + 'a {
+    let primary = state.has_primary.then(|| {
+        client
+            .frame_wait(WindowId::Layer(PRIMARY_LAYER))
+            .map(|wait| (wait, state.primary_deferred, state.forced_paint))
+    });
+    let windows = state.windows.iter().filter_map(|(id, surface)| {
+        if matches!(id, WindowId::Lock(_)) {
+            return None;
+        }
+        client
+            .frame_wait(id)
+            .map(|wait| (wait, surface.needs_paint, surface.forced_paint))
+    });
+    primary.into_iter().flatten().chain(windows)
+}
+
+/// Advances motion from the wall clock when no active surface has a healthy callback.
 pub(crate) fn advance_without_callbacks(
     runtime: &mut Runtime,
     client: &dyn Backend,
     state: &mut SurfaceEventState,
 ) -> Result<(), String> {
-    let stalled = client
-        .layer_frame_wait(PRIMARY_LAYER)
-        .is_some_and(|wait| wait > frame_stall(state.refresh));
-    if !stalled {
+    let stall = frame_stall(state.refresh);
+    let mut any_healthy = false;
+    let mut any_stalled = false;
+    for (wait, _, _) in surface_waits(client, state) {
+        if wait <= stall {
+            any_healthy = true;
+            break;
+        }
+        any_stalled = true;
+    }
+    if any_healthy || !any_stalled || !(state.animating() || runtime.has_motion()) {
         state.fallback_tick = None;
         return Ok(());
     }
@@ -42,47 +59,56 @@ pub(crate) fn advance_without_callbacks(
         .tick_frame_animations(delta)
         .map_err(|error| error.to_string())?;
     if frame.active || frame.changed > 0 || state.animating() {
-        state.primary_deferred = true;
-        for surface in state
-            .windows
-            .of_kind_mut(Kind::Layer)
-            .map(|(_, surface)| surface)
-        {
-            if surface.updates_enabled {
+        if state.has_primary {
+            state.primary_deferred = true;
+        }
+        let scene = runtime.scene();
+        for (id, surface) in state.windows.iter_mut() {
+            if matches!(id, WindowId::Lock(_)) || !surface.updates_enabled {
+                continue;
+            }
+            let changed = state.animating_shaders
+                || surface
+                    .layout
+                    .as_ref()
+                    .and_then(|c| c.painted)
+                    .is_none_or(|stamp| scene.paint_stamp(surface.root).ok() != Some(stamp));
+            if changed {
                 surface.needs_paint = true;
-                paint_layer_surface(runtime, client, surface, state.painter.layout_only())?;
             }
         }
     }
     Ok(())
 }
 
-/// When the wall clock next has to tick motion, while the compositor sends
-/// this output's surface no frame callbacks: the stall check a few refreshes
-/// after the callback was asked for, then every refresh. Nothing while no
-/// callback is outstanding or nothing moves -- the callbacks themselves, or
-/// the event that starts the motion, wake the loop then.
+/// Computes the next wall-clock fallback deadline across all waiting surfaces.
 pub(crate) fn motion_deadline(
     runtime: &Runtime,
     client: &dyn Backend,
     state: &SurfaceEventState,
 ) -> Option<Instant> {
-    let waiting = client.layer_frame_wait(PRIMARY_LAYER)?;
+    let stall = frame_stall(state.refresh);
     let now = Instant::now();
-    if !(state.animating() || runtime.has_motion()) {
-        // Still, a paint owed and waiting on the callback comes due once
-        // the callback is overdue (`owed_paint_due`).
-        if !state.primary_deferred {
-            return None;
-        }
-        let stall = frame_stall(state.refresh);
-        let after_wait = now + stall.saturating_sub(waiting);
-        let after_forced = state.forced_paint.map_or(now, |at| at + stall);
-        return Some(after_wait.max(after_forced) + Duration::from_millis(1));
+    let moving = state.animating() || runtime.has_motion();
+    if !moving {
+        return surface_waits(client, state)
+            .filter(|(_, owed, _)| *owed)
+            .map(|(waiting, _, forced)| {
+                let after_wait = now + stall.saturating_sub(waiting);
+                let after_forced = forced.map_or(now, |at| at + stall);
+                after_wait.max(after_forced) + Duration::from_millis(1)
+            })
+            .min();
     }
-    Some(match state.fallback_tick {
-        Some(last) => last + state.refresh,
-        // A hair past the threshold, so the check finds it crossed.
-        None => now + frame_stall(state.refresh).saturating_sub(waiting) + Duration::from_millis(1),
-    })
+    let mut min_wait: Option<Duration> = None;
+    for (wait, _, _) in surface_waits(client, state) {
+        min_wait = Some(min_wait.map_or(wait, |prev| prev.min(wait)));
+    }
+    let freshest = min_wait?;
+    if freshest > stall
+        && let Some(last) = state.fallback_tick
+    {
+        return Some(last + state.refresh);
+    }
+    Some(now + stall.saturating_sub(freshest) + Duration::from_millis(1))
 }

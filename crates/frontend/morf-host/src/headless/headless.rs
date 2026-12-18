@@ -250,6 +250,7 @@ impl Headless {
                         publish_capabilities: false,
                         desktop_canvas: false,
                         report_slow: false,
+                        has_primary: true,
                     },
                 ) {
                     Ok(host) => Some(host),

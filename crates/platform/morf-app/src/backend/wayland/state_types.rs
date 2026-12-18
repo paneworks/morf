@@ -45,6 +45,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
     zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1,
 };
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3, zwp_text_input_v3::ZwpTextInputV3,
 };
@@ -59,6 +60,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 
+use crate::backend::wayland::buffer_sink::SinkGlobals;
 use crate::backend::wayland::client_data::ReadTag;
 use crate::backend::wayland::{client_surface::*, surface_types::*};
 use crate::transfer::ReadDone;
@@ -68,6 +70,7 @@ use crate::transfer::ReadDone;
 pub struct WaylandWindowTarget {
     pub(crate) backend: wayland_backend::client::Backend,
     pub(crate) surface: wl_surface::WlSurface,
+    pub(crate) sink_cache: Option<Arc<SinkGlobals>>,
 }
 
 impl HasDisplayHandle for WaylandWindowTarget {
@@ -199,6 +202,7 @@ pub(crate) struct LayerState {
     pub(crate) popup_repositions: HashMap<u64, PopupReposition>,
     pub(crate) floatings: HashMap<u64, Window>,
     pub(crate) floating_sizes: HashMap<u64, (u32, u32)>,
+    pub(crate) floating_configs: HashMap<u64, ToplevelConfig>,
     pub(crate) fractional_manager: Option<WpFractionalScaleManagerV1>,
     pub(crate) viewporter: Option<WpViewporter>,
     pub(crate) events: VecDeque<Event>,
@@ -278,6 +282,10 @@ pub(crate) struct LayerState {
     pub(crate) text_input_requested: bool,
     pub(crate) text_input_pending: TextInputState,
     pub(crate) output_power_target: Option<wl_output::WlOutput>,
+    pub(crate) output_power_id: Option<u32>,
+    pub(crate) dmabuf: Option<ZwpLinuxDmabufV1>,
+    pub(crate) dmabuf_formats: Vec<(u32, u64)>,
+    pub(crate) sink_cache: Option<Arc<SinkGlobals>>,
     pub(crate) shm: Option<Shm>,
     /// `ext-background-effect-v1`, when the compositor offers it.
     ///
@@ -334,6 +342,7 @@ pub(crate) struct OwnedDrag {
 pub(crate) struct LockSurface {
     pub(crate) surface: SessionLockSurface,
     pub(crate) output: wl_output::WlOutput,
+    pub(crate) output_id: Option<u32>,
     pub(crate) size: (u32, u32),
     pub(crate) scale: u32,
     /// The first frame, drawn in shared memory before a GPU exists for the

@@ -8,7 +8,7 @@
 use morf_app::Event;
 use morf_lua::Runtime;
 
-use crate::host::desktop::{apply_service_requests, dispatch_desktop};
+use crate::host::desktop::apply_service_requests;
 use crate::lock::WorkerCommand;
 
 use super::steps::is_frame_callback;
@@ -53,15 +53,23 @@ impl Host {
             Turn::Again => {}
             other => return Ok(other),
         }
-        let mut owed = dispatch_desktop(runtime, &mut *self.desktop, self.state.painter.gpu())?;
+        let mut owed = self.dispatch_desktop_events(runtime)?;
         owed |= self.update_clock(runtime)?;
         self.report_jit(runtime);
         owed |= self.poll_stage(runtime);
+        owed |= self.apply_runtime_changes(runtime)?;
         apply_service_requests(runtime, &mut *self.backend, &mut *self.desktop);
+        if let Some(links) = links
+            && let Some(turn) = self.tell_supervisor(runtime, links)?
+        {
+            return Ok(turn);
+        }
         if owed {
             self.request_paint();
         }
-        self.follow_up = true;
+        if runtime.quit_requested() {
+            self.follow_up = true;
+        }
         Ok(Turn::Again)
     }
 }

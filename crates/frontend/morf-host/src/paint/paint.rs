@@ -27,10 +27,8 @@ pub fn paint(
     root: NodeHandle,
     cache: Option<&mut CachedLayout>,
     cover: Option<&crate::paint::cover::Shown>,
+    animating: bool,
 ) -> Result<CachedLayout, String> {
-    // `MORF_LOG=frame` prints how long each frame of the primary surface
-    // took on the CPU side, submission included, so a configuration that
-    // feels slow can be read rather than guessed at.
     let started = frame_log_wanted().then(std::time::Instant::now);
     let _stage = morf_lua::profile::stage(morf_lua::profile::Stage::Paint);
     let config = runtime.layer_surface_config();
@@ -44,7 +42,9 @@ pub fn paint(
             &config,
             cache,
             cover,
+            animating,
         ),
+        Painter::GpuNoPrimary(_) => Ok(CachedLayout::uncached(morf_layout::Layout::default())),
         Painter::Layout(text) => {
             lay_out_layer(runtime, text, client, PRIMARY_LAYER, root, &config, cache)
         }

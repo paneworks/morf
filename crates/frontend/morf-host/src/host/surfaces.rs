@@ -35,6 +35,10 @@ pub struct Window {
     /// paints only when something marked it dirty, and asks for another frame
     /// only when it painted.
     pub needs_paint: bool,
+    pub last_frame: Option<u32>,
+    pub pacer: FramePacer,
+    pub forced_paint: Option<std::time::Instant>,
+    pub skipped: bool,
     /// A lock surface's own tree: whether `root` is one built for this
     /// output (and so taken down with it), and the size it was built for.
     pub owns_root: bool,
@@ -59,7 +63,12 @@ pub const MAX_FRAME_DELTA_MS: u32 = 100;
 /// single tick.
 pub fn animation_delta(previous: Option<u32>, time_ms: u32) -> Duration {
     let elapsed = previous.map_or(0, |previous| {
-        time_ms.wrapping_sub(previous).min(MAX_FRAME_DELTA_MS)
+        let diff = time_ms.wrapping_sub(previous) as i32;
+        if diff <= 0 {
+            0
+        } else {
+            (diff as u32).min(MAX_FRAME_DELTA_MS)
+        }
     });
     Duration::from_millis(elapsed.into())
 }
@@ -141,24 +150,17 @@ impl SurfaceLayouts for LayerLayouts<'_> {
 }
 
 pub struct SurfaceEventState {
+    pub has_primary: bool,
     pub layout: CachedLayout,
     /// The scene root this output's main surface draws.
-    ///
-    /// Resolved once and again whenever the window-surface set changes, which
-    /// is the only thing that can move it. Working it out afresh walked every
-    /// node in the scene, deep-cloned every window-surface config and allocated
-    /// three collections — on every repaint and every key press.
     pub primary_root: NodeHandle,
     /// Every popup, toplevel and extra layer surface that is live.
     pub windows: Windows,
     pub last_frame: Option<u32>,
+    pub primary_last_frame: Option<u32>,
     /// What this surface can afford, and when it last painted.
     pub pacer: FramePacer,
     /// Whether any registered shader reads the clock.
-    ///
-    /// Such a shader has to be redrawn continuously, but *through* the frame
-    /// callback like everything else — treating it as a reason to repaint
-    /// outside the callback is a spin, not an animation.
     pub animating_shaders: bool,
     /// The interval between the compositor's frame callbacks, as measured.
     pub refresh: Duration,
@@ -166,10 +168,10 @@ pub struct SurfaceEventState {
     pub input: PointerInput,
     /// A drag from another application over one of these surfaces.
     pub drag: Option<crate::input::drag::DragFollow>,
-    /// Whether the shell's own surface owes a paint it could not make
-    /// because its last frame callback had not come back yet; the callback
-    /// makes it.
+    /// Whether the shell's own surface owes a paint deferred until its callback.
     pub primary_deferred: bool,
+    /// Whether the primary surface's last GPU frame skipped for want of a buffer.
+    pub primary_skipped: bool,
     /// Surfaces that gained or lost the keyboard since the loop last told
     /// the screen reader (`surface_a11y.rs`).
     pub keyboard_changes: Vec<(NodeHandle, bool)>,

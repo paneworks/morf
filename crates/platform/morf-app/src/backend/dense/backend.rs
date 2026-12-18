@@ -55,6 +55,9 @@ impl<B: Backend + ?Sized> Backend for Dense<B> {
     fn window_output(&self, id: WindowId) -> Option<Output> {
         self.inner.window_output(id)
     }
+    fn output_subpixel(&self, id: WindowId) -> Option<(&'static str, &'static str)> {
+        self.inner.output_subpixel(id)
+    }
     fn request_frame(&self, id: WindowId) {
         self.inner.request_frame(id);
     }
@@ -171,6 +174,9 @@ impl<B: Backend + ?Sized> Backend for Dense<B> {
     fn lock_physical_size(&self, index: usize) -> Option<(u32, u32)> {
         self.inner.lock_physical_size(index)
     }
+    fn frame_wait(&self, id: WindowId) -> Option<Duration> {
+        self.inner.frame_wait(id)
+    }
     fn layer_frame_wait(&self, id: u64) -> Option<Duration> {
         self.inner.layer_frame_wait(id)
     }
@@ -256,6 +262,10 @@ impl<B: Backend + ?Sized> Backend for Dense<B> {
     fn reposition_popup(&mut self, id: u64, config: PopupConfig) -> Result<bool, String> {
         let config = Self::popup_out(self.zoom(WindowId::Popup(id)), &config);
         self.inner.reposition_popup(id, config)
+    }
+    fn update_toplevel(&mut self, id: u64, config: &ToplevelConfig) -> Result<bool, String> {
+        let config = Self::toplevel_out(self.zoom(WindowId::Toplevel(id)), config);
+        self.inner.update_toplevel(id, &config)
     }
 
     fn set_clipboard(&mut self, text: String) -> bool {

@@ -135,95 +135,151 @@ impl FramePacer {
     }
 }
 
-/// One frame callback for the shell's own surface: motion advances, and the
-/// pacer decides whether this callback is painted on.
+/// One frame callback for the shell's own surface.
 pub fn primary_frame(
     runtime: &mut Runtime,
     client: &mut dyn Backend,
     state: &mut SurfaceEventState,
     time_ms: u32,
 ) -> Result<bool, String> {
-    let mut repaint = false;
+    tick_surface_frame(
+        runtime,
+        client,
+        state,
+        WindowId::Layer(PRIMARY_LAYER),
+        time_ms,
+    )
+}
+
+/// Unified frame callback handler for primary layer, extra layers, popups, and toplevels.
+pub fn tick_surface_frame(
+    runtime: &mut Runtime,
+    client: &mut dyn Backend,
+    state: &mut SurfaceEventState,
+    window: WindowId,
+    time_ms: u32,
+) -> Result<bool, String> {
+    let is_gpu = state.painter.is_gpu();
+    let prev_surface_frame = match window {
+        WindowId::Layer(PRIMARY_LAYER) => state.primary_last_frame,
+        _ => state.windows.by_window(window).and_then(|s| s.last_frame),
+    };
+    let surface_delta = animation_delta(prev_surface_frame, time_ms);
+    if is_gpu {
+        if surface_delta >= Duration::from_millis(2)
+            && surface_delta < Duration::from_millis(MAX_FRAME_DELTA_MS.into())
+        {
+            state.refresh = surface_delta;
+        }
+    } else if !surface_delta.is_zero() {
+        state.refresh = surface_delta;
+    }
+
     let delta = animation_delta(state.last_frame, time_ms);
-    // A display's clock starts an animation on the tick after it was asked
-    // for; a clock moved by hand (a headless host, which draws nothing)
-    // means its deltas exactly (`Scene::set_start_on_tick`).
-    let frame = if state.painter.gpu().is_some() {
+    state.fallback_tick = None;
+    let frame = if is_gpu {
         runtime.tick_frame_animations(delta)
     } else {
         runtime.tick_animations(delta)
     }
     .map_err(|error| error.to_string())?;
-    // Carried forward only while motion continues, so the next run of
-    // animation starts from a clean timebase rather than inheriting
-    // however long the shell was idle.
-    //
-    // A clock moved by hand keeps its timebase: its callbacks come every
-    // frame (the headless runner asks for each), and each means its delta.
-    state.last_frame = (frame.active || state.painter.gpu().is_none()).then_some(time_ms);
-    // The callbacks themselves are the clock: whatever rate the
-    // compositor offers this output is the rate to pace against.
-    if !delta.is_zero() {
-        state.refresh = delta;
-    }
-    // A shader reading the clock is motion like any other: it makes
-    // the frame *advance*, and the pacer still decides which callbacks
-    // are painted on. Forcing a repaint outside this path would spin as
-    // fast as the event loop turns rather than at the output's rate.
+
+    state.last_frame = if frame.active || !is_gpu {
+        Some(match state.last_frame {
+            Some(prev) if (time_ms.wrapping_sub(prev) as i32) <= 0 => prev,
+            _ => time_ms,
+        })
+    } else {
+        None
+    };
+    let next_surface_frame = (frame.active || !is_gpu).then_some(time_ms);
     let advanced = frame.active || frame.changed > 0 || state.animating();
-    if advanced {
-        // A surface that cannot paint inside one refresh paints on
-        // every second callback instead, and keeps that cadence rather
-        // than missing deadlines at random.
-        // A host that only lays out paints every callback: its frames cost
-        // no GPU time to pace against, and what a frame shows must not
-        // depend on how fast the machine running a test is.
-        if state.painter.gpu().is_none() || state.pacer.due(state.refresh) {
-            repaint = true;
-        } else {
-            // The next callback is asked for by painting, so a skipped
-            // frame has to ask for itself — otherwise the compositor
-            // has nothing outstanding, never calls back, and the
-            // surface stops dead on the first frame it gives up.
-            client.request_frame(WindowId::Layer(PRIMARY_LAYER));
-            client.commit(WindowId::Layer(PRIMARY_LAYER));
+    let mut repaint = false;
+
+    match window {
+        WindowId::Layer(PRIMARY_LAYER) => {
+            state.primary_last_frame = next_surface_frame;
+            if advanced {
+                if !is_gpu || state.pacer.due(state.refresh) {
+                    repaint = true;
+                } else {
+                    client.request_frame(window);
+                    client.commit(window);
+                }
+            } else if state.pacer.rest() {
+                repaint = true;
+            }
+            if advanced && crate::paint::frame_split_wanted() {
+                eprintln!(
+                    "{} {}: callback after {:.1} ms: {} (cost {:.1} ms, every {})",
+                    morf_lua::profile::stamp(),
+                    std::thread::current().name().unwrap_or("?"),
+                    delta.as_secs_f64() * 1000.0,
+                    if repaint { "paint" } else { "skip" },
+                    state
+                        .pacer
+                        .cost
+                        .map_or(0.0, |cost| cost.as_secs_f64() * 1000.0),
+                    state.pacer.interval(state.refresh),
+                );
+            }
+            repaint |= std::mem::take(&mut state.primary_deferred);
         }
-    } else if state.pacer.rest() {
-        // The motion landed on a callback the cadence skipped; this is the
-        // paint that shows where it landed.
-        repaint = true;
+        _ => {
+            let target = match window {
+                WindowId::Toplevel(id) => state.windows.get_mut(Kind::Toplevel, id),
+                WindowId::Popup(id) => state.windows.get_mut(Kind::Popup, id),
+                WindowId::Layer(layer) => {
+                    window_surface_id(layer).and_then(|id| state.windows.get_mut(Kind::Layer, id))
+                }
+                WindowId::Lock(_) => None,
+            };
+            if let Some(surface) = target {
+                surface.last_frame = next_surface_frame;
+                if advanced {
+                    if !is_gpu || surface.pacer.due(state.refresh) {
+                        if surface.updates_enabled {
+                            surface.needs_paint = true;
+                            repaint = true;
+                        }
+                    } else {
+                        client.request_frame(window);
+                        client.commit(window);
+                    }
+                } else if surface.pacer.rest() && surface.updates_enabled {
+                    surface.needs_paint = true;
+                    repaint = true;
+                }
+                if surface.needs_paint && (surface.updates_enabled || surface.layout.is_none()) {
+                    repaint = true;
+                }
+            }
+        }
     }
-    // `MORF_PROFILE=frame_split`: every callback, and what the pacer made of it --
-    // whether a slow cadence is the compositor's or this surface's choice.
-    if advanced && crate::paint::frame_split_wanted() {
-        eprintln!(
-            "{} {}: callback after {:.1} ms: {} (cost {:.1} ms, every {})",
-            morf_lua::profile::stamp(),
-            std::thread::current().name().unwrap_or("?"),
-            delta.as_secs_f64() * 1000.0,
-            if repaint { "paint" } else { "skip" },
-            state
-                .pacer
-                .cost
-                .map_or(0.0, |cost| cost.as_secs_f64() * 1000.0),
-            state.pacer.interval(state.refresh),
-        );
-    }
-    // Configured layer surfaces have no clock of their own; the shell's
-    // tick is what tells them a repaint is due, and a surface that is
-    // already idle needs a frame callback to come back on.
+
     if advanced {
-        for surface in state
-            .windows
-            .of_kind_mut(Kind::Layer)
-            .map(|(_, surface)| surface)
-        {
-            if surface.updates_enabled && !surface.needs_paint {
+        let scene = runtime.scene();
+        if state.has_primary && window != WindowId::Layer(PRIMARY_LAYER) {
+            let changed = state.animating()
+                || state.layout.painted.is_none()
+                || scene.paint_stamp(state.primary_root).ok() != state.layout.painted;
+            if changed {
+                repaint = true;
+            }
+        }
+        for (win_id, surface) in state.windows.iter_mut() {
+            if win_id == window || !surface.updates_enabled {
+                continue;
+            }
+            let changed = state.animating_shaders
+                || surface
+                    .layout
+                    .as_ref()
+                    .and_then(|c| c.painted)
+                    .is_none_or(|stamp| scene.paint_stamp(surface.root).ok() != Some(stamp));
+            if changed {
                 surface.needs_paint = true;
-                // Committed, or the request waits for a commit that an idle
-                // surface never makes and the callback never comes.
-                client.request_frame(WindowId::Layer(window_layer_id(surface.id)));
-                client.commit(WindowId::Layer(window_layer_id(surface.id)));
+                repaint = true;
             }
         }
     }

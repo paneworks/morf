@@ -8,23 +8,30 @@ use morf_text::TextSystem;
 
 pub enum Painter {
     Gpu(Box<RenderEngine<WgpuBackend>>),
+    /// GPU rendering without a primary layer surface.
+    GpuNoPrimary(Box<TextSystem>),
     /// No GPU: the one text system every window is laid out with.
     Layout(Box<TextSystem>),
 }
 
 impl Painter {
+    /// Whether this host renders surfaces on the GPU.
+    pub fn is_gpu(&self) -> bool {
+        matches!(self, Self::Gpu(_) | Self::GpuNoPrimary(_))
+    }
+
     /// The text system layout measures with.
     pub fn text(&mut self) -> &mut TextSystem {
         match self {
             Self::Gpu(renderer) => renderer.backend_mut().text_system(),
-            Self::Layout(text) => text,
+            Self::GpuNoPrimary(text) | Self::Layout(text) => text,
         }
     }
 
     pub fn gpu(&mut self) -> Option<&mut RenderEngine<WgpuBackend>> {
         match self {
             Self::Gpu(renderer) => Some(renderer),
-            Self::Layout(_) => None,
+            Self::GpuNoPrimary(_) | Self::Layout(_) => None,
         }
     }
 
@@ -33,13 +40,15 @@ impl Painter {
     /// own renderer and its own text.
     pub fn layout_only(&mut self) -> Option<&mut TextSystem> {
         match self {
-            Self::Gpu(_) => None,
+            Self::Gpu(_) | Self::GpuNoPrimary(_) => None,
             Self::Layout(text) => Some(text),
         }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
-        if let Self::Gpu(renderer) = self {
+        if let Self::Gpu(renderer) = self
+            && renderer.backend_mut().target_size() != (width, height)
+        {
             renderer.resize(width, height);
         }
     }

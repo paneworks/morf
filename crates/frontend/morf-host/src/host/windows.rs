@@ -112,6 +112,18 @@ impl Windows {
         self.windows.values_mut()
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (WindowId, &Window)> {
+        self.windows.iter().map(|(id, window)| (*id, window))
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (WindowId, &mut Window)> {
+        self.windows.iter_mut().map(|(id, window)| (*id, window))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.windows.is_empty()
+    }
+
     /// Takes away the lock surface of output `index`: the surfaces after it
     /// move down one, as the compositor numbers them.
     pub fn remove_lock(&mut self, index: usize) -> Option<Window> {

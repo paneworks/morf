@@ -126,6 +126,27 @@ pub fn popup_parent_role(
     })
 }
 
+/// Resolves a popup's parent, falling back to the first live toplevel when no primary layer exists.
+pub fn resolve_popup_parent(
+    config: &PopupSurfaceConfig,
+    surfaces_by_id: &HashMap<u64, &WindowSurfaceConfig>,
+    client: &dyn Backend,
+    windows: &Windows,
+) -> Result<WindowId, String> {
+    let parent = popup_parent_role(config, surfaces_by_id)?;
+    if parent == WindowId::Layer(PRIMARY_LAYER)
+        && !client.has_window(WindowId::Layer(PRIMARY_LAYER))
+    {
+        return windows
+            .ids(Kind::Toplevel)
+            .into_iter()
+            .min()
+            .map(WindowId::Toplevel)
+            .ok_or_else(|| "popup has no open parent surface".to_owned());
+    }
+    Ok(parent)
+}
+
 /// Creates a popup's Wayland surface and records the host state that tracks it.
 ///
 /// The renderer starts empty and is rebuilt from the first configure. It cannot
@@ -163,6 +184,10 @@ pub fn open_popup_surface(
             floating_config: None,
             layer_config: None,
             needs_paint: true,
+            last_frame: None,
+            pacer: crate::paint::pacing::FramePacer::new(),
+            forced_paint: None,
+            skipped: false,
             owns_root: false,
             built_for: None,
         },
