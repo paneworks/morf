@@ -197,6 +197,17 @@ impl Archetype for Plane {
         "Plane"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
+        vec![
+            ("disabled", (!self.base.enabled).into()),
+            ("value", self.value[0].into()),
+        ]
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend(self.fields());

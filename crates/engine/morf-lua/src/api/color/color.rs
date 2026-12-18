@@ -8,12 +8,14 @@
 //! anywhere one was expected before.
 
 use luna::{
-    Callback, CallbackReturn, Context, Table, UserData, UserRef, Value as LuaValue, Variadic,
+    Callback, CallbackReturn, Context, StashedTable, Table, UserData, UserRef, Value as LuaValue,
+    Variadic,
 };
 use morf_scene::Color as SceneColor;
 use pastel::Color;
+use std::rc::Rc;
 
-use crate::{api::color::ops::install_color_methods, api::ui::scene::*};
+use crate::{api::color::ops::install_color_methods, api::ui::scene::*, runtime::state::*};
 
 /// The colour value a configuration holds.
 pub(crate) struct ColorToken {
@@ -24,18 +26,33 @@ pub(crate) struct ColorToken {
 /// from anywhere a scene value is turned into a Lua one.
 const METATABLE_GLOBAL: &str = "__morf_color";
 
-/// Wraps a colour as a Lua value.
-pub(crate) fn color_userdata<'gc>(ctx: Context<'gc>, color: Color) -> LuaValue<'gc> {
+/// Wraps a colour as a Lua value using a stashed metatable when available.
+pub(crate) fn color_userdata_with<'gc>(
+    ctx: Context<'gc>,
+    color: Color,
+    metatable: Option<&StashedTable>,
+) -> LuaValue<'gc> {
     let userdata = UserData::new_static(&ctx, ColorToken { color });
-    if let Ok(metatable) = ctx.get_global::<Table>(METATABLE_GLOBAL) {
+    if let Some(stashed) = metatable {
+        userdata.set_metatable(ctx, Some(ctx.fetch(stashed)));
+    } else if let Ok(metatable) = ctx.get_global::<Table>(METATABLE_GLOBAL) {
         userdata.set_metatable(ctx, Some(metatable));
     }
     LuaValue::UserData(userdata)
 }
 
-/// A scene colour as a Lua value.
-pub(crate) fn scene_color_userdata<'gc>(ctx: Context<'gc>, color: SceneColor) -> LuaValue<'gc> {
-    color_userdata(ctx, color.to_pastel())
+/// Wraps a colour as a Lua value.
+pub(crate) fn color_userdata<'gc>(ctx: Context<'gc>, color: Color) -> LuaValue<'gc> {
+    color_userdata_with(ctx, color, None)
+}
+
+/// A scene colour as a Lua value using a stashed metatable when available.
+pub(crate) fn scene_color_userdata_with<'gc>(
+    ctx: Context<'gc>,
+    color: SceneColor,
+    metatable: Option<&StashedTable>,
+) -> LuaValue<'gc> {
+    color_userdata_with(ctx, color.to_pastel(), metatable)
 }
 
 /// Reads a colour from anything a configuration may hand over: a colour
@@ -143,20 +160,31 @@ fn channels<'gc>(
     Ok((a, b, c, alpha))
 }
 
-pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
+pub(crate) fn install_color_api<'gc>(
+    ctx: Context<'gc>,
+    state: &Rc<StateCell<ReactiveState>>,
+    morf: Table<'gc>,
+) {
     let methods = Table::new(&ctx);
     install_color_methods(ctx, methods);
     crate::api::color::palette::install_palette_methods(ctx, methods);
     crate::api::color::hct::install_hct_methods(ctx, methods);
     let methods = ctx.stash(methods);
 
-    // Fields first -- `c.r`, `c.h` -- then the method table.
     let index = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
-        let (token, key): (UserRef<ColorToken>, String) = stack.consume(ctx)?;
-        let value = match key.as_str() {
+        let (token, key_val): (UserRef<ColorToken>, luna::String) = stack.consume(ctx)?;
+        let lossy;
+        let key = match key_val.to_str() {
+            Ok(s) => s,
+            Err(_) => {
+                lossy = key_val.display_lossy().to_string();
+                lossy.as_str()
+            }
+        };
+        let value = match key {
             "r" | "g" | "b" | "a" => {
                 let rgba = token.color.to_rgba_float();
-                Some(match key.as_str() {
+                Some(match key {
                     "r" => rgba.r,
                     "g" => rgba.g,
                     "b" => rgba.b,
@@ -165,7 +193,7 @@ pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
             }
             "h" | "s" | "l" => {
                 let hsla = token.color.to_hsla();
-                Some(match key.as_str() {
+                Some(match key {
                     "h" => hsla.h,
                     "s" => hsla.s,
                     _ => hsla.l,
@@ -175,7 +203,7 @@ pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
         };
         match value {
             Some(number) => stack.replace(ctx, number),
-            None => stack.replace(ctx, ctx.fetch(&methods).get_value(ctx, key.as_str())),
+            None => stack.replace(ctx, ctx.fetch(&methods).get_value(ctx, key_val)),
         }
         Ok(CallbackReturn::Return)
     });
@@ -198,21 +226,29 @@ pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
     metatable.set_field(ctx, "__tostring", to_string);
     metatable.set_field(ctx, "__eq", equals);
     metatable.set_field(ctx, "__name", "color");
+    let stashed_mt = ctx.stash(metatable);
+    state
+        .borrow_mut()
+        .metatables_mut()
+        .set_color(stashed_mt.clone());
     ctx.set_global(METATABLE_GLOBAL, metatable);
 
     let color = Table::new(&ctx);
-    // `morf.color(x)`: from a string, a table or another colour.
-    let call = Callback::from_fn(&ctx, |ctx, _, mut stack| {
-        let (_, value): (Table, LuaValue) = stack.consume(ctx)?;
-        let parsed = color_of(ctx, value).map_err(HostError)?;
-        stack.replace(ctx, color_userdata(ctx, parsed));
-        Ok(CallbackReturn::Return)
+    let call = Callback::from_fn(&ctx, {
+        let stashed_mt = stashed_mt.clone();
+        move |ctx, _, mut stack| {
+            let (_, value): (Table, LuaValue) = stack.consume(ctx)?;
+            let parsed = color_of(ctx, value).map_err(HostError)?;
+            stack.replace(ctx, color_userdata_with(ctx, parsed, Some(&stashed_mt)));
+            Ok(CallbackReturn::Return)
+        }
     });
     let callable = Table::new(&ctx);
     callable.set_field(ctx, "__call", call);
     color.set_metatable(ctx, Some(callable));
 
     for space in ["rgb", "hsv", "oklch"] {
+        let stashed_mt = stashed_mt.clone();
         let constructor = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
             let values: Variadic<Vec<LuaValue>> = stack.consume(ctx)?;
             let names = match space {
@@ -232,12 +268,12 @@ pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
                 "hsv" => Color::from_hsva(a, b, c, alpha),
                 _ => Color::from_oklch(a, b, c, alpha),
             };
-            stack.replace(ctx, color_userdata(ctx, color));
+            stack.replace(ctx, color_userdata_with(ctx, color, Some(&stashed_mt)));
             Ok(CallbackReturn::Return)
         });
         color.set_field(ctx, space, constructor);
     }
-    let mix = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+    let mix = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
         let (a, b, fraction, space): (LuaValue, LuaValue, Option<f64>, Option<String>) =
             stack.consume(ctx)?;
         let a = color_of(ctx, a).map_err(HostError)?;
@@ -245,7 +281,7 @@ pub(crate) fn install_color_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
         let mixed =
             crate::api::color::ops::mix_in(&a, &b, fraction.unwrap_or(0.5), space.as_deref())
                 .map_err(HostError)?;
-        stack.replace(ctx, color_userdata(ctx, mixed));
+        stack.replace(ctx, color_userdata_with(ctx, mixed, Some(&stashed_mt)));
         Ok(CallbackReturn::Return)
     });
     color.set_field(ctx, "mix", mix);

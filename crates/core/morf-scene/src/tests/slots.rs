@@ -45,7 +45,7 @@ fn a_node_holds_slots_only_for_what_was_set_on_it() {
         "a default written is not held"
     );
     scene.assign(first, "opacity", 0.25).unwrap();
-    assert_eq!(scene.property_signal_count(), defaults + 2);
+    assert_eq!(scene.property_signal_count(), defaults + 1);
     assert_eq!(scene.number(first, "opacity").unwrap(), 0.25);
     assert_eq!(
         scene.number(second, "opacity").unwrap(),

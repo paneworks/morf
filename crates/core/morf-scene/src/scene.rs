@@ -1,4 +1,4 @@
-use crate::property_store::PropertyStore;
+use crate::property_store::SlotValue;
 use slotmap::SlotMap;
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ impl Scene {
     pub fn new() -> Self {
         Self {
             nodes: SlotMap::with_key(),
-            properties: PropertyStore::default(),
+            property_slots: 0,
             defaults: FastMap::default(),
             behaviors: FastMap::default(),
             animations: FastMap::default(),
@@ -65,9 +65,9 @@ impl Scene {
         self.nodes.len()
     }
 
-    /// How many property signals the scene holds, live nodes' only.
+    /// How many property slots the scene holds (defaults plus node overrides).
     pub fn property_signal_count(&self) -> usize {
-        self.properties.signal_count()
+        self.property_slots
     }
 
     /// Returns whether a handle still refers to a live node generation.
@@ -266,14 +266,8 @@ impl Scene {
             self.exit_specs.remove(&current);
             self.exit_placed.remove(&current);
             self.exiting.remove(&current);
-            // Its properties live in the scene's signal graph, not in the
-            // node; they go with it or they stay allocated for the life of
-            // the process, two per property per node ever made.
             if let Some(gone) = self.nodes.remove(current) {
-                for slot in gone.properties.values() {
-                    self.properties.remove_signal(slot.current);
-                    self.properties.remove_signal(slot.target);
-                }
+                self.property_slots -= gone.properties.len();
             }
         }
         // Once for the whole subtree, not once a node: a panel of a thousand
@@ -300,71 +294,91 @@ impl Scene {
         property: &str,
         value: impl Into<Value>,
     ) -> Result<(), SceneError> {
+        self.assign_checked(node, property, value).map(|_| ())
+    }
+
+    /// Assigns a value and returns `(current_changed, target_changed)`.
+    pub fn assign_checked(
+        &mut self,
+        node: NodeHandle,
+        property: &str,
+        value: impl Into<Value>,
+    ) -> Result<(bool, bool), SceneError> {
         let id = self.live(node)?;
         let element = self.nodes[id].element;
-        let (property_name, slot) = self.lookup(id, property)?;
-        let value = coerce(element, property, slot.kind, value.into())?;
+        let (property_name, kind, value) = {
+            let (name, slot) = self.lookup(id, property)?;
+            let kind = slot.kind;
+            let value = coerce(element, property, kind, value.into())?;
+            if slot.value.target() == &value {
+                return Ok((false, false));
+            }
+            (name, kind, value)
+        };
         let key = PropertyKey {
             node: id,
             property: property_name,
         };
-        if self.properties.read(slot.target)? == &value {
-            return Ok(());
-        }
-        let (_, slot) = self.owned(id, property)?;
         let jump = self.colour_jumps(id, property_name, &value);
-        if !jump
+        let changed = if !jump
             && let Some(spec) = self.physics_specs.get(&key).copied()
             && let Value::Color(target) = value
-            && let Value::Color(current) = *self.properties.read(slot.current)?
+            && let Value::Color(current) = *self.owned_slot_mut(id, property_name).value.current()
         {
             let velocity = self
                 .physics
                 .get(&key)
                 .map_or([0.0; 4], PhysicsAnimation::color_velocity);
             self.animations.remove(&key);
-            self.properties.write(slot.target, Value::Color(target))?;
+            self.owned_slot_mut(id, property_name)
+                .value
+                .set_target(Value::Color(target));
             self.physics.insert(
                 key,
                 physics_animation_color(current, target, velocity, spec),
             );
+            (false, true)
         } else if let Some(spec) = self.physics_specs.get(&key).copied()
             && let Value::Number(target) = value
-            && matches!(self.properties.read(slot.current)?, Value::Number(_))
+            && let Value::Number(current) = *self.owned_slot_mut(id, property_name).value.current()
         {
             let velocity = self
                 .physics
                 .get(&key)
                 .map_or(0.0, PhysicsAnimation::velocity);
-            let current = self.properties.read(slot.current)?.clone();
-            let Value::Number(current) = current else {
-                unreachable!("numeric physics target had a non-numeric current value")
-            };
             self.animations.remove(&key);
-            self.properties.write(slot.target, Value::Number(target))?;
+            self.owned_slot_mut(id, property_name)
+                .value
+                .set_target(Value::Number(target));
             self.physics
                 .insert(key, physics_animation(current, target, velocity, spec));
+            (false, true)
         } else if !jump
             && let Some(behavior) = self.behaviors.get(&key).copied().or_else(|| {
                 self.colour_tween
                     .filter(|_| matches!(value, Value::Color(_)))
             })
             && behavior.intercepts()
-            && interpolatable(self.properties.read(slot.current)?, &value)
-        {
-            let from = animation_start(
-                property_name,
-                self.properties.read(slot.current)?.clone(),
+            && interpolatable(
+                self.owned_slot_mut(id, property_name).value.current(),
                 &value,
-                behavior.rotation_direction,
-            );
+            )
+        {
+            let current = self
+                .owned_slot_mut(id, property_name)
+                .value
+                .current()
+                .clone();
+            let from = animation_start(property_name, current, &value, behavior.rotation_direction);
             let initial_velocity = self
                 .animations
                 .get(&key)
                 .filter(|_| behavior.keep_velocity)
                 .map(Animation::velocity)
                 .unwrap_or_else(|| zero_velocity(&from));
-            self.properties.write(slot.target, value.clone())?;
+            self.owned_slot_mut(id, property_name)
+                .value
+                .set_target(value.clone());
             self.animations.insert(
                 key,
                 Animation::new(
@@ -375,6 +389,7 @@ impl Scene {
                     behavior,
                 ),
             );
+            (false, true)
         } else {
             let interrupted =
                 self.animations.remove(&key).is_some() | self.physics.remove(&key).is_some();
@@ -382,20 +397,24 @@ impl Scene {
             if interrupted {
                 self.push_event(key, AnimationEnd::Canceled);
             }
-            self.properties.batch(|graph| {
-                graph.write(slot.target, value.clone())?;
-                graph.write(slot.current, value)?;
-                Ok(())
-            })?;
-        }
-        // Conservative: an assignment that only sets an animation's target has
-        // not moved anything yet, but the ticks that follow will, and one extra
-        // layout pass is a great deal cheaper than a frame drawn at stale
-        // geometry.
+            if let Some(slot) = self.nodes[id].properties.get_mut(property_name) {
+                slot.value.set_static(value)
+            } else {
+                self.nodes[id].properties.insert(
+                    property_name,
+                    PropertySlot {
+                        value: SlotValue::Static(value),
+                        kind,
+                    },
+                );
+                self.property_slots += 1;
+                (true, true)
+            }
+        };
         self.touch_layout(id, property_name);
         if property_name == "glass" {
             self.expand_glass(node)?;
         }
-        Ok(())
+        Ok(changed)
     }
 }

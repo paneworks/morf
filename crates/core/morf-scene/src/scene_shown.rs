@@ -14,29 +14,36 @@ use crate::FastMap;
 use crate::types::{NodeHandle, NodeId, Scene, Value};
 
 impl Scene {
-    /// Whether a change to `property` of `node` can be seen now: the
-    /// node and its ancestors shown (for its own opacity or visibility,
-    /// its ancestors).
+    /// Whether a change to `property` of `node` can be seen now.
     pub fn change_is_shown(&self, node: NodeHandle, property: &str) -> bool {
+        let Ok(entry) = self.node_ref(node) else {
+            return true;
+        };
         let mut current = if property == "opacity" || property == "visible" {
-            match self.parent(node) {
-                Ok(Some(parent)) => parent,
-                _ => return true,
+            match entry.parent {
+                Some(parent) => parent,
+                None => return true,
             }
         } else {
-            node
+            node.id()
         };
-        // A single property write needs no cache: each ancestor is visited
-        // once. The shared cache below is useful only across an entire tick.
         loop {
-            let own = self.bool_value(current, "visible").unwrap_or(true)
-                && self.number(current, "opacity").unwrap_or(1.0) > 0.0;
-            if !own {
-                return false;
+            let entry = &self.nodes[current];
+            if !entry.properties.is_empty() {
+                if let Some(slot) = entry.properties.get("visible")
+                    && matches!(slot.value.current(), Value::Bool(false))
+                {
+                    return false;
+                }
+                if let Some(slot) = entry.properties.get("opacity")
+                    && matches!(slot.value.current(), Value::Number(value) if *value <= 0.0)
+                {
+                    return false;
+                }
             }
-            match self.parent(current) {
-                Ok(Some(parent)) => current = parent,
-                _ => return true,
+            match entry.parent {
+                Some(parent) => current = parent,
+                None => return true,
             }
         }
     }

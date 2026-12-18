@@ -364,6 +364,10 @@ impl Archetype for Breakpoints {
         "Breakpoint"
     }
 
+    fn base(&self) -> Option<&crate::ControlState> {
+        Some(&self.base)
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.push((

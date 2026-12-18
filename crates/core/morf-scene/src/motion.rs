@@ -241,12 +241,12 @@ pub(crate) fn affects_input(property: &str) -> bool {
             | "transform_matrix"
             | "matrix"
             | "rotation"
+            | "z"
+            | "clip"
+            | "enabled"
     )
 }
 
-/// The list is negative on purpose: everything counts unless it is known never
-/// to be read, so a property added to the schema without a thought here costs
-/// one extra layout pass rather than a frame drawn at the wrong geometry.
 pub(crate) fn affects_layout(property: &str) -> bool {
     !matches!(
         property,
@@ -304,12 +304,11 @@ pub(crate) fn affects_layout(property: &str) -> bool {
             | "outline_color"
             | "fill_color"
             | "stroke_color"
-            // A path's outline and how it is drawn are all inside the box it
-            // was given; only its view box says how big that box wants to be.
             | "d"
             | "morph_to"
             | "fill_rule"
             | "stroke_width"
+            | "stroke_alignment"
             | "stroke_cap"
             | "stroke_join"
             | "miter_limit"
@@ -317,9 +316,18 @@ pub(crate) fn affects_layout(property: &str) -> bool {
             | "dash_offset"
             | "trim_start"
             | "trim_end"
-            // A text input's caret, selection and scroll are where it is
-            // looking, not how big it is: they move on every key, and each of
-            // them costing a layout pass would be a layout per keystroke.
+            | "shape"
+            | "glyph"
+            | "glyph_morph_to"
+            | "source_morph_to"
+            | "font_family_morph_to"
+            | "operation"
+            | "points"
+            | "inner_radius"
+            | "angle"
+            | "fill_mode"
+            | "series"
+            | "plot"
             | "cursor_position"
             | "selection_start"
             | "selection_end"
@@ -334,11 +342,31 @@ pub(crate) fn affects_layout(property: &str) -> bool {
             | "selected_text_color"
             | "placeholder_color"
             | "focus"
+            | "focused"
+            | "visual_focus"
+            | "focus_policy"
+            | "focus_scope"
+            | "id"
+            | "input_context"
+            | "z"
+            | "clip"
+            | "enabled"
+            | "mask"
+            | "mask_invert"
             | "tab_navigation"
             | "hovered"
             | "pressed"
-            // An image's status and playback say what is drawn in its box,
-            // never how big the box is.
+            | "accepted_buttons"
+            | "hover_enabled"
+            | "propagate_composed_events"
+            | "interval"
+            | "repeat"
+            | "running"
+            | "keep"
+            | "preload"
+            | "active"
+            | "loading"
+            | "active_async"
             | "status"
             | "error"
             | "playing"
@@ -348,5 +376,6 @@ pub(crate) fn affects_layout(property: &str) -> bool {
             | "frame_count"
             | "links"
             | "link_color"
+            | "accessible"
     ) && !property.starts_with("accessible_")
 }

@@ -10,6 +10,28 @@ use crate::{
 
 pub(crate) use super::flush::{flush_reactive, flush_status, run_destroyed_hooks};
 
+/// Registers a property binding without flushing immediately.
+pub(crate) fn queue_property_binding<'gc>(
+    state: &Rc<StateCell<ReactiveState>>,
+    ctx: Context<'gc>,
+    node: NodeHandle,
+    property: String,
+    closure: Closure<'gc>,
+) {
+    let name = format!("{node:?}.{property}");
+    let mut state = state.borrow_mut();
+    let token = state.tracking_mut().next_effect_token();
+    state.reactive_mut().add_effect(
+        token,
+        LuaEffect {
+            handler: crate::vm::handler_store::register(ctx.stash(closure)),
+            sink: Some(EffectSink::Property(PropertySink { node, property })),
+            owner: None,
+        },
+    );
+    state.register_external_effect(token, name);
+}
+
 pub(crate) fn register_property_binding<'gc>(
     state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
@@ -18,26 +40,12 @@ pub(crate) fn register_property_binding<'gc>(
     property: String,
     closure: Closure<'gc>,
 ) {
-    let name = format!("{node:?}.{property}");
-    {
-        let mut state = state.borrow_mut();
-        let token = state.tracking_mut().next_effect_token();
-        state.reactive_mut().add_effect(
-            token,
-            LuaEffect {
-                handler: crate::vm::handler_store::register(ctx.stash(closure)),
-                sink: Some(EffectSink::Property(PropertySink { node, property })),
-                owner: None,
-            },
-        );
-        state.register_external_effect(token, name);
-    }
+    queue_property_binding(state, ctx, node, property, closure);
     let _span = crate::profile::span(|| "engine: a binding's first run".to_owned());
     let _ = flush_reactive(state, ctx, limits);
 }
 
-/// A binding given after construction (`node.width = function() ... end`):
-/// it takes the place of any the property had, and runs at once.
+/// Replaces any existing binding on `(node, property)` and flushes immediately.
 pub(crate) fn rebind_property<'gc>(
     state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
@@ -47,15 +55,7 @@ pub(crate) fn rebind_property<'gc>(
 ) {
     let limits = {
         let mut state = state.borrow_mut();
-        let old = state
-            .reactive()
-            .effects()
-            .filter(|(_, effect)| {
-                matches!(&effect.sink, Some(EffectSink::Property(sink))
-                    if sink.node == node && sink.property == property)
-            })
-            .map(|(token, _)| token)
-            .collect::<Vec<_>>();
+        let old = state.reactive().property_effect_tokens(node, &property);
         for token in old {
             crate::api::ui::retention::dispose_effect(&mut state, token);
         }
@@ -64,66 +64,44 @@ pub(crate) fn rebind_property<'gc>(
     register_property_binding(state, ctx, limits, node, property, closure);
 }
 
-pub(crate) fn register_state_binding<'gc>(
+pub(crate) fn queue_state_binding<'gc>(
     state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
-    limits: Limits,
     node: NodeHandle,
     closure: Closure<'gc>,
 ) {
-    register_node_binding(
-        state,
-        ctx,
-        limits,
-        node,
-        closure,
-        EffectSink::State(node),
-        "state",
-    );
+    queue_node_binding(state, ctx, node, closure, EffectSink::State(node), "state");
 }
 
-/// A `loop` given as a function: each value it returns is the node's loops.
-pub(crate) fn register_loop_binding<'gc>(
+/// Registers a `loop` binding without flushing immediately.
+pub(crate) fn queue_loop_binding<'gc>(
     state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
-    limits: Limits,
     node: NodeHandle,
     closure: Closure<'gc>,
 ) {
-    register_node_binding(
-        state,
-        ctx,
-        limits,
-        node,
-        closure,
-        EffectSink::Loop(node),
-        "loop",
-    );
+    queue_node_binding(state, ctx, node, closure, EffectSink::Loop(node), "loop");
 }
 
-fn register_node_binding<'gc>(
+fn queue_node_binding<'gc>(
     state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
-    limits: Limits,
     node: NodeHandle,
     closure: Closure<'gc>,
     sink: EffectSink,
     what: &str,
 ) {
-    {
-        let mut state = state.borrow_mut();
-        let token = state.tracking_mut().next_effect_token();
-        state.reactive_mut().add_effect(
-            token,
-            LuaEffect {
-                handler: crate::vm::handler_store::register(ctx.stash(closure)),
-                sink: Some(sink),
-                owner: None,
-            },
-        );
-        state.register_external_effect(token, format!("{node:?}.{what}"));
-    }
-    let _ = flush_reactive(state, ctx, limits);
+    let mut state = state.borrow_mut();
+    let token = state.tracking_mut().next_effect_token();
+    state.reactive_mut().add_effect(
+        token,
+        LuaEffect {
+            handler: crate::vm::handler_store::register(ctx.stash(closure)),
+            sink: Some(sink),
+            owner: None,
+        },
+    );
+    state.register_external_effect(token, format!("{node:?}.{what}"));
 }
 
 pub(crate) fn apply_state(

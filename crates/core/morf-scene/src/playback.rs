@@ -87,15 +87,14 @@ impl Scene {
     /// This is the halt that does not snap: the property keeps whatever value
     /// the last tick produced. Returns whether an animation was stopped.
     pub fn stop_animation(&mut self, node: NodeHandle, property: &str) -> Result<bool, SceneError> {
-        let (key, slot) = self.property_key_owned(node, property)?;
+        let key = self.property_key_id(node, property)?;
         if !self.animations.contains_key(&key) && !self.physics.contains_key(&key) {
             return Ok(false);
         }
         self.animations.remove(&key);
         self.physics.remove(&key);
         self.paused_physics.remove(&key);
-        let current = self.properties.read(slot.current)?.clone();
-        self.properties.write(slot.target, current)?;
+        self.owned_slot_mut(key.node, key.property).value.settle();
         self.push_event(key, AnimationEnd::Stopped);
         Ok(true)
     }
@@ -108,19 +107,17 @@ impl Scene {
         node: NodeHandle,
         property: &str,
     ) -> Result<bool, SceneError> {
-        let (key, slot) = self.property_key_owned(node, property)?;
+        let key = self.property_key_id(node, property)?;
         let target = match (self.animations.remove(&key), self.physics.remove(&key)) {
             (Some(animation), _) => animation.to,
             (None, Some(motion)) => Value::Number(motion.target()),
             (None, None) => return Ok(false),
         };
         self.paused_physics.remove(&key);
+        self.owned_slot_mut(key.node, key.property)
+            .value
+            .set_static(target);
         self.touch_layout(key.node, key.property);
-        self.properties.batch(|graph| {
-            graph.write(slot.current, target.clone())?;
-            graph.write(slot.target, target)?;
-            Ok(())
-        })?;
         self.push_event(key, AnimationEnd::Completed);
         Ok(true)
     }
@@ -134,11 +131,13 @@ impl Scene {
         node: NodeHandle,
         property: &str,
     ) -> Result<bool, SceneError> {
-        let (key, slot) = self.property_key_owned(node, property)?;
+        let key = self.property_key_id(node, property)?;
         if let Some(animation) = self.animations.get_mut(&key) {
             animation.clock.reset();
             let value = animation.value();
-            self.properties.write(slot.current, value)?;
+            self.owned_slot_mut(key.node, key.property)
+                .value
+                .set_current(value);
             self.touch_layout(key.node, key.property);
             return Ok(true);
         }
@@ -146,11 +145,11 @@ impl Scene {
             return Ok(false);
         };
         let target = motion.target();
-        // Motion without its spec has nothing to restart from.
         let Some(spec) = self.physics_specs.get(&key).copied() else {
             return Ok(false);
         };
-        let Value::Number(current) = *self.properties.read(slot.current)? else {
+        let Value::Number(current) = *self.owned_slot_mut(key.node, key.property).value.current()
+        else {
             return Ok(false);
         };
         self.physics
@@ -191,23 +190,25 @@ impl Scene {
         property: &str,
         progress: f64,
     ) -> Result<bool, SceneError> {
-        let (key, slot) = self.property_key_owned(node, property)?;
+        let key = self.property_key_id(node, property)?;
         let Some(animation) = self.animations.get_mut(&key) else {
             return Ok(false);
         };
         animation.clock.seek(progress.clamp(0.0, 1.0) as f32);
         let value = animation.value();
-        self.properties.write(slot.current, value)?;
+        self.owned_slot_mut(key.node, key.property)
+            .value
+            .set_current(value);
         self.touch_layout(key.node, key.property);
         Ok(true)
     }
 
-    /// Resolves a property to its arena key and signal slot in one step.
+    /// Resolves a property to its arena key and slot reference in one step.
     pub(crate) fn property_key(
         &self,
         node: NodeHandle,
         property: &str,
-    ) -> Result<(PropertyKey, PropertySlot), SceneError> {
+    ) -> Result<(PropertyKey, &PropertySlot), SceneError> {
         let id = self.live(node)?;
         let (name, slot) = self.lookup(id, property)?;
         Ok((
@@ -219,21 +220,18 @@ impl Scene {
         ))
     }
 
-    /// As [`Scene::property_key`], with the node's own slot: for what writes.
-    pub(crate) fn property_key_owned(
-        &mut self,
+    /// Resolves a property to its arena key, verifying the node and property exist.
+    pub(crate) fn property_key_id(
+        &self,
         node: NodeHandle,
         property: &str,
-    ) -> Result<(PropertyKey, PropertySlot), SceneError> {
+    ) -> Result<PropertyKey, SceneError> {
         let id = self.live(node)?;
-        let (name, slot) = self.owned(id, property)?;
-        Ok((
-            PropertyKey {
-                node: id,
-                property: name,
-            },
-            slot,
-        ))
+        let (name, _) = self.lookup(id, property)?;
+        Ok(PropertyKey {
+            node: id,
+            property: name,
+        })
     }
 
     /// Queues an end-of-animation event for the next tick to report.

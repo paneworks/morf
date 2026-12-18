@@ -13,7 +13,7 @@ impl Scene {
     ) -> Result<(), SceneError> {
         let id = self.live(node)?;
         let (name, slot) = self.owned(id, property)?;
-        let Value::Number(current) = *self.properties.read(slot.current)? else {
+        let Value::Number(current) = *slot.value.current() else {
             return Err(SceneError::Reactive(format!(
                 "property `{property}` is not numeric"
             )));
@@ -74,7 +74,7 @@ impl Scene {
         }
         let id = self.live(node)?;
         let (name, slot) = self.owned(id, property)?;
-        let Value::Number(current) = *self.properties.read(slot.current)? else {
+        let Value::Number(current) = *slot.value.current() else {
             return Err(SceneError::Reactive(format!(
                 "property `{property}` is not numeric"
             )));

@@ -102,6 +102,10 @@ impl Archetype for Drag {
         "Drag"
     }
 
+    fn base(&self) -> Option<&crate::ControlState> {
+        Some(&self.base)
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend([

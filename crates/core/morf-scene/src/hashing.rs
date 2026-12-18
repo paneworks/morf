@@ -34,6 +34,10 @@ impl Hasher for FastHasher {
         }
     }
 
+    fn write_u32(&mut self, value: u32) {
+        self.add(u64::from(value));
+    }
+
     fn write_u64(&mut self, value: u64) {
         self.add(value);
     }

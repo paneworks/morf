@@ -13,7 +13,7 @@
 //! lifetime. Across the IPC socket, which carries scalars, a table goes as
 //! its JSON text.
 
-use luna::{Context, Table, Value as LuaValue};
+use luna::{Context, StashedTable, Table, Value as LuaValue};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -27,7 +27,12 @@ const MAX_ENTRIES: usize = 65_536;
 /// A value or a table as Lua sees it: a fresh copy each time, so what a
 /// reader does to it stays with the reader.
 pub(crate) trait IpcToLua {
-    fn to_lua<'gc>(&self, ctx: Context<'gc>) -> LuaValue<'gc>;
+    fn to_lua<'gc>(&self, ctx: Context<'gc>) -> LuaValue<'gc> {
+        self.to_lua_with(ctx, None)
+    }
+
+    fn to_lua_with<'gc>(&self, ctx: Context<'gc>, color_mt: Option<&StashedTable>)
+    -> LuaValue<'gc>;
 }
 
 /// A Lua value read into one that may cross the boundary.
@@ -39,17 +44,21 @@ pub(crate) trait IpcFromLua: Sized {
 }
 
 impl IpcToLua for IpcValue {
-    fn to_lua<'gc>(&self, ctx: Context<'gc>) -> LuaValue<'gc> {
+    fn to_lua_with<'gc>(
+        &self,
+        ctx: Context<'gc>,
+        color_mt: Option<&StashedTable>,
+    ) -> LuaValue<'gc> {
         match self {
             Self::Nil => LuaValue::Nil,
             Self::Boolean(value) => LuaValue::Boolean(*value),
             Self::Integer(value) => LuaValue::Integer(*value),
             Self::Number(value) => LuaValue::Number(*value),
             Self::String(value) => LuaValue::String(ctx.intern(value.as_bytes())),
-            Self::Color(color) => crate::api::color::color::scene_color_userdata(ctx, *color),
-            // A fresh copy each time: what a reader does to it stays with
-            // the reader.
-            Self::Table(table) => table.to_lua(ctx),
+            Self::Color(color) => {
+                crate::api::color::color::scene_color_userdata_with(ctx, *color, color_mt)
+            }
+            Self::Table(table) => table.to_lua_with(ctx, color_mt),
         }
     }
 }
@@ -142,20 +151,28 @@ fn from_lua_deep<'gc>(
 }
 
 impl IpcToLua for IpcTable {
-    fn to_lua<'gc>(&self, ctx: Context<'gc>) -> LuaValue<'gc> {
+    fn to_lua_with<'gc>(
+        &self,
+        ctx: Context<'gc>,
+        color_mt: Option<&StashedTable>,
+    ) -> LuaValue<'gc> {
         let table = Table::new(&ctx);
         match self {
             Self::List(items) => {
                 for (index, value) in items.iter().enumerate() {
                     table
-                        .set(ctx, index as i64 + 1, value.to_lua(ctx))
+                        .set(ctx, index as i64 + 1, value.to_lua_with(ctx, color_mt))
                         .expect("a table accepts integer keys");
                 }
             }
             Self::Map(fields) => {
                 for (key, value) in fields {
                     table
-                        .set(ctx, ctx.intern(key.as_bytes()), value.to_lua(ctx))
+                        .set(
+                            ctx,
+                            ctx.intern(key.as_bytes()),
+                            value.to_lua_with(ctx, color_mt),
+                        )
                         .expect("a table accepts string keys");
                 }
             }

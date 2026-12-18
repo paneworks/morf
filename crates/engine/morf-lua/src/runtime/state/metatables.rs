@@ -1,26 +1,16 @@
-//! The metatables shared by every userdata of one kind: list models, scene
-//! nodes, state proxies and read-only signals.
+//! Shared metatables and compiled Lua factory closures cached per runtime.
 
-use luna::StashedTable;
+use luna::{StashedClosure, StashedTable};
 
 #[derive(Default)]
 pub(crate) struct Metatables {
-    /// The list model's, kept so a list inside `morf.state` is the same
-    /// kind of object as `morf.list_model` makes.
     model: Option<StashedTable>,
-    /// The one every scene-node handle shares.
-    ///
-    /// Built on first use rather than at install time, because it needs the
-    /// arena. Every node used to get its own — a fresh table and two fresh
-    /// closures per node, neither of which captured anything node-specific, so
-    /// a thousand-node tree allocated three thousand objects that were all the
-    /// same. Every other userdata type in this crate already shares one.
     node: Option<StashedTable>,
-    /// The one every state proxy shares, so a theme can be one.
     state: Option<StashedTable>,
-    /// The one every read-only signal shares (a claim's presence): `get`,
-    /// and a `set` that refuses.
     read_only_signal: Option<StashedTable>,
+    color: Option<StashedTable>,
+    state_selector_factory: Option<StashedClosure>,
+    table_binding_factory: Option<StashedClosure>,
 }
 
 impl Metatables {
@@ -54,5 +44,29 @@ impl Metatables {
 
     pub(crate) fn set_read_only_signal(&mut self, metatable: StashedTable) {
         self.read_only_signal = Some(metatable);
+    }
+
+    pub(crate) fn color_ref(&self) -> Option<&StashedTable> {
+        self.color.as_ref()
+    }
+
+    pub(crate) fn set_color(&mut self, metatable: StashedTable) {
+        self.color = Some(metatable);
+    }
+
+    pub(crate) fn state_selector_factory(&self) -> Option<StashedClosure> {
+        self.state_selector_factory.clone()
+    }
+
+    pub(crate) fn set_state_selector_factory(&mut self, factory: StashedClosure) {
+        self.state_selector_factory = Some(factory);
+    }
+
+    pub(crate) fn table_binding_factory(&self) -> Option<StashedClosure> {
+        self.table_binding_factory.clone()
+    }
+
+    pub(crate) fn set_table_binding_factory(&mut self, factory: StashedClosure) {
+        self.table_binding_factory = Some(factory);
     }
 }

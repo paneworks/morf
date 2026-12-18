@@ -10,10 +10,10 @@
 //! `require` of a module that holds state does), so the graph has to be
 //! where the handler can reach it, and the caller owns the evaluation.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use morf_scene::NodeHandle;
 use morf_scene::reactive::{EffectCapture, EffectId, Flush, Graph, PendingEffect, SignalId};
+use morf_scene::{FastMap, NodeHandle};
 use morf_value::IpcValue;
 
 use crate::Handler;
@@ -67,34 +67,27 @@ pub struct Effect {
     pub owner: Option<NodeHandle>,
 }
 
-/// The graph, and everything kept beside it.
+/// Returns the node owning or targeted by an effect, if any.
+pub(crate) fn effect_node(effect: &Effect) -> Option<NodeHandle> {
+    match &effect.sink {
+        Some(EffectSink::Property(sink)) => Some(sink.node),
+        Some(EffectSink::State(node) | EffectSink::Loop(node)) => Some(*node),
+        Some(EffectSink::Claim(sink)) => Some(sink.node),
+        None => effect.owner,
+    }
+}
+
+/// The reactive graph and effect registry.
 #[derive(Default)]
 pub struct Reactive {
-    /// The graph. It stays in place through a flush; only its end takes it
-    /// out for a moment.
     graph: Option<Graph<IpcValue>>,
-    /// The mirror handlers read signals from.
-    values: HashMap<SignalId, IpcValue>,
-    signals: Vec<SignalId>,
-    /// Signals the effects of the flush under way wrote, for the flush to
-    /// confirm against the graph when it ends.
-    flush_writes: Vec<SignalId>,
-    /// The graph's handle for each effect token, so an effect can be
-    /// forgotten when the node it drives is removed.
-    effect_ids: HashMap<u64, EffectId>,
-    /// Effects and signals whose owners are gone, waiting for the graph: a
-    /// node removed while a flush runs is forgotten after it.
+    effect_ids: FastMap<u64, EffectId>,
     dead_effects: Vec<EffectId>,
     dead_signals: Vec<SignalId>,
-    /// Effects registered while a flush held the graph -- a binding on a
-    /// node built inside an effect, or an effect made by a binding. Each is
-    /// `(token, name)`, handed to the graph when the flush ends and run by
-    /// the flush that follows.
     pending_effects: Vec<(u64, String)>,
-    /// A flush is under way.
     flushing: bool,
-    effects: HashMap<u64, Effect>,
-    /// What the effects raised, counted per effect.
+    effects: FastMap<u64, Effect>,
+    effects_by_node: FastMap<NodeHandle, Vec<u64>>,
     errors: crate::effect_errors::EffectErrors,
 }
 
@@ -207,10 +200,7 @@ impl Reactive {
         Ok(())
     }
 
-    /// Ends a flush: brings the mirror in line with the graph and hands the
-    /// graph its garbage. `stepped` is how stepping through the effects
-    /// ended. Returns the errors the effects raised, each as the effect's
-    /// name and its message; an error of the flush itself is `Err`.
+    /// Finishes a flush and returns any per-effect errors collected.
     pub fn finish_flush(
         &mut self,
         run: FlushRun,
@@ -218,30 +208,6 @@ impl Reactive {
     ) -> Result<Vec<(String, String)>, String> {
         let result = stepped.map(|()| run.flush.finish());
         self.flushing = false;
-        let Some(graph) = self.graph.take() else {
-            return Err(GRAPH_AWAY.to_owned());
-        };
-        // Every write mirrors itself as it is made, so a clean flush only
-        // has to confirm what its effects wrote -- the graph may still have
-        // refused a write the effect already mirrored. A flush that failed
-        // may have rolled writes back wholesale (a loop restores every
-        // original), so after one, everything is copied. Copying everything
-        // after every flush cost a read and a clone per signal per flush,
-        // and building a panel flushes once per binding: tens of
-        // milliseconds on a panel of a thousand.
-        let failed = !matches!(&result, Ok(report) if report.errors.is_empty());
-        let written = std::mem::take(&mut self.flush_writes);
-        let copied = if failed {
-            self.signals.clone()
-        } else {
-            written
-        };
-        for signal in copied {
-            if let Ok(value) = graph.read(signal) {
-                self.values.insert(signal, value.clone());
-            }
-        }
-        self.graph = Some(graph);
         result.map(|report| {
             report
                 .errors
@@ -319,50 +285,44 @@ pub struct ResourceStats {
 }
 
 impl Reactive {
-    /// Forgets the bindings that drive a removed node -- a property, a state
-    /// or a loop of it -- and the effects owned by one: the graph lets go of
-    /// them after the flush under way, if any.
+    /// Drops all bindings and owned effects associated with `removed` nodes in O(k).
     pub fn forget_effects_of(&mut self, removed: &HashSet<NodeHandle>) {
-        let dead = self
-            .effects
-            .iter()
-            .filter(|(_, effect)| match &effect.sink {
-                Some(EffectSink::Property(sink)) => removed.contains(&sink.node),
-                Some(EffectSink::State(node) | EffectSink::Loop(node)) => removed.contains(node),
-                Some(EffectSink::Claim(sink)) => removed.contains(&sink.node),
-                // A `morf.effect` given `owner = node` goes with its node.
-                None => effect.owner.is_some_and(|owner| removed.contains(&owner)),
-            })
-            .map(|(token, _)| *token)
-            .collect::<Vec<_>>();
-        for token in dead {
-            self.effects.remove(&token);
-            if let Some(id) = self.effect_ids.remove(&token) {
-                self.dead_effects.push(id);
+        for node in removed {
+            if let Some(tokens) = self.effects_by_node.remove(node) {
+                for token in tokens {
+                    self.effects.remove(&token);
+                    if let Some(id) = self.effect_ids.remove(&token) {
+                        self.dead_effects.push(id);
+                    }
+                }
             }
         }
     }
 
-    /// Forgets signals nothing will read again, for the graph to let go of.
+    /// Queues removed signals for cleanup on the next garbage collection pass.
     pub fn forget_signals(&mut self, dead: HashSet<SignalId>) {
         if dead.is_empty() {
             return;
         }
-        for signal in &dead {
-            self.values.remove(signal);
-        }
-        self.signals.retain(|signal| !dead.contains(signal));
         self.dead_signals.extend(dead);
     }
 }
 
 impl Reactive {
-    /// Takes an effect out of the graph: it never runs again and depends on
-    /// nothing. While a flush holds the graph the removal waits for it to
-    /// finish. False if the effect was already gone.
+    /// Removes an effect by token and schedules graph cleanup.
     pub fn dispose_effect(&mut self, token: u64) -> bool {
-        if self.effects.remove(&token).is_none() {
+        let Some(removed) = self.effects.remove(&token) else {
             return false;
+        };
+        if let Some(node) = effect_node(&removed)
+            && let Some(tokens) = self.effects_by_node.get_mut(&node)
+        {
+            if let Some(pos) = tokens.iter().position(|&id| id == token) {
+                tokens.swap_remove(pos);
+            }
+            if tokens.is_empty() {
+                self.effects_by_node.remove(&node);
+            }
         }
         if let Some(id) = self.effect_ids.remove(&token) {
             self.dead_effects.push(id);

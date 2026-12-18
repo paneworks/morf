@@ -96,15 +96,11 @@ impl Engine {
     /// in the graph.
     pub fn new() -> Self {
         let mut graph = Graph::default();
-        let (clocks, clock_values) = crate::wake::Clocks::new(&mut graph);
+        let (clocks, _) = crate::wake::Clocks::new(&mut graph);
         let initial_lock =
             IpcValue::String(crate::session::SessionLockState::Unlocked.name().to_owned());
-        let session_lock = graph.signal("morf.lock.state", initial_lock.clone());
-        let mut reactive = crate::reactive::Reactive::new(graph);
-        for (signal, value) in clock_values {
-            reactive.adopt(signal, value);
-        }
-        reactive.adopt(session_lock, initial_lock);
+        let session_lock = graph.signal("morf.lock.state", initial_lock);
+        let reactive = crate::reactive::Reactive::new(graph);
         Self {
             reactive,
             tracking: Default::default(),

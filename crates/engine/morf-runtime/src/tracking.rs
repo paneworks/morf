@@ -1,18 +1,24 @@
-//! What one turn of handlers and effects keeps count of: how many handlers
-//! are on the stack, whether a flush waits for the outermost, the effect
-//! whose reads are being captured, and the signal standing for each node
-//! property a binding has read.
+//! Handler nesting, deferred flushes, active effect capture, and node property
+//! signal tracking.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use morf_scene::NodeHandle;
 use morf_scene::reactive::SignalId;
+use morf_scene::{FastMap, FastSet, NodeHandle};
 
+use crate::layout::{LAYOUT_POSITION, LAYOUT_SIZE};
 use crate::states::Capture;
 
-/// A node property a binding read: the node, the property, and whether it
-/// read the animation's target rather than the value on show.
+/// A node property read by a binding: `(node, property, is_target)`.
 pub type PropertyKey = (NodeHandle, String, bool);
+
+/// Tracked entry stored per node in the reverse index.
+struct TrackedProperty {
+    property: String,
+    target: bool,
+    signal: SignalId,
+    graph_name: Option<String>,
+}
 
 /// The reads of an effect when an untracked span began.
 pub struct UntrackMark {
@@ -23,72 +29,68 @@ pub struct UntrackMark {
 
 #[derive(Default)]
 pub struct Tracking {
-    /// How many handlers are on the stack. While one runs, a write marks the
-    /// graph dirty and nothing more; the one flush happens when the outermost
-    /// handler returns.
     handler_depth: u32,
-    /// Whether something wrote while a handler was running.
     flush_pending: bool,
     capture: Option<Capture>,
-    /// What the running effect had read when each open untracked span
-    /// began; None for a span opened outside an effect.
     untracked: Vec<Option<UntrackMark>>,
     effect_runs: u64,
     next_effect: u64,
-    property_signals: HashMap<PropertyKey, SignalId>,
-    /// Each current-value property signal by its graph name.
-    property_names: HashMap<String, (NodeHandle, String)>,
+    /// Tracked property signals indexed by owning node for O(1) gating and O(k) disposal.
+    by_node: FastMap<NodeHandle, Vec<TrackedProperty>>,
+    /// Nodes whose `layout_*` properties are watched: `(node, is_size)`.
+    layout_watched: FastSet<(NodeHandle, bool)>,
+    /// Current-value property signals indexed by graph name.
+    property_names: FastMap<String, (NodeHandle, String)>,
 }
 
 impl Tracking {
-    /// A handler starts.
+    /// Marks a handler frame as entered.
     pub fn enter_handler(&mut self) {
         self.handler_depth += 1;
     }
 
-    /// A handler returns; whether the flush it deferred is now due.
+    /// Leaves a handler frame, returning whether a deferred flush is due.
     pub fn leave_handler(&mut self) -> bool {
         self.handler_depth = self.handler_depth.saturating_sub(1);
         self.take_flush()
     }
 
-    /// Whether a handler is running.
+    /// Whether a handler is currently on the stack.
     pub fn in_handler(&self) -> bool {
         self.handler_depth > 0
     }
 
-    /// How many handlers are on the stack.
+    /// Number of active handler frames on the stack.
     pub fn handler_depth(&self) -> u32 {
         self.handler_depth
     }
 
-    /// Something wrote: flush once the outermost handler returns.
+    /// Records that a reactive flush is needed once handlers return.
     pub fn defer_flush(&mut self) {
         self.flush_pending = true;
     }
 
-    /// Whether a flush is waiting for the handlers to return.
+    /// Whether a flush is deferred.
     pub fn flush_pending(&self) -> bool {
         self.flush_pending
     }
 
-    /// Forgets a deferred flush, done some other way.
+    /// Clears a pending deferred flush.
     pub fn cancel_flush(&mut self) {
         self.flush_pending = false;
     }
 
-    /// Takes the deferred flush when no handler is running.
+    /// Consumes the deferred flush flag if no handler is active.
     pub fn take_flush(&mut self) -> bool {
         self.handler_depth == 0 && std::mem::take(&mut self.flush_pending)
     }
 
-    /// The reads and writes of the effect running now, if one is.
+    /// Returns the active effect capture, if any.
     pub fn capture(&mut self) -> Option<&mut Capture> {
         self.capture.as_mut()
     }
 
-    /// An untracked span starts: what the effect reads from here until
-    /// `end_untrack` is not kept as its dependencies.
+    /// Starts an untracked span within the active capture.
     pub fn begin_untrack(&mut self) {
         let mark = self.capture.as_ref().map(|c| UntrackMark {
             reads: c.reads.clone(),
@@ -98,8 +100,7 @@ impl Tracking {
         self.untracked.push(mark);
     }
 
-    /// The untracked span ends: the effect's reads go back to what they
-    /// were when it began. False when no span was open.
+    /// Ends the most recent untracked span, restoring reads from its start.
     pub fn end_untrack(&mut self) -> bool {
         let Some(mark) = self.untracked.pop() else {
             return false;
@@ -112,74 +113,118 @@ impl Tracking {
         true
     }
 
-    /// Whether an effect is running.
+    /// Whether an effect capture is currently active.
     pub fn capturing(&self) -> bool {
         self.capture.is_some()
     }
 
-    /// An effect starts: its reads and writes are captured from here.
+    /// Begins capturing reads and writes for an effect evaluation.
     pub fn begin_capture(&mut self) {
         self.capture = Some(Capture::default());
         self.effect_runs = self.effect_runs.saturating_add(1);
     }
 
-    /// The effect ends; what it read and wrote.
+    /// Finishes the active capture and returns what was recorded.
     pub fn end_capture(&mut self) -> Capture {
         self.untracked.clear();
         self.capture.take().unwrap_or_default()
     }
 
-    /// How many effects have run.
+    /// Total number of effect evaluations started.
     pub fn effect_runs(&self) -> u64 {
         self.effect_runs
     }
 
-    /// A fresh effect token.
+    /// Allocates the next unique effect token.
     pub fn next_effect_token(&mut self) -> u64 {
         let token = self.next_effect;
         self.next_effect = self.next_effect.wrapping_add(1);
         token
     }
 
-    /// The signal standing for a node property, once one has been read.
+    /// Looks up a tracked property signal by key.
     pub fn property_signal(&self, key: &PropertyKey) -> Option<SignalId> {
-        self.property_signals.get(key).copied()
+        self.property_signal_for(key.0, &key.1, key.2)
     }
 
-    /// Records the signal made for a property, under `name` when it stands
-    /// for the value on show.
+    /// Looks up a tracked property signal without allocating a `String` key.
+    pub fn property_signal_for(
+        &self,
+        node: NodeHandle,
+        property: &str,
+        target: bool,
+    ) -> Option<SignalId> {
+        self.by_node.get(&node)?.iter().find_map(|entry| {
+            (entry.target == target && entry.property == property).then_some(entry.signal)
+        })
+    }
+
+    /// Records the signal created for a node property.
     pub fn track_property(&mut self, key: PropertyKey, signal: SignalId, name: String) {
-        if !key.2 {
-            self.property_names.insert(name, (key.0, key.1.clone()));
+        let (node, property, target) = key;
+        let graph_name = if !target {
+            self.property_names
+                .insert(name.clone(), (node, property.clone()));
+            Some(name)
+        } else {
+            None
+        };
+        if property == LAYOUT_SIZE {
+            self.layout_watched.insert((node, true));
+        } else if property == LAYOUT_POSITION {
+            self.layout_watched.insert((node, false));
         }
-        self.property_signals.insert(key, signal);
+        let entries = self.by_node.entry(node).or_default();
+        if let Some(existing) = entries
+            .iter_mut()
+            .find(|entry| entry.target == target && entry.property == property)
+        {
+            existing.signal = signal;
+            existing.graph_name = graph_name;
+        } else {
+            entries.push(TrackedProperty {
+                property,
+                target,
+                signal,
+                graph_name,
+            });
+        }
     }
 
-    /// Every node property some binding has read.
+    /// Iterates over all tracked `(node, property)` pairs.
     pub fn tracked_properties(&self) -> impl Iterator<Item = (NodeHandle, &str)> {
-        self.property_signals
-            .keys()
-            .map(|(node, property, _)| (*node, property.as_str()))
+        self.by_node.iter().flat_map(|(node, entries)| {
+            entries
+                .iter()
+                .map(move |entry| (*node, entry.property.as_str()))
+        })
     }
 
-    /// The node property a current-value signal of this name stands for.
+    /// Iterates over nodes with tracked layout properties as `(node, is_size)`.
+    pub fn layout_watched(&self) -> &FastSet<(NodeHandle, bool)> {
+        &self.layout_watched
+    }
+
+    /// Looks up the `(node, property)` associated with a current-value signal name.
     pub fn property_named(&self, name: &str) -> Option<&(NodeHandle, String)> {
         self.property_names.get(name)
     }
 
-    /// Forgets the property signals of removed nodes, and returns them for
-    /// the graph to drop.
+    /// Drops tracked property signals for `removed` nodes in O(k_removed).
     pub fn forget_nodes(&mut self, removed: &HashSet<NodeHandle>) -> HashSet<SignalId> {
-        let dead = self
-            .property_signals
-            .iter()
-            .filter(|((node, _, _), _)| removed.contains(node))
-            .map(|(_, signal)| *signal)
-            .collect();
-        self.property_signals
-            .retain(|(node, _, _), _| !removed.contains(node));
-        self.property_names
-            .retain(|_, (node, _)| !removed.contains(node));
+        let mut dead = HashSet::new();
+        for node in removed {
+            self.layout_watched.remove(&(*node, false));
+            self.layout_watched.remove(&(*node, true));
+            if let Some(entries) = self.by_node.remove(node) {
+                for entry in entries {
+                    dead.insert(entry.signal);
+                    if let Some(name) = entry.graph_name {
+                        self.property_names.remove(&name);
+                    }
+                }
+            }
+        }
         dead
     }
 }

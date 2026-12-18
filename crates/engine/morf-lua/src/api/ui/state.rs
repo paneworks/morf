@@ -110,13 +110,20 @@ pub(crate) fn install_state_api<'gc>(
     let index = Callback::from_fn(&ctx, {
         let state = Rc::clone(&state);
         move |ctx, _, mut stack| {
-            let (this, key): (UserData, String) = stack.consume(ctx)?;
+            let (this, key_val): (UserData, luna::String) = stack.consume(ctx)?;
+            let lossy;
+            let key = match key_val.to_str() {
+                Ok(s) => s,
+                Err(_) => {
+                    lossy = key_val.display_lossy().to_string();
+                    lossy.as_str()
+                }
+            };
             let token = this
                 .downcast_static::<StateToken>()
                 .map_err(|_| HostError("not a state".to_owned()))?;
             let fields = token.fields.borrow();
-            if let Some(closure) = fields.derived.get(&key) {
-                // Derived on the spot, with the state as its argument.
+            if let Some(closure) = fields.derived.get(key) {
                 let function = luna::Function::Closure(
                     ctx.fetch(&crate::vm::handler_store::stashed(closure).map_err(HostError)?),
                 );
@@ -127,29 +134,37 @@ pub(crate) fn install_state_api<'gc>(
                     then: None,
                 });
             }
-            if let Some(&id) = fields.scalars.get(&key) {
+            if let Some(&id) = fields.scalars.get(key) {
                 let mut state = state.borrow_mut();
-                let value = if let Some(active) = state.tracking_mut().capture() {
+                let lua_value = if let Some(active) = state.tracking_mut().capture() {
                     active.reads.insert(id);
-                    active
-                        .writes
-                        .iter()
-                        .rev()
-                        .find(|(signal, _)| *signal == id)
-                        .map(|(_, value)| value.clone())
-                        .or_else(|| state.reactive().value(id).cloned())
+                    if let Some((_, written)) =
+                        active.writes.iter().rev().find(|(signal, _)| *signal == id)
+                    {
+                        let written = written.clone();
+                        written.to_lua_with(ctx, state.metatables().color_ref())
+                    } else {
+                        let value = state
+                            .reactive()
+                            .value(id)
+                            .ok_or_else(|| HostError("stale state field".to_owned()))?;
+                        value.to_lua_with(ctx, state.metatables().color_ref())
+                    }
                 } else {
-                    state.reactive().value(id).cloned()
-                }
-                .ok_or_else(|| HostError("stale state field".to_owned()))?;
-                stack.replace(ctx, value.to_lua(ctx));
+                    let value = state
+                        .reactive()
+                        .value(id)
+                        .ok_or_else(|| HostError("stale state field".to_owned()))?;
+                    value.to_lua_with(ctx, state.metatables().color_ref())
+                };
+                stack.replace(ctx, lua_value);
                 return Ok(CallbackReturn::Return);
             }
-            if let Some(child) = fields.tables.get(&key) {
+            if let Some(child) = fields.tables.get(key) {
                 stack.replace(ctx, ctx.fetch(child));
                 return Ok(CallbackReturn::Return);
             }
-            if let Some((list, _)) = fields.lists.get(&key) {
+            if let Some((list, _)) = fields.lists.get(key) {
                 stack.replace(ctx, ctx.fetch(list));
                 return Ok(CallbackReturn::Return);
             }
@@ -159,10 +174,18 @@ pub(crate) fn install_state_api<'gc>(
     let new_index = Callback::from_fn(&ctx, {
         let state = Rc::clone(&state);
         move |ctx, _, mut stack| {
-            let (token, key, value): (UserRef<StateToken>, String, LuaValue) =
+            let (token, key_val, value): (UserRef<StateToken>, luna::String, LuaValue) =
                 stack.consume(ctx)?;
+            let lossy;
+            let key = match key_val.to_str() {
+                Ok(s) => s,
+                Err(_) => {
+                    lossy = key_val.display_lossy().to_string();
+                    lossy.as_str()
+                }
+            };
             let fields = token.fields.borrow();
-            if let Some(&id) = fields.scalars.get(&key) {
+            if let Some(&id) = fields.scalars.get(key) {
                 let value = IpcValue::from_lua(value).map_err(HostError)?;
                 let value = if fields.theme {
                     crate::api::color::theme::token_value(value)
@@ -171,19 +194,13 @@ pub(crate) fn install_state_api<'gc>(
                 };
                 {
                     let mut state = state.borrow_mut();
-                    // A theme with a transition eases a colour there from the
-                    // one on show; the frames carry it (`advance_theme_fades`).
                     if let (Some((duration, easing)), IpcValue::Color(to)) =
                         (fields.transition, &value)
-                        && let Some(IpcValue::Color(from)) = state.reactive().value(id).cloned()
+                        && let Some(&IpcValue::Color(from)) = state.reactive().value(id)
                         && !duration.is_zero()
-                        // Nothing shown yet: no fade, the colour is just set.
                         && state.engine().animation().ticked
                     {
                         state.animation_mut().fades.retain(|fade| fade.signal != id);
-                        // Only a change that shows: a colour set to one that
-                        // looks the same keeps the one on show, and no frame
-                        // re-runs every binding that reads it.
                         if !from.looks_same(to) {
                             state
                                 .animation_mut()
@@ -196,10 +213,6 @@ pub(crate) fn install_state_api<'gc>(
                                     duration,
                                     easing,
                                 });
-                            // Nothing on screen changed yet, so nothing else
-                            // asks for the frame that starts the fade: a
-                            // colour set from a tool's terminal or file would
-                            // wait for the clock to tick before it began.
                             state.revisions_mut().bump_scene();
                         }
                         return Ok(CallbackReturn::Return);
@@ -217,9 +230,7 @@ pub(crate) fn install_state_api<'gc>(
                 flush_status(&state, ctx, limits).map_err(HostError)?;
                 return Ok(CallbackReturn::Return);
             }
-            if let Some((_, model)) = fields.lists.get(&key) {
-                // A whole list assigned replaces the model's rows, matched
-                // by value; `state.items:replace(rows, "id")` matches by key.
+            if let Some((_, model)) = fields.lists.get(key) {
                 let LuaValue::Table(table) = value else {
                     return Err(HostError(format!("state list `{key}` takes a table")).into());
                 };
@@ -240,7 +251,7 @@ pub(crate) fn install_state_api<'gc>(
                 .map_err(HostError)?;
                 return Ok(CallbackReturn::Return);
             }
-            if fields.tables.contains_key(&key) {
+            if fields.tables.contains_key(key) {
                 return Err(HostError(format!(
                     "state table `{key}` is assigned a field at a time, not whole"
                 ))

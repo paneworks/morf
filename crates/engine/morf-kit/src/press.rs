@@ -106,6 +106,36 @@ impl Archetype for Press {
         "Press"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, role: &str) -> Vec<(&'static str, IpcValue)> {
+        let mut out = Vec::with_capacity(3);
+        out.push(("disabled", (!self.base.enabled).into()));
+        let checkable = self.checkable
+            || matches!(
+                role,
+                "switch"
+                    | "check_box"
+                    | "radio_button"
+                    | "toggle_button"
+                    | "menu_item_check"
+                    | "menu_item_radio"
+            );
+        if checkable {
+            if self.partial {
+                out.push(("checked", "mixed".into()));
+            } else {
+                out.push(("checked", self.checked.into()));
+            }
+        }
+        if role == "button" && self.base.down {
+            out.push(("pressed", true.into()));
+        }
+        out
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend([

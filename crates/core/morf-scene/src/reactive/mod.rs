@@ -1,11 +1,13 @@
 //! Reactive signal graph for morf.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::error::Error as StdError;
 use std::fmt;
 
 use slotmap::{Key, SlotMap, new_key_type};
+
+use crate::hashing::{FastMap, FastSet};
 
 mod flush;
 
@@ -18,20 +20,121 @@ new_key_type! {
     pub struct EffectId;
 }
 
+/// Compact inline storage for an effect's signal dependencies.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum DepList {
+    #[default]
+    Empty,
+    Inline {
+        len: u8,
+        items: [SignalId; 4],
+    },
+    Heap(Vec<SignalId>),
+}
+
+impl DepList {
+    pub(crate) fn is_empty(&self) -> bool {
+        match self {
+            Self::Empty => true,
+            Self::Inline { len, .. } => *len == 0,
+            Self::Heap(items) => items.is_empty(),
+        }
+    }
+
+    pub(crate) fn as_slice(&self) -> &[SignalId] {
+        match self {
+            Self::Empty => &[],
+            Self::Inline { len, items } => &items[..usize::from(*len)],
+            Self::Heap(items) => items.as_slice(),
+        }
+    }
+
+    pub(crate) fn insert(&mut self, signal: SignalId) {
+        if self.as_slice().contains(&signal) {
+            return;
+        }
+        match self {
+            Self::Empty => {
+                let mut items = [SignalId::null(); 4];
+                items[0] = signal;
+                *self = Self::Inline { len: 1, items };
+            }
+            Self::Inline { len, items } => {
+                let count = usize::from(*len);
+                if count < items.len() {
+                    items[count] = signal;
+                    *len += 1;
+                } else {
+                    let mut heap = Vec::with_capacity(8);
+                    heap.extend_from_slice(items);
+                    heap.push(signal);
+                    *self = Self::Heap(heap);
+                }
+            }
+            Self::Heap(items) => items.push(signal),
+        }
+    }
+
+    pub(crate) fn remove(&mut self, signal: SignalId) {
+        match self {
+            Self::Empty => {}
+            Self::Inline { len, items } => {
+                let count = usize::from(*len);
+                if let Some(pos) = items[..count].iter().position(|id| *id == signal) {
+                    items.copy_within(pos + 1..count, pos);
+                    *len -= 1;
+                    if *len == 0 {
+                        *self = Self::Empty;
+                    }
+                }
+            }
+            Self::Heap(items) => {
+                if let Some(pos) = items.iter().position(|id| *id == signal) {
+                    items.remove(pos);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn sort_and_retain(&mut self, keep: impl Fn(SignalId) -> bool) {
+        match self {
+            Self::Empty => {}
+            Self::Inline { len, items } => {
+                let mut out = 0usize;
+                for idx in 0..usize::from(*len) {
+                    let id = items[idx];
+                    if keep(id) {
+                        items[out] = id;
+                        out += 1;
+                    }
+                }
+                if out == 0 {
+                    *self = Self::Empty;
+                } else {
+                    items[..out].sort_unstable();
+                    *len = out as u8;
+                }
+            }
+            Self::Heap(items) => {
+                items.retain(|id| keep(*id));
+                items.sort_unstable();
+                items.dedup();
+            }
+        }
+    }
+}
+
 struct Signal<T> {
-    /// For diagnostics only. Borrowed where it can be: a scene makes two
-    /// signals for every property of every node it builds, and formatting a
-    /// name for each was most of what building a node cost.
     name: Cow<'static, str>,
     value: T,
-    subscribers: HashSet<EffectId>,
+    subscribers: FastSet<EffectId>,
     producer: Option<EffectId>,
 }
 
 struct Effect {
     name: String,
     callback: EffectCallback,
-    dependencies: HashSet<SignalId>,
+    dependencies: DepList,
     depth: usize,
     dirty: bool,
 }
@@ -104,14 +207,14 @@ impl StdError for GraphError {}
 /// of those needs the graph while the evaluation is still going on.
 #[derive(Debug)]
 pub struct EffectCapture<T> {
-    dependencies: HashSet<SignalId>,
+    dependencies: DepList,
     writes: Vec<(SignalId, T)>,
 }
 
 impl<T> Default for EffectCapture<T> {
     fn default() -> Self {
         Self {
-            dependencies: HashSet::new(),
+            dependencies: DepList::Empty,
             writes: Vec::new(),
         }
     }
@@ -166,10 +269,8 @@ impl<T: Clone + PartialEq + 'static> EffectContext<'_, T> {
 pub struct Graph<T> {
     signals: SlotMap<SignalId, Signal<T>>,
     effects: SlotMap<EffectId, Effect>,
-    /// Pending effects ordered by dependency depth and then their stable ID.
-    /// Scanning an unordered set for every next effect made a panel-wide
-    /// update quadratic in the number of bindings it woke.
     dirty: BTreeMap<(usize, u64), EffectId>,
+    evaluating: Option<EffectId>,
     recompute_budget: usize,
 }
 
@@ -186,6 +287,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
             signals: SlotMap::with_key(),
             effects: SlotMap::with_key(),
             dirty: BTreeMap::new(),
+            evaluating: None,
             recompute_budget: recompute_budget.max(1),
         }
     }
@@ -195,7 +297,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         self.signals.insert(Signal {
             name: name.into(),
             value,
-            subscribers: HashSet::new(),
+            subscribers: FastSet::default(),
             producer: None,
         })
     }
@@ -205,7 +307,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         let id = self.effects.insert(Effect {
             name: name.into(),
             callback: EffectCallback::External(token),
-            dependencies: HashSet::new(),
+            dependencies: DepList::Empty,
             depth: 0,
             dirty: true,
         });
@@ -213,16 +315,21 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         id
     }
 
-    /// Forgets an effect: it stops depending on anything and never runs
-    /// again. What owned it — a node's binding — is gone, and an effect
-    /// left behind would keep evaluating for nothing every time a signal
-    /// it once read changed.
+    /// Returns the diagnostic name of a live effect.
+    pub fn effect_name(&self, effect: EffectId) -> Option<&str> {
+        self.effects.get(effect).map(|slot| slot.name.as_str())
+    }
+
+    /// Removes an effect and unsubscribes it from its current dependencies.
     pub fn remove_effect(&mut self, effect: EffectId) -> bool {
         let Some(removed) = self.effects.remove(effect) else {
             return false;
         };
+        if self.evaluating == Some(effect) {
+            self.evaluating = None;
+        }
         self.dirty.remove(&(removed.depth, effect.data().as_ffi()));
-        for signal in removed.dependencies {
+        for &signal in removed.dependencies.as_slice() {
             if let Some(slot) = self.signals.get_mut(signal) {
                 slot.subscribers.remove(&effect);
             }
@@ -230,15 +337,14 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         true
     }
 
-    /// Forgets a signal. Effects that read it stop depending on it; a later
-    /// read of the handle is `InvalidSignal`.
+    /// Removes a signal and detaches it from subscribing effects.
     pub fn remove_signal(&mut self, signal: SignalId) -> bool {
         let Some(removed) = self.signals.remove(signal) else {
             return false;
         };
         for effect in removed.subscribers {
             if let Some(slot) = self.effects.get_mut(effect) {
-                slot.dependencies.remove(&signal);
+                slot.dependencies.remove(signal);
             }
         }
         true
@@ -283,6 +389,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
             .map(|effect| {
                 let mut signals = effect
                     .dependencies
+                    .as_slice()
                     .iter()
                     .filter_map(|signal| self.signals.get(*signal))
                     .map(|signal| signal.name.to_string())
@@ -312,10 +419,11 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         value: T,
         producer: Option<EffectId>,
     ) -> Result<bool, GraphError> {
-        let slot = self
-            .signals
-            .get_mut(signal)
-            .ok_or(GraphError::InvalidSignal)?;
+        let signals = &mut self.signals;
+        let effects = &mut self.effects;
+        let dirty = &mut self.dirty;
+        let evaluating = self.evaluating;
+        let slot = signals.get_mut(signal).ok_or(GraphError::InvalidSignal)?;
         if slot.value == value {
             if producer.is_some() {
                 slot.producer = producer;
@@ -324,13 +432,15 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         }
         slot.value = value;
         slot.producer = producer;
-        let subscribers: Vec<_> = slot.subscribers.iter().copied().collect();
-        for id in subscribers {
-            if let Some(effect) = self.effects.get_mut(id)
+        for &id in &slot.subscribers {
+            if Some(id) == evaluating {
+                continue;
+            }
+            if let Some(effect) = effects.get_mut(id)
                 && !effect.dirty
             {
                 effect.dirty = true;
-                self.dirty.insert((effect.depth, id.data().as_ffi()), id);
+                dirty.insert((effect.depth, id.data().as_ffi()), id);
             }
         }
         Ok(true)

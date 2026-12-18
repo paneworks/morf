@@ -12,6 +12,19 @@ impl Archetype for Range {
         "Range"
     }
 
+    fn base(&self) -> Option<&crate::ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
+        vec![
+            ("disabled", (!self.base.enabled).into()),
+            ("value", self.values[0].into()),
+            ("minimum", self.from.min(self.to).into()),
+            ("maximum", self.from.max(self.to).into()),
+        ]
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend(self.value_fields());

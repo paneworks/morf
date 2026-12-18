@@ -1,52 +1,124 @@
-//! Compact storage for scene values.
-//!
-//! Lua's reactive graph captures dependencies and dispatches bindings. The
-//! scene only needs current/target values with generational handles: it never
-//! registers an effect in its former `Graph<Value>`. Keeping that second graph
-//! allocated a name, subscriber set and producer for every property slot on
-//! every node, even though none could have a subscriber.
-
-use crate::reactive::{GraphError, SignalId};
-use slotmap::SlotMap;
+//! Inline storage for static and animated scene property values.
 
 use crate::Value;
 
-#[derive(Default)]
-pub(crate) struct PropertyStore {
-    values: SlotMap<SignalId, Value>,
+#[derive(Clone, Debug)]
+pub(crate) enum SlotValue {
+    Static(Value),
+    Animated(Box<(Value, Value)>),
 }
 
-impl PropertyStore {
-    pub(crate) fn signal(&mut self, _name: &'static str, value: Value) -> SignalId {
-        self.values.insert(value)
-    }
-
-    pub(crate) fn read(&self, id: SignalId) -> Result<&Value, GraphError> {
-        self.values.get(id).ok_or(GraphError::InvalidSignal)
-    }
-
-    pub(crate) fn write(&mut self, id: SignalId, value: Value) -> Result<bool, GraphError> {
-        let slot = self.values.get_mut(id).ok_or(GraphError::InvalidSignal)?;
-        let changed = *slot != value;
-        if changed {
-            *slot = value;
+impl SlotValue {
+    #[inline]
+    pub(crate) fn current(&self) -> &Value {
+        match self {
+            Self::Static(value) => value,
+            Self::Animated(pair) => &pair.0,
         }
-        Ok(changed)
     }
 
-    pub(crate) fn batch<R>(
-        &mut self,
-        writes: impl FnOnce(&mut Self) -> Result<R, GraphError>,
-    ) -> Result<R, GraphError> {
-        writes(self)
+    #[inline]
+    pub(crate) fn target(&self) -> &Value {
+        match self {
+            Self::Static(value) => value,
+            Self::Animated(pair) => &pair.1,
+        }
     }
 
-    pub(crate) fn remove_signal(&mut self, id: SignalId) {
-        self.values.remove(id);
+    /// Assigns both current and target to `value`, returning `(current_changed, target_changed)`.
+    pub(crate) fn set_static(&mut self, value: Value) -> (bool, bool) {
+        match self {
+            Self::Static(current) => {
+                if *current == value {
+                    (false, false)
+                } else {
+                    *current = value;
+                    (true, true)
+                }
+            }
+            Self::Animated(pair) => {
+                let current_changed = pair.0 != value;
+                let target_changed = pair.1 != value;
+                *self = Self::Static(value);
+                (current_changed, target_changed)
+            }
+        }
     }
 
-    pub(crate) fn signal_count(&self) -> usize {
-        self.values.len()
+    /// Updates target while preserving current, returning whether target changed.
+    pub(crate) fn set_target(&mut self, value: Value) -> bool {
+        match self {
+            Self::Static(current) => {
+                if *current == value {
+                    return false;
+                }
+                let prev = std::mem::replace(current, Value::Nil);
+                *self = Self::Animated(Box::new((prev, value)));
+                true
+            }
+            Self::Animated(pair) => {
+                if pair.1 == value {
+                    return false;
+                }
+                if pair.0 == value {
+                    *self = Self::Static(value);
+                } else {
+                    pair.1 = value;
+                }
+                true
+            }
+        }
+    }
+
+    /// Updates current while preserving target, returning whether current changed.
+    pub(crate) fn set_current(&mut self, value: Value) -> bool {
+        match self {
+            Self::Static(current) => {
+                if *current == value {
+                    return false;
+                }
+                let target = std::mem::replace(current, Value::Nil);
+                *self = Self::Animated(Box::new((value, target)));
+                true
+            }
+            Self::Animated(pair) => {
+                if pair.0 == value {
+                    return false;
+                }
+                pair.0 = value;
+                true
+            }
+        }
+    }
+
+    /// Updates both current and target independently, returning `(current_changed, target_changed)`.
+    pub(crate) fn set_both(&mut self, current: Value, target: Value) -> (bool, bool) {
+        if current == target {
+            return self.set_static(current);
+        }
+        match self {
+            Self::Static(prev) => {
+                let current_changed = *prev != current;
+                let target_changed = *prev != target;
+                *self = Self::Animated(Box::new((current, target)));
+                (current_changed, target_changed)
+            }
+            Self::Animated(pair) => {
+                let current_changed = pair.0 != current;
+                let target_changed = pair.1 != target;
+                pair.0 = current;
+                pair.1 = target;
+                (current_changed, target_changed)
+            }
+        }
+    }
+
+    /// Collapses an animated slot back to static at its current value.
+    pub(crate) fn settle(&mut self) {
+        if let Self::Animated(pair) = self {
+            let current = std::mem::replace(&mut pair.0, Value::Nil);
+            *self = Self::Static(current);
+        }
     }
 }
 
@@ -55,17 +127,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recycled_properties_reject_the_previous_generation() {
-        let mut store = PropertyStore::default();
-        let old = store.signal("width", Value::Number(10.0));
-        store.remove_signal(old);
-        let new = store.signal("width", Value::Number(20.0));
-        assert_eq!(store.read(old), Err(GraphError::InvalidSignal));
-        assert_eq!(
-            store.write(old, Value::Number(99.0)),
-            Err(GraphError::InvalidSignal)
-        );
-        assert_eq!(store.read(new), Ok(&Value::Number(20.0)));
-        assert_eq!(store.signal_count(), 1);
+    fn static_and_animated_transitions_report_changes() {
+        let mut slot = SlotValue::Static(Value::Number(10.0));
+        assert_eq!(slot.current(), &Value::Number(10.0));
+        assert_eq!(slot.target(), &Value::Number(10.0));
+        assert_eq!(slot.set_static(Value::Number(10.0)), (false, false));
+        assert_eq!(slot.set_static(Value::Number(20.0)), (true, true));
+        assert!(slot.set_target(Value::Number(50.0)));
+        assert_eq!(slot.current(), &Value::Number(20.0));
+        assert_eq!(slot.target(), &Value::Number(50.0));
+        assert!(slot.set_current(Value::Number(35.0)));
+        slot.settle();
+        assert!(matches!(slot, SlotValue::Static(Value::Number(35.0))));
     }
 }

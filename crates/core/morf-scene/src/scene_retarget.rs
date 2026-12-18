@@ -17,20 +17,40 @@ impl Scene {
         value: impl Into<Value>,
         motion: Option<Motion>,
     ) -> Result<(), SceneError> {
+        self.retarget_checked(node, property, value, motion)
+            .map(|_| ())
+    }
+
+    /// Aims `property` at `value` by `motion`, returning `(current_changed, target_changed)`.
+    pub fn retarget_checked(
+        &mut self,
+        node: NodeHandle,
+        property: &str,
+        value: impl Into<Value>,
+        motion: Option<Motion>,
+    ) -> Result<(bool, bool), SceneError> {
         let Some(motion) = motion else {
-            return self.assign(node, property, value);
+            return self.assign_checked(node, property, value);
         };
-        let (key, slot) = self.property_key_owned(node, property)?;
-        let element = self.nodes[key.node].element;
-        let value = coerce(element, property, slot.kind, value.into())?;
-        if self.properties.read(slot.target)? == &value {
-            return Ok(());
-        }
-        // A colour nothing shows lands at once, as `assign` lands it.
+        let id = self.live(node)?;
+        let element = self.nodes[id].element;
+        let (property_name, kind, value) = {
+            let (name, slot) = self.lookup(id, property)?;
+            let kind = slot.kind;
+            let value = coerce(element, property, kind, value.into())?;
+            if slot.value.target() == &value {
+                return Ok((false, false));
+            }
+            (name, kind, value)
+        };
+        let key = PropertyKey {
+            node: id,
+            property: property_name,
+        };
         if self.colour_jumps(key.node, property, &value) {
-            return self.assign(node, property, value);
+            return self.assign_checked(node, property, value);
         }
-        let current = self.properties.read(slot.current)?.clone();
+        let current = self.lookup(id, property_name)?.1.value.current().clone();
         let velocity = self.running_velocity(key, &current);
         let started = match (motion, &current, &value) {
             (Motion::Physics(spec), Value::Number(from), Value::Number(to)) => {
@@ -81,8 +101,11 @@ impl Scene {
             }
             _ => false,
         };
-        if started {
-            self.properties.write(slot.target, value)?;
+        let changed = if started {
+            self.owned_slot_mut(id, property_name)
+                .value
+                .set_target(value);
+            (false, true)
         } else {
             let interrupted =
                 self.animations.remove(&key).is_some() | self.physics.remove(&key).is_some();
@@ -90,14 +113,22 @@ impl Scene {
             if interrupted {
                 self.push_event(key, AnimationEnd::Canceled);
             }
-            self.properties.batch(|graph| {
-                graph.write(slot.target, value.clone())?;
-                graph.write(slot.current, value)?;
-                Ok(())
-            })?;
-        }
+            if let Some(slot) = self.nodes[id].properties.get_mut(property_name) {
+                slot.value.set_static(value)
+            } else {
+                self.nodes[id].properties.insert(
+                    property_name,
+                    PropertySlot {
+                        value: crate::property_store::SlotValue::Static(value),
+                        kind,
+                    },
+                );
+                self.property_slots += 1;
+                (true, true)
+            }
+        };
         self.touch_layout(key.node, key.property);
-        Ok(())
+        Ok(changed)
     }
 
     /// The motion a property declares for its writes, if any: its
@@ -146,7 +177,7 @@ impl Scene {
     /// How fast a numeric property is moving now, in units a second.
     pub fn velocity(&self, node: NodeHandle, property: &str) -> Result<f64, SceneError> {
         let (key, slot) = self.property_key(node, property)?;
-        let current = self.properties.read(slot.current)?;
+        let current = slot.value.current();
         Ok(match self.running_velocity(key, current) {
             Velocity::Number(velocity) => velocity,
             Velocity::Color(_) => 0.0,

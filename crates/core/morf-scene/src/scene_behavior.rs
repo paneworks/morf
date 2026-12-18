@@ -45,11 +45,27 @@ impl Scene {
         to: impl Into<Value>,
         behavior: Behavior,
     ) -> Result<(), SceneError> {
+        self.animate_from_checked(node, property, from, to, behavior)
+            .map(|_| ())
+    }
+
+    /// Starts a finite animation from an explicit value, returning `(current_changed, target_changed)`.
+    pub fn animate_from_checked(
+        &mut self,
+        node: NodeHandle,
+        property: &str,
+        from: impl Into<Value>,
+        to: impl Into<Value>,
+        behavior: Behavior,
+    ) -> Result<(bool, bool), SceneError> {
         let id = self.live(node)?;
         let element = self.nodes[id].element;
-        let (name, slot) = self.owned(id, property)?;
-        let from = coerce(element, property, slot.kind, from.into())?;
-        let to = coerce(element, property, slot.kind, to.into())?;
+        let (name, kind) = {
+            let (name, slot) = self.lookup(id, property)?;
+            (name, slot.kind)
+        };
+        let from = coerce(element, property, kind, from.into())?;
+        let to = coerce(element, property, kind, to.into())?;
         if !interpolatable(&from, &to) {
             return Err(SceneError::InvalidPropertyType {
                 element: element.name(),
@@ -66,27 +82,22 @@ impl Scene {
         if self.physics.remove(&key).is_some() {
             self.push_event(key, AnimationEnd::Canceled);
         }
-        self.properties.batch(|graph| {
-            graph.write(slot.current, from.clone())?;
-            graph.write(slot.target, to.clone())?;
-            Ok(())
-        })?;
-        if !behavior.intercepts() {
-            self.properties.write(slot.current, to)?;
+        let changed = if !behavior.intercepts() {
             self.animations.remove(&key);
+            self.owned_slot_mut(id, name).value.set_static(to)
         } else {
+            let changed = self
+                .owned_slot_mut(id, name)
+                .value
+                .set_both(from.clone(), to.clone());
             self.animations.insert(
                 key,
                 Animation::new(from, to, Velocity::Number(0.0), false, behavior),
             );
-        }
-        // This writes `current` directly — the jump to `from` above, and with a
-        // zero duration the landing on `to` as well — so it has to announce the
-        // move itself. Without it a paint reuses the layout it already has and
-        // the geometry changes behind a still picture; at zero duration nothing
-        // later bumps the revision, so the stale picture is permanent.
+            changed
+        };
         self.touch_layout(key.node, name);
-        Ok(())
+        Ok(changed)
     }
 
     /// Installs or removes physics-driven motion on a numeric property.

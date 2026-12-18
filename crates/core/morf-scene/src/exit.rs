@@ -106,8 +106,8 @@ impl Scene {
         let mut restore = Vec::with_capacity(spec.values.len());
         for (property, to) in &spec.values {
             let (name, slot) = self.lookup(id, property)?;
-            let target = self.properties.read(slot.target)?.clone();
-            let from = self.properties.read(slot.current)?.clone();
+            let target = slot.value.target().clone();
+            let from = slot.value.current().clone();
             restore.push((name, target));
             if interpolatable(&from, to) {
                 self.animate_from(node, name, from, to.clone(), spec.behavior)?;
@@ -144,7 +144,7 @@ impl Scene {
         };
         for (name, back) in exiting.restore {
             let (_, slot) = self.lookup(id, name)?;
-            let from = self.properties.read(slot.current)?.clone();
+            let from = slot.value.current().clone();
             if interpolatable(&from, &back) {
                 self.animate_from(node, name, from, back, exiting.behavior)?;
             } else {

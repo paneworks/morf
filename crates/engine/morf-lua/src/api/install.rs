@@ -62,7 +62,7 @@ pub(crate) fn install_reactive_api(
 ) {
     lua.enter(|ctx| {
         let morf = Table::new(&ctx);
-        crate::api::color::color::install_color_api(ctx, morf);
+        crate::api::color::color::install_color_api(ctx, &state, morf);
         crate::api::geometry::geometry::install(ctx, morf);
         install_signal_api(ctx, Rc::clone(&state), morf, limits);
         crate::api::ui::state::install_state_api(ctx, Rc::clone(&state), morf, limits);

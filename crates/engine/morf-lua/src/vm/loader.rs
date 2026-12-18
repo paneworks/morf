@@ -140,17 +140,31 @@ pub(crate) fn scene_to_lua<'gc>(
     ctx: Context<'gc>,
     value: &SceneValue,
 ) -> Result<LuaValue<'gc>, String> {
+    scene_to_lua_with(ctx, value, None)
+}
+
+pub(crate) fn scene_to_lua_with<'gc>(
+    ctx: Context<'gc>,
+    value: &SceneValue,
+    color_mt: Option<&luna::StashedTable>,
+) -> Result<LuaValue<'gc>, String> {
     Ok(match value {
         SceneValue::Nil => LuaValue::Nil,
         SceneValue::Bool(value) => LuaValue::Boolean(*value),
         SceneValue::Number(value) => LuaValue::Number(*value),
         SceneValue::String(value) => LuaValue::String(ctx.intern(value.as_bytes())),
-        SceneValue::Color(color) => crate::api::color::color::scene_color_userdata(ctx, *color),
+        SceneValue::Color(color) => {
+            crate::api::color::color::scene_color_userdata_with(ctx, *color, color_mt)
+        }
         SceneValue::List(values) => {
             let table = Table::new(&ctx);
             for (index, value) in values.iter().enumerate() {
                 table
-                    .set(ctx, index as i64 + 1, scene_to_lua(ctx, value)?)
+                    .set(
+                        ctx,
+                        index as i64 + 1,
+                        scene_to_lua_with(ctx, value, color_mt)?,
+                    )
                     .map_err(|error| error.to_string())?;
             }
             LuaValue::Table(table)
@@ -159,7 +173,11 @@ pub(crate) fn scene_to_lua<'gc>(
             let table = Table::new(&ctx);
             for (key, value) in values {
                 table
-                    .set(ctx, ctx.intern(key.as_bytes()), scene_to_lua(ctx, value)?)
+                    .set(
+                        ctx,
+                        ctx.intern(key.as_bytes()),
+                        scene_to_lua_with(ctx, value, color_mt)?,
+                    )
                     .map_err(|error| error.to_string())?;
             }
             LuaValue::Table(table)

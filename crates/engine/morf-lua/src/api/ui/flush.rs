@@ -170,8 +170,13 @@ fn effect_label(
     pending: &morf_scene::reactive::PendingEffect,
 ) -> String {
     let state = state.borrow();
+    let name = state
+        .reactive()
+        .graph()
+        .and_then(|graph| graph.effect_name(pending.effect()))
+        .unwrap_or("<removed>");
     let Some(effect) = state.reactive().effect(pending.token()) else {
-        return format!("effect {}", pending.name());
+        return format!("effect {name}");
     };
     let origin = match crate::vm::handler_store::stashed(&effect.handler) {
         Ok(closure) => crate::profile::closure_origin(ctx.fetch(&closure)),
@@ -200,6 +205,6 @@ fn effect_label(
         Some(EffectSink::Claim(sink)) => {
             format!("binding {}.claims ({origin})", node_path(sink.node))
         }
-        None => format!("effect {} ({origin})", pending.name()),
+        None => format!("effect {name} ({origin})"),
     }
 }

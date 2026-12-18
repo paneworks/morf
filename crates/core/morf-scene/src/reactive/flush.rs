@@ -1,64 +1,58 @@
-//! Flushing the graph: batches of writes, and the dirty effects drained one
-//! at a time in dependency depth order.
-
-use std::collections::HashSet;
+//! Flushing the graph: batches of writes, and dirty effects drained in
+//! dependency depth order.
 
 use super::*;
 
+#[derive(Clone, Copy, Debug)]
+enum TraceEntry {
+    Effect(EffectId),
+    Signal(SignalId),
+}
+
 /// A flush under way, driven one effect at a time.
-///
-/// [`Graph::flush_external`] runs a whole flush with the graph borrowed from
-/// start to finish, which means nothing evaluated inside it can reach the
-/// graph — a configuration that creates a signal from inside a binding (the
-/// first `require` of a module does exactly that) had nowhere to put it. A
-/// host that owns the graph drives this instead: it asks for the next effect,
-/// evaluates it with the graph back in its own hands, and hands the capture
-/// back. Signals and effects created in between join the same flush.
 #[derive(Debug)]
 pub struct Flush<T> {
     report: FlushReport,
-    runs: HashMap<EffectId, usize>,
-    trace: VecDeque<String>,
-    originals: HashMap<SignalId, (T, Option<EffectId>)>,
+    runs: FastMap<EffectId, usize>,
+    trace: VecDeque<TraceEntry>,
+    originals: FastMap<SignalId, (T, Option<EffectId>)>,
 }
 
 impl<T> Default for Flush<T> {
     fn default() -> Self {
         Self {
             report: FlushReport::default(),
-            runs: HashMap::new(),
+            runs: FastMap::default(),
             trace: VecDeque::new(),
-            originals: HashMap::new(),
+            originals: FastMap::default(),
         }
     }
 }
 
 impl<T> Flush<T> {
-    /// The runs and recoverable errors of the flush so far.
+    /// Returns the accumulated runs and recoverable errors for this flush.
     pub fn finish(self) -> FlushReport {
         self.report
     }
 }
 
-/// One effect handed out by [`Graph::next_effect`], to be evaluated and then
+/// One effect handed out by [`Graph::next_effect`], to be evaluated and
 /// returned through [`Graph::complete_effect`].
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct PendingEffect {
     effect: EffectId,
     token: u64,
-    name: String,
-    old_dependencies: HashSet<SignalId>,
 }
 
 impl PendingEffect {
+    /// The graph handle for this effect.
+    pub fn effect(&self) -> EffectId {
+        self.effect
+    }
+
     /// The opaque token the effect was registered with.
     pub fn token(&self) -> u64 {
         self.token
-    }
-
-    /// The name the effect was registered under.
-    pub fn name(&self) -> &str {
-        &self.name
     }
 }
 
@@ -75,12 +69,6 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
     }
 
     /// Applies several writes as one and then drains, delegating evaluation.
-    ///
-    /// `batch` cannot evaluate an effect — it flushes with an evaluator that
-    /// refuses every token — and since every effect in this workspace is
-    /// registered externally, that made batching and effects mutually
-    /// exclusive without saying so: the writes landed, the effects were marked
-    /// run, and their evaluations were quietly recorded as errors.
     pub fn batch_external<F>(
         &mut self,
         evaluate: F,
@@ -116,13 +104,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         Ok(flush.finish())
     }
 
-    /// Takes the next dirty effect off the flush, in dependency depth order,
-    /// or nothing once every effect is clean.
-    ///
-    /// The effect stops depending on what it read last time until its
-    /// evaluation comes back with what it reads now. An effect that has run
-    /// more often than the recompute budget allows in one flush is a loop:
-    /// every write the flush made is undone and the loop is reported.
+    /// Takes the next dirty effect off the flush in dependency depth order.
     pub fn next_effect(
         &mut self,
         flush: &mut Flush<T>,
@@ -133,6 +115,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         let count = flush.runs.entry(effect).or_default();
         *count += 1;
         if *count > self.recompute_budget {
+            self.evaluating = None;
             for (signal, (value, producer)) in std::mem::take(&mut flush.originals) {
                 if let Some(slot) = self.signals.get_mut(signal) {
                     slot.value = value;
@@ -143,13 +126,17 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
                 pending.dirty = false;
             }
             self.dirty.clear();
-            return Err(GraphError::Loop {
-                chain: std::mem::take(&mut flush.trace).into_iter().collect(),
-            });
+            let chain = std::mem::take(&mut flush.trace)
+                .into_iter()
+                .filter_map(|entry| match entry {
+                    TraceEntry::Effect(id) => self.effects.get(id).map(|e| e.name.clone()),
+                    TraceEntry::Signal(id) => self.signals.get(id).map(|s| s.name.to_string()),
+                })
+                .collect();
+            return Err(GraphError::Loop { chain });
         }
 
-        let name = self.effects[effect].name.clone();
-        flush.trace.push_back(name.clone());
+        flush.trace.push_back(TraceEntry::Effect(effect));
         let max_trace = self.max_trace();
         if flush.trace.len() > max_trace {
             flush.trace.pop_front();
@@ -158,28 +145,13 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
 
         let slot = &mut self.effects[effect];
         slot.dirty = false;
-        let old_dependencies = std::mem::take(&mut slot.dependencies);
         let EffectCallback::External(token) = slot.callback;
         self.dirty.remove(&(slot.depth, effect.data().as_ffi()));
-        for signal in &old_dependencies {
-            if let Some(slot) = self.signals.get_mut(*signal) {
-                slot.subscribers.remove(&effect);
-            }
-        }
-        Ok(Some(PendingEffect {
-            effect,
-            token,
-            name,
-            old_dependencies,
-        }))
+        self.evaluating = Some(effect);
+        Ok(Some(PendingEffect { effect, token }))
     }
 
-    /// Hands an evaluation back: what it read becomes the effect's
-    /// dependencies, and what it staged is written if it succeeded.
-    ///
-    /// A failure is recorded in the flush's report rather than ending it, and
-    /// its staged writes are dropped. An effect removed while it was being
-    /// evaluated — its node went away inside its own binding — keeps nothing.
+    /// Applies an effect's captured dependencies and staged writes.
     pub fn complete_effect(
         &mut self,
         flush: &mut Flush<T>,
@@ -187,21 +159,20 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         capture: EffectCapture<T>,
         result: Result<(), String>,
     ) {
-        let PendingEffect {
-            effect,
-            name,
-            old_dependencies,
-            ..
-        } = pending;
-        let outcome = self.settle_effect(flush, effect, capture, old_dependencies, result);
-        let max_trace = self.max_trace();
-        match outcome {
-            Ok(written) => flush.trace.extend(written),
-            Err(message) => flush.report.errors.push(EffectError {
+        self.evaluating = None;
+        let effect = pending.effect;
+        if let Err(message) = self.settle_effect(flush, effect, capture, result) {
+            let name = self
+                .effects
+                .get(effect)
+                .map(|slot| slot.name.clone())
+                .unwrap_or_default();
+            flush.report.errors.push(EffectError {
                 effect: name,
                 message,
-            }),
+            });
         }
+        let max_trace = self.max_trace();
         while flush.trace.len() > max_trace {
             flush.trace.pop_front();
         }
@@ -220,27 +191,30 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         flush: &mut Flush<T>,
         effect: EffectId,
         capture: EffectCapture<T>,
-        old_dependencies: HashSet<SignalId>,
         result: Result<(), String>,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<(), String> {
         if !self.effects.contains_key(effect) {
-            return result.map(|()| Vec::new());
+            return result;
         }
         let EffectCapture {
-            dependencies,
+            mut dependencies,
             writes,
         } = capture;
-        let dependencies = if result.is_ok() || !dependencies.is_empty() {
-            dependencies
-        } else {
-            old_dependencies
-        };
-        // A signal forgotten while the effect ran is not one it can follow.
-        let dependencies: HashSet<SignalId> = dependencies
-            .into_iter()
-            .filter(|signal| self.signals.contains_key(*signal))
-            .collect();
-        let depth = dependencies
+        if result.is_ok() || !dependencies.is_empty() {
+            dependencies.sort_and_retain(|signal| self.signals.contains_key(signal));
+            if dependencies.as_slice() != self.effects[effect].dependencies.as_slice() {
+                let old = std::mem::replace(&mut self.effects[effect].dependencies, dependencies);
+                sync_subscribers(
+                    &mut self.signals,
+                    effect,
+                    old.as_slice(),
+                    self.effects[effect].dependencies.as_slice(),
+                );
+            }
+        }
+        let depth = self.effects[effect]
+            .dependencies
+            .as_slice()
             .iter()
             .filter_map(|signal| self.signals.get(*signal)?.producer)
             .filter_map(|producer| self.effects.get(producer))
@@ -248,31 +222,64 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
             .max()
             .unwrap_or(0);
         let slot = &mut self.effects[effect];
-        slot.dependencies = dependencies.clone();
         if slot.dirty && slot.depth != depth {
             self.dirty.remove(&(slot.depth, effect.data().as_ffi()));
             self.dirty.insert((depth, effect.data().as_ffi()), effect);
         }
         slot.depth = depth;
-        for signal in dependencies {
-            if let Some(slot) = self.signals.get_mut(signal) {
-                slot.subscribers.insert(effect);
-            }
-        }
 
         result?;
-        let mut written_names = Vec::with_capacity(writes.len());
         for (signal, value) in writes {
             if let Some(slot) = self.signals.get(signal) {
                 flush
                     .originals
                     .entry(signal)
                     .or_insert_with(|| (slot.value.clone(), slot.producer));
-                written_names.push(slot.name.to_string());
+                flush.trace.push_back(TraceEntry::Signal(signal));
             }
             self.write_from(signal, value, Some(effect))
                 .map_err(|error| error.to_string())?;
         }
-        Ok(written_names)
+        Ok(())
+    }
+}
+
+/// Updates signal subscriber sets by diffing two sorted dependency slices.
+fn sync_subscribers<T>(
+    signals: &mut SlotMap<SignalId, Signal<T>>,
+    effect: EffectId,
+    old: &[SignalId],
+    new: &[SignalId],
+) {
+    let (mut i, mut j) = (0, 0);
+    while i < old.len() && j < new.len() {
+        match old[i].cmp(&new[j]) {
+            std::cmp::Ordering::Equal => {
+                i += 1;
+                j += 1;
+            }
+            std::cmp::Ordering::Less => {
+                if let Some(slot) = signals.get_mut(old[i]) {
+                    slot.subscribers.remove(&effect);
+                }
+                i += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                if let Some(slot) = signals.get_mut(new[j]) {
+                    slot.subscribers.insert(effect);
+                }
+                j += 1;
+            }
+        }
+    }
+    for &signal in &old[i..] {
+        if let Some(slot) = signals.get_mut(signal) {
+            slot.subscribers.remove(&effect);
+        }
+    }
+    for &signal in &new[j..] {
+        if let Some(slot) = signals.get_mut(signal) {
+            slot.subscribers.insert(effect);
+        }
     }
 }

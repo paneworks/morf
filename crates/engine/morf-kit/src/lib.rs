@@ -92,6 +92,11 @@ impl Effects {
         self.others.extend(other.others);
     }
 
+    /// Whether no state fields changed, no signals were raised, and no other controls changed.
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.signals.is_empty() && self.others.is_empty()
+    }
+
     /// Marks a key as used.
     pub fn handled(mut self) -> Self {
         self.handled = true;
@@ -103,8 +108,20 @@ impl Effects {
 pub trait Archetype {
     /// Its name: `"Control"`, `"Press"`, ...
     fn name(&self) -> &'static str;
+    /// Base control state shared by archetypes.
+    fn base(&self) -> Option<&ControlState> {
+        None
+    }
     /// Every state field and its value, for the table a skin reads.
     fn state(&self) -> Vec<(String, IpcValue)>;
+    /// Accessible states read directly from live archetype fields.
+    fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
+        if let Some(base) = self.base() {
+            vec![("disabled", (!base.enabled).into())]
+        } else {
+            Vec::new()
+        }
+    }
     /// Takes one event and answers what it changed.
     fn handle(&mut self, event: &str, arguments: &[IpcValue]) -> Result<Effects, String>;
     /// Takes a setting the configuration wrote (`checked`, `value`, ...).

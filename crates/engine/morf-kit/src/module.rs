@@ -1,17 +1,4 @@
-//! `morf.kit.native`: the archetypes as a Lua module.
-//!
-//! - `new(archetype, settings) -> id, state, effects`: a control's
-//!   behaviour, and what making it did to others (its group).
-//! - `send(id, event, ...) -> effects`: an event (`"pressed"`, `"key"`, ...).
-//! - `configure(id, field, value) -> effects`: a setting written.
-//! - `state(id) -> state`, `drop(id)`; the scripting layer adds
-//!   `own(id, node)`, which drops it when the node is removed.
-//! - `slots(archetype) -> { names }`.
-//! - `implicit_size(bw, bh, cw, ch, padding, insets) -> w, h`.
-//!
-//! `effects` is `{ state = { field = value }, signals = { { name, ... } },
-//! handled = bool, others = { { id, effects } } }`: `handled` says whether
-//! a key was used, and `others` what the event did to other controls.
+//! `morf.kit.native`: widget archetype registry and native module functions.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -41,35 +28,72 @@ use crate::{Archetype, Effects};
 struct Registry {
     next: i64,
     controls: HashMap<i64, Box<dyn Archetype>>,
+    /// Exclusive group members indexed by group name, sorted by control id.
+    groups: HashMap<String, Vec<i64>>,
+    /// Current exclusive group name for each grouped control.
+    control_group: HashMap<i64, String>,
 }
 
 impl Registry {
-    /// The members of `id`'s exclusive group, in the order they were made.
-    fn members(&self, id: i64) -> Vec<i64> {
-        let Some(group) = self
+    /// Updates the exclusive group index for `id`.
+    fn sync_group(&mut self, id: i64) {
+        let next = self
             .controls
             .get(&id)
             .and_then(|c| c.group())
             .filter(|g| g.exclusive)
-        else {
-            return Vec::new();
-        };
-        let mut members: Vec<i64> = self
-            .controls
-            .iter()
-            .filter(|(_, c)| {
-                c.group()
-                    .is_some_and(|g| g.exclusive && g.name == group.name)
-            })
-            .map(|(id, _)| *id)
-            .collect();
-        members.sort_unstable();
-        members
+            .map(|g| g.name);
+        if self.control_group.get(&id) == next.as_ref() {
+            return;
+        }
+        if let Some(old) = self.control_group.remove(&id)
+            && let Some(members) = self.groups.get_mut(&old)
+        {
+            if let Ok(pos) = members.binary_search(&id) {
+                members.remove(pos);
+            }
+            if members.is_empty() {
+                self.groups.remove(&old);
+            }
+        }
+        if let Some(name) = next {
+            let members = self.groups.entry(name.clone()).or_default();
+            match members.binary_search(&id) {
+                Ok(_) => {}
+                Err(pos) => members.insert(pos, id),
+            }
+            self.control_group.insert(id, name);
+        }
     }
 
-    /// After `id` changed: if it became checked, the rest of its exclusive
-    /// group is unchecked.
+    /// Removes `id` from controls and any exclusive group index.
+    fn remove(&mut self, id: i64) {
+        self.controls.remove(&id);
+        if let Some(old) = self.control_group.remove(&id)
+            && let Some(members) = self.groups.get_mut(&old)
+        {
+            if let Ok(pos) = members.binary_search(&id) {
+                members.remove(pos);
+            }
+            if members.is_empty() {
+                self.groups.remove(&old);
+            }
+        }
+    }
+
+    /// Returns members of `id`'s exclusive group in creation order.
+    fn members(&self, id: i64) -> Vec<i64> {
+        let Some(name) = self.control_group.get(&id) else {
+            return Vec::new();
+        };
+        self.groups.get(name).cloned().unwrap_or_default()
+    }
+
+    /// Unchecks sibling members when `id` becomes checked in an exclusive group.
     fn settle_group(&mut self, id: i64, effects: &mut Effects) {
+        if !self.control_group.contains_key(&id) {
+            return;
+        }
         let checked_now = effects
             .changed
             .iter()
@@ -87,14 +111,16 @@ impl Registry {
         }
     }
 
-    /// An arrow on a member of an exclusive group: the next enabled member
-    /// along takes the check and the focus.
+    /// Moves check and focus to the next enabled member of `id`'s exclusive group.
     fn arrow_in_group(&mut self, id: i64, name: &str, effects: &mut Effects) {
-        let mirrored = self.controls.get(&id).is_some_and(|c| {
-            c.state()
-                .iter()
-                .any(|(f, v)| f == "mirrored" && *v == IpcValue::Boolean(true))
-        });
+        if !self.control_group.contains_key(&id) {
+            return;
+        }
+        let mirrored = self
+            .controls
+            .get(&id)
+            .and_then(|c| c.base())
+            .is_some_and(|base| base.mirrored);
         let Some(step) = arrow_step(name, mirrored) else {
             return;
         };
@@ -124,9 +150,30 @@ impl Registry {
     }
 }
 
+fn setting_rank(field: &str) -> u8 {
+    match field {
+        "from" | "to" | "range" | "orientation" | "logarithmic" | "wrap" | "wrap_mode" | "step"
+        | "tristate" | "checkable" | "group" | "exclusive" | "allow_none" | "mode" | "axis"
+        | "pages" | "extent" | "minimum" | "maximum" | "layout" | "columns_spec" | "tree_rows"
+        | "count" | "labels" | "columns" | "x_from" | "x_to" | "y_from" | "y_to" | "disabled" => 0,
+        "value" | "first" | "second" | "checked" | "partial" | "current" | "selected" | "x"
+        | "y" => 2,
+        _ => 1,
+    }
+}
+
 fn table(entries: Vec<(String, IpcValue)>) -> IpcValue {
     IpcValue::Table(Arc::new(IpcTable::Map(
         entries.into_iter().collect::<BTreeMap<_, _>>(),
+    )))
+}
+
+fn static_table(entries: Vec<(&'static str, IpcValue)>) -> IpcValue {
+    IpcValue::Table(Arc::new(IpcTable::Map(
+        entries
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect::<BTreeMap<_, _>>(),
     )))
 }
 
@@ -157,7 +204,7 @@ fn effects_value(effects: Effects) -> IpcValue {
     ])
 }
 
-/// Makes an archetype's behaviour by name.
+/// Constructs an archetype instance by name.
 fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
     match archetype {
         "Control" => Ok(Box::new(Control::default())),
@@ -203,202 +250,229 @@ fn sides(value: Option<&IpcValue>) -> [f64; 4] {
     }
 }
 
-/// One function of the native module: Lua values in, Lua values out.
+/// A control's state fields as `(name, value)` pairs.
+pub type StateFields = Vec<(String, IpcValue)>;
+
+/// One function of the native module: IpcValues in, IpcValues out.
 pub type NativeFunction = Rc<dyn Fn(Vec<IpcValue>) -> Result<Vec<IpcValue>, String>>;
 
-/// The functions of `morf.kit.native`, each by its name. The scripting
-/// layer makes them a module.
+/// Returns all `morf.kit.native` functions backed by a fresh registry.
 pub fn native_module() -> Vec<(&'static str, NativeFunction)> {
     NativeKit::default().functions()
 }
 
-/// One runtime's controls, reached by the module's functions and by the
-/// scripting layer, which drops a control when the node it belongs to goes.
+/// Per-runtime registry of kit archetype controls.
 #[derive(Clone, Default)]
 pub struct NativeKit {
     registry: Rc<RefCell<Registry>>,
 }
 
 impl NativeKit {
-    /// Drops control `id`, if it is still there.
-    pub fn drop_control(&self, id: i64) {
-        self.registry.borrow_mut().controls.remove(&id);
+    /// Creates a new control, applies ranked settings, and returns `(id, state, effects)`.
+    pub fn create(
+        &self,
+        archetype: &str,
+        settings: &mut [(String, IpcValue)],
+    ) -> Result<(i64, StateFields, Effects), String> {
+        let mut control = make(archetype)?;
+        let mut effects = Effects::default();
+        if !settings.is_empty() {
+            settings.sort_by_key(|(field, _)| setting_rank(field));
+            for (field, value) in settings.iter() {
+                effects.extend(control.configure(field, value)?);
+            }
+        }
+        let state = control.state();
+        let mut registry = self.registry.borrow_mut();
+        registry.next += 1;
+        let id = registry.next;
+        registry.controls.insert(id, control);
+        registry.sync_group(id);
+        registry.settle_group(id, &mut effects);
+        Ok((id, state, effects))
     }
 
-    /// Whether control `id` is still there.
+    /// Sends an event to control `id` and returns resulting effects.
+    pub fn send(&self, id: i64, event: &str, arguments: &[IpcValue]) -> Result<Effects, String> {
+        let mut registry = self.registry.borrow_mut();
+        let control = registry.controls.get_mut(&id).ok_or("no such control")?;
+        let mut effects = control.handle(event, arguments)?;
+        if event == "key" && !effects.handled {
+            let name = text(arguments.first()).unwrap_or("").to_owned();
+            registry.arrow_in_group(id, &name, &mut effects);
+        }
+        registry.settle_group(id, &mut effects);
+        Ok(effects)
+    }
+
+    /// Configures a setting on control `id` and returns resulting effects.
+    pub fn configure(&self, id: i64, field: &str, value: &IpcValue) -> Result<Effects, String> {
+        let mut registry = self.registry.borrow_mut();
+        let control = registry.controls.get_mut(&id).ok_or("no such control")?;
+        let mut effects = control.configure(field, value)?;
+        if matches!(field, "group" | "exclusive") {
+            registry.sync_group(id);
+        }
+        registry.settle_group(id, &mut effects);
+        Ok(effects)
+    }
+
+    /// Returns the full state field list for control `id`.
+    pub fn state(&self, id: i64) -> Result<StateFields, String> {
+        let registry = self.registry.borrow();
+        let control = registry.controls.get(&id).ok_or("no such control")?;
+        Ok(control.state())
+    }
+
+    /// Returns the accessible states for control `id` without allocating full state.
+    pub fn accessible(&self, id: i64, role: &str) -> Result<Vec<(&'static str, IpcValue)>, String> {
+        let registry = self.registry.borrow();
+        let control = registry.controls.get(&id).ok_or("no such control")?;
+        Ok(control.accessible_states(role))
+    }
+
+    /// Drops control `id` if present.
+    pub fn drop_control(&self, id: i64) {
+        self.registry.borrow_mut().remove(id);
+    }
+
+    /// Returns whether control `id` is currently live.
     pub fn alive(&self, id: i64) -> bool {
         self.registry.borrow().controls.contains_key(&id)
     }
 
-    /// The functions of `morf.kit.native` over these controls.
-    pub fn functions(&self) -> Vec<(&'static str, NativeFunction)> {
-        functions(Rc::clone(&self.registry))
+    /// Returns the number of live controls.
+    pub fn count(&self) -> i64 {
+        self.registry.borrow().controls.len() as i64
     }
-}
 
-fn functions(registry: Rc<RefCell<Registry>>) -> Vec<(&'static str, NativeFunction)> {
-    let id_of = |arguments: &[IpcValue]| match arguments.first() {
-        Some(IpcValue::Integer(id)) => Ok(*id),
-        Some(IpcValue::Number(id)) => Ok(*id as i64),
-        _ => Err("expected a control id".to_owned()),
-    };
-    let mut functions: Vec<(&'static str, NativeFunction)> = Vec::new();
-    let r = Rc::clone(&registry);
-    functions.push((
-        "new",
-        Rc::new(move |arguments| {
-            let name = text(arguments.first()).ok_or("kit.new wants an archetype name")?;
-            let mut control = make(name)?;
-            let mut effects = Effects::default();
-            if let Some(IpcValue::Table(settings)) = arguments.get(1)
-                && let IpcTable::Map(settings) = settings.as_ref()
-            {
-                // Bounds and modes before the values they bound.
-                let rank = |field: &str| match field {
-                    "from" | "to" | "range" | "orientation" | "logarithmic" | "wrap"
-                    | "wrap_mode" | "step" | "tristate" | "checkable" | "group" | "exclusive"
-                    | "allow_none" => 0,
-                    "mode" | "axis" | "pages" | "extent" | "minimum" | "maximum" | "layout"
-                    | "columns_spec" | "tree_rows" | "count" | "labels" | "columns" | "x_from"
-                    | "x_to" | "y_from" | "y_to" | "disabled" => 0,
-                    "value" | "first" | "second" | "checked" | "partial" | "current"
-                    | "selected" | "x" | "y" => 2,
-                    _ => 1,
+    /// Returns the generic `IpcValue`-based functions for `morf.kit.native`.
+    pub fn functions(&self) -> Vec<(&'static str, NativeFunction)> {
+        let id_of = |arguments: &[IpcValue]| match arguments.first() {
+            Some(IpcValue::Integer(id)) => Ok(*id),
+            Some(IpcValue::Number(id)) => Ok(*id as i64),
+            _ => Err("expected a control id".to_owned()),
+        };
+        let mut functions: Vec<(&'static str, NativeFunction)> = Vec::new();
+        let kit = self.clone();
+        functions.push((
+            "new",
+            Rc::new(move |arguments| {
+                let name = text(arguments.first()).ok_or("kit.new wants an archetype name")?;
+                let mut settings = match arguments.get(1) {
+                    Some(IpcValue::Table(t)) => match t.as_ref() {
+                        IpcTable::Map(map) => map
+                            .iter()
+                            .map(|(k, v)| (k.clone(), v.clone()))
+                            .collect::<Vec<_>>(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
                 };
-                let mut ordered: Vec<_> = settings.iter().collect();
-                ordered.sort_by_key(|(field, _)| rank(field));
-                for (field, value) in ordered {
-                    effects.extend(control.configure(field, value)?);
-                }
-            }
-            let state = table(control.state());
-            let mut registry = r.borrow_mut();
-            registry.next += 1;
-            let id = registry.next;
-            registry.controls.insert(id, control);
-            // Made checked into an exclusive group: the rest let go.
-            registry.settle_group(id, &mut effects);
-            Ok(vec![IpcValue::Integer(id), state, effects_value(effects)])
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "send",
-        Rc::new(move |arguments| {
-            let id = id_of(&arguments)?;
-            let event = text(arguments.get(1))
-                .ok_or("kit.send wants an event name")?
-                .to_owned();
-            let mut registry = r.borrow_mut();
-            let control = registry.controls.get_mut(&id).ok_or("no such control")?;
-            let mut effects = control.handle(&event, &arguments[2..])?;
-            if event == "key" && !effects.handled {
-                let name = text(arguments.get(2)).unwrap_or("").to_owned();
-                registry.arrow_in_group(id, &name, &mut effects);
-            }
-            registry.settle_group(id, &mut effects);
-            Ok(vec![effects_value(effects)])
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "configure",
-        Rc::new(move |arguments| {
-            let id = id_of(&arguments)?;
-            let field = text(arguments.get(1))
-                .ok_or("kit.configure wants a field name")?
-                .to_owned();
-            let value = arguments.get(2).cloned().unwrap_or(IpcValue::Nil);
-            let mut registry = r.borrow_mut();
-            let control = registry.controls.get_mut(&id).ok_or("no such control")?;
-            let mut effects = control.configure(&field, &value)?;
-            registry.settle_group(id, &mut effects);
-            Ok(vec![effects_value(effects)])
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "state",
-        Rc::new(move |arguments| {
-            let id = id_of(&arguments)?;
-            let registry = r.borrow();
-            let control = registry.controls.get(&id).ok_or("no such control")?;
-            Ok(vec![table(control.state())])
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "drop",
-        Rc::new(move |arguments| {
-            let id = id_of(&arguments)?;
-            r.borrow_mut().controls.remove(&id);
-            Ok(Vec::new())
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "count",
-        Rc::new(move |_| Ok(vec![IpcValue::Integer(r.borrow().controls.len() as i64)])),
-    ));
-    functions.push((
-        "role",
-        Rc::new(|arguments| {
-            let archetype = text(arguments.first()).ok_or("kit.role wants an archetype name")?;
-            let widget = text(arguments.get(1)).unwrap_or("");
-            let checkable = matches!(arguments.get(2), Some(IpcValue::Boolean(true)));
-            let item = crate::access::item_role(archetype, widget)
-                .map(IpcValue::from)
-                .unwrap_or(IpcValue::Nil);
-            Ok(vec![
-                crate::access::role_of(archetype, widget, checkable).into(),
-                item,
-            ])
-        }),
-    ));
-    let r = Rc::clone(&registry);
-    functions.push((
-        "accessible",
-        Rc::new(move |arguments| {
-            // A control's accessible states, for the role it was given.
-            let id = id_of(&arguments)?;
-            let role = text(arguments.get(1)).unwrap_or("group").to_owned();
-            let registry = r.borrow();
-            let control = registry.controls.get(&id).ok_or("no such control")?;
-            Ok(vec![table(crate::access::states_of(
-                control.name(),
-                &role,
-                &control.state(),
-            ))])
-        }),
-    ));
-    functions.push((
-        "slots",
-        Rc::new(|arguments| {
-            let name = text(arguments.first()).ok_or("kit.slots wants an archetype name")?;
-            let slots = slots_of(name).ok_or_else(|| format!("no archetype {name}"))?;
-            Ok(vec![list(
-                slots.iter().map(|s| IpcValue::from(*s)).collect(),
-            )])
-        }),
-    ));
-    functions.extend(crate::style::functions());
-    functions.extend(crate::motion::functions());
-    functions.extend(crate::breakpoint::functions());
-    functions.extend(crate::flow::functions());
-    functions.push((
-        "implicit_size",
-        Rc::new(|arguments| {
-            let n = |i: usize, what: &str| expect_number(arguments.get(i), what);
-            let (w, h) = implicit_size(
-                (n(0, "background width")?, n(1, "background height")?),
-                (n(2, "content width")?, n(3, "content height")?),
-                sides(arguments.get(4)),
-                sides(arguments.get(5)),
-            );
-            Ok(vec![w.into(), h.into()])
-        }),
-    ));
-    functions
+                let (id, state, effects) = kit.create(name, &mut settings)?;
+                Ok(vec![
+                    IpcValue::Integer(id),
+                    table(state),
+                    effects_value(effects),
+                ])
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "send",
+            Rc::new(move |arguments| {
+                let id = id_of(&arguments)?;
+                let event = text(arguments.get(1)).ok_or("kit.send wants an event name")?;
+                let effects = kit.send(id, event, &arguments[2..])?;
+                Ok(vec![effects_value(effects)])
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "configure",
+            Rc::new(move |arguments| {
+                let id = id_of(&arguments)?;
+                let field = text(arguments.get(1)).ok_or("kit.configure wants a field name")?;
+                let value = arguments.get(2).cloned().unwrap_or(IpcValue::Nil);
+                let effects = kit.configure(id, field, &value)?;
+                Ok(vec![effects_value(effects)])
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "state",
+            Rc::new(move |arguments| {
+                let id = id_of(&arguments)?;
+                Ok(vec![table(kit.state(id)?)])
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "drop",
+            Rc::new(move |arguments| {
+                kit.drop_control(id_of(&arguments)?);
+                Ok(Vec::new())
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "count",
+            Rc::new(move |_| Ok(vec![IpcValue::Integer(kit.count())])),
+        ));
+        functions.push((
+            "role",
+            Rc::new(|arguments| {
+                let archetype =
+                    text(arguments.first()).ok_or("kit.role wants an archetype name")?;
+                let widget = text(arguments.get(1)).unwrap_or("");
+                let checkable = matches!(arguments.get(2), Some(IpcValue::Boolean(true)));
+                let item = crate::access::item_role(archetype, widget)
+                    .map(IpcValue::from)
+                    .unwrap_or(IpcValue::Nil);
+                Ok(vec![
+                    crate::access::role_of(archetype, widget, checkable).into(),
+                    item,
+                ])
+            }),
+        ));
+        let kit = self.clone();
+        functions.push((
+            "accessible",
+            Rc::new(move |arguments| {
+                let id = id_of(&arguments)?;
+                let role = text(arguments.get(1)).unwrap_or("group");
+                Ok(vec![static_table(kit.accessible(id, role)?)])
+            }),
+        ));
+        functions.push((
+            "slots",
+            Rc::new(|arguments| {
+                let name = text(arguments.first()).ok_or("kit.slots wants an archetype name")?;
+                let slots = slots_of(name).ok_or_else(|| format!("no archetype {name}"))?;
+                Ok(vec![list(
+                    slots.iter().map(|s| IpcValue::from(*s)).collect(),
+                )])
+            }),
+        ));
+        functions.extend(crate::style::functions());
+        functions.extend(crate::motion::functions());
+        functions.extend(crate::breakpoint::functions());
+        functions.extend(crate::flow::functions());
+        functions.push((
+            "implicit_size",
+            Rc::new(|arguments| {
+                let n = |i: usize, what: &str| expect_number(arguments.get(i), what);
+                let (w, h) = implicit_size(
+                    (n(0, "background width")?, n(1, "background height")?),
+                    (n(2, "content width")?, n(3, "content height")?),
+                    sides(arguments.get(4)),
+                    sides(arguments.get(5)),
+                );
+                Ok(vec![w.into(), h.into()])
+            }),
+        ));
+        functions
+    }
 }
 
 #[cfg(test)]

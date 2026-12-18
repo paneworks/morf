@@ -274,6 +274,10 @@ impl Archetype for Navigation {
         "Navigation"
     }
 
+    fn base(&self) -> Option<&crate::ControlState> {
+        Some(&self.base)
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend(self.nav_fields());

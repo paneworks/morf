@@ -1,16 +1,16 @@
-use crate::{animation::*, hashing::*, types::*};
+use crate::{animation::*, hashing::*, property_store::SlotValue, types::*};
 
 impl Scene {
     /// Reads the value currently used by layout or paint.
     pub fn current(&self, node: NodeHandle, property: &str) -> Result<&Value, SceneError> {
-        let slot = self.property(node, property)?;
-        Ok(self.properties.read(slot.current)?)
+        let node = self.node_ref(node)?;
+        Self::slot_of(&self.defaults, node, property).map(|(_, slot)| slot.value.current())
     }
 
     /// Reads the settled value most recently produced by a binding or assignment.
     pub fn target(&self, node: NodeHandle, property: &str) -> Result<&Value, SceneError> {
-        let slot = self.property(node, property)?;
-        Ok(self.properties.read(slot.target)?)
+        let node = self.node_ref(node)?;
+        Self::slot_of(&self.defaults, node, property).map(|(_, slot)| slot.value.target())
     }
 
     /// Reads a numeric current property.
@@ -60,82 +60,68 @@ impl Scene {
             .ok_or(SceneError::StaleNode)
     }
 
-    pub(crate) fn property(
-        &self,
-        node: NodeHandle,
-        property: &str,
-    ) -> Result<PropertySlot, SceneError> {
-        // One arena lookup, not three: `live` used to probe for the node and
-        // then index it twice more. Every property read of every node in every
-        // frame goes through here, so the difference is worth the directness.
-        let node = self.node_ref(node)?;
-        Self::slot_of(&self.defaults, node, property).map(|(_, slot)| slot)
-    }
-
-    /// A live node's slot for `property`, and its name as the schema spells
-    /// it: the node's own, or the element's default when nothing set it.
-    /// For reading only: [`Scene::owned`] gives the slot a write needs.
+    /// Returns a live node's slot for `property` and its canonical schema name.
     pub(crate) fn lookup(
         &self,
         id: NodeId,
         property: &str,
-    ) -> Result<(&'static str, PropertySlot), SceneError> {
+    ) -> Result<(&'static str, &PropertySlot), SceneError> {
         Self::slot_of(&self.defaults, &self.nodes[id], property)
     }
 
-    /// A live node's own slot for `property`, made from the default when
-    /// nothing set it yet: what an assignment or a motion writes into.
+    /// Returns a mutable reference to the node's own slot for a known schema `name`.
+    pub(crate) fn owned_slot_mut(&mut self, id: NodeId, name: &'static str) -> &mut PropertySlot {
+        let element = self.nodes[id].element;
+        let defaults = &self.defaults;
+        let property_slots = &mut self.property_slots;
+        self.nodes[id].properties.entry(name).or_insert_with(|| {
+            *property_slots += 1;
+            defaults[&element][name].clone()
+        })
+    }
+
+    /// Returns a live node's own slot for `property`, copying the default if unset.
     pub(crate) fn owned(
         &mut self,
         id: NodeId,
         property: &str,
-    ) -> Result<(&'static str, PropertySlot), SceneError> {
-        if let Some((name, slot)) = self.nodes[id].properties.get_key_value(property) {
-            return Ok((*name, *slot));
-        }
-        let (name, shared) = self.lookup(id, property)?;
-        let value = self.properties.read(shared.current)?.clone();
-        let slot = PropertySlot {
-            current: self.properties.signal(name, value.clone()),
-            target: self.properties.signal(name, value),
-            kind: shared.kind,
-        };
-        self.nodes[id].properties.insert(name, slot);
+    ) -> Result<(&'static str, &mut PropertySlot), SceneError> {
+        let name = self.lookup(id, property)?.0;
+        let slot = self.owned_slot_mut(id, name);
         Ok((name, slot))
     }
 
-    fn slot_of(
-        defaults: &FastMap<Element, FastMap<&'static str, PropertySlot>>,
-        node: &Node,
+    fn slot_of<'a>(
+        defaults: &'a FastMap<Element, FastMap<&'static str, PropertySlot>>,
+        node: &'a Node,
         property: &str,
-    ) -> Result<(&'static str, PropertySlot), SceneError> {
+    ) -> Result<(&'static str, &'a PropertySlot), SceneError> {
         node.properties
             .get_key_value(property)
             .or_else(|| defaults.get(&node.element)?.get_key_value(property))
-            .map(|(name, slot)| (*name, *slot))
+            .map(|(name, slot)| (*name, slot))
             .ok_or_else(|| SceneError::UnknownProperty {
                 element: node.element.name(),
                 property: property.to_owned(),
             })
     }
 
-    /// Makes `element`'s default slots, the first time a node of it is made.
+    /// Populates `element`'s shared default slots on first creation.
     pub(crate) fn ensure_defaults(&mut self, element: Element) {
         if self.defaults.contains_key(&element) {
             return;
         }
-        let slots = crate::schema::schema(element)
+        let slots: FastMap<&'static str, PropertySlot> = crate::schema::schema(element)
             .into_iter()
             .map(|spec| {
-                let shared = self.properties.signal(spec.name, spec.default);
                 let slot = PropertySlot {
-                    current: shared,
-                    target: shared,
+                    value: SlotValue::Static(spec.default),
                     kind: spec.kind,
                 };
                 (spec.name, slot)
             })
             .collect();
+        self.property_slots += slots.len();
         self.defaults.insert(element, slots);
     }
 

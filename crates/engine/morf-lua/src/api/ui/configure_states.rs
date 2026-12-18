@@ -50,7 +50,15 @@ pub(crate) fn configure_states<'gc>(
             let LuaValue::String(key) = key else {
                 return Err("state fields must be strings".into());
             };
-            match key.display_lossy().to_string().as_str() {
+            let lossy;
+            let field_name = match key.to_str() {
+                Ok(s) => s,
+                Err(_) => {
+                    lossy = key.display_lossy().to_string();
+                    lossy.as_str()
+                }
+            };
+            match field_name {
                 "property_changes" => {
                     let LuaValue::Table(changes) = value else {
                         return Err("property_changes must be a table".into());
@@ -120,7 +128,7 @@ pub(crate) fn configure_states<'gc>(
             },
         );
     }
-    let selector = build_state_selector(ctx, limits, &definitions)?;
+    let selector = build_state_selector(state, ctx, limits, &definitions)?;
     let mut parsed_transitions = Vec::new();
     if let LuaValue::Table(transitions) = transitions {
         for (_, transition) in transitions.iter(ctx) {
@@ -170,6 +178,7 @@ pub(crate) fn configure_states<'gc>(
 /// declaration order to offer, so a state that must be asked before
 /// another says so.
 fn build_state_selector<'gc>(
+    state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
     limits: Limits,
     definitions: &HashMap<String, StateDefinition>,
@@ -206,17 +215,28 @@ fn build_state_selector<'gc>(
     } else {
         LuaValue::Nil
     };
-    let source = br#"
-        local names, tests, fallback = ...
-        return function()
-            for index = 1, #names do
-                if tests[index]() then return names[index] end
-            end
-            return fallback
-        end
-    "#;
-    let factory = Closure::load(ctx, Some("state selector"), &source[..])
-        .map_err(|error| error.to_string())?;
+    let cached = state.borrow().metatables().state_selector_factory();
+    let factory = match cached {
+        Some(stashed) => ctx.fetch(&stashed),
+        None => {
+            let source = br#"
+                local names, tests, fallback = ...
+                return function()
+                    for index = 1, #names do
+                        if tests[index]() then return names[index] end
+                    end
+                    return fallback
+                end
+            "#;
+            let compiled = Closure::load(ctx, Some("state selector"), &source[..])
+                .map_err(|error| error.to_string())?;
+            state
+                .borrow_mut()
+                .metatables_mut()
+                .set_state_selector_factory(ctx.stash(compiled));
+            compiled
+        }
+    };
     let executor = Executor::start(
         ctx,
         factory.into(),
@@ -234,16 +254,14 @@ fn build_state_selector<'gc>(
     }
 }
 
-/// Properties whose table may hold bindings among its fields:
-/// `accessible = { value = function() ... end }`.
+/// Properties whose table may hold bindings among its fields.
 pub(crate) fn binds_inside(property: &str) -> bool {
     matches!(property, "accessible" | "plot" | "view_box")
 }
 
-/// A table with functions among its fields as one binding: a closure that
-/// answers the table with each function called. `None` when the table holds
-/// no function, so it is assigned as it is.
+/// Wraps a table containing function fields as a reactive binding closure.
 pub(crate) fn table_binding<'gc>(
+    state: &Rc<StateCell<ReactiveState>>,
     ctx: Context<'gc>,
     table: Table<'gc>,
     limits: crate::Limits,
@@ -258,18 +276,29 @@ pub(crate) fn table_binding<'gc>(
     if !any {
         return Ok(None);
     }
-    let source = br#"
-        local fields = ...
-        return function()
-            local out = {}
-            for key, value in pairs(fields) do
-                if type(value) == "function" then out[key] = value() else out[key] = value end
-            end
-            return out
-        end
-    "#;
-    let factory = Closure::load(ctx, Some("table binding"), &source[..])
-        .map_err(|error| error.to_string())?;
+    let cached = state.borrow().metatables().table_binding_factory();
+    let factory = match cached {
+        Some(stashed) => ctx.fetch(&stashed),
+        None => {
+            let source = br#"
+                local fields = ...
+                return function()
+                    local out = {}
+                    for key, value in pairs(fields) do
+                        if type(value) == "function" then out[key] = value() else out[key] = value end
+                    end
+                    return out
+                end
+            "#;
+            let compiled = Closure::load(ctx, Some("table binding"), &source[..])
+                .map_err(|error| error.to_string())?;
+            state
+                .borrow_mut()
+                .metatables_mut()
+                .set_table_binding_factory(ctx.stash(compiled));
+            compiled
+        }
+    };
     let executor = Executor::start(ctx, factory.into(), Variadic(vec![LuaValue::Table(table)]));
     drive_executor(ctx, executor, limits, limits.effect_fuel, "table binding")?;
     match executor.take_result::<Closure>(ctx) {

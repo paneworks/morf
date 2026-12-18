@@ -36,8 +36,7 @@ const FASTEST_WAKE: Duration = Duration::from_millis(16);
 #[derive(Default)]
 pub(crate) struct ImageNodes {
     entries: HashMap<NodeHandle, ImageEntry>,
-    /// When the quickest playing picture next changes frame, while anything
-    /// plays: the loop wakes then, and not before.
+    animated_count: usize,
     due: Option<Instant>,
     last_advance: Option<Instant>,
 }
@@ -45,11 +44,10 @@ pub(crate) struct ImageNodes {
 #[derive(Default)]
 struct ImageEntry {
     on_status: Option<Handler>,
-    /// The source the status below is about.
     source: Option<String>,
     status: &'static str,
     playback: Option<Playback>,
-    /// Drawn in the last paint of its surface, and when that was.
+    animation_checked: bool,
     visible: bool,
     seen: Option<Instant>,
 }
@@ -81,8 +79,12 @@ impl ImageNodes {
     }
 
     pub(crate) fn remove(&mut self, node: NodeHandle) {
-        self.entries.remove(&node);
-        if self.entries.is_empty() {
+        if let Some(removed) = self.entries.remove(&node)
+            && removed.playback.is_some()
+        {
+            self.animated_count = self.animated_count.saturating_sub(1);
+        }
+        if self.animated_count == 0 || self.entries.is_empty() {
             self.due = None;
         }
     }
@@ -123,6 +125,9 @@ pub(crate) fn sync(
     layout: &Layout,
     cache: &mut ImageCache,
 ) -> Vec<StatusCall> {
+    if state.images().entries.is_empty() {
+        return Vec::new();
+    }
     let mut calls = Vec::new();
     let now = Instant::now();
     let nodes: Vec<NodeHandle> = state.images().entries.keys().copied().collect();
@@ -130,6 +135,31 @@ pub(crate) fn sync(
         let Some(geometry) = layout.geometry(node) else {
             continue;
         };
+        let (changed_source, settled_static) = {
+            let Ok(source) = state.scene().string_value(node, "source") else {
+                continue;
+            };
+            let entry = state.images().entries.get(&node).expect("listed above");
+            let changed = entry.source.as_deref() != Some(source);
+            let settled = !changed
+                && entry.animation_checked
+                && entry.playback.is_none()
+                && (source.is_empty()
+                    || entry.status == "error"
+                    || (entry.status == "ready" && cache.failure(source).is_none()));
+            (changed, settled)
+        };
+        let visible = geometry.width > 0.0 && geometry.height > 0.0 && shown(state.scene(), node);
+        if settled_static {
+            let entry = state
+                .images_mut()
+                .entries
+                .get_mut(&node)
+                .expect("listed above");
+            entry.visible = visible;
+            entry.seen = Some(now);
+            continue;
+        }
         let Ok(source) = state
             .scene()
             .string_value(node, "source")
@@ -137,41 +167,46 @@ pub(crate) fn sync(
         else {
             continue;
         };
-        let visible = geometry.width > 0.0 && geometry.height > 0.0 && shown(state.scene(), node);
-        let entry = state
-            .images_mut()
-            .entries
-            .get_mut(&node)
-            .expect("listed above");
+        let images = state.images_mut();
+        let entry = images.entries.get_mut(&node).expect("listed above");
         entry.visible = visible;
         entry.seen = Some(now);
-        let changed_source = entry.source.as_deref() != Some(source.as_str());
         if changed_source {
+            if entry.playback.take().is_some() {
+                images.animated_count = images.animated_count.saturating_sub(1);
+            }
+            entry.animation_checked = false;
             entry.source = Some(source.clone());
-            entry.playback = None;
             entry.status = if source.is_empty() { "none" } else { "loading" };
         }
         let before = entry.status;
         let mut error = None;
-        if !source.is_empty() && entry.status != "error" {
-            match cache.intrinsic_size(&source) {
-                Err(failure) => error = Some(failure.to_string()),
-                Ok(_) => error = cache.failure(&source).map(str::to_owned),
-            }
-            if error.is_none() && entry.playback.is_none() {
-                match cache.animation(&source) {
-                    Some(animation) => {
-                        entry.playback = Some(Playback {
-                            delays: animation.delays.clone(),
-                            index: 0,
-                            elapsed: Duration::ZERO,
-                            passes: 0,
-                            finished: false,
-                        });
-                    }
-                    // Reading the frames can fail where the header did not.
-                    None => error = cache.failure(&source).map(str::to_owned),
+        if source.is_empty() {
+            entry.animation_checked = true;
+        } else if entry.status != "error" {
+            if changed_source || !entry.animation_checked {
+                match cache.intrinsic_size(&source) {
+                    Err(failure) => error = Some(failure.to_string()),
+                    Ok(_) => error = cache.failure(&source).map(str::to_owned),
                 }
+                if error.is_none() && entry.playback.is_none() {
+                    match cache.animation(&source) {
+                        Some(animation) => {
+                            entry.playback = Some(Playback {
+                                delays: animation.delays.clone(),
+                                index: 0,
+                                elapsed: Duration::ZERO,
+                                passes: 0,
+                                finished: false,
+                            });
+                            images.animated_count += 1;
+                        }
+                        None => error = cache.failure(&source).map(str::to_owned),
+                    }
+                }
+                entry.animation_checked = true;
+            } else {
+                error = cache.failure(&source).map(str::to_owned);
             }
             entry.status = if error.is_some() { "error" } else { "ready" };
         }
@@ -180,12 +215,9 @@ pub(crate) fn sync(
             .playback
             .as_ref()
             .map_or(0, |playback| playback.delays.len());
-        // A moving picture just drawn is looked at on the next turn, which
-        // works out when its frame changes; until then nothing would wake
-        // the loop for it.
         let callback = entry.on_status.clone();
-        if visible && frames > 1 && state.images().due.is_none() {
-            state.images_mut().due = Some(now);
+        if visible && frames > 1 && images.due.is_none() {
+            images.due = Some(now);
         }
         if changed_source {
             set(state, node, "frame", SceneValue::Number(0.0));
@@ -231,7 +263,7 @@ fn passes(scene: &Scene, node: NodeHandle) -> Option<u32> {
 /// Moves every playing, drawn picture on by the time since the last call;
 /// returns whether any frame changed.
 pub(crate) fn advance(state: &mut ReactiveState, now: Instant) -> bool {
-    if state.images().entries.is_empty() {
+    if state.images().animated_count == 0 {
         state.images_mut().due = None;
         state.images_mut().last_advance = None;
         return false;

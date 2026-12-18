@@ -167,11 +167,8 @@ mod clock_tests {
     #[test]
     fn only_the_grains_that_turned_over_are_written() {
         let mut graph = Graph::default();
-        let (clocks, values) = Clocks::new(&mut graph);
+        let (clocks, _) = Clocks::new(&mut graph);
         let mut reactive = Reactive::new(graph);
-        for (signal, value) in values {
-            reactive.adopt(signal, value);
-        }
         assert!(clocks.update(&mut reactive, "10:15:00".to_owned()).unwrap());
         let read = |reactive: &Reactive, signal| reactive.value(signal).unwrap().clone();
         assert_eq!(

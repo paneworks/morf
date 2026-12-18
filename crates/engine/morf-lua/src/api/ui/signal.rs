@@ -17,20 +17,28 @@ pub(crate) fn install_signal_api<'gc>(
         move |ctx, _, mut stack| {
             let signal: UserRef<SignalToken> = stack.consume(ctx)?;
             let mut state = state.borrow_mut();
-            let value = if let Some(active) = state.tracking_mut().capture() {
+            let lua_value = if let Some(active) = state.tracking_mut().capture() {
                 active.reads.insert(signal.id);
-                active
-                    .writes
-                    .iter()
-                    .rev()
-                    .find(|(id, _)| *id == signal.id)
-                    .map(|(_, value)| value.clone())
-                    .or_else(|| state.reactive().value(signal.id).cloned())
+                if let Some((_, written)) =
+                    active.writes.iter().rev().find(|(id, _)| *id == signal.id)
+                {
+                    let written = written.clone();
+                    written.to_lua_with(ctx, state.metatables().color_ref())
+                } else {
+                    let value = state
+                        .reactive()
+                        .value(signal.id)
+                        .ok_or_else(|| HostError("stale reactive signal".to_owned()))?;
+                    value.to_lua_with(ctx, state.metatables().color_ref())
+                }
             } else {
-                state.reactive().value(signal.id).cloned()
-            }
-            .ok_or_else(|| HostError("stale reactive signal".to_owned()))?;
-            stack.replace(ctx, value.to_lua(ctx));
+                let value = state
+                    .reactive()
+                    .value(signal.id)
+                    .ok_or_else(|| HostError("stale reactive signal".to_owned()))?;
+                value.to_lua_with(ctx, state.metatables().color_ref())
+            };
+            stack.replace(ctx, lua_value);
             Ok(CallbackReturn::Return)
         }
     });

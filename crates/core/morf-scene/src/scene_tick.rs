@@ -140,31 +140,20 @@ impl Scene {
             } else {
                 animation.value()
             };
-            let Some(node) = self.nodes.get(key.node) else {
+            if !self.nodes.contains_key(key.node) {
                 finished.push(key);
                 continue;
-            };
-            // A paused clock holds its value, and one still draining its delay
-            // has not left the start value, so neither is worth a repaint.
+            }
             let idle = paused || (delayed && animation.is_delayed());
             if !idle {
-                let Some(slot) = node.properties.get(key.property).copied() else {
+                let Some(slot) = self.nodes[key.node].properties.get_mut(key.property) else {
                     finished.push(key);
                     continue;
                 };
-                // A tick that moved nothing (a zero delta: the frame after one
-                // nothing on show moved) changes nothing to lay out or draw.
-                // Bumping anyway made every callback a fresh layout, and that
-                // paint asked for the next callback: hidden motion kept the
-                // surface repainting forever.
-                let unchanged = !complete
-                    && self
-                        .properties
-                        .read(slot.current)
-                        .is_ok_and(|now| *now == value);
+                let unchanged = !complete && *slot.value.current() == value;
                 if !unchanged {
+                    slot.value.set_current(value);
                     self.touch_layout(key.node, key.property);
-                    self.properties.write(slot.current, value)?;
                 }
                 if self.change_shows(key.node, key.property, &mut shown) {
                     frame.changed += usize::from(!unchanged);
@@ -172,7 +161,6 @@ impl Scene {
                 }
             } else if !paused && !complete && self.change_shows(key.node, key.property, &mut shown)
             {
-                // Waiting out a delay, and on show: it will move.
                 seen_moving = true;
             }
             if complete {
@@ -195,18 +183,18 @@ impl Scene {
             if self.paused_physics.contains(&key) {
                 continue;
             }
-            let Some(node) = self.nodes.get(key.node) else {
+            let Some(node) = self.nodes.get_mut(key.node) else {
                 physics_finished.push(key);
                 continue;
             };
-            let Some(slot) = node.properties.get(key.property).copied() else {
+            let Some(slot) = node.properties.get_mut(key.property) else {
                 physics_finished.push(key);
                 continue;
             };
             if snap {
-                let target = self.properties.read(slot.target)?.clone();
+                let target = slot.value.target().clone();
+                slot.value.set_static(target);
                 self.touch_layout(key.node, key.property);
-                self.properties.write(slot.current, target)?;
                 frame.changed += 1;
                 physics_finished.push(key);
                 continue;
@@ -215,12 +203,12 @@ impl Scene {
                 continue;
             };
             if let PhysicsAnimation::Color { channels } = motion {
-                let Value::Color(mut current) = *self.properties.read(slot.current)? else {
+                let Value::Color(mut current) = *slot.value.current() else {
                     physics_finished.push(key);
                     continue;
                 };
                 let settled = advance_physics_color(channels, &mut current, delta);
-                self.properties.write(slot.current, Value::Color(current))?;
+                slot.value.set_current(Value::Color(current));
                 self.touch_layout(key.node, key.property);
                 let colour_node = key.node;
                 let colour_property = key.property;
@@ -233,22 +221,16 @@ impl Scene {
                 }
                 continue;
             }
-            let Value::Number(mut current) = *self.properties.read(slot.current)? else {
+            let Value::Number(mut current) = *slot.value.current() else {
                 physics_finished.push(key);
                 continue;
             };
             let before = current;
             let settled = advance_physics(motion, &mut current, delta);
-            // Physics moves a property without any assignment, so this is the
-            // one write that has to say so itself. Without it a paint reuses
-            // the layout it already had and the scene animates behind a still
-            // picture — every other path reaches here through `assign`. A
-            // spring that did not move (a zero delta, as above) says nothing.
             let moved = current != before;
             if moved {
+                slot.value.set_current(Value::Number(current));
                 self.touch_layout(key.node, key.property);
-                self.properties
-                    .write(slot.current, Value::Number(current))?;
             }
             if self.change_shows(key.node, key.property, &mut shown) {
                 frame.changed += usize::from(moved);

@@ -1,4 +1,3 @@
-use crate::reactive::SignalId;
 use slotmap::{SlotMap, new_key_type};
 use std::collections::{BTreeMap, HashMap};
 
@@ -178,7 +177,7 @@ pub struct Scene {
     /// Every node one of whose `glass` properties has ever moved: the only
     /// nodes paint asks for the material (see [`Scene::may_have_glass`]).
     pub(crate) glass_nodes: FastSet<NodeId>,
-    pub(crate) properties: crate::property_store::PropertyStore,
+    pub(crate) property_slots: usize,
     /// Each element's properties as nothing has set them: one slot per
     /// property, shared by every node of the element and never written. A
     /// node holds slots of its own only for what was set on it, so a
@@ -325,10 +324,9 @@ pub struct LayoutStamps {
     pub attached: u64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PropertySlot {
-    pub(crate) current: SignalId,
-    pub(crate) target: SignalId,
+    pub(crate) value: crate::property_store::SlotValue,
     pub(crate) kind: PropertyType,
 }
 

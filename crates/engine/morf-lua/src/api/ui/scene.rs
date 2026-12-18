@@ -44,16 +44,12 @@ pub(crate) fn bump_property_signal(
     target: bool,
 ) -> Result<(), String> {
     relayout_readers(state, node, property, target);
-    let Some(signal) = state
-        .tracking()
-        .property_signal(&(node, property.to_owned(), target))
-    else {
+    let Some(signal) = state.tracking().property_signal_for(node, property, target) else {
         return Ok(());
     };
     let value = IpcValue::Integer(state.revisions_mut().bump_property());
     if let Some(active) = state.tracking_mut().capture() {
-        active.writes.push((signal, value.clone()));
-        state.reactive_mut().mirror(signal, value);
+        active.writes.push((signal, value));
         Ok(())
     } else {
         state.reactive_mut().write(signal, value)
@@ -83,12 +79,11 @@ pub(crate) fn assign_scene_property(
         refuse_claimed(state, node, field)?;
     }
     write_scene_property(state, node, property, &named, |scene| {
-        scene.assign(node, property, value)
+        scene.assign_checked(node, property, value)
     })
 }
 
-/// Aims a claimed property at its winning claim's target by `motion`: the
-/// one write claims make, told to whatever reads the property.
+/// Aims a claimed property at its winning claim's target by `motion`.
 pub(crate) fn retarget_scene_property(
     state: &mut ReactiveState,
     node: NodeHandle,
@@ -97,7 +92,7 @@ pub(crate) fn retarget_scene_property(
     motion: Option<morf_scene::Motion>,
 ) -> Result<(), String> {
     write_scene_property(state, node, property, &[], |scene| {
-        scene.retarget(node, property, value, motion)
+        scene.retarget_checked(node, property, value, motion)
     })
 }
 
@@ -123,10 +118,11 @@ fn glass_fields(
     property: &str,
     value: &SceneValue,
 ) -> Vec<&'static str> {
+    if property != "glass" {
+        return Vec::new();
+    }
     match value {
-        SceneValue::Map(fields)
-            if property == "glass" && state.scene().has_property(node, "glass") == Ok(true) =>
-        {
+        SceneValue::Map(fields) if state.scene().has_property(node, "glass") == Ok(true) => {
             morf_scene::GLASS_KEYS
                 .iter()
                 .filter(|(key, _)| fields.contains_key(*key))
@@ -154,58 +150,54 @@ fn write_scene_property(
     node: NodeHandle,
     property: &str,
     also: &[&'static str],
-    write: impl FnOnce(&mut morf_scene::Scene) -> Result<(), morf_scene::SceneError>,
+    write: impl FnOnce(&mut morf_scene::Scene) -> Result<(bool, bool), morf_scene::SceneError>,
 ) -> Result<(), String> {
-    let old = values(state, node, property)?;
-    let also_old = also
-        .iter()
-        .map(|named| Ok((*named, values(state, node, named)?)))
-        .collect::<Result<Vec<_>, String>>()?;
-    write(state.scene_mut()).map_err(|error| error.to_string())?;
-    // A path that draws a channel: watched for the channel's writes.
+    let also_old = if also.is_empty() {
+        Vec::new()
+    } else {
+        also.iter()
+            .map(|named| Ok((*named, values(state, node, named)?)))
+            .collect::<Result<Vec<_>, String>>()?
+    };
+    let (current_changed, target_changed) =
+        write(state.scene_mut()).map_err(|error| error.to_string())?;
     if property == "series" {
         state.channels_mut().note_series(node);
     }
-    // Text set in runs may hold links, which the layout places.
     if matches!(property, "spans" | "markup") {
         state.layout_hooks_mut().link_text(node);
     }
-    announce_change(state, node, property, old)?;
-    for (named, old) in also_old {
-        announce_change(state, node, named, old)?;
+    announce_change(state, node, property, current_changed, target_changed)?;
+    for (named, (old_current, old_target)) in also_old {
+        let cur = state
+            .scene()
+            .current(node, named)
+            .map_err(|error| error.to_string())?
+            != &old_current;
+        let tgt = state
+            .scene()
+            .target(node, named)
+            .map_err(|error| error.to_string())?
+            != &old_target;
+        announce_change(state, node, named, cur, tgt)?;
     }
     Ok(())
 }
 
-/// Tells whatever follows `property` that it moved from `old`, its current
-/// value and its target, if it did.
+/// Announces scene revisions and tracked property signals for a completed write.
 fn announce_change(
     state: &mut ReactiveState,
     node: NodeHandle,
     property: &str,
-    (old_current, old_target): (SceneValue, SceneValue),
+    current_changed: bool,
+    target_changed: bool,
 ) -> Result<(), String> {
-    let current_changed = state
-        .scene()
-        .current(node, property)
-        .map_err(|error| error.to_string())?
-        != &old_current;
-    let target_changed = state
-        .scene()
-        .target(node, property)
-        .map_err(|error| error.to_string())?
-        != &old_target;
     if current_changed || target_changed {
         bump_revision(state, node, property);
-        // A binding that reads this property is now stale. Inside a handler
-        // the flush comes when the handler returns; outside one, at the next
-        // signal write or clock tick, as it always did.
         state.tracking_mut().defer_flush();
     }
     if current_changed {
         bump_property_signal(state, node, property, false)?;
-        // `focus = true` asks for focus; false gives it back. A text input's
-        // own claims are settled by the text inputs, which focus follows.
         if property == "focus" && state.scene().element(node).ok() != Some(Element::TextInput) {
             let on = state.scene().bool_value(node, "focus").unwrap_or(false);
             crate::api::input::focus::request_by_property(state, node, on);
@@ -226,35 +218,15 @@ pub(crate) fn animate_scene_property(
     behavior: Behavior,
 ) -> Result<(), String> {
     refuse_claimed(state, node, property)?;
-    let old_current = state
-        .scene()
-        .current(node, property)
-        .map_err(|error| error.to_string())?
-        .clone();
-    let old_target = state
-        .scene()
-        .target(node, property)
-        .map_err(|error| error.to_string())?
-        .clone();
-    state
+    let (current_changed, target_changed) = state
         .scene_mut()
-        .animate_from(node, property, from, to, behavior)
+        .animate_from_checked(node, property, from, to, behavior)
         .map_err(|error| error.to_string())?;
-    if state
-        .scene()
-        .current(node, property)
-        .map_err(|error| error.to_string())?
-        != &old_current
-    {
+    if current_changed {
         bump_revision(state, node, property);
         bump_property_signal(state, node, property, false)?;
     }
-    if state
-        .scene()
-        .target(node, property)
-        .map_err(|error| error.to_string())?
-        != &old_target
-    {
+    if target_changed {
         bump_property_signal(state, node, property, true)?;
     }
     Ok(())

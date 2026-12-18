@@ -79,6 +79,17 @@ impl Archetype for Disclosure {
         "Disclosure"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
+        vec![
+            ("disabled", (!self.base.enabled).into()),
+            ("expanded", self.expanded.into()),
+        ]
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.push(("expanded".into(), self.expanded.into()));

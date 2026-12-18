@@ -1,140 +1,135 @@
-//! Signals and effects as the rest of the engine reaches them: made,
-//! written and read through the mirror, never by touching the graph.
+//! Signal and effect accessors reading directly from the reactive graph.
 
 use std::borrow::Cow;
 
+use morf_scene::NodeHandle;
 use morf_scene::reactive::{Graph, SignalId};
 use morf_value::IpcValue;
 
-use super::{Effect, Reactive};
+use super::{Effect, EffectSink, Reactive, effect_node};
 use crate::effect_errors::EffectErrors;
 
-/// What a write fails with while a flush holds the graph.
+/// Error message when a write finds the graph unavailable.
 pub const GRAPH_RUNNING: &str = "reactive graph is already running";
 
 impl Reactive {
-    /// The graph, unless a flush holds it.
+    /// Returns the reactive graph when available.
     pub fn graph(&self) -> Option<&Graph<IpcValue>> {
         self.graph.as_ref()
     }
 
-    /// Makes a signal holding `value`, mirrored and copied back after a
-    /// failed flush. `None` while a flush holds the graph.
+    /// Allocates a signal in the graph holding `value`.
     pub fn signal(
         &mut self,
         name: impl Into<Cow<'static, str>>,
         value: IpcValue,
     ) -> Option<SignalId> {
-        let signal = self.graph.as_mut()?.signal(name, value.clone());
-        self.adopt(signal, value);
-        Some(signal)
+        Some(self.graph.as_mut()?.signal(name, value))
     }
 
-    /// Mirrors and tracks a signal made on the graph before it was handed
-    /// over.
-    pub fn adopt(&mut self, signal: SignalId, value: IpcValue) {
-        self.values.insert(signal, value);
-        self.signals.push(signal);
-    }
-
-    /// What `signal` holds, as last mirrored.
+    /// Reads the current value of `signal` directly from the graph.
     pub fn value(&self, signal: SignalId) -> Option<&IpcValue> {
-        self.values.get(&signal)
+        if !self.dead_signals.is_empty() && self.dead_signals.contains(&signal) {
+            return None;
+        }
+        self.graph.as_ref()?.read(signal).ok()
     }
 
-    /// Writes `signal` through the graph and mirrors it.
+    /// Writes `value` into `signal` through the graph.
     pub fn write(&mut self, signal: SignalId, value: IpcValue) -> Result<(), String> {
         self.graph
             .as_mut()
             .ok_or(GRAPH_RUNNING)?
-            .write(signal, value.clone())
-            .map_err(|error| error.to_string())?;
-        self.values.insert(signal, value);
-        Ok(())
+            .write(signal, value)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 
-    /// Writes `signal` when the graph is in place and takes the write;
-    /// whether it did.
+    /// Writes `value` into `signal` if the graph is available, returning whether it succeeded.
     pub fn try_write(&mut self, signal: SignalId, value: IpcValue) -> bool {
-        let written = self
-            .graph
+        self.graph
             .as_mut()
-            .is_some_and(|graph| graph.write(signal, value.clone()).is_ok());
-        if written {
-            self.values.insert(signal, value);
-        }
-        written
+            .is_some_and(|graph| graph.write(signal, value).is_ok())
     }
 
-    /// Writes `signal` unless it holds `value` already; whether it did.
+    /// Writes `value` into `signal` if it differs from the current value, returning whether it changed.
     pub fn update(&mut self, signal: SignalId, value: IpcValue) -> bool {
-        self.values.get(&signal) != Some(&value) && self.try_write(signal, value)
+        self.graph
+            .as_mut()
+            .is_some_and(|graph| graph.write(signal, value).unwrap_or(false))
     }
 
-    /// Writes `signal` through the graph when it is in place, and mirrors
-    /// `value` either way; the error is the graph's.
+    /// Writes `value` into `signal` when the graph is available, ignoring a missing graph.
     pub fn force(&mut self, signal: SignalId, value: IpcValue) -> Result<(), String> {
-        let written = match self.graph.as_mut() {
+        match self.graph.as_mut() {
             Some(graph) => graph
-                .write(signal, value.clone())
+                .write(signal, value)
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
             None => Ok(()),
-        };
-        self.values.insert(signal, value);
-        written
+        }
     }
 
-    /// Mirrors `value` without writing the graph: a write captured for an
-    /// effect, which the graph takes when the effect completes.
-    pub fn mirror(&mut self, signal: SignalId, value: IpcValue) {
-        self.values.insert(signal, value);
-    }
-
-    /// Mirrors what an effect of the flush under way wrote, for the flush
-    /// to confirm when it ends.
-    pub fn mirror_flush_write(&mut self, signal: SignalId, value: IpcValue) {
-        self.values.insert(signal, value);
-        self.flush_writes.push(signal);
-    }
-
-    /// Signals waiting for the graph to let go of them.
+    /// Signals queued for removal on the next garbage collection pass.
     #[cfg(test)]
     pub(crate) fn dead_signals(&self) -> &[SignalId] {
         &self.dead_signals
     }
 
-    /// How many signals are mirrored and tracked.
+    /// Number of live signals currently tracked by the graph.
     pub fn signal_count(&self) -> usize {
-        self.signals.len()
+        self.graph
+            .as_ref()
+            .map_or(0, Graph::signal_count)
+            .saturating_sub(self.dead_signals.len())
     }
 
-    /// Whether a flush is under way.
+    /// Whether a flush is currently in progress.
     pub fn is_flushing(&self) -> bool {
         self.flushing
     }
 
-    /// Declares effect `token`.
+    /// Registers effect metadata for `token` and indexes it by node.
     pub fn add_effect(&mut self, token: u64, effect: Effect) {
+        if let Some(node) = effect_node(&effect) {
+            self.effects_by_node.entry(node).or_default().push(token);
+        }
         self.effects.insert(token, effect);
     }
 
-    /// Effect `token`, while it is declared.
+    /// Returns effect tokens driving `property` on `node` in O(k_node).
+    pub fn property_effect_tokens(&self, node: NodeHandle, property: &str) -> Vec<u64> {
+        let Some(tokens) = self.effects_by_node.get(&node) else {
+            return Vec::new();
+        };
+        tokens
+            .iter()
+            .copied()
+            .filter(|token| {
+                matches!(
+                    self.effects.get(token).and_then(|effect| effect.sink.as_ref()),
+                    Some(EffectSink::Property(sink)) if sink.property == property
+                )
+            })
+            .collect()
+    }
+
+    /// Returns effect metadata for `token`.
     pub fn effect(&self, token: u64) -> Option<&Effect> {
         self.effects.get(&token)
     }
 
-    /// Every declared effect, by token.
+    /// Iterates over all declared effects by token.
     pub fn effects(&self) -> impl Iterator<Item = (u64, &Effect)> {
         self.effects.iter().map(|(token, effect)| (*token, effect))
     }
 
-    /// How many effects are declared.
+    /// Number of declared effects.
     pub fn effect_count(&self) -> usize {
         self.effects.len()
     }
 
-    /// What the effects raised.
+    /// Returns recorded effect errors.
     pub fn errors(&self) -> &EffectErrors {
         &self.errors
     }

@@ -182,10 +182,9 @@ pub(crate) fn evaluate_effect(
                         .graph()
                         .ok_or("reactive graph unavailable")?,
                     signal,
-                    value.clone(),
+                    value,
                 )
                 .map_err(|error| error.to_string())?;
-            state.reactive_mut().mirror_flush_write(signal, value);
             state.shared_mut().note_write(signal);
         }
     }

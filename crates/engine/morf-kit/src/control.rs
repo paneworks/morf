@@ -145,6 +145,10 @@ impl Archetype for Control {
         "Control"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         self.base.fields()
     }

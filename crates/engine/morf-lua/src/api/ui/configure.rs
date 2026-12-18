@@ -30,11 +30,20 @@ pub(crate) fn configure_element<'gc>(
     node: NodeHandle,
     properties: Table<'gc>,
 ) -> Result<(), String> {
-    let entries: Vec<_> = properties.iter(ctx).collect();
     let mut children = Vec::<(i64, NodeHandle)>::new();
-    let mut named = Vec::<(String, LuaValue<'gc>)>::new();
+    let mut named_behavior = None;
+    let mut named_enter = None;
+    let mut named_loop = None;
+    let mut named_exit = None;
+    let mut named_states = None;
+    let mut named_transitions = LuaValue::Nil;
+    let mut named_shader: Option<luna::String<'gc>> = None;
+    let mut named_shader_params: Option<Table<'gc>> = None;
     let mut state_value = None;
-    for (key, value) in entries {
+    let mut bound_tables = Vec::<(luna::String<'gc>, Table<'gc>)>::new();
+    let mut queued_bindings = 0usize;
+
+    for (key, value) in properties.iter(ctx) {
         match key {
             LuaValue::Integer(index) => {
                 let LuaValue::UserData(child) = value else {
@@ -45,8 +54,104 @@ pub(crate) fn configure_element<'gc>(
                     .map_err(|_| format!("child {index} must be a morf node"))?;
                 children.push((index, child.handle));
             }
-            LuaValue::String(property) => {
-                named.push((property.display_lossy().to_string(), value));
+            LuaValue::String(key_str) => {
+                let lossy;
+                let property = match key_str.to_str() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        lossy = key_str.display_lossy().to_string();
+                        lossy.as_str()
+                    }
+                };
+                match property {
+                    "behavior" => named_behavior = Some(value),
+                    "enter" => named_enter = Some(value),
+                    "loop" => named_loop = Some(value),
+                    "exit" => named_exit = Some(value),
+                    "states" => named_states = Some(value),
+                    "transitions" => named_transitions = value,
+                    "shader" => {
+                        if let LuaValue::String(name) = value {
+                            named_shader = Some(name);
+                        }
+                    }
+                    "shader_params" => {
+                        if let LuaValue::Table(table) = value {
+                            named_shader_params = Some(table);
+                        }
+                    }
+                    "state" => state_value = Some(value),
+                    "on_destroyed" => {
+                        let LuaValue::Function(Function::Closure(closure)) = value else {
+                            return Err("on_destroyed must be a function".to_owned());
+                        };
+                        state
+                            .borrow_mut()
+                            .destroy_hooks_mut()
+                            .set(node, crate::vm::handler_store::register(ctx.stash(closure)));
+                    }
+                    "stretch" | "track" | "shortcuts" => {
+                        assign_engine_relation(
+                            &mut state.borrow_mut(),
+                            ctx,
+                            node,
+                            property,
+                            value,
+                        )?;
+                    }
+                    "mask" if !matches!(value, LuaValue::Function(_)) => {
+                        assign_engine_relation(
+                            &mut state.borrow_mut(),
+                            ctx,
+                            node,
+                            property,
+                            value,
+                        )?;
+                    }
+                    _ => {
+                        refuse_runtime_owned(&state.borrow(), node, property)?;
+                        if let Some(event) = handler_event(property) {
+                            let LuaValue::Function(Function::Closure(closure)) = value else {
+                                return Err(format!("{property} must be a function"));
+                            };
+                            state.borrow_mut().events_mut().set(
+                                node,
+                                event,
+                                Some(crate::vm::handler_store::register(ctx.stash(closure))),
+                            );
+                            continue;
+                        }
+                        if let LuaValue::Table(table) = value
+                            && crate::api::ui::configure_states::binds_inside(property)
+                            && table
+                                .iter(ctx)
+                                .any(|(_, entry)| matches!(entry, LuaValue::Function(_)))
+                        {
+                            bound_tables.push((key_str, table));
+                            continue;
+                        }
+                        if let LuaValue::Function(Function::Closure(closure)) = value {
+                            if !state
+                                .borrow()
+                                .scene()
+                                .has_property(node, property)
+                                .map_err(|error| error.to_string())?
+                            {
+                                let element = state
+                                    .borrow()
+                                    .scene()
+                                    .element(node)
+                                    .map_err(|error| error.to_string())?;
+                                return Err(format!("unknown {element:?} property `{property}`"));
+                            }
+                            queue_property_binding(state, ctx, node, property.to_owned(), closure);
+                            queued_bindings += 1;
+                        } else {
+                            let value = lua_to_scene(ctx, value, 0)?;
+                            assign_scene_property(&mut state.borrow_mut(), node, property, value)?;
+                        }
+                    }
+                }
             }
             value => {
                 return Err(format!(
@@ -56,107 +161,15 @@ pub(crate) fn configure_element<'gc>(
             }
         }
     }
-    let named_behavior = named
-        .iter()
-        .find(|(name, _)| name == "behavior")
-        .map(|(_, value)| *value);
-    let named_enter = named
-        .iter()
-        .find(|(name, _)| name == "enter")
-        .map(|(_, value)| *value);
-    let named_loop = named
-        .iter()
-        .find(|(name, _)| name == "loop")
-        .map(|(_, value)| *value);
-    let named_exit = named
-        .iter()
-        .find(|(name, _)| name == "exit")
-        .map(|(_, value)| *value);
-    let mut state_selector = None;
-    if let Some((_, states)) = named.iter().find(|(name, _)| name == "states") {
-        let transitions = named
-            .iter()
-            .find(|(name, _)| name == "transitions")
-            .map_or(LuaValue::Nil, |(_, value)| *value);
-        state_selector = configure_states(state, ctx, limits, node, *states, transitions)?;
-    }
-    // A shader is resolved here rather than kept as a property: the name is
-    // looked up once, at configuration time, so painting never consults a
-    // registry and a name that does not resolve is reported where it was
-    // written.
-    if let Some((_, LuaValue::String(name))) = named.iter().find(|(key, _)| key == "shader") {
-        let overrides = named
-            .iter()
-            .find(|(key, _)| key == "shader_params")
-            .and_then(|(_, value)| match value {
-                LuaValue::Table(table) => Some(*table),
-                _ => None,
-            });
-        attach_shader(
-            state,
-            ctx,
-            node,
-            &name.display_lossy().to_string(),
-            overrides,
-        )?;
-    }
-    for (property, value) in named {
-        if matches!(
-            property.as_str(),
-            "behavior"
-                | "states"
-                | "transitions"
-                | "shader"
-                | "shader_params"
-                | "enter"
-                | "exit"
-                | "loop"
-        ) {
-            continue;
-        }
-        if property == "state" {
-            state_value = Some(value);
-            continue;
-        }
-        if property == "on_destroyed" {
-            let LuaValue::Function(Function::Closure(closure)) = value else {
-                return Err("on_destroyed must be a function".to_owned());
-            };
-            state
-                .borrow_mut()
-                .destroy_hooks_mut()
-                .set(node, crate::vm::handler_store::register(ctx.stash(closure)));
-            continue;
-        }
-        if matches!(property.as_str(), "stretch" | "track" | "shortcuts")
-            || (property == "mask" && !matches!(value, LuaValue::Function(_)))
-        {
-            assign_engine_relation(&mut state.borrow_mut(), ctx, node, &property, value)?;
-            continue;
-        }
-        refuse_runtime_owned(&state.borrow(), node, &property)?;
-        if let Some(event) = handler_event(&property) {
-            let LuaValue::Function(Function::Closure(closure)) = value else {
-                return Err(format!("{property} must be a function"));
-            };
-            state.borrow_mut().events_mut().set(
-                node,
-                event,
-                Some(crate::vm::handler_store::register(ctx.stash(closure))),
-            );
-            continue;
-        }
-        // A table holding bindings among its fields is bound as a whole.
-        let value = match value {
-            LuaValue::Table(table) if crate::api::ui::configure_states::binds_inside(&property) => {
-                match crate::api::ui::configure_states::table_binding(ctx, table, limits)? {
-                    Some(closure) => LuaValue::Function(Function::Closure(closure)),
-                    None => value,
-                }
-            }
-            _ => value,
+
+    for (key_str, table) in bound_tables {
+        let property = match key_str.to_str() {
+            Ok(s) => s.to_owned(),
+            Err(_) => key_str.display_lossy().to_string(),
         };
-        if let LuaValue::Function(Function::Closure(closure)) = value {
+        if let Some(closure) =
+            crate::api::ui::configure_states::table_binding(state, ctx, table, limits)?
+        {
             if !state
                 .borrow()
                 .scene()
@@ -170,23 +183,36 @@ pub(crate) fn configure_element<'gc>(
                     .map_err(|error| error.to_string())?;
                 return Err(format!("unknown {element:?} property `{property}`"));
             }
-            register_property_binding(state, ctx, limits, node, property, closure);
-        } else {
-            let value = lua_to_scene(ctx, value, 0)?;
-            assign_scene_property(&mut state.borrow_mut(), node, &property, value)?;
+            queue_property_binding(state, ctx, node, property, closure);
+            queued_bindings += 1;
         }
     }
-    // Behaviors are installed only once every declared property has been
-    // assigned. A behavior intercepts writes, so installing it first would make
-    // an element animate its own construction — every colour easing up from the
-    // schema default, every width growing from zero — which is a flash on
-    // startup, not a transition. Qt's `Behavior` withholds itself during
-    // component construction for the same reason. Anything that changes after
-    // this point, including the state applied below, animates normally.
-    // `enter` is where the node's first frame starts from. Its values go in
-    // before the behaviors, so they land without animating; the declared
-    // values go back in after, so the behaviors carry the node from the one
-    // to the other. A property with no behavior simply arrives.
+
+    let mut state_selector = None;
+    if let Some(states) = named_states {
+        state_selector = configure_states(state, ctx, limits, node, states, named_transitions)?;
+    }
+    if let Some(name) = named_shader {
+        let lossy;
+        let shader_name = match name.to_str() {
+            Ok(s) => s,
+            Err(_) => {
+                lossy = name.display_lossy().to_string();
+                lossy.as_str()
+            }
+        };
+        attach_shader(state, ctx, node, shader_name, named_shader_params)?;
+    }
+
+    let needs_pre_flush = named_enter.is_some()
+        || named_behavior.is_some()
+        || matches!(state_value, Some(LuaValue::String(_)));
+    if queued_bindings > 0 && needs_pre_flush {
+        let _span = crate::profile::span(|| "engine: element bindings first run".to_owned());
+        let _ = flush_reactive(state, ctx, limits);
+        queued_bindings = 0;
+    }
+
     let (entering, entrance) = match named_enter {
         Some(enter) => enter_values(state, ctx, node, enter)?,
         None => (Vec::new(), None),
@@ -196,7 +222,6 @@ pub(crate) fn configure_element<'gc>(
     }
     for (property, settled) in entering {
         match entrance {
-            // Timed by the entrance itself, whatever behaviors say.
             Some(timing) => {
                 let mut state = state.borrow_mut();
                 let start = state
@@ -215,12 +240,11 @@ pub(crate) fn configure_element<'gc>(
     if let Some(exit) = named_exit {
         configure_exit(state, ctx, node, exit)?;
     }
-    // After the behaviors and the entrance, so a loop starts from where the
-    // node was declared to be rather than from a schema default.
     if let Some(value) = named_loop {
         match value {
             LuaValue::Function(Function::Closure(closure)) => {
-                crate::api::ui::bindings::register_loop_binding(state, ctx, limits, node, closure);
+                queue_loop_binding(state, ctx, node, closure);
+                queued_bindings += 1;
             }
             value => {
                 let value = lua_to_scene(ctx, value, 0)?;
@@ -244,26 +268,33 @@ pub(crate) fn configure_element<'gc>(
         if state_value.is_some() {
             return Err("states with `when` choose themselves; drop `state`".into());
         }
-        register_state_binding(state, ctx, limits, node, selector);
+        queue_state_binding(state, ctx, node, selector);
+        queued_bindings += 1;
     }
     if let Some(value) = state_value {
         match value {
             LuaValue::Function(Function::Closure(closure)) => {
-                register_state_binding(state, ctx, limits, node, closure);
+                queue_state_binding(state, ctx, node, closure);
+                queued_bindings += 1;
             }
             LuaValue::String(name) => {
                 let mut remaining = limits.frame_fuel;
-                apply_state(
-                    state,
-                    ctx,
-                    limits,
-                    &mut remaining,
-                    node,
-                    &name.display_lossy().to_string(),
-                )?;
+                let lossy;
+                let state_name = match name.to_str() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        lossy = name.display_lossy().to_string();
+                        lossy.as_str()
+                    }
+                };
+                apply_state(state, ctx, limits, &mut remaining, node, state_name)?;
             }
             _ => return Err("state must be a string or binding function".into()),
         }
+    }
+    if queued_bindings > 0 {
+        let _span = crate::profile::span(|| "engine: element bindings first run".to_owned());
+        let _ = flush_reactive(state, ctx, limits);
     }
     Ok(())
 }
@@ -350,8 +381,42 @@ pub(crate) fn assign_engine_relation<'gc>(
 }
 
 pub(crate) fn handler_event(property: &str) -> Option<UiEvent> {
-    EVENT_PROPERTIES
-        .iter()
-        .find(|(_, name)| *name == property)
-        .map(|(event, _)| *event)
+    if !property.as_bytes().starts_with(b"on_") {
+        return None;
+    }
+    match property {
+        "on_entered" => Some(UiEvent::PointerEntered),
+        "on_exited" => Some(UiEvent::PointerExited),
+        "on_position_changed" => Some(UiEvent::PointerMoved),
+        "on_pressed" => Some(UiEvent::Pressed),
+        "on_released" => Some(UiEvent::Released),
+        "on_clicked" => Some(UiEvent::Clicked),
+        "on_drag_started" => Some(UiEvent::DragStarted),
+        "on_dragged" => Some(UiEvent::Dragged),
+        "on_drag_finished" => Some(UiEvent::DragFinished),
+        "on_wheel" => Some(UiEvent::Wheel),
+        "on_key_pressed" => Some(UiEvent::KeyPressed),
+        "on_key_released" => Some(UiEvent::KeyReleased),
+        "on_touch_pressed" => Some(UiEvent::TouchPressed),
+        "on_touch_moved" => Some(UiEvent::TouchMoved),
+        "on_touch_released" => Some(UiEvent::TouchReleased),
+        "on_touch_canceled" => Some(UiEvent::TouchCanceled),
+        "on_moved" => Some(UiEvent::DropMoved),
+        "on_dropped" => Some(UiEvent::Dropped),
+        "on_text_changed" => Some(UiEvent::TextChanged),
+        "on_accepted" => Some(UiEvent::Accepted),
+        "on_escape" => Some(UiEvent::Escape),
+        "on_focus_changed" => Some(UiEvent::FocusChanged),
+        "on_link" => Some(UiEvent::LinkActivated),
+        "on_long_pressed" => Some(UiEvent::LongPressed),
+        "on_double_clicked" => Some(UiEvent::DoubleClicked),
+        "on_swiped" => Some(UiEvent::Swiped),
+        "on_pinched" => Some(UiEvent::Pinched),
+        "on_edge_swiped" => Some(UiEvent::EdgeSwiped),
+        "on_panned" => Some(UiEvent::Panned),
+        "on_edge_panned" => Some(UiEvent::EdgePanned),
+        "on_two_finger_panned" => Some(UiEvent::TwoFingerPanned),
+        "on_accessible_action" => Some(UiEvent::AccessibleAction),
+        _ => None,
+    }
 }

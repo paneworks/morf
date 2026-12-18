@@ -196,6 +196,10 @@ impl Archetype for Collection {
         "Collection"
     }
 
+    fn base(&self) -> Option<&crate::ControlState> {
+        Some(&self.selection.base)
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.selection.state();
         fields.extend(self.own_fields());

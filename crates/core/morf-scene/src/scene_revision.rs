@@ -11,11 +11,27 @@ impl Scene {
         }
         if affects_layout(property) {
             self.bump_layout(node);
+        } else if affects_input(property) {
+            self.bump_paint_and_input(node);
         } else {
             self.bump_paint(node);
-            if affects_input(property) {
-                self.bump_input(node);
-            }
+        }
+    }
+
+    /// Stamps `node` and its ancestors with new paint and input revisions in one walk.
+    pub(crate) fn bump_paint_and_input(&mut self, node: NodeId) {
+        self.paint_revision = self.paint_revision.wrapping_add(1);
+        self.input_revision = self.input_revision.wrapping_add(1);
+        let paint = self.paint_revision;
+        let input = self.input_revision;
+        let mut current = Some(node);
+        while let Some(id) = current {
+            let Some(entry) = self.nodes.get_mut(id) else {
+                break;
+            };
+            entry.paint = paint;
+            entry.input = input;
+            current = entry.parent;
         }
     }
 
@@ -79,9 +95,11 @@ impl Scene {
     /// anyway, so an incremental layout can find what moved by descending
     /// only into subtrees stamped since it was made.
     pub(crate) fn bump_layout(&mut self, node: NodeId) {
-        self.bump_paint(node);
-        self.bump_input(node);
+        self.paint_revision = self.paint_revision.wrapping_add(1);
+        self.input_revision = self.input_revision.wrapping_add(1);
         self.layout_revision = self.layout_revision.wrapping_add(1);
+        let paint = self.paint_revision;
+        let input = self.input_revision;
         let revision = self.layout_revision;
         let Some(entry) = self.nodes.get_mut(node) else {
             return;
@@ -90,6 +108,8 @@ impl Scene {
         let mut current = node;
         loop {
             let entry = &mut self.nodes[current];
+            entry.paint = paint;
+            entry.input = input;
             entry.stamps.subtree = revision;
             match entry.parent {
                 Some(parent) => current = parent,
@@ -181,15 +201,10 @@ impl Scene {
     /// no-op: fling `y` away from zero, and `node.y = 0` afterwards does
     /// nothing at all. Every path that ends a motion has to come through here.
     pub(crate) fn settle_target(&mut self, key: PropertyKey) -> Result<(), SceneError> {
-        let Some(node) = self.nodes.get(key.node) else {
-            return Ok(());
-        };
-        let Some(slot) = node.properties.get(key.property).copied() else {
-            return Ok(());
-        };
-        let settled = self.properties.read(slot.current)?.clone();
-        if self.properties.read(slot.target)? != &settled {
-            self.properties.write(slot.target, settled)?;
+        if let Some(node) = self.nodes.get_mut(key.node)
+            && let Some(slot) = node.properties.get_mut(key.property)
+        {
+            slot.value.settle();
         }
         Ok(())
     }

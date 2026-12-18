@@ -82,6 +82,17 @@ impl Archetype for Popup {
         "Popup"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
+        vec![
+            ("disabled", (!self.base.enabled).into()),
+            ("modal", self.modal.into()),
+        ]
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend([

@@ -236,7 +236,7 @@ mod tests {
                 .unwrap(),
             a_signal
         );
-        a_reactive.mirror(a_signal, IpcValue::Integer(7));
+        a_reactive.write(a_signal, IpcValue::Integer(7)).unwrap();
         a.note_write(a_signal);
         assert!(a.sync(&mut a_reactive).1, "a published");
         let (changed, published) = b.sync(&mut b_reactive);
@@ -262,13 +262,13 @@ mod tests {
             .unwrap();
         c.register(&mut c_reactive, other, IpcValue::Integer(0), c_ring)
             .unwrap();
-        a_reactive.mirror(a_signal, IpcValue::Integer(1));
+        a_reactive.write(a_signal, IpcValue::Integer(1)).unwrap();
         a.note_write(a_signal);
         a.sync(&mut a_reactive);
         let counts = || [&a_count, &b_count, &c_count].map(|count| count.load(Ordering::Relaxed));
         assert_eq!(counts(), [0, 1, 0], "the writer and the stranger slept");
         drop(b);
-        a_reactive.mirror(a_signal, IpcValue::Integer(2));
+        a_reactive.write(a_signal, IpcValue::Integer(2)).unwrap();
         a.note_write(a_signal);
         a.sync(&mut a_reactive);
         assert_eq!(counts(), [0, 1, 0], "a copy that is gone is not rung");

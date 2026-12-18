@@ -73,17 +73,33 @@ impl Runtime {
     pub fn observe_layout_with(&mut self, layout: &Layout, geometry_changed: bool) -> bool {
         let moved = if geometry_changed {
             let state = self.reactive.borrow();
-            let mut moved = morf_runtime::layout::moved_nodes(
-                state
-                    .tracking()
-                    .tracked_properties()
-                    .chain(state.layout_hooks().read_properties()),
-                layout,
-                state.transform_tracker(),
-            );
-            let mut seen = std::collections::HashSet::new();
-            moved.retain(|entry| seen.insert(*entry));
-            moved
+            let watched = state.tracking().layout_watched();
+            if watched.is_empty() && state.layout_hooks().read_properties().next().is_none() {
+                Vec::new()
+            } else {
+                let mut moved = morf_runtime::layout::moved_nodes(
+                    watched
+                        .iter()
+                        .map(|&(node, is_size)| {
+                            (
+                                node,
+                                if is_size {
+                                    LAYOUT_SIZE
+                                } else {
+                                    LAYOUT_POSITION
+                                },
+                            )
+                        })
+                        .chain(state.layout_hooks().read_properties()),
+                    layout,
+                    state.transform_tracker(),
+                );
+                if moved.len() > 1 {
+                    let mut seen = morf_scene::FastSet::default();
+                    moved.retain(|entry| seen.insert(*entry));
+                }
+                moved
+            }
         } else {
             Vec::new()
         };

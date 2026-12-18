@@ -169,6 +169,21 @@ impl Archetype for TextField {
         "TextField"
     }
 
+    fn base(&self) -> Option<&ControlState> {
+        Some(&self.base)
+    }
+
+    fn accessible_states(&self, role: &str) -> Vec<(&'static str, IpcValue)> {
+        let mut out = Vec::with_capacity(4);
+        out.push(("disabled", (!self.base.enabled).into()));
+        if role != "password_text" {
+            out.push(("value", self.text.clone().into()));
+        }
+        out.push(("read_only", self.read_only.into()));
+        out.push(("placeholder", self.placeholder.clone().into()));
+        out
+    }
+
     fn state(&self) -> Vec<(String, IpcValue)> {
         let mut fields = self.base.fields();
         fields.extend(self.text_fields());
