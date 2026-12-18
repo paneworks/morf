@@ -125,11 +125,12 @@ fn flush_graph(
         }
     };
 
-    let _span =
-        crate::profile::span(|| "engine: after a flush (signal copies, graph gc)".to_owned());
     let mut state = state.borrow_mut();
     let result = state.reactive_mut().finish_flush(run, stepped);
-    state.collect_graph_garbage();
+    if state.has_graph_garbage() {
+        let _span = crate::profile::span(|| "engine: graph gc".to_owned());
+        state.collect_graph_garbage();
+    }
     // The effects' own errors are logged here, once per effect and its
     // repeats counted, so the callers of a flush do not log them again.
     match result {

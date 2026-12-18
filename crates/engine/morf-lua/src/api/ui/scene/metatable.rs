@@ -269,9 +269,27 @@ pub(crate) fn node_metatable<'gc>(
         }
         Ok(CallbackReturn::Return)
     });
+    let eq = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+        let (a, b): (LuaValue, LuaValue) = stack.consume(ctx)?;
+        let same = match (a, b) {
+            (LuaValue::UserData(a), LuaValue::UserData(b)) => {
+                match (
+                    a.downcast_static::<NodeToken>(),
+                    b.downcast_static::<NodeToken>(),
+                ) {
+                    (Ok(a), Ok(b)) => a.handle == b.handle,
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        stack.replace(ctx, same);
+        Ok(CallbackReturn::Return)
+    });
     let metatable = Table::new(&ctx);
     metatable.set_field(ctx, "__index", index);
     metatable.set_field(ctx, "__newindex", new_index);
+    metatable.set_field(ctx, "__eq", eq);
     metatable
 }
 

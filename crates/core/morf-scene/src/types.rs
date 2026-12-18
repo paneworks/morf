@@ -163,6 +163,7 @@ impl From<String> for Value {
 /// Scene arena and its property signal graph.
 pub struct Scene {
     pub(crate) nodes: SlotMap<NodeId, Node>,
+    pub(crate) roots: Vec<NodeHandle>,
     /// Shaders attached to nodes, by node.
     ///
     /// A side table rather than node properties: property names are `&'static
@@ -303,6 +304,8 @@ pub(crate) struct Node {
     pub(crate) paint: u64,
     /// The newest input revision in this node's subtree, itself included.
     pub(crate) input: u64,
+    /// Whether this node has any non-default transform property or stretch.
+    pub(crate) has_transform: bool,
 }
 
 /// The layout revisions a node was last touched at, which is what lets a

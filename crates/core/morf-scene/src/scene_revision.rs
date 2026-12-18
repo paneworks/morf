@@ -9,6 +9,9 @@ impl Scene {
         if property.starts_with("glass") {
             self.glass_nodes.insert(node);
         }
+        if is_transform_property(property) {
+            self.recompute_has_transform(node);
+        }
         if affects_layout(property) {
             self.bump_layout(node);
         } else if affects_input(property) {
@@ -16,6 +19,26 @@ impl Scene {
         } else {
             self.bump_paint(node);
         }
+    }
+
+    /// Recomputes whether `node` has any non-default transform property or stretch.
+    pub(crate) fn recompute_has_transform(&mut self, id: NodeId) {
+        let has_stretch = self.stretch.contains_key(&id);
+        let Some(node) = self.nodes.get(id) else {
+            return;
+        };
+        let has_transform = has_stretch
+            || self.defaults.get(&node.element).is_some_and(|defaults| {
+                node.properties.iter().any(|(name, slot)| {
+                    is_transform_property(name)
+                        && defaults.get(name).is_some_and(|default| {
+                            let default_val = default.value.current();
+                            slot.value.current() != default_val
+                                || slot.value.target() != default_val
+                        })
+                })
+            });
+        self.nodes[id].has_transform = has_transform;
     }
 
     /// Stamps `node` and its ancestors with new paint and input revisions in one walk.
@@ -205,6 +228,9 @@ impl Scene {
             && let Some(slot) = node.properties.get_mut(key.property)
         {
             slot.value.settle();
+        }
+        if is_transform_property(key.property) {
+            self.recompute_has_transform(key.node);
         }
         Ok(())
     }

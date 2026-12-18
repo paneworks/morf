@@ -20,6 +20,10 @@ fn a_node_mask_is_kept_moved_under_its_owner_and_read_back() {
                 }
                 local root = ui.Item { width = 400, height = 300, panel }
                 assert(panel.mask.id == "dot", "a node mask reads back as the node")
+                assert(panel.mask == dot, "node equality compares underlying handles")
+                assert(panel.mask == panel.mask, "distinct wrappers for the same node are equal")
+                assert(panel ~= dot, "distinct nodes are not equal")
+                assert(panel.mask ~= panel, "mask node is not equal to owner")
                 assert(panel.mask_invert == true)
                 assert(not pcall(function() panel.mask = 4 end), "a number is not a mask")
                 _G.panel = panel
@@ -115,4 +119,39 @@ fn a_mask_gradient_can_be_a_binding() {
     assert!((edge(&runtime) - 0.2).abs() < 1e-9);
     runtime.call_ipc("edge", &[IpcValue::Number(0.1)]).unwrap();
     assert!((edge(&runtime) - 0.1).abs() < 1e-9);
+}
+
+#[test]
+fn node_equality_matches_underlying_handle_across_wrappers() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "node_eq.lua",
+            br#"
+                local morf = require("morf")
+                local ui = require("morf.ui")
+                local sig = morf.signal("s", 1)
+                local mask = ui.Rect { width = 10, height = 10 }
+                local panel = ui.Rect { width = 100, height = 100, mask = mask }
+                local shape = ui.SdfShape { track = panel }
+                local built
+                local loader = ui.Loader {
+                    active = true,
+                    source = function()
+                        built = ui.Rect { width = 20, height = 20 }
+                        return built
+                    end,
+                }
+                assert(panel.mask == mask)
+                assert(shape.track == panel)
+                assert(loader.item == built)
+                assert(panel ~= mask)
+                assert(panel ~= sig)
+                assert(panel ~= nil)
+                assert(panel ~= {})
+                if panel.mask == mask then panel.mask = nil end
+                assert(panel.mask.gradient == nil)
+            "#,
+        )
+        .unwrap();
 }

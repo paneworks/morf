@@ -75,11 +75,13 @@ pub(crate) fn install_retention_api<'gc>(
             };
             let handle = UserData::new_static(&ctx, EffectHandleToken { token });
             handle.set_metatable(ctx, Some(ctx.fetch(&effect_metatable)));
-            // The handle on success, so `assert(morf.effect(...))` still
-            // reads; `false, message, handle` when the first run failed.
-            match flush_status(&state, ctx, limits) {
-                Ok(()) => stack.replace(ctx, handle),
-                Err(message) => stack.replace(ctx, (false, message, handle)),
+            if state.borrow().reactive().in_batch() {
+                stack.replace(ctx, handle);
+            } else {
+                match flush_status(&state, ctx, limits) {
+                    Ok(()) => stack.replace(ctx, handle),
+                    Err(message) => stack.replace(ctx, (false, message, handle)),
+                }
             }
             Ok(CallbackReturn::Return)
         }

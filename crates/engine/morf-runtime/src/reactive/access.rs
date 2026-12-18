@@ -89,6 +89,32 @@ impl Reactive {
         self.flushing
     }
 
+    /// Increments the active reactive batch nesting depth.
+    pub fn begin_batch(&mut self) {
+        self.batch_depth = self.batch_depth.saturating_add(1);
+    }
+
+    /// Decrements the batch nesting depth and reports whether the outermost batch exited.
+    pub fn end_batch(&mut self) -> bool {
+        self.batch_depth = self.batch_depth.saturating_sub(1);
+        self.batch_depth == 0
+    }
+
+    /// Whether a reactive batch is currently active.
+    pub fn in_batch(&self) -> bool {
+        self.batch_depth > 0
+    }
+
+    /// Current reactive batch nesting depth.
+    pub fn batch_depth(&self) -> u32 {
+        self.batch_depth
+    }
+
+    /// Whether any dead effects or signals await graph garbage collection.
+    pub fn has_garbage(&self) -> bool {
+        !self.dead_effects.is_empty() || !self.dead_signals.is_empty()
+    }
+
     /// Registers effect metadata for `token` and indexes it by node.
     pub fn add_effect(&mut self, token: u64, effect: Effect) {
         if let Some(node) = effect_node(&effect) {

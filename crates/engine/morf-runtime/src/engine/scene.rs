@@ -33,14 +33,23 @@ pub fn scoped_id(prefix: &str, name: &str) -> Result<String, String> {
 }
 
 impl Engine {
+    /// Whether any dead effects, signals, or dropped list models await graph cleanup.
+    pub fn has_graph_garbage(&self) -> bool {
+        self.reactive.has_garbage() || self.model_revisions.has_dead()
+    }
+
     /// Hands the graph what removed nodes left behind, when it is here to
     /// take them; while a flush holds it they wait for the next call.
     pub fn collect_graph_garbage(&mut self) {
         if self.reactive.is_flushing() {
             return;
         }
-        self.model_revisions.collect_dead(&mut self.reactive);
-        self.reactive.collect_garbage();
+        if !self.model_revisions.is_empty() {
+            self.model_revisions.collect_dead(&mut self.reactive);
+        }
+        if self.reactive.has_garbage() {
+            self.reactive.collect_garbage();
+        }
     }
 
     /// Removes `node` and its subtree from the scene and from every

@@ -62,7 +62,7 @@ pub(crate) fn install_signal_api<'gc>(
                 state.shared_mut().note_write(signal.id);
                 // Inside a handler the write is enough: the graph is flushed
                 // once, when the handler returns, however many writes it made.
-                if state.tracking().in_handler() {
+                if state.tracking().in_handler() || state.reactive().in_batch() {
                     state.tracking_mut().defer_flush();
                     stack.replace(ctx, true);
                     return Ok(CallbackReturn::Return);
@@ -151,6 +151,35 @@ pub(crate) fn install_signal_api<'gc>(
             Ok(CallbackReturn::Return)
         }
     });
+    let batch = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |ctx, _, mut stack| {
+            let function: luna::Function = stack.consume(ctx)?;
+            state.borrow_mut().reactive_mut().begin_batch();
+            let executor = luna::Executor::start(ctx, function, ());
+            let budget = limits.delegate_fuel.min(limits.fuel);
+            let run = crate::vm::execute::drive_executor(ctx, executor, limits, budget, "batch")
+                .and_then(
+                    |_| match executor.take_result::<luna::Variadic<Vec<LuaValue>>>(ctx) {
+                        Ok(Ok(values)) => Ok(values),
+                        Ok(Err(error)) => Err(error.to_string()),
+                        Err(error) => Err(error.to_string()),
+                    },
+                );
+            let outermost = state.borrow_mut().reactive_mut().end_batch();
+            if outermost {
+                state.borrow_mut().tracking_mut().cancel_flush();
+                let flush = flush_reactive(&state, ctx, limits);
+                if run.is_ok() {
+                    flush.map_err(HostError)?;
+                }
+            }
+            let values = run.map_err(HostError)?;
+            stack.replace(ctx, luna::Variadic(values));
+            Ok(CallbackReturn::Return)
+        }
+    });
+    morf.set_field(ctx, "batch", batch);
     morf.set_field(ctx, "untrack_begin", untrack_begin);
     morf.set_field(ctx, "untrack_end", untrack_end);
     morf.set_field(ctx, "reloadable", reloadable);

@@ -41,8 +41,10 @@ pub(crate) fn register_property_binding<'gc>(
     closure: Closure<'gc>,
 ) {
     queue_property_binding(state, ctx, node, property, closure);
-    let _span = crate::profile::span(|| "engine: a binding's first run".to_owned());
-    let _ = flush_reactive(state, ctx, limits);
+    if !state.borrow().reactive().in_batch() {
+        let _span = crate::profile::span(|| "engine: a binding's first run".to_owned());
+        let _ = flush_reactive(state, ctx, limits);
+    }
 }
 
 /// Replaces any existing binding on `(node, property)` and flushes immediately.

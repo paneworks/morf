@@ -83,7 +83,10 @@ pub(crate) fn model_changed(
     let flush = {
         let mut state = state.borrow_mut();
         let bumped = bump_model_revision(&mut state, model)?;
-        bumped && !state.tracking().capturing() && !state.tracking().in_handler()
+        bumped
+            && !state.tracking().capturing()
+            && !state.tracking().in_handler()
+            && !state.reactive().in_batch()
     };
     if flush {
         state.borrow_mut().tracking_mut().cancel_flush();

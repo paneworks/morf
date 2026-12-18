@@ -379,3 +379,85 @@ fn a_binding_on_layout_size_stays_still_while_its_node_only_moves() {
         "resized, not moved"
     );
 }
+
+#[test]
+fn batch_nests_cleanly_defers_bindings_and_flushes_once_on_exit() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "batch.lua",
+            br#"
+                local morf = require("morf")
+                local ui = require("morf.ui")
+                local a = morf.signal("a", 1)
+                local b = morf.signal("b", 2)
+                local runs = 0
+                local seen_inside = nil
+                local bound_runs = 0
+                morf.effect("sum", function()
+                    runs = runs + 1
+                    seen_inside = a:get() + b:get()
+                end)
+                assert(runs == 1 and seen_inside == 3)
+
+                local r1, r2 = morf.batch(function()
+                    a:set(10)
+                    assert(runs == 1, "outer batch defers signal flush")
+                    local inner = morf.batch(function()
+                        b:set(20)
+                        return ui.Rect {
+                            width = function()
+                                bound_runs = bound_runs + 1
+                                return a:get() + b:get()
+                            end,
+                        }
+                    end)
+                    assert(runs == 1, "inner batch exit does not flush")
+                    assert(bound_runs == 0, "configure_element defers binding inside batch")
+                    assert(inner.width == 0)
+                    return inner, 42
+                end)
+                assert(r2 == 42)
+                assert(runs == 2, "outermost batch exit flushes once")
+                assert(seen_inside == 30)
+                assert(bound_runs == 1)
+                assert(r1.width == 30)
+            "#,
+        )
+        .unwrap();
+}
+
+#[test]
+fn batch_recovers_depth_and_flushes_on_error() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "batch_err.lua",
+            br#"
+                local morf = require("morf")
+                local s = morf.signal("s", 1)
+                local runs = 0
+                local last = 0
+                morf.effect("watch", function()
+                    runs = runs + 1
+                    last = s:get()
+                end)
+                assert(runs == 1 and last == 1)
+
+                local ok, err = pcall(morf.batch, function()
+                    s:set(5)
+                    morf.batch(function()
+                        s:set(9)
+                        error("boom")
+                    end)
+                end)
+                assert(not ok)
+                assert(tostring(err):find("boom", 1, true))
+                assert(runs == 2 and last == 9, "outermost exit flushes even on error")
+
+                s:set(12)
+                assert(runs == 3 and last == 12, "batch depth recovered to zero")
+            "#,
+        )
+        .unwrap();
+}

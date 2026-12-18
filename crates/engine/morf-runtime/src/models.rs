@@ -76,8 +76,20 @@ impl ModelRevisions {
         Some((entry.signal, IpcValue::Integer(entry.revision)))
     }
 
+    /// Whether any tracked model has been dropped and awaits signal cleanup.
+    pub fn has_dead(&self) -> bool {
+        !self.entries.is_empty()
+            && self
+                .entries
+                .values()
+                .any(|entry| entry.model.strong_count() == 0)
+    }
+
     /// Forgets the revision signals of models nothing holds any more.
     pub fn collect_dead(&mut self, reactive: &mut Reactive) {
+        if self.entries.is_empty() {
+            return;
+        }
         let mut dead = std::collections::HashSet::new();
         self.entries.retain(|_, entry| {
             let alive = entry.model.strong_count() > 0;

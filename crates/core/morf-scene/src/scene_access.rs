@@ -1,6 +1,13 @@
 use crate::{animation::*, hashing::*, property_store::SlotValue, types::*};
 
 impl Scene {
+    /// Reports whether `node` has any non-default transform property or stretch.
+    pub fn has_transform(&self, node: NodeHandle) -> bool {
+        self.nodes
+            .get(node.id())
+            .is_some_and(|entry| entry.has_transform)
+    }
+
     /// Reads the value currently used by layout or paint.
     pub fn current(&self, node: NodeHandle, property: &str) -> Result<&Value, SceneError> {
         let node = self.node_ref(node)?;

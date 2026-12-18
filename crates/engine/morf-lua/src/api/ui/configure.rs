@@ -292,7 +292,7 @@ pub(crate) fn configure_element<'gc>(
             _ => return Err("state must be a string or binding function".into()),
         }
     }
-    if queued_bindings > 0 {
+    if queued_bindings > 0 && !state.borrow().reactive().in_batch() {
         let _span = crate::profile::span(|| "engine: element bindings first run".to_owned());
         let _ = flush_reactive(state, ctx, limits);
     }

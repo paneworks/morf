@@ -95,6 +95,9 @@ impl Scene {
         self.physics.remove(&key);
         self.paused_physics.remove(&key);
         self.owned_slot_mut(key.node, key.property).value.settle();
+        if is_transform_property(key.property) {
+            self.recompute_has_transform(key.node);
+        }
         self.push_event(key, AnimationEnd::Stopped);
         Ok(true)
     }

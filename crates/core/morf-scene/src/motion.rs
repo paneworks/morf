@@ -226,7 +226,7 @@ pub(crate) fn animation_start(
 /// Of the properties layout does not read, the ones that still move where a
 /// node takes input: its transform. Everything else among them is how it is
 /// drawn, not where.
-pub(crate) fn affects_input(property: &str) -> bool {
+pub(crate) fn is_transform_property(property: &str) -> bool {
     matches!(
         property,
         "scale"
@@ -241,10 +241,11 @@ pub(crate) fn affects_input(property: &str) -> bool {
             | "transform_matrix"
             | "matrix"
             | "rotation"
-            | "z"
-            | "clip"
-            | "enabled"
     )
+}
+
+pub(crate) fn affects_input(property: &str) -> bool {
+    is_transform_property(property) || matches!(property, "z" | "clip" | "enabled")
 }
 
 pub(crate) fn affects_layout(property: &str) -> bool {

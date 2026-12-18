@@ -222,7 +222,7 @@ pub(crate) fn install_state_api<'gc>(
                         return Ok(CallbackReturn::Return);
                     }
                     state.reactive_mut().write(id, value).map_err(HostError)?;
-                    if state.tracking().in_handler() {
+                    if state.tracking().in_handler() || state.reactive().in_batch() {
                         state.tracking_mut().defer_flush();
                         return Ok(CallbackReturn::Return);
                     }

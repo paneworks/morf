@@ -86,6 +86,7 @@ pub struct Reactive {
     dead_signals: Vec<SignalId>,
     pending_effects: Vec<(u64, String)>,
     flushing: bool,
+    batch_depth: u32,
     effects: FastMap<u64, Effect>,
     effects_by_node: FastMap<NodeHandle, Vec<u64>>,
     errors: crate::effect_errors::EffectErrors,
@@ -111,7 +112,7 @@ impl Reactive {
     /// Hands the graph what removed nodes left behind, when it is here to
     /// take them; while a flush runs they wait for the next call.
     pub fn collect_garbage(&mut self) {
-        if self.flushing {
+        if self.flushing || !self.has_garbage() {
             return;
         }
         let Some(graph) = self.graph.as_mut() else {
@@ -260,6 +261,26 @@ mod tests {
         );
         assert_eq!(reactive.register_pending_effects(), 1);
         assert!(reactive.effect_ids.contains_key(&2) && !reactive.effect_ids.contains_key(&1));
+    }
+
+    #[test]
+    fn batch_depth_tracks_nesting_and_garbage_check_is_accurate() {
+        let mut reactive = Reactive::new(Graph::default());
+        assert!(!reactive.in_batch());
+        assert!(!reactive.has_garbage());
+        reactive.begin_batch();
+        reactive.begin_batch();
+        assert_eq!(reactive.batch_depth(), 2);
+        assert!(reactive.in_batch());
+        assert!(!reactive.end_batch());
+        assert!(reactive.in_batch());
+        assert!(reactive.end_batch());
+        assert!(!reactive.in_batch());
+        let id = reactive.signal("x", IpcValue::Integer(1)).unwrap();
+        reactive.forget_signals([id].into_iter().collect());
+        assert!(reactive.has_garbage());
+        reactive.collect_garbage();
+        assert!(!reactive.has_garbage());
     }
 
     struct Nowhere;

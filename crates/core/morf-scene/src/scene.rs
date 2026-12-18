@@ -9,6 +9,7 @@ impl Scene {
     pub fn new() -> Self {
         Self {
             nodes: SlotMap::with_key(),
+            roots: Vec::new(),
             property_slots: 0,
             defaults: FastMap::default(),
             behaviors: FastMap::default(),
@@ -54,10 +55,13 @@ impl Scene {
             stamps: LayoutStamps::default(),
             paint: 0,
             input: 0,
+            has_transform: false,
         });
+        let handle = NodeHandle(node);
+        self.roots.push(handle);
         // A new node is a tree of its own until it is given a parent.
         self.bump_layout(node);
-        NodeHandle(node)
+        handle
     }
 
     /// How many nodes are live.
@@ -75,13 +79,14 @@ impl Scene {
         self.nodes.contains_key(node.0)
     }
 
-    /// Returns all live nodes without a parent in arena order.
+    /// Returns all live nodes without a parent.
     pub fn roots(&self) -> Vec<NodeHandle> {
-        self.nodes
-            .iter()
-            .filter(|(_, node)| node.parent.is_none())
-            .map(|(id, _)| NodeHandle(id))
-            .collect()
+        self.roots.clone()
+    }
+
+    /// Borrows all live nodes without a parent as a slice.
+    pub fn roots_slice(&self) -> &[NodeHandle] {
+        &self.roots
     }
 
     /// Returns the element kind for a live node.
@@ -127,7 +132,8 @@ impl Scene {
         // Both trees change: the one it left and the one it joined. Before
         // the move, the tree it is in; after, the tree it is in now.
         self.bump_layout(child_id);
-        if let Some(old_parent) = self.nodes[child_id].parent {
+        let old_parent = self.nodes[child_id].parent;
+        if let Some(old_parent) = old_parent {
             self.nodes[old_parent]
                 .children
                 .retain(|node| node.id() != child_id);
@@ -144,6 +150,17 @@ impl Scene {
             self.masks.remove(&owner.id());
         }
         self.nodes[child_id].parent = parent_id;
+        match (old_parent, parent_id) {
+            (None, Some(_)) => {
+                if let Some(pos) = self.roots.iter().rposition(|h| h.id() == child_id) {
+                    self.roots.remove(pos);
+                }
+            }
+            (Some(_), None) => {
+                self.roots.push(child);
+            }
+            _ => {}
+        }
         if let Some(parent) = parent_id {
             self.nodes[parent].children.push(child);
             // No longer a root, so no longer a tree with a revision of its own.
@@ -248,6 +265,8 @@ impl Scene {
                 .retain(|handle| handle.id() != id);
             self.bump_layout(parent);
             self.mark_detached(parent);
+        } else if let Some(pos) = self.roots.iter().rposition(|handle| handle.id() == id) {
+            self.roots.remove(pos);
         }
         let mut pending = vec![id];
         while let Some(current) = pending.pop() {

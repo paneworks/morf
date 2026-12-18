@@ -279,6 +279,7 @@ impl Scene {
                 self.stretch.remove(&id);
             }
         }
+        self.recompute_has_transform(id);
         self.bump_paint(id);
         self.bump_input(id);
         Ok(())

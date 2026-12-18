@@ -26,9 +26,28 @@ pub(crate) fn install_require<'gc>(ctx: Context<'gc>, require: Require) {
     ctx.set_global(
         "require",
         Callback::from_fn(&ctx, move |ctx, exec, mut stack| {
-            let name: String = stack.consume(ctx)?;
-            // A missing or failing module is blamed on the line that asked
-            // for it.
+            let key: luna::String = stack.consume(ctx)?;
+            let bytes = key.as_bytes();
+            if bytes == b"morf" {
+                stack.replace(ctx, ctx.fetch(&require.morf));
+                return Ok(CallbackReturn::Return);
+            }
+            if let Some(rest) = bytes.strip_prefix(b"morf.")
+                && !rest.contains(&b'.')
+                && let Ok(rest_str) = std::str::from_utf8(rest)
+            {
+                let value = ctx.fetch(&require.morf).get_value(ctx, rest_str);
+                if matches!(value, LuaValue::Table(_)) {
+                    stack.replace(ctx, value);
+                    return Ok(CallbackReturn::Return);
+                }
+            }
+            let loaded = ctx.fetch(&require.loaded);
+            let cached = loaded.get_value(ctx, key);
+            if !matches!(cached, LuaValue::Nil) {
+                stack.replace(ctx, cached);
+                return Ok(CallbackReturn::Return);
+            }
             let located = |error: String| match exec.frame_at(0) {
                 Some(frame) => format!(
                     "{}:{}: {error}",
@@ -37,35 +56,24 @@ pub(crate) fn install_require<'gc>(ctx: Context<'gc>, require: Require) {
                 ),
                 None => error,
             };
-            // `require("morf.<namespace>")` is `morf.<namespace>`.
-            let namespace = name
-                .strip_prefix("morf.")
-                .filter(|rest| !rest.contains('.'))
-                .map(|rest| ctx.fetch(&require.morf).get_value(ctx, rest))
-                .filter(|value| matches!(value, LuaValue::Table(_)));
-            match name.as_str() {
-                "morf" => stack.replace(ctx, ctx.fetch(&require.morf)),
-                _ if namespace.is_some() => stack.replace(ctx, namespace),
-                _ => {
-                    let loaded = ctx.fetch(&require.loaded);
-                    let key = ctx.intern(name.as_bytes());
-                    let cached = loaded.get_value(ctx, key);
-                    if !matches!(cached, LuaValue::Nil) {
-                        stack.replace(ctx, cached);
-                        return Ok(CallbackReturn::Return);
-                    }
-                    loaded.set(ctx, key, true)?;
-                    match load(ctx, &require, &name) {
-                        Ok(module) => {
-                            loaded.set(ctx, key, module)?;
-                            stack.replace(ctx, module);
-                        }
-                        Err((error, at_call)) => {
-                            loaded.set(ctx, key, LuaValue::Nil)?;
-                            let error = if at_call { located(error) } else { error };
-                            return Err(HostError(error).into());
-                        }
-                    }
+            let lossy;
+            let name = match key.to_str() {
+                Ok(s) => s,
+                Err(_) => {
+                    lossy = key.display_lossy().to_string();
+                    lossy.as_str()
+                }
+            };
+            loaded.set(ctx, key, true)?;
+            match load(ctx, &require, name) {
+                Ok(module) => {
+                    loaded.set(ctx, key, module)?;
+                    stack.replace(ctx, module);
+                }
+                Err((error, at_call)) => {
+                    loaded.set(ctx, key, LuaValue::Nil)?;
+                    let error = if at_call { located(error) } else { error };
+                    return Err(HostError(error).into());
                 }
             }
             Ok(CallbackReturn::Return)
