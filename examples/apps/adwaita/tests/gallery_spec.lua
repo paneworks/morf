@@ -229,6 +229,35 @@ test.it("renders canvases and floating UI cleanly across pixel, tsugumori, and m
     test.snapshot(id .. "-dark-floating.png", { surface = WINDOW })
     test.ipc("gallery-page", "infinite_canvas") test.settle(600)
     test.snapshot(id .. "-dark-infinite_canvas.png", { surface = WINDOW })
+    test.ipc("gallery-page", "charts") test.settle(600)
+    test.snapshot(id .. "-dark-charts.png", { surface = WINDOW })
+    test.ipc("gallery-page", "dock_kanban") test.settle(600)
+    test.snapshot(id .. "-dark-dock_kanban.png", { surface = WINDOW })
   end
+  test.eq(errors(), "")
+end)
+
+test.it("opens the side sheet, menu bar, and steps through studio canvases and kanban", function()
+  load()
+  test.prefer("color_scheme", "dark") test.settle(200)
+  test.ipc("gallery-page", "menus_sheets") test.settle(500)
+  test.click("gallery-open-side-sheet") test.settle(300)
+  test.truthy(test.find { id = "gallery-side-sheet-panel", visible = true }, "side sheet did not open")
+  test.snapshot("adwaita-dark-side-sheet-open.png", { surface = WINDOW })
+  test.key("Escape") test.settle(300)
+  test.falsy(test.find { id = "gallery-side-sheet-panel", visible = true }, "side sheet did not close on Escape")
+
+  test.ipc("gallery-page", "studio_canvases") test.settle(500)
+  for i, name in ipairs { "whiteboard", "diagram", "image_viewer", "timeline_track", "drawing_board" } do
+    test.click("gallery-studio-tab-" .. i) test.settle(400)
+    test.snapshot("adwaita-dark-studio-" .. name .. ".png", { surface = WINDOW })
+  end
+
+  test.ipc("gallery-page", "dock_kanban") test.settle(500)
+  test.click("gallery-workspace-tab-3") test.settle(400)
+  test.snapshot("adwaita-dark-kanban.png", { surface = WINDOW })
+  test.click("gallery-kanban-right-1-1") test.settle(250)
+  test.click("gallery-workspace-tab-2") test.settle(400)
+  test.snapshot("adwaita-dark-shelf-dock.png", { surface = WINDOW })
   test.eq(errors(), "")
 end)

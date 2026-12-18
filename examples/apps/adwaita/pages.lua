@@ -989,7 +989,7 @@ end
 
 -- The sidebar's sections, as the demo has them, plus extended kit categories.
 M.SECTIONS = { "", "Navigation", "Controls", "Display", "Dialogs", "Layout", "Miscellaneous",
-  "Floating & Overlays", "Inputs & Data", "Canvases" }
+  "Floating & Overlays", "Inputs & Data", "Canvases & Studio" }
 
 M.PAGES = {
   { key = "welcome", section = 1, title = "Welcome", icon = "waving_hand", build = welcome },
@@ -1016,12 +1016,15 @@ M.PAGES = {
   { key = "animations", section = 7, title = "Animations", icon = "animation", build = animations },
 }
 
-for _, p in ipairs(require("extra_pages").make {
+local extra_ctx = {
   page = page,
   get_root = function() return window_root end,
   open_palette = function() if palette_opener then palette_opener() end end,
-}) do
-  M.PAGES[#M.PAGES + 1] = p
+}
+for _, mod in ipairs { "extra_pages", "studio_pages" } do
+  for _, p in ipairs(require(mod).make(extra_ctx)) do
+    M.PAGES[#M.PAGES + 1] = p
+  end
 end
 
 return M
