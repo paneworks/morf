@@ -27,7 +27,11 @@ impl Host {
     /// rang since the last turn.
     pub(super) fn motion_only(&mut self, events: &[Event], commands: &[WorkerCommand]) -> bool {
         let rang = std::mem::take(&mut self.services_rang);
-        !rang && commands.is_empty() && !events.is_empty() && events.iter().all(is_frame_callback)
+        !rang
+            && self.state.input.lifted.is_none()
+            && commands.is_empty()
+            && !events.is_empty()
+            && events.iter().all(is_frame_callback)
     }
 
     /// The callbacks ticked and painted, then the services polled; what
