@@ -142,6 +142,9 @@ test.it("dialogs, banners, toasts and sheets take their properties again", funct
       banner.set_title("Online") banner.set_revealed(true) banner.set_use_markup(true)
       sheet.set_full_width(false) sheet.set_align(0) sheet.set_show_drag_handle(false)
       toast.set_title("Kept") toast.set_timeout(0)
+      sheet.set_open(true)
+      assert(dialog.get_content_width() == 420, "content width as set")
+      assert(sheet.get_open() == true, "open as set, before the slide ends")
       return dialog.get_title(), dialog.get_child() == swapped, about.get_application_name(), about.pages()[2],
         banner.get_revealed(), sheet.get_full_width(), toast.get_title(), toast.get_timeout()
     end

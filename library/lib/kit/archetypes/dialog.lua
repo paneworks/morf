@@ -265,7 +265,7 @@ function M.bottom_sheet(spec)
   function handle.open() set(true) end
   function handle.close() set(false) end
   handle.is_open = is_open
-  handle.get_open = is_open
+  function handle.get_open() return state.open end
   function handle.set_open(on) set(on == true) end
   function handle.get_reveal_bottom_bar() return reveal:get() end
   function handle.set_reveal_bottom_bar(on) reveal:set(on ~= false) end

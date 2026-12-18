@@ -543,8 +543,15 @@ function M.make(widget, spec)
     spec.presentation = mode
     if ctl then ctl.configure("presentation", mode) end
   end
-  function handle.get_content_width() return root and root.layout_width or 0 end
-  function handle.get_content_height() return root and root.layout_height or 0 end
+  -- The size given (Adw's -1 when none), else as it was laid out.
+  function handle.get_content_width()
+    if own.width ~= nil then return get(own.width) end
+    return root and root.layout_width or -1
+  end
+  function handle.get_content_height()
+    if own.height ~= nil then return get(own.height) end
+    return root and root.layout_height or -1
+  end
   function handle.get_title() return get(spec.title) end
   function handle.get_can_close() return spec.can_close ~= false end
   function handle.get_child() return spec.content or spec.child end
