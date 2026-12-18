@@ -1,12 +1,11 @@
-// What the layout engine asks of text: how big a string comes out, given a
-// font, a size and the room it has.
+//! Text shaping and measurement with two-slot width caching.
 
 use cosmic_text::{Align, Buffer, Wrap};
-use morf_layout::{Size, TextAlignment, TextMeasurer, TextOptions};
+use morf_layout::{Size, TextAlignment, TextElide, TextMeasurer, TextOptions};
 use morf_scene::NodeHandle;
 
 use crate::style::{run_gain, shaping_weight, text_metrics};
-use crate::{BufferKey, CachedBuffer, TextInput, TextSystem, elided_text};
+use crate::{BufferKey, CachedBuffer, TextInput, TextSystem};
 
 impl TextInput {
     fn matches(
@@ -56,13 +55,17 @@ impl TextSystem {
         let size = size.max(1.0) as f32;
         let size_bits = (size as f64).to_bits();
         let font_weight = shaping_weight(&options);
-        if let Some(cached) = self.buffers.get(&key)
+        let constrained = options.width.is_some();
+        if let Some(slots) = self.buffers.get_mut(&key)
+            && let Some(cached) = slots.slot(constrained)
             && cached
                 .input
                 .as_ref()
                 .is_some_and(|input| input.matches(text, family, size_bits, font_weight, &options))
         {
-            return cached.measured;
+            let measured = cached.measured;
+            slots.active_constrained = constrained;
+            return measured;
         }
         let input = TextInput {
             text: text.to_owned(),
@@ -78,16 +81,26 @@ impl TextSystem {
             style: options.style.key(),
         };
         let metrics = text_metrics(size, &options.style);
-        let cached = self.buffers.entry(key).or_insert_with(|| CachedBuffer {
-            buffer: Buffer::new(&mut self.fonts, metrics),
-            input: None,
-            measured: Size::default(),
-            word_spacing: 0.0,
-            alignment: options.alignment,
-            rich: None,
-            axes: Vec::new(),
-            optical: false,
-        });
+        let Self {
+            fonts,
+            buffers,
+            family_cache,
+            ..
+        } = self;
+        let slots = buffers.entry(key).or_default();
+        slots.active_constrained = constrained;
+        let cached = slots
+            .slot_mut(constrained)
+            .get_or_insert_with(|| CachedBuffer {
+                buffer: Buffer::new(fonts, metrics),
+                input: None,
+                measured: Size::default(),
+                word_spacing: 0.0,
+                alignment: options.alignment,
+                rich: None,
+                axes: Vec::new(),
+                optical: false,
+            });
         cached.axes = options.style.variation_axes(size);
         cached.optical = options.style.optical_sizing == morf_layout::OpticalSizing::Auto
             && options.style.axis(b"opsz").is_none();
@@ -101,7 +114,6 @@ impl TextSystem {
         });
         let rich = options.style.rich.clone();
         let source = rich.as_ref().map_or(text, |rich| rich.text.as_str());
-        let displayed = elided_text(&mut self.fonts, source, family, size, &options);
         cached.word_spacing = options.style.word_spacing as f32;
         cached.alignment = options.alignment;
         let align = Some(match options.alignment {
@@ -112,21 +124,74 @@ impl TextSystem {
         });
         crate::rich::set_text(
             &mut cached.buffer,
-            &self.fonts,
-            &displayed,
+            fonts,
+            family_cache,
+            source,
             family,
             size,
             &options,
             align,
         );
-        cached.rich = rich;
-        cached.buffer.shape_until_scroll(&mut self.fonts, false);
+        cached.buffer.shape_until_scroll(fonts, false);
         let mut width = 0.0_f32;
         let mut height = 0.0_f32;
+        let mut line_count = 0usize;
         for run in cached.buffer.layout_runs() {
             width = width.max(run.line_w + run_gain(&run, cached.word_spacing));
             height = height.max(run.line_top + run.line_height);
+            line_count += 1;
         }
+        let overflowed = if options.wrap
+            && options.max_lines > 0
+            && let Some(max_width) = options.width
+            && line_count > options.max_lines
+        {
+            Some(crate::elide::truncate_overflowing_lines(
+                fonts,
+                family_cache,
+                source,
+                family,
+                size,
+                &options,
+                max_width as f32,
+            ))
+        } else if !options.wrap
+            && options.elide != TextElide::None
+            && let Some(max_width) = options.width
+            && width > max_width as f32
+        {
+            Some(crate::elide::elide_overflowing_width(
+                fonts,
+                family_cache,
+                source,
+                family,
+                size,
+                &options,
+                max_width as f32,
+            ))
+        } else {
+            None
+        };
+        if let Some(displayed) = overflowed {
+            crate::rich::set_text(
+                &mut cached.buffer,
+                fonts,
+                family_cache,
+                &displayed,
+                family,
+                size,
+                &options,
+                align,
+            );
+            cached.buffer.shape_until_scroll(fonts, false);
+            width = 0.0;
+            height = 0.0;
+            for run in cached.buffer.layout_runs() {
+                width = width.max(run.line_w + run_gain(&run, cached.word_spacing));
+                height = height.max(run.line_top + run.line_height);
+            }
+        }
+        cached.rich = rich;
         let measured = Size {
             width: width as f64,
             height: height as f64,

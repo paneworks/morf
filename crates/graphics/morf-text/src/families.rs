@@ -21,15 +21,7 @@ use cosmic_text::fontdb;
 /// dozens of files for a large monospace — and what a `font_weight` picks
 /// among is what should travel.
 pub fn family_files(family: &str) -> Vec<PathBuf> {
-    let mut database = fontdb::Database::new();
-    database.load_system_fonts();
-    for path in morf_value::env::paths("MORF_FONT_PATH") {
-        if path.is_dir() {
-            database.load_fonts_dir(&path);
-        } else {
-            let _ = database.load_font_file(&path);
-        }
-    }
+    let database = &crate::system_database().1;
     let family = family.trim();
     let mut files = Vec::new();
     for weight in [100, 200, 300, 400, 500, 600, 700, 800, 900] {
@@ -78,15 +70,7 @@ pub fn family_files(family: &str) -> Vec<PathBuf> {
 pub fn installed_families() -> &'static [String] {
     static FAMILIES: OnceLock<Vec<String>> = OnceLock::new();
     FAMILIES.get_or_init(|| {
-        let mut database = fontdb::Database::new();
-        database.load_system_fonts();
-        for path in morf_value::env::paths("MORF_FONT_PATH") {
-            if path.is_dir() {
-                database.load_fonts_dir(&path);
-            } else {
-                let _ = database.load_font_file(&path);
-            }
-        }
+        let database = &crate::system_database().1;
         let mut names: Vec<String> = database
             .faces()
             .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))

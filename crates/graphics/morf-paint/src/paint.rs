@@ -5,15 +5,18 @@ use crate::{commands::*, effects::*, paint_fields::*, paint_text_input::*, sdf::
 
 mod element_commands;
 mod glass;
+mod layers;
 mod path_paint;
 mod properties;
 mod reuse;
+mod shift;
 
 pub use reuse::{CopiedRun, Copies};
 pub(crate) use reuse::{PaintCache, Reuse, SpanBase, append_node};
 pub use reuse::{RunCursor, extend_runs};
 
 use element_commands::*;
+use layers::*;
 use path_paint::path_paint;
 use properties::*;
 
@@ -68,23 +71,27 @@ pub(crate) fn paint_node(
         node_transform(scene, node, bounds)
             .map_err(|error| RenderError::Scene(error.to_string()))?,
     );
+    if let Some(reuse) = reuse.as_deref_mut() {
+        reuse.note_transform(transform);
+    }
     let clips = scene.bool_value(node, "clip")?;
     let clip = if clips {
-        let bounds = transform.bounds(bounds);
+        let raw = transform.bounds(bounds);
+        if let (Some(enclosing), Some(reuse)) = (inherited.clip, reuse.as_deref_mut()) {
+            reuse.note_clip_against(raw, enclosing);
+        }
         Some(
             inherited
                 .clip
-                .map_or(bounds, |inherited| intersect_geometry(inherited, bounds)),
+                .map_or(raw, |inherited| intersect_geometry(inherited, raw)),
         )
     } else {
         inherited.clip
     };
-    // Nothing below an empty clip can reach the surface. In a scrolling
-    // dashboard this discards whole offscreen pages before reading their
-    // paint properties, building paths, or allocating compositing layers.
-    // An unclipped parent outside the viewport must still be traversed:
-    // its children may overflow back into view.
     if clip.is_some_and(|clip| clip.width <= 0.0 || clip.height <= 0.0) {
+        if let Some(reuse) = reuse.as_deref_mut() {
+            reuse.note_culled();
+        }
         return Ok(());
     }
     let node_opacity = scene.number(node, "opacity")?.clamp(0.0, 1.0);
@@ -133,14 +140,19 @@ pub(crate) fn paint_node(
     };
     let has_children = !scene.children(node)?.is_empty();
     let faded_by_field = absorbed && element == Element::SdfShape && !has_children;
-    let must_layer = alpha_mask.is_some()
+    let needs_non_clip_layer = alpha_mask.is_some()
         || layer_config.enabled
         || (rotation != 0.0 && clips && !absorbed)
-        || rounded_clip
         || layer_blur > 0.0
         || layer_config.shadow_color.alpha > 0.0
         || effect.is_some();
+    let defer_rounded_clip = rounded_clip
+        && !needs_non_clip_layer
+        && (node_opacity >= 1.0 || faded_by_field)
+        && rotation == 0.0;
+    let must_layer = needs_non_clip_layer || (rounded_clip && !defer_rounded_clip);
     let defer_leaf_opacity = !must_layer
+        && !defer_rounded_clip
         && !has_children
         && element != Element::ClipRect
         && node_opacity < 1.0
@@ -148,6 +160,7 @@ pub(crate) fn paint_node(
     let creates_layer =
         must_layer || (!defer_leaf_opacity && node_opacity < 1.0 && !faded_by_field);
     let command_start = list.commands.len();
+    let layer_start = list.layers.len();
     let mut layer = creates_layer.then(|| {
         let index = list.layers.len();
         list.layers.push(Layer {
@@ -314,48 +327,21 @@ pub(crate) fn paint_node(
         | Element::Flex
         | Element::Custom => {}
     }
-    let content_layer = if element == Element::ClipRect
-        && scene.number(node, "border_width")? > 0.0
-        && !scene.bool_value(node, "content_under_border")?
+    let content_layer = start_content_layer(
+        scene,
+        node,
+        element,
+        bounds,
+        transform,
+        radii,
+        layer.or(inherited.layer),
+        list,
+    )?;
+    if let (Some((_, inner)), Some(enclosing), Some(reuse)) =
+        (content_layer, inherited.clip, reuse.as_deref_mut())
     {
-        let border = scene.number(node, "border_width")?.max(0.0);
-        let inner = Geometry {
-            x: bounds.x + border,
-            y: bounds.y + border,
-            width: (bounds.width - border * 2.0).max(0.0),
-            height: (bounds.height - border * 2.0).max(0.0),
-        };
-        let index = list.layers.len();
-        list.layers.push(Layer {
-            node,
-            commands: list.commands.len()..list.commands.len(),
-            parent: layer.or(inherited.layer),
-            opacity: 1.0,
-            blur: 0.0,
-            shadow_color: Color::rgba8(0, 0, 0, 0),
-            shadow_blur: 0.0,
-            shadow_offset: [0.0, 0.0],
-            shader: None,
-            mask: Some(LayerMask {
-                bounds: inner,
-                transform,
-                radii: radii.map(|radius| (radius - border).max(0.0)),
-            }),
-            alpha_mask: None,
-            mask_for: None,
-            // A layer's bounds are where it lands on the surface — the
-            // scissor it is composited through — so they carry every
-            // ancestor transform. The mask keeps the untransformed inner
-            // rectangle beside the transform, as a mask does. Written
-            // untransformed, a bordered ClipRect under anything moved by
-            // `translate_y` composited through the place it would have
-            // been, and its contents vanished.
-            bounds: transform.bounds(inner),
-        });
-        Some((index, inner))
-    } else {
-        None
-    };
+        reuse.note_clip_against(transform.bounds(inner), enclosing);
+    }
     for &child in scene.paint_order(node)?.iter() {
         let child_clip = content_layer.map_or(clip, |(_, inner)| {
             let inner = transform.bounds(inner);
@@ -391,7 +377,10 @@ pub(crate) fn paint_node(
     }
     if let Some((content_layer, inner)) = content_layer {
         list.layers[content_layer].commands.end = list.commands.len();
-        list.layers[content_layer].bounds = transform.bounds(inner);
+        let inner_bounds = transform.bounds(inner);
+        list.layers[content_layer].bounds = inherited.clip.map_or(inner_bounds, |enclosing| {
+            intersect_geometry(inner_bounds, enclosing)
+        });
     }
     if element == Element::ClipRect && scene.number(node, "border_width")? > 0.0 {
         list.commands.push(clip_border_command(
@@ -401,6 +390,32 @@ pub(crate) fn paint_node(
             radii,
             color_overlay,
         )?);
+    }
+    if defer_rounded_clip {
+        let content_offset = content_layer.map(|(index, _)| index - layer_start);
+        if !can_elide_rounded_clip(
+            node,
+            &list.commands[command_start..],
+            &list.layers[layer_start..],
+            content_offset,
+            bounds,
+            transform,
+            radii,
+        ) {
+            layer = Some(materialize_rounded_clip_layer(
+                list,
+                node,
+                command_start,
+                layer_start,
+                inherited.layer,
+                node_opacity as f32,
+                LayerMask {
+                    bounds,
+                    transform,
+                    radii,
+                },
+            ));
+        }
     }
     if defer_leaf_opacity {
         let emitted = &mut list.commands[command_start..];
@@ -427,71 +442,31 @@ pub(crate) fn paint_node(
         }
     }
     if let Some(layer) = layer {
-        let start = list.layers[layer].commands.start;
-        let end = list.commands.len();
-        list.layers[layer].commands.end = end;
-        let bounds =
-            command_union(&list.commands[start..end]).unwrap_or_else(|| transform.bounds(bounds));
-        let blurred = expand_geometry(bounds, layer_blur * 2.0);
-        list.layers[layer].bounds = if layer_config.shadow_color.alpha > 0.0 {
-            union_geometry(
-                blurred,
-                offset_geometry(
-                    expand_geometry(bounds, layer_config.shadow_blur * 2.0),
-                    layer_config.shadow_offset_x,
-                    layer_config.shadow_offset_y,
-                ),
-            )
-        } else {
-            blurred
-        };
+        finalize_layer(
+            list,
+            layer,
+            bounds,
+            transform,
+            layer_blur,
+            layer_config,
+            inherited.clip,
+        );
     }
     if let (Some(source), Some(own)) = (alpha_mask, layer) {
-        let host = outer_mask_layer.unwrap_or(own);
-        if let Some(outer) = outer_mask_layer {
-            let end = list.commands.len();
-            list.layers[outer].commands.end = end;
-            // What the inner layer reaches — its blur, its shadow — and not
-            // only what its commands do.
-            list.layers[outer].bounds = list.layers[own].bounds;
-        }
-        let invert = scene.bool_value(node, "mask_invert")?;
-        let index = list.layers.len();
-        list.layers.push(Layer {
-            mask_for: Some(host),
-            ..plain_layer(
-                node,
-                list.commands.len(),
-                list.layers[host].parent,
-                list.layers[host].bounds,
-            )
-        });
-        match source {
-            MaskSource::Gradient(gradient) => list
-                .commands
-                .push(gradient_mask(node, bounds, transform, clip, gradient)),
-            MaskSource::Node(mask) => append_node(
-                scene,
-                layout,
-                mask,
-                PaintContext {
-                    transform,
-                    clip,
-                    overlay: Color::rgba8(0, 0, 0, 0),
-                    layer: Some(index),
-                    in_field: false,
-                    color: None,
-                    ..inherited
-                },
-                list,
-                reuse,
-            )?,
-        }
-        list.layers[index].commands.end = list.commands.len();
-        list.layers[host].alpha_mask = Some(AlphaMask {
-            layer: index,
-            invert,
-        });
+        attach_alpha_mask(
+            scene,
+            layout,
+            node,
+            source,
+            own,
+            outer_mask_layer,
+            bounds,
+            transform,
+            clip,
+            inherited,
+            list,
+            reuse,
+        )?;
     }
     Ok(())
 }

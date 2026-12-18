@@ -2,6 +2,7 @@
 //! answers fontconfig gives for them, and the fallbacks when it gives none.
 
 use cosmic_text::{Family, FontSystem};
+use morf_scene::FastMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ResolvedFamily {
@@ -35,6 +36,19 @@ impl ResolvedFamily {
             Self::Fantasy => "fantasy",
         }
     }
+}
+
+pub(crate) fn cached_resolve_family(
+    fonts: &FontSystem,
+    cache: &mut FastMap<String, ResolvedFamily>,
+    requested: &str,
+) -> ResolvedFamily {
+    if let Some(resolved) = cache.get(requested) {
+        return resolved.clone();
+    }
+    let resolved = resolve_family(fonts, requested);
+    cache.insert(requested.to_owned(), resolved.clone());
+    resolved
 }
 
 pub(crate) fn resolve_family(fonts: &FontSystem, requested: &str) -> ResolvedFamily {

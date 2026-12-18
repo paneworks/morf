@@ -300,24 +300,36 @@ impl FontSystem {
 
     /// Get a font by its ID and weight.
     pub fn get_font(&mut self, id: fontdb::ID, weight: fontdb::Weight) -> Option<Arc<Font>> {
-        self.font_cache
-            .entry((id, weight))
-            .or_insert_with(|| {
-                #[cfg(feature = "std")]
-                unsafe {
-                    self.db.make_shared_face_data(id);
-                }
-                if let Some(font) = Font::new(&self.db, id, weight) {
-                    Some(Arc::new(font))
-                } else {
-                    log::warn!(
-                        "failed to load font '{}'",
-                        self.db.face(id)?.post_script_name
-                    );
-                    None
-                }
-            })
-            .clone()
+        if let Some(cached) = self.font_cache.get(&(id, weight)) {
+            return cached.clone();
+        }
+        #[cfg(feature = "std")]
+        let shared_key = super::shared::face_key(&self.db, id, weight);
+        #[cfg(feature = "std")]
+        if let Some(ref key) = shared_key {
+            if let Some(hit) = super::shared::get(key) {
+                self.font_cache.insert((id, weight), hit.clone());
+                return hit;
+            }
+        }
+        #[cfg(feature = "std")]
+        unsafe {
+            self.db.make_shared_face_data(id);
+        }
+        let loaded = if let Some(font) = Font::new(&self.db, id, weight) {
+            Some(Arc::new(font))
+        } else {
+            if let Some(face) = self.db.face(id) {
+                log::warn!("failed to load font '{}'", face.post_script_name);
+            }
+            None
+        };
+        #[cfg(feature = "std")]
+        if let Some(key) = shared_key {
+            super::shared::insert(key, loaded.clone());
+        }
+        self.font_cache.insert((id, weight), loaded.clone());
+        loaded
     }
 
     pub fn is_monospace(&self, id: fontdb::ID) -> bool {

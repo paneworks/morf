@@ -22,6 +22,8 @@ pub mod fallback;
 pub use fallback::{Fallback, PlatformFallback};
 
 pub use self::system::*;
+#[cfg(feature = "std")]
+mod shared;
 mod system;
 
 struct OwnedFaceData {

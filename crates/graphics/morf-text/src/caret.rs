@@ -322,7 +322,10 @@ pub(crate) fn caret_map(buffer: &Buffer, word_spacing: f32, alignment: TextAlign
 impl TextSystem {
     /// The caret stops of a node's shaped text, as it was last measured.
     pub fn caret_map(&self, node: NodeHandle) -> Option<CaretMap> {
-        let cached = self.buffers.get(&BufferKey::own(node))?;
+        let cached = self
+            .buffers
+            .get(&BufferKey::own(node))
+            .and_then(crate::NodeBuffers::active)?;
         Some(caret_map(
             &cached.buffer,
             cached.word_spacing,

@@ -12,18 +12,21 @@ use morf_layout::{TextOptions, TextStyle};
 use morf_scene::{NodeHandle, RichSpan, RichText};
 
 use crate::style::{LineBand, face_band, shaping_weight, text_attrs, text_metrics, word_shifts};
-use crate::{BufferKey, ResolvedFamily, TextSystem, resolve_family};
+use crate::{BufferKey, NodeBuffers, ResolvedFamily, TextSystem, cached_resolve_family};
+use morf_scene::FastMap;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn set_text(
     buffer: &mut Buffer,
     fonts: &FontSystem,
+    family_cache: &mut FastMap<String, ResolvedFamily>,
     displayed: &str,
     family: &str,
     size: f32,
     options: &TextOptions,
     align: Option<Align>,
 ) {
-    let family = resolve_family(fonts, family);
+    let family = cached_resolve_family(fonts, family_cache, family);
     let base = text_attrs(&family, shaping_weight(options), size, &options.style);
     let Some(rich) = &options.style.rich else {
         buffer.set_text(displayed, &base, Shaping::Advanced, align);
@@ -35,7 +38,7 @@ pub(crate) fn set_text(
         .map(|span| {
             span.family
                 .as_deref()
-                .map(|name| resolve_family(fonts, name))
+                .map(|name| cached_resolve_family(fonts, family_cache, name))
         })
         .collect();
     let segments = segments(rich, displayed);
@@ -196,7 +199,10 @@ impl TextSystem {
     /// The underlines and strike-throughs of a node's runs, line by line.
     pub fn span_bands(&mut self, node: NodeHandle) -> Vec<SpanBand> {
         let Self { buffers, fonts, .. } = self;
-        let Some(cached) = buffers.get(&BufferKey::own(node)) else {
+        let Some(cached) = buffers
+            .get(&BufferKey::own(node))
+            .and_then(NodeBuffers::active)
+        else {
             return Vec::new();
         };
         let Some(rich) = &cached.rich else {
@@ -250,6 +256,7 @@ impl TextSystem {
     pub fn shaped_height(&self, node: NodeHandle) -> f32 {
         self.buffers
             .get(&BufferKey::own(node))
+            .and_then(NodeBuffers::active)
             .map_or(0.0, |cached| {
                 cached
                     .buffer
@@ -261,7 +268,11 @@ impl TextSystem {
 
     /// Where each link run of a node was laid out.
     pub fn link_rects(&self, node: NodeHandle) -> Vec<LinkRect> {
-        let Some(cached) = self.buffers.get(&BufferKey::own(node)) else {
+        let Some(cached) = self
+            .buffers
+            .get(&BufferKey::own(node))
+            .and_then(NodeBuffers::active)
+        else {
             return Vec::new();
         };
         let Some(rich) = cached.rich.as_ref().filter(|rich| rich.has_links()) else {

@@ -39,6 +39,8 @@ fn font_weight_participates_in_the_shaping_cache() {
 
     assert_eq!(
         text.buffers[&crate::BufferKey::own(node)]
+            .active()
+            .unwrap()
             .input
             .as_ref()
             .unwrap()
@@ -138,6 +140,8 @@ fn text_font_source_loads_once_before_shaping() {
     assert_eq!(text.font_sources.len(), 1);
     assert_eq!(
         text.buffers[&crate::BufferKey::own(node)]
+            .active()
+            .unwrap()
             .input
             .as_ref()
             .unwrap()
@@ -410,10 +414,61 @@ fn max_lines_keeps_that_many_lines_and_elides_the_last() {
     assert!(unlimited.height > limited.height * 3.0);
     assert!((limited.height - 2.0 * 16.0 * 1.2).abs() < 1.0);
     let shown = text.buffers[&crate::BufferKey::own(node)]
+        .active()
+        .unwrap()
         .buffer
         .lines
         .iter()
         .map(|line| line.text().to_owned())
         .collect::<String>();
     assert!(shown.ends_with('…'), "{shown:?}");
+}
+
+#[test]
+fn two_slot_buffer_keeps_unconstrained_and_constrained_measurements() {
+    let mut scene = Scene::new();
+    let node = scene.create(Element::Text);
+    let mut text = TextSystem::new();
+    let content = "two pass layout text that wraps cleanly when constrained";
+    let unconstrained = text.measure(
+        node,
+        content,
+        "sans-serif",
+        16.0,
+        TextOptions {
+            wrap: true,
+            ..TextOptions::default()
+        },
+    );
+    let constrained = text.measure(
+        node,
+        content,
+        "sans-serif",
+        16.0,
+        TextOptions {
+            width: Some(120.0),
+            wrap: true,
+            ..TextOptions::default()
+        },
+    );
+    assert!(constrained.height > unconstrained.height);
+    let slots = &text.buffers[&crate::BufferKey::own(node)];
+    assert!(slots.unconstrained.is_some());
+    assert!(slots.constrained.is_some());
+    assert!(slots.active_constrained);
+
+    let again = text.measure(
+        node,
+        content,
+        "sans-serif",
+        16.0,
+        TextOptions {
+            wrap: true,
+            ..TextOptions::default()
+        },
+    );
+    assert_eq!(again, unconstrained);
+    assert!(!text.buffers[&crate::BufferKey::own(node)].active_constrained);
+    assert!(text.family_cache.contains_key("sans-serif"));
+    crate::warm_fonts();
 }

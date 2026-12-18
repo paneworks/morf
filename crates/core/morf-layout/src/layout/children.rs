@@ -129,7 +129,7 @@ impl Layout {
             }
         }
         let alignment = if packed {
-            Some(scene.string_value(parent, "align")?.to_owned())
+            Some(scene.string_value(parent, "align")?)
         } else {
             None
         };
@@ -141,6 +141,7 @@ impl Layout {
         } else {
             None
         };
+        let mut inset_margins: Option<(f64, f64, f64, f64, bool)> = None;
 
         // The grid cell the next shown child takes.
         let mut cell = 0;
@@ -162,13 +163,22 @@ impl Layout {
                 width: size.width,
                 height: size.height,
             };
-            let attached = Attached::read(attached_layout(scene.current(child, "layout")?)?)?;
             if parent_element == Element::Inset {
-                let left = inset_margin(scene, parent, "left_margin")?;
-                let right = inset_margin(scene, parent, "right_margin")?;
-                let top = inset_margin(scene, parent, "top_margin")?;
-                let bottom = inset_margin(scene, parent, "bottom_margin")?;
-                if scene.bool_value(parent, "resize_child")? {
+                let (left, right, top, bottom, resize_child) = match inset_margins {
+                    Some(margins) => margins,
+                    None => {
+                        let margins = (
+                            inset_margin(scene, parent, "left_margin")?,
+                            inset_margin(scene, parent, "right_margin")?,
+                            inset_margin(scene, parent, "top_margin")?,
+                            inset_margin(scene, parent, "bottom_margin")?,
+                            scene.bool_value(parent, "resize_child")?,
+                        );
+                        inset_margins = Some(margins);
+                        margins
+                    }
+                };
+                if resize_child {
                     geometry.x = left;
                     geometry.y = top;
                     geometry.width = (parent_geometry.width - left - right).max(0.0);
@@ -180,7 +190,8 @@ impl Layout {
                         distributed_margin(parent_geometry.height - geometry.height, top, bottom);
                 }
             }
-            if let Some(alignment) = &alignment {
+            if let Some(alignment) = alignment {
+                let attached = Attached::read(attached_layout(scene.current(child, "layout")?)?)?;
                 let alignment = attached.align_self.as_deref().unwrap_or(alignment);
                 align_across(parent_element, alignment, parent_geometry, &mut geometry)?;
             }

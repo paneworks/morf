@@ -229,3 +229,221 @@ fn resize_preserves_paint_cache_while_damaging_full_surface() {
     assert!(!damage.is_empty());
     assert!(!engine.copies().runs.is_empty());
 }
+
+#[test]
+fn rounded_clip_elides_when_contained_and_preserves_when_corner_overflows() {
+    let viewport = Size {
+        width: 100.0,
+        height: 60.0,
+    };
+
+    // Childless rounded clip emits no offscreen layer.
+    let mut scene = Scene::new();
+    let card = scene.create(morf_scene::Element::Rect);
+    scene.assign(card, "width", 100.0).unwrap();
+    scene.assign(card, "height", 60.0).unwrap();
+    scene.assign(card, "radius", 12.0).unwrap();
+    scene.assign(card, "clip", true).unwrap();
+    scene.assign(card, "color", "#223344ff").unwrap();
+    let layout = Layout::compute(&scene, card, viewport, &mut NoText).unwrap();
+    assert!(
+        DrawList::from_scene(&scene, &layout)
+            .unwrap()
+            .layers
+            .is_empty()
+    );
+
+    // Contained child and identical-radii border overlay both allow elision.
+    let inner = scene.create(morf_scene::Element::Rect);
+    scene.assign(inner, "x", 12.0).unwrap();
+    scene.assign(inner, "y", 12.0).unwrap();
+    scene.assign(inner, "width", 76.0).unwrap();
+    scene.assign(inner, "height", 36.0).unwrap();
+    scene.assign(inner, "color", "#ffffff").unwrap();
+    scene.reparent(inner, Some(card)).unwrap();
+    let overlay = scene.create(morf_scene::Element::Rect);
+    scene.assign(overlay, "width", 100.0).unwrap();
+    scene.assign(overlay, "height", 60.0).unwrap();
+    scene.assign(overlay, "radius", 12.0).unwrap();
+    scene.assign(overlay, "color", "#00000000").unwrap();
+    scene.assign(overlay, "border_width", 1.0).unwrap();
+    scene.assign(overlay, "border_color", "#ffffff80").unwrap();
+    scene.reparent(overlay, Some(card)).unwrap();
+    let layout = Layout::compute(&scene, card, viewport, &mut NoText).unwrap();
+    assert!(
+        DrawList::from_scene(&scene, &layout)
+            .unwrap()
+            .layers
+            .is_empty()
+    );
+
+    // A child overlapping a rounded corner preserves the offscreen mask layer.
+    let corner_child = scene.create(morf_scene::Element::Rect);
+    scene.assign(corner_child, "x", 0.0).unwrap();
+    scene.assign(corner_child, "y", 0.0).unwrap();
+    scene.assign(corner_child, "width", 24.0).unwrap();
+    scene.assign(corner_child, "height", 24.0).unwrap();
+    scene.assign(corner_child, "color", "#ff0000ff").unwrap();
+    scene.reparent(corner_child, Some(card)).unwrap();
+    let layout = Layout::compute(&scene, card, viewport, &mut NoText).unwrap();
+    let list = DrawList::from_scene(&scene, &layout).unwrap();
+    assert_eq!(list.layers.len(), 1);
+    assert_eq!(list.layers[0].node, card);
+    assert_eq!(list.layers[0].mask.unwrap().radii, [12.0; 4]);
+}
+
+#[test]
+fn layer_bounds_clamp_to_enclosing_clip() {
+    let mut scene = Scene::new();
+    let root = scene.create(morf_scene::Element::Item);
+    let viewport = scene.create(morf_scene::Element::Item);
+    let panel = scene.create(morf_scene::Element::Rect);
+    let child = scene.create(morf_scene::Element::Rect);
+    scene.assign(viewport, "width", 100.0).unwrap();
+    scene.assign(viewport, "height", 50.0).unwrap();
+    scene.assign(viewport, "clip", true).unwrap();
+    scene.assign(panel, "y", 30.0).unwrap();
+    scene.assign(panel, "width", 100.0).unwrap();
+    scene.assign(panel, "height", 60.0).unwrap();
+    scene.assign(panel, "opacity", 0.5).unwrap();
+    scene.assign(panel, "blur", 10.0).unwrap();
+    scene.assign(panel, "color", "#334455ff").unwrap();
+    scene.assign(child, "width", 100.0).unwrap();
+    scene.assign(child, "height", 60.0).unwrap();
+    scene.assign(child, "color", "#ffffff").unwrap();
+    scene.reparent(viewport, Some(root)).unwrap();
+    scene.reparent(panel, Some(viewport)).unwrap();
+    scene.reparent(child, Some(panel)).unwrap();
+    let layout = Layout::compute(
+        &scene,
+        root,
+        Size {
+            width: 200.0,
+            height: 200.0,
+        },
+        &mut NoText,
+    )
+    .unwrap();
+    let list = DrawList::from_scene(&scene, &layout).unwrap();
+    assert_eq!(list.layers.len(), 1);
+    let bounds = list.layers[0].bounds;
+    assert!(bounds.x >= 0.0);
+    assert!(bounds.y >= 0.0);
+    assert!(bounds.x + bounds.width <= 100.0);
+    assert!(bounds.y + bounds.height <= 50.0);
+}
+
+#[test]
+fn tracked_sdf_caches_when_target_is_still_and_invalidates_when_target_moves() {
+    let mut scene = Scene::new();
+    let root = scene.create(morf_scene::Element::Item);
+    let field = scene.create(morf_scene::Element::Sdf);
+    let shape = scene.create(morf_scene::Element::SdfShape);
+    let wrapper = scene.create(morf_scene::Element::Item);
+    let target = scene.create(morf_scene::Element::Rect);
+    let sibling = scene.create(morf_scene::Element::Rect);
+    for (node, w, h) in [
+        (field, 200.0, 100.0),
+        (wrapper, 200.0, 100.0),
+        (target, 40.0, 20.0),
+        (sibling, 20.0, 20.0),
+    ] {
+        scene.assign(node, "width", w).unwrap();
+        scene.assign(node, "height", h).unwrap();
+    }
+    scene.assign(target, "x", 10.0).unwrap();
+    scene.assign(target, "y", 10.0).unwrap();
+    scene.assign(sibling, "x", 120.0).unwrap();
+    scene.assign(sibling, "color", "#112233ff").unwrap();
+    scene.reparent(field, Some(root)).unwrap();
+    scene.reparent(shape, Some(field)).unwrap();
+    scene.reparent(wrapper, Some(root)).unwrap();
+    scene.reparent(target, Some(wrapper)).unwrap();
+    scene.reparent(sibling, Some(root)).unwrap();
+    scene.set_track(shape, Some(target)).unwrap();
+
+    let size = Size {
+        width: 200.0,
+        height: 100.0,
+    };
+    let mut engine = RenderEngine::new(RecordingBackend::default());
+    let layout = Layout::compute(&scene, root, size, &mut NoText).unwrap();
+    engine.render(&scene, &layout, 120, |_| {}).unwrap();
+
+    // Unrelated sibling repaint still reuses the tracked Sdf command.
+    scene.assign(sibling, "color", "#445566ff").unwrap();
+    engine.render(&scene, &layout, 120, |_| {}).unwrap();
+    let field_index = engine
+        .last_list()
+        .commands
+        .iter()
+        .position(|cmd| cmd.node() == field)
+        .unwrap();
+    assert!(
+        engine
+            .copies()
+            .runs
+            .iter()
+            .any(|run| run.to <= field_index && field_index < run.to + run.len)
+    );
+    assert_eq!(
+        *engine.last_list(),
+        DrawList::from_scene(&scene, &layout).unwrap()
+    );
+
+    // Moving an ancestor of the tracked target invalidates the tracked Sdf.
+    scene.assign(wrapper, "translate_x", 25.0).unwrap();
+    engine.render(&scene, &layout, 120, |_| {}).unwrap();
+    assert_eq!(
+        *engine.last_list(),
+        DrawList::from_scene(&scene, &layout).unwrap()
+    );
+
+    // Moving target layout geometry invalidates the tracked Sdf.
+    scene.assign(target, "y", 35.0).unwrap();
+    let layout2 = Layout::compute(&scene, root, size, &mut NoText).unwrap();
+    engine.render(&scene, &layout2, 120, |_| {}).unwrap();
+    assert_eq!(
+        *engine.last_list(),
+        DrawList::from_scene(&scene, &layout2).unwrap()
+    );
+}
+
+#[test]
+fn flickable_scroll_shift_reuse_matches_fresh_draw_list() {
+    let mut scene = Scene::new();
+    let flick = scene.create(morf_scene::Element::Flickable);
+    let col = scene.create(morf_scene::Element::Column);
+    scene.assign(flick, "width", 200.0).unwrap();
+    scene.assign(flick, "height", 120.0).unwrap();
+    scene.assign(flick, "clip", true).unwrap();
+    scene.assign(col, "gap", 4.0).unwrap();
+    scene.reparent(col, Some(flick)).unwrap();
+    for i in 0..10 {
+        let card = scene.create(morf_scene::Element::Rect);
+        scene.assign(card, "width", 180.0).unwrap();
+        scene.assign(card, "height", 28.0).unwrap();
+        scene.assign(card, "clip", i % 2 == 0).unwrap();
+        scene.assign(card, "color", "#334455ff").unwrap();
+        let label = scene.create(morf_scene::Element::Rect);
+        scene.assign(label, "x", 8.0).unwrap();
+        scene.assign(label, "y", 6.0).unwrap();
+        scene.assign(label, "width", 120.0).unwrap();
+        scene.assign(label, "height", 14.0).unwrap();
+        scene.assign(label, "color", "#ffffff").unwrap();
+        scene.reparent(label, Some(card)).unwrap();
+        scene.reparent(card, Some(col)).unwrap();
+    }
+    let size = Size {
+        width: 200.0,
+        height: 120.0,
+    };
+    let mut engine = RenderEngine::new(RecordingBackend::default());
+    for scroll in [0.0, 12.0, 28.0, 64.0, 110.0, 180.0, 40.0, 0.0] {
+        scene.assign(flick, "content_y", scroll).unwrap();
+        let layout = Layout::compute(&scene, flick, size, &mut NoText).unwrap();
+        let fresh = DrawList::from_scene(&scene, &layout).unwrap();
+        engine.render(&scene, &layout, 120, |_| {}).unwrap();
+        assert_eq!(*engine.last_list(), fresh, "scroll={scroll}");
+    }
+}

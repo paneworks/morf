@@ -24,7 +24,7 @@ use cosmic_text::{
 };
 use morf_scene::TerminalMetrics;
 
-use crate::{RasterContent, RasterGlyph, TextSystem, resolve_family};
+use crate::{RasterContent, RasterGlyph, TextSystem, cached_resolve_family};
 
 mod box_arms;
 mod cell_drawing;
@@ -252,7 +252,7 @@ impl TextSystem {
             return Rc::clone(glyphs);
         }
         let size = f32::from_bits(key.size_bits);
-        let family = resolve_family(&self.fonts, &key.family);
+        let family = cached_resolve_family(&self.fonts, &mut self.family_cache, &key.family);
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.5));
         let attrs = Attrs::new()
             .family(family.family())

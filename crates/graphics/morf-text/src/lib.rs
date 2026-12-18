@@ -22,6 +22,39 @@ pub(crate) struct CachedBuffer {
     pub(crate) optical: bool,
 }
 
+#[derive(Default)]
+pub(crate) struct NodeBuffers {
+    pub(crate) unconstrained: Option<CachedBuffer>,
+    pub(crate) constrained: Option<CachedBuffer>,
+    pub(crate) active_constrained: bool,
+}
+
+impl NodeBuffers {
+    pub(crate) fn active(&self) -> Option<&CachedBuffer> {
+        if self.active_constrained {
+            self.constrained.as_ref()
+        } else {
+            self.unconstrained.as_ref()
+        }
+    }
+
+    pub(crate) fn slot(&self, constrained: bool) -> Option<&CachedBuffer> {
+        if constrained {
+            self.constrained.as_ref()
+        } else {
+            self.unconstrained.as_ref()
+        }
+    }
+
+    pub(crate) fn slot_mut(&mut self, constrained: bool) -> &mut Option<CachedBuffer> {
+        if constrained {
+            &mut self.constrained
+        } else {
+            &mut self.unconstrained
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TextInput {
     text: String,
@@ -122,7 +155,8 @@ impl Default for SharedFieldCache {
 pub struct TextSystem {
     fonts: FontSystem,
     glyphs: SwashCache,
-    buffers: FastMap<BufferKey, CachedBuffer>,
+    buffers: FastMap<BufferKey, NodeBuffers>,
+    family_cache: FastMap<String, ResolvedFamily>,
     field_pairs: lru::Lru<(u64, u64), Option<MeasuredPair>>,
     outline_keys: FastMap<Box<str>, FastMap<char, Option<cosmic_text::CacheKey>>>,
     font_sources: HashSet<String>,
@@ -193,22 +227,82 @@ pub struct RasterGlyph {
     pub data: Arc<Vec<u8>>,
 }
 
-/// A font system over the machine's fonts, scanned once per process.
-///
-/// Scanning is reading every font file's tables: 145 ms on a desk with 1450
-/// fonts and a warm cache, seconds with a cold one -- and every renderer has a
-/// text system of its own, so a shell on three outputs with a few panels each
-/// scanned a dozen times as it came up, each scan a frame it could not draw.
-/// The database is copied instead (the font data itself is shared and mapped,
-/// not copied); each copy keeps its own faces loaded and its own caches.
-fn system_fonts() -> FontSystem {
+pub(crate) fn system_database() -> &'static (String, cosmic_text::fontdb::Database) {
     static SCANNED: std::sync::OnceLock<(String, cosmic_text::fontdb::Database)> =
         std::sync::OnceLock::new();
-    let (locale, db) = SCANNED.get_or_init(|| {
-        let fonts = FontSystem::new();
-        (fonts.locale().to_owned(), fonts.db().clone())
-    });
+    SCANNED.get_or_init(|| {
+        let mut fonts = FontSystem::new();
+        for path in morf_value::env::paths("MORF_FONT_PATH") {
+            if path.is_dir() {
+                fonts.db_mut().load_fonts_dir(&path);
+            } else {
+                let _ = fonts.db_mut().load_font_file(&path);
+            }
+        }
+        configure_generic_families(&mut fonts);
+        fonts.into_locale_and_db()
+    })
+}
+
+fn system_fonts() -> FontSystem {
+    let (locale, db) = system_database();
     FontSystem::new_with_locale_and_db(locale.clone(), db.clone())
+}
+
+/// Pre-warms the process font database, fontconfig preferences, and default UI faces.
+pub fn warm_fonts() {
+    warm_font_preferences();
+    let mut fonts = system_fonts();
+    let queries = [
+        (
+            cosmic_text::Family::SansSerif,
+            400,
+            cosmic_text::Style::Normal,
+        ),
+        (
+            cosmic_text::Family::SansSerif,
+            500,
+            cosmic_text::Style::Normal,
+        ),
+        (
+            cosmic_text::Family::SansSerif,
+            600,
+            cosmic_text::Style::Normal,
+        ),
+        (
+            cosmic_text::Family::SansSerif,
+            700,
+            cosmic_text::Style::Normal,
+        ),
+        (
+            cosmic_text::Family::SansSerif,
+            400,
+            cosmic_text::Style::Italic,
+        ),
+        (
+            cosmic_text::Family::Monospace,
+            400,
+            cosmic_text::Style::Normal,
+        ),
+        (
+            cosmic_text::Family::Monospace,
+            700,
+            cosmic_text::Style::Normal,
+        ),
+        (cosmic_text::Family::Serif, 400, cosmic_text::Style::Normal),
+    ];
+    for (family, weight, style) in queries {
+        let weight = cosmic_text::Weight(weight);
+        let query = cosmic_text::fontdb::Query {
+            families: &[family],
+            weight,
+            stretch: cosmic_text::Stretch::Normal,
+            style,
+        };
+        if let Some(id) = fonts.db().query(&query) {
+            let _ = fonts.get_font(id, weight);
+        }
+    }
 }
 
 impl Default for TextSystem {
@@ -225,12 +319,11 @@ impl TextSystem {
 
     /// Loads the system font database using a shared glyph distance-field cache.
     pub fn with_field_cache(fields: SharedFieldCache) -> Self {
-        let mut fonts = system_fonts();
-        configure_generic_families(&mut fonts);
-        let mut system = Self {
-            fonts,
+        Self {
+            fonts: system_fonts(),
             glyphs: SwashCache::new(),
             buffers: FastMap::default(),
+            family_cache: FastMap::default(),
             field_pairs: lru::Lru::new(FIELD_PAIR_CAPACITY),
             outline_keys: FastMap::default(),
             font_sources: HashSet::new(),
@@ -238,12 +331,7 @@ impl TextSystem {
             fields,
             terminal: terminal::TerminalCache::default(),
             variations: variations::Variations::default(),
-        };
-        for path in morf_value::env::paths("MORF_FONT_PATH") {
-            let _ = system.load_font_path(path);
         }
-        system.has_custom_fonts = false;
-        system
     }
 
     /// Loads one font file or every font below a directory.
@@ -259,6 +347,7 @@ impl TextSystem {
         if loaded > 0 {
             self.has_custom_fonts = true;
             configure_generic_families(&mut self.fonts);
+            self.family_cache.clear();
             self.buffers.clear();
             self.terminal = terminal::TerminalCache::default();
         }
@@ -272,6 +361,9 @@ impl TextSystem {
 
     /// Resolves a family stack to an installed family or a generic fallback.
     pub fn resolved_family(&self, family: &str) -> String {
+        if let Some(resolved) = self.family_cache.get(family) {
+            return resolved.name().to_owned();
+        }
         resolve_family(&self.fonts, family).name().to_owned()
     }
 
@@ -289,6 +381,7 @@ impl TextSystem {
     pub fn buffer(&self, node: NodeHandle) -> Option<&Buffer> {
         self.buffers
             .get(&BufferKey::own(node))
+            .and_then(NodeBuffers::active)
             .map(|cached| &cached.buffer)
     }
 
@@ -319,7 +412,8 @@ mod families;
 mod font_family;
 pub use font_family::warm_font_preferences;
 pub(crate) use font_family::{
-    ResolvedFamily, configure_generic_families, installed_family, resolve_family,
+    ResolvedFamily, cached_resolve_family, configure_generic_families, installed_family,
+    resolve_family,
 };
 mod glyph_fields;
 #[cfg(test)]
@@ -336,6 +430,7 @@ pub use glyph_morph::CONTOUR_POINTS as GLYPH_CONTOUR_POINTS;
 pub use morf_vector::Contour;
 mod glyph_runs;
 mod measure;
+#[cfg(test)]
 pub(crate) use elide::elided_text;
 mod lru;
 mod raster_glyph;

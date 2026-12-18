@@ -98,13 +98,10 @@ impl Layout {
         layout.pass(scene, root, available, text, host)?;
         let constrained = layout.texts_to_remeasure();
         if !constrained.is_empty() {
-            let mut second = Self {
-                text_widths: constrained,
-                reflow_text: layout.reflow_text.clone(),
-                flex: layout.flex.clone(),
-                ..Self::default()
-            };
-            second.pass(scene, root, available, text, host)?;
+            let mut second = layout.clone();
+            let dirty = Dirty::new(scene, revision, constrained.keys().copied())?;
+            second.text_widths = constrained;
+            second.incremental_pass(scene, root, available, dirty, text, host)?;
             second.first = Some(Rc::new(layout));
             layout = second;
         }
@@ -223,6 +220,10 @@ impl Layout {
                     geometry.height,
                 ],
             );
+        }
+        if self.skip_hidden_descendants(scene, node)?.is_some() {
+            self.forget_descendants(scene, node)?;
+            return Ok(());
         }
         let status = self.status(scene, node)?;
         if !status.visit

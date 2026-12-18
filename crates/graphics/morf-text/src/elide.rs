@@ -1,17 +1,14 @@
-//! What text becomes when it does not fit.
-//!
-//! Split from the text system at the line gate. Two cases: an unwrapped
-//! line that overflows its width takes an ellipsis at one end or in the
-//! middle; wrapped text with a `max_lines` keeps that many lines and ends
-//! the last with one. Both search over graphemes, each probe a throwaway
-//! shape, so the cost is paid only by text that overflows.
+//! Binary-search truncation for overflowing single-line and multi-line text.
 
 use cosmic_text::{Align, Buffer, FontSystem, Wrap};
 use morf_layout::{TextElide, TextOptions};
+use morf_scene::FastMap;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::ResolvedFamily;
 use crate::style::{run_gain, text_metrics};
 
+#[cfg(test)]
 pub(crate) fn elided_text(
     fonts: &mut FontSystem,
     text: &str,
@@ -19,11 +16,28 @@ pub(crate) fn elided_text(
     size: f32,
     options: &TextOptions,
 ) -> String {
+    let mut cache = FastMap::default();
     if options.wrap
         && options.max_lines > 0
         && let Some(width) = options.width
     {
-        return truncated_to_lines(fonts, text, family, size, options, width as f32);
+        let mut probe = Buffer::new(fonts, text_metrics(size, &options.style));
+        probe.set_size(Some(width as f32), None);
+        probe.set_wrap(Wrap::WordOrGlyph);
+        if wrapped_lines(&mut probe, fonts, &mut cache, text, family, size, options)
+            <= options.max_lines
+        {
+            return text.to_owned();
+        }
+        return truncate_overflowing_lines(
+            fonts,
+            &mut cache,
+            text,
+            family,
+            size,
+            options,
+            width as f32,
+        );
     }
     let Some(width) = options
         .width
@@ -34,13 +48,36 @@ pub(crate) fn elided_text(
     if shaped_width(fonts, text, family, size, options) <= width as f32 {
         return text.to_owned();
     }
+    elide_overflowing_width(fonts, &mut cache, text, family, size, options, width as f32)
+}
+
+pub(crate) fn elide_overflowing_width(
+    fonts: &mut FontSystem,
+    family_cache: &mut FastMap<String, ResolvedFamily>,
+    text: &str,
+    family: &str,
+    size: f32,
+    options: &TextOptions,
+    max_width: f32,
+) -> String {
+    let mut probe = Buffer::new(fonts, text_metrics(size, &options.style));
+    probe.set_wrap(Wrap::None);
     let graphemes: Vec<&str> = text.graphemes(true).collect();
     let mut low = 0;
     let mut high = graphemes.len();
     while low < high {
         let middle = (low + high).div_ceil(2);
         let candidate = elide_candidate(&graphemes, middle, options.elide);
-        if shaped_width(fonts, &candidate, family, size, options) <= width as f32 {
+        if probe_width(
+            &mut probe,
+            fonts,
+            family_cache,
+            &candidate,
+            family,
+            size,
+            options,
+        ) <= max_width
+        {
             low = middle;
         } else {
             high = middle - 1;
@@ -49,32 +86,34 @@ pub(crate) fn elided_text(
     elide_candidate(&graphemes, low, options.elide)
 }
 
-/// The longest prefix of `text` that wraps into `max_lines` lines at
-/// `width`, with an ellipsis on the last, when the whole does not fit.
-///
-/// A binary search over graphemes, each probe a throwaway shape: the same
-/// cost shape as single-line eliding, paid only by text that overflows.
-fn truncated_to_lines(
+pub(crate) fn truncate_overflowing_lines(
     fonts: &mut FontSystem,
+    family_cache: &mut FastMap<String, ResolvedFamily>,
     text: &str,
     family: &str,
     size: f32,
     options: &TextOptions,
-    width: f32,
+    max_width: f32,
 ) -> String {
-    let lines = |fonts: &mut FontSystem, candidate: &str| {
-        wrapped_lines(fonts, candidate, family, size, options, width)
-    };
-    if lines(fonts, text) <= options.max_lines {
-        return text.to_owned();
-    }
+    let mut probe = Buffer::new(fonts, text_metrics(size, &options.style));
+    probe.set_size(Some(max_width), None);
+    probe.set_wrap(Wrap::WordOrGlyph);
     let graphemes: Vec<&str> = text.graphemes(true).collect();
     let mut low = 0;
     let mut high = graphemes.len();
     while low < high {
         let middle = (low + high).div_ceil(2);
         let candidate = elide_candidate(&graphemes, middle, TextElide::Right);
-        if lines(fonts, &candidate) <= options.max_lines {
+        if wrapped_lines(
+            &mut probe,
+            fonts,
+            family_cache,
+            &candidate,
+            family,
+            size,
+            options,
+        ) <= options.max_lines
+        {
             low = middle;
         } else {
             high = middle - 1;
@@ -84,19 +123,26 @@ fn truncated_to_lines(
 }
 
 fn wrapped_lines(
+    probe: &mut Buffer,
     fonts: &mut FontSystem,
+    family_cache: &mut FastMap<String, ResolvedFamily>,
     text: &str,
     family: &str,
     size: f32,
     options: &TextOptions,
-    width: f32,
 ) -> usize {
-    let mut buffer = Buffer::new(fonts, text_metrics(size, &options.style));
-    buffer.set_size(Some(width), None);
-    buffer.set_wrap(Wrap::WordOrGlyph);
-    crate::rich::set_text(&mut buffer, fonts, text, family, size, options, None);
-    buffer.shape_until_scroll(fonts, false);
-    buffer.layout_runs().count()
+    crate::rich::set_text(
+        probe,
+        fonts,
+        family_cache,
+        text,
+        family,
+        size,
+        options,
+        None,
+    );
+    probe.shape_until_scroll(fonts, false);
+    probe.layout_runs().count()
 }
 
 fn elide_candidate(graphemes: &[&str], kept: usize, mode: TextElide) -> String {
@@ -117,6 +163,34 @@ fn elide_candidate(graphemes: &[&str], kept: usize, mode: TextElide) -> String {
     }
 }
 
+fn probe_width(
+    probe: &mut Buffer,
+    fonts: &mut FontSystem,
+    family_cache: &mut FastMap<String, ResolvedFamily>,
+    text: &str,
+    family: &str,
+    size: f32,
+    options: &TextOptions,
+) -> f32 {
+    crate::rich::set_text(
+        probe,
+        fonts,
+        family_cache,
+        text,
+        family,
+        size,
+        options,
+        Some(Align::Left),
+    );
+    probe.shape_until_scroll(fonts, false);
+    let word_spacing = options.style.word_spacing as f32;
+    probe
+        .layout_runs()
+        .map(|run| run.line_w + run_gain(&run, word_spacing))
+        .fold(0.0, f32::max)
+}
+
+#[cfg(test)]
 pub(crate) fn shaped_width(
     fonts: &mut FontSystem,
     text: &str,
@@ -124,21 +198,8 @@ pub(crate) fn shaped_width(
     size: f32,
     options: &TextOptions,
 ) -> f32 {
-    let mut buffer = Buffer::new(fonts, text_metrics(size, &options.style));
-    buffer.set_wrap(Wrap::None);
-    crate::rich::set_text(
-        &mut buffer,
-        fonts,
-        text,
-        family,
-        size,
-        options,
-        Some(Align::Left),
-    );
-    buffer.shape_until_scroll(fonts, false);
-    let word_spacing = options.style.word_spacing as f32;
-    buffer
-        .layout_runs()
-        .map(|run| run.line_w + run_gain(&run, word_spacing))
-        .fold(0.0, f32::max)
+    let mut probe = Buffer::new(fonts, text_metrics(size, &options.style));
+    probe.set_wrap(Wrap::None);
+    let mut cache = FastMap::default();
+    probe_width(&mut probe, fonts, &mut cache, text, family, size, options)
 }

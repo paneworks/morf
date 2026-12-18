@@ -152,6 +152,8 @@ fn a_wght_axis_is_the_weight_shaping_uses() {
     );
     assert_eq!(
         text.buffers[&crate::BufferKey::own(heavy)]
+            .active()
+            .unwrap()
             .input
             .as_ref()
             .unwrap()

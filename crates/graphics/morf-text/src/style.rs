@@ -223,7 +223,10 @@ impl TextSystem {
     /// The lines of a node's shaped text, for drawing decorations along.
     pub fn line_bands(&mut self, node: NodeHandle) -> Vec<LineBand> {
         let Self { buffers, fonts, .. } = self;
-        let Some(cached) = buffers.get(&BufferKey::own(node)) else {
+        let Some(cached) = buffers
+            .get(&BufferKey::own(node))
+            .and_then(crate::NodeBuffers::active)
+        else {
             return Vec::new();
         };
         line_bands_of(&cached.buffer, cached.word_spacing, cached.alignment, fonts)

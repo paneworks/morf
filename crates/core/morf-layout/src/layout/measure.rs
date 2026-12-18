@@ -32,6 +32,12 @@ impl Layout {
         {
             return Ok(size);
         }
+        if let Some(size) = self.skip_hidden_descendants(scene, node)? {
+            self.forget_descendants(scene, node)?;
+            self.reflow_text.remove(&node);
+            self.implicit.insert(node, size);
+            return Ok(size);
+        }
         // A node that joined the tree since is new to this layout, and so
         // is everything under it.
         let forcing = status.fresh && !self.forcing();
@@ -55,22 +61,39 @@ impl Layout {
         host: &mut dyn CustomLayout,
     ) -> Result<Size, LayoutError> {
         let children = scene.children(node)?;
-        // Whether anything this node's own size is worked out from moved:
-        // its own properties, or a child's -- its position or visibility,
-        // or the size it asks for.
         let mut moved = own || cached.is_none();
-        let mut child_sizes = Vec::with_capacity(children.len());
-        // The children the node is sized from: not one on its way out, which
-        // keeps the box it had and takes no room.
-        let mut flow = Vec::with_capacity(children.len());
-        // What a positioner packs: the children it can show. An invisible
-        // child keeps its own size, but a Row, Column or Grid gives it no
-        // room and no gap, as a `Flex` already does and QML's do.
-        let mut shown_sizes = Vec::with_capacity(children.len());
-        let positioner = matches!(
-            scene.element(node)?,
-            Element::Row | Element::Column | Element::Grid
-        );
+        let element = scene.element(node)?;
+        let flex_root = is_flex_root(scene, node)?;
+        let positioner = matches!(element, Element::Row | Element::Column | Element::Grid);
+        let needs_child_sizes = element == Element::Custom
+            || (!positioner
+                && !flex_root
+                && !matches!(
+                    element,
+                    Element::Text
+                        | Element::TextInput
+                        | Element::Image
+                        | Element::Icon
+                        | Element::Path
+                        | Element::Inset
+                ));
+        let needs_flow = needs_child_sizes && element != Element::Custom;
+        let mut child_sizes = if needs_child_sizes {
+            Vec::with_capacity(children.len())
+        } else {
+            Vec::new()
+        };
+        let mut flow = if needs_flow {
+            Vec::with_capacity(children.len())
+        } else {
+            Vec::new()
+        };
+        let mut shown_sizes = if positioner {
+            Vec::with_capacity(children.len())
+        } else {
+            Vec::new()
+        };
+        let mut first_child_size = None;
         for &child in children {
             let status = self.status(scene, child)?;
             let implicit = self.measure_implicit(scene, child, text, host)?;
@@ -84,29 +107,30 @@ impl Layout {
                     requested
                 }
             };
-            // A mask is laid out in its owner's box, and a node on its way out
-            // keeps its own: neither asks for room.
+            if flex_root && status.visit && is_flex_root(scene, child)? {
+                moved = true;
+            }
             if scene.is_mask(child) || scene.is_exiting(child) {
                 continue;
             }
-            child_sizes.push(requested);
-            flow.push(child);
+            if first_child_size.is_none() {
+                first_child_size = Some(requested);
+            }
+            if needs_child_sizes {
+                child_sizes.push(requested);
+            }
+            if needs_flow {
+                flow.push(child);
+            }
             if positioner && scene.bool_value(child, "visible")? {
                 shown_sizes.push(requested);
             }
         }
 
-        // Nothing it is sized from moved, so neither did its size -- except
-        // a flex root's, which Taffy works out from the whole subtree.
-        if !moved
-            && let Some(size) = cached
-            && !is_flex_root(scene, node)?
-        {
+        if !moved && let Some(size) = cached {
             return Ok(size);
         }
-        if scene.element(node)? == Element::Custom {
-            // Unconstrained here: the room on offer is whatever the node
-            // asked for, or no limit. The place pass says what it got.
+        if element == Element::Custom {
             let available = Size {
                 width: positive(scene.number(node, "width")?).unwrap_or(f64::INFINITY),
                 height: positive(scene.number(node, "height")?).unwrap_or(f64::INFINITY),
@@ -117,7 +141,7 @@ impl Layout {
             self.implicit.insert(node, size);
             return Ok(size);
         }
-        if is_flex_root(scene, node)? {
+        if flex_root {
             // Taffy sizes the whole subtree at once: unconstrained here, for
             // the implicit size, and again at the resolved size when the
             // node is placed.
@@ -261,8 +285,8 @@ impl Layout {
                 )
             }
             Element::Inset => {
-                let width = child_sizes.first().map_or(0.0, |size| size.width);
-                let height = child_sizes.first().map_or(0.0, |size| size.height);
+                let width = first_child_size.map_or(0.0, |size| size.width);
+                let height = first_child_size.map_or(0.0, |size| size.height);
                 Size {
                     width: width
                         + inset_margin(scene, node, "left_margin")?
@@ -338,5 +362,56 @@ impl Layout {
             width: clamp(width, attached.minimum_width, attached.maximum_width),
             height: clamp(height, attached.minimum_height, attached.maximum_height),
         })
+    }
+
+    pub(super) fn skip_hidden_descendants(
+        &self,
+        scene: &Scene,
+        node: NodeHandle,
+    ) -> Result<Option<Size>, LayoutError> {
+        if scene.bool_value(node, "visible")?
+            || scene.children(node)?.is_empty()
+            || scene.element(node)? == Element::Custom
+        {
+            return Ok(None);
+        }
+        let Some(width) = positive(scene.number(node, "width")?) else {
+            return Ok(None);
+        };
+        let Some(height) = positive(scene.number(node, "height")?) else {
+            return Ok(None);
+        };
+        Ok(Some(Size { width, height }))
+    }
+
+    pub(super) fn forget_descendants(
+        &mut self,
+        scene: &Scene,
+        parent: NodeHandle,
+    ) -> Result<(), LayoutError> {
+        if self.dirty.is_none() {
+            return Ok(());
+        }
+        let mut pending = Vec::new();
+        for &child in scene.children(parent)? {
+            if self.implicit.contains_key(&child)
+                || self.geometry.contains_key(&child)
+                || self.status(scene, child)?.visit
+            {
+                pending.push(child);
+            }
+        }
+        while let Some(node) = pending.pop() {
+            let had = self.implicit.remove(&node).is_some()
+                | self.requested.remove(&node).is_some()
+                | self.geometry.remove(&node).is_some()
+                | self.local.remove(&node).is_some();
+            self.reflow_text.remove(&node);
+            self.text_widths.remove(&node);
+            if had || self.status(scene, node)?.visit {
+                pending.extend(scene.children(node)?.iter().copied());
+            }
+        }
+        Ok(())
     }
 }

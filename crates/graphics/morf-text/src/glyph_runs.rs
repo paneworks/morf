@@ -100,7 +100,11 @@ impl TextSystem {
         origin: (f32, f32),
         scale: f32,
     ) -> Vec<(RasterGlyph, usize)> {
-        let Some(cached) = self.buffers.get(&BufferKey::own(node)) else {
+        let Some(cached) = self
+            .buffers
+            .get(&BufferKey::own(node))
+            .and_then(crate::NodeBuffers::active)
+        else {
             return Vec::new();
         };
         let axes = cached.axes.clone();
@@ -120,7 +124,7 @@ impl TextSystem {
         origin: (f32, f32),
         scale: f32,
     ) -> Vec<PhysicalGlyph> {
-        let Some(cached) = self.buffers.get(&key) else {
+        let Some(cached) = self.buffers.get(&key).and_then(crate::NodeBuffers::active) else {
             return Vec::new();
         };
         crate::style::physical_glyphs(cached, origin, scale)
@@ -133,7 +137,7 @@ impl TextSystem {
         scale: f32,
         field: bool,
     ) -> Vec<RasterGlyph> {
-        let Some(cached) = self.buffers.get(&key) else {
+        let Some(cached) = self.buffers.get(&key).and_then(crate::NodeBuffers::active) else {
             return Vec::new();
         };
         let physical = crate::style::physical_glyphs_styled(cached, origin, scale);
@@ -233,7 +237,7 @@ impl TextSystem {
             Some((name, weight)) => (name, weight.parse::<u16>().ok()),
             None => (family, None),
         };
-        let family = crate::resolve_family(&self.fonts, family);
+        let family = crate::cached_resolve_family(&self.fonts, &mut self.family_cache, family);
         let mut attrs = cosmic_text::Attrs::new().family(family.family());
         if let Some(weight) = weight {
             attrs = attrs.weight(cosmic_text::Weight(weight));

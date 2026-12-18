@@ -114,3 +114,51 @@ fn a_grid_fills_its_cells_with_the_children_it_shows() {
         })
     );
 }
+
+#[test]
+fn hidden_sized_container_skips_measuring_descendants_until_shown() {
+    #[derive(Default)]
+    struct CountingText(usize);
+    impl TextMeasurer for CountingText {
+        fn measure(
+            &mut self,
+            _: NodeHandle,
+            text: &str,
+            _: &str,
+            size: f64,
+            _: TextOptions,
+        ) -> Size {
+            self.0 += 1;
+            Size {
+                width: text.len() as f64 * size * 0.5,
+                height: size,
+            }
+        }
+    }
+
+    let mut scene = Scene::new();
+    let root = scene.create(Element::Item);
+    let page = scene.create(Element::Column);
+    scene.assign(page, "width", 120.0).unwrap();
+    scene.assign(page, "height", 80.0).unwrap();
+    scene.assign(page, "visible", false).unwrap();
+    scene.reparent(page, Some(root)).unwrap();
+    let label = scene.create(Element::Text);
+    scene.assign(label, "text", "hidden page content").unwrap();
+    scene.reparent(label, Some(page)).unwrap();
+
+    let available = Size {
+        width: 200.0,
+        height: 200.0,
+    };
+    let mut text = CountingText::default();
+    let mut layout = Layout::default();
+    layout.update(&scene, root, available, &mut text).unwrap();
+    assert_eq!(text.0, 0);
+    assert_eq!(layout.geometry(label), None);
+
+    scene.assign(page, "visible", true).unwrap();
+    layout.update(&scene, root, available, &mut text).unwrap();
+    assert!(text.0 > 0);
+    assert!(layout.geometry(label).is_some());
+}

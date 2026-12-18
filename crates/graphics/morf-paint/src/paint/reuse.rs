@@ -1,25 +1,15 @@
-//! Keeping the commands of subtrees that did not change.
-//!
-//! A frame where one badge changes colour paints the same few hundred nodes
-//! as the frame before, reading every property again. The scene stamps every
-//! node with the newest paint revision in its subtree (see
-//! [`Scene::paint_stamp`]); a subtree stamped no later than the last time its
-//! commands were made, laid out in the same box and painted into the same
-//! surroundings, draws exactly what it drew, so its commands and layers are
-//! copied from the last list instead.
-//!
-//! Each node's span is kept relative to its parent's, so a copied subtree
-//! keeps the spans of everything under it. A span is trusted only along a
-//! chain of nodes whose spans were all written for the last list: `stamped`
-//! must be the frame its parent's commands were last made in, which fails
-//! for anything a hidden or emptied parent did not reach.
+//! Subtree paint-cache reuse across unchanged and scroll-shifted frames.
 
 use morf_layout::{Geometry, Layout, Transform2D};
 use morf_scene::{Color, FastMap, NodeHandle, Scene};
 
+use super::shift::{
+    TrackedTarget, append_remapped_layers, copy_shifted, is_pure_translation,
+    layers_self_contained, push_unique_dep, tracked_matches, tracked_state,
+};
 use super::{PaintContext, paint_node};
 use crate::Overlay;
-use crate::commands::{AlphaMask, DrawList};
+use crate::commands::DrawList;
 use crate::sdf::RenderError;
 
 /// Where a node's parent starts, in the list being made and in the last one.
@@ -27,8 +17,6 @@ use crate::sdf::RenderError;
 pub(crate) struct SpanBase {
     commands: usize,
     layers: usize,
-    /// Its first command and layer in the last list, and the frame its
-    /// commands were made in; nothing when the last list is not to be read.
     previous: Option<(usize, usize, u64)>,
 }
 
@@ -59,23 +47,19 @@ impl Surroundings {
 }
 
 /// One node's commands and layers in the list its span was written for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Span {
-    /// The frame this span was last written in.
     stamped: u64,
-    /// The frame its commands were last made rather than copied.
     built: u64,
-    /// First command from the parent's first, and how many.
     commands: (usize, usize),
-    /// First layer from the parent's first, and how many.
     layers: (usize, usize),
-    /// The paint revision its commands were made at.
     revision: u64,
     geometry: Option<Geometry>,
     around: Surroundings,
-    /// It holds a field layer that follows a node elsewhere in the scene,
-    /// which no stamp under it records.
-    volatile: bool,
+    tracked: Option<Vec<TrackedTarget>>,
+    clipped_x: bool,
+    clipped_y: bool,
+    non_linear_transform: bool,
 }
 
 /// Commands `to..to + len` of a list, copied unchanged from `from..from + len`
@@ -149,10 +133,8 @@ pub fn extend_runs(runs: &mut Vec<CopiedRun>, to: usize, from: usize, len: usize
 #[derive(Debug, Default)]
 pub struct PaintCache {
     spans: FastMap<NodeHandle, Span>,
-    /// The frame the last list was made in, while that list is kept.
     previous: Option<u64>,
     frame: u64,
-    /// What the list made last copied, and the frame it copied from.
     runs: Vec<CopiedRun>,
     from: Option<u64>,
 }
@@ -186,14 +168,36 @@ pub(crate) struct Reuse<'a> {
     cache: &'a mut PaintCache,
     previous: &'a DrawList,
     revision: u64,
-    volatile: bool,
+    tracked: Vec<TrackedTarget>,
+    clipped_x: bool,
+    clipped_y: bool,
+    non_linear_transform: bool,
+}
+
+impl Reuse<'_> {
+    pub(crate) fn note_transform(&mut self, transform: Transform2D) {
+        if !is_pure_translation(transform) {
+            self.non_linear_transform = true;
+        }
+    }
+
+    pub(crate) fn note_clip_against(&mut self, raw: Geometry, enclosing: Geometry) {
+        if raw.x <= enclosing.x || raw.x + raw.width >= enclosing.x + enclosing.width {
+            self.clipped_x = true;
+        }
+        if raw.y <= enclosing.y || raw.y + raw.height >= enclosing.y + enclosing.height {
+            self.clipped_y = true;
+        }
+    }
+
+    pub(crate) fn note_culled(&mut self) {
+        self.clipped_x = true;
+        self.clipped_y = true;
+    }
 }
 
 impl DrawList {
-    /// Refills this list from the scene, copying from `previous`, the list
-    /// made last time with `cache`, every subtree that did not change.
-    ///
-    /// The result is what [`DrawList::rebuild`] makes, command for command.
+    /// Refills this list from the scene, copying unchanged and shift-reusable subtrees from `previous`.
     pub(crate) fn rebuild_from(
         &mut self,
         scene: &Scene,
@@ -217,7 +221,10 @@ impl DrawList {
             cache,
             previous,
             revision: scene.paint_revision(),
-            volatile: false,
+            tracked: Vec::new(),
+            clipped_x: false,
+            clipped_y: false,
+            non_linear_transform: false,
         };
         let built = self.rebuild_with(scene, layout, overlays, base, Some(&mut reuse));
         if built.is_err() {
@@ -227,8 +234,7 @@ impl DrawList {
     }
 }
 
-/// Paints `node`, or copies what it painted last time when nothing it draws
-/// from has moved.
+/// Paints `node`, or copies its cached span when unchanged or shifted by `(dx, dy)`.
 pub(crate) fn append_node(
     scene: &Scene,
     layout: &Layout,
@@ -244,31 +250,88 @@ pub(crate) fn append_node(
     let start = (list.commands.len(), list.layers.len());
     let around = Surroundings::of(&inherited);
     let frame = reuse.cache.frame;
-    let previous = match (base.previous, reuse.cache.spans.get(&node)) {
-        (Some((commands, layers, built)), Some(span)) if span.stamped == built => {
-            Some((commands + span.commands.0, layers + span.layers.0, *span))
-        }
-        _ => None,
-    };
     let geometry = layout.geometry(node);
-    if let Some((commands, layers, span)) = previous
-        && !span.volatile
-        && span.geometry == geometry
-        && span.around == around
-        && scene.paint_stamp(node)? <= span.revision
-        && reuse.copy(list, (commands, layers), &span, inherited.layer)
+
+    let mut previous_base = None;
+    let mut hit_update: Option<(u64, bool, bool)> = None;
+    let outer_tracked_len = reuse.tracked.len();
+    if let (Some((base_cmds, base_layers, built)), Some(span)) =
+        (base.previous, reuse.cache.spans.get(&node))
+        && span.stamped == built
     {
-        reuse.cache.spans.insert(
-            node,
-            Span {
-                stamped: frame,
-                commands: (start.0 - base.commands, span.commands.1),
-                layers: (start.1 - base.layers, span.layers.1),
-                ..span
-            },
-        );
+        let at = (base_cmds + span.commands.0, base_layers + span.layers.0);
+        previous_base = Some((at.0, at.1, span.built));
+        let clean = span.around == around && scene.paint_stamp(node)? <= span.revision;
+        if clean
+            && span.geometry == geometry
+            && span
+                .tracked
+                .as_deref()
+                .is_none_or(|deps| tracked_matches(scene, layout, deps))
+            && copy_exact(
+                reuse.previous,
+                &mut reuse.cache.runs,
+                list,
+                at,
+                span,
+                inherited.layer,
+            )
+        {
+            if let Some(deps) = &span.tracked {
+                for &dep in deps {
+                    push_unique_dep(&mut reuse.tracked, outer_tracked_len, dep);
+                }
+            }
+            reuse.clipped_x |= span.clipped_x;
+            reuse.clipped_y |= span.clipped_y;
+            reuse.non_linear_transform |= span.non_linear_transform;
+            hit_update = Some((span.built, span.clipped_x, span.clipped_y));
+        } else if clean
+            && span.tracked.is_none()
+            && !span.non_linear_transform
+            && let (Some(prev), Some(curr)) = (span.geometry, geometry)
+            && prev.width == curr.width
+            && prev.height == curr.height
+            && is_pure_translation(around.transform)
+        {
+            let dx = curr.x - prev.x;
+            let dy = curr.y - prev.y;
+            if dx.is_finite()
+                && dy.is_finite()
+                && (dx == 0.0 || !span.clipped_x)
+                && (dy == 0.0 || !span.clipped_y)
+                && let Some((tx, ty)) = copy_shifted(
+                    reuse.previous,
+                    list,
+                    at,
+                    (span.commands.1, span.layers.1),
+                    inherited.layer,
+                    around.clip,
+                    dx,
+                    dy,
+                )
+            {
+                let cx = span.clipped_x || tx;
+                let cy = span.clipped_y || ty;
+                reuse.clipped_x |= cx;
+                reuse.clipped_y |= cy;
+                hit_update = Some((frame, cx, cy));
+            }
+        }
+    }
+    if let Some((built, clipped_x, clipped_y)) = hit_update {
+        if let Some(span) = reuse.cache.spans.get_mut(&node) {
+            span.stamped = frame;
+            span.built = built;
+            span.commands = (start.0 - base.commands, span.commands.1);
+            span.layers = (start.1 - base.layers, span.layers.1);
+            span.geometry = geometry;
+            span.clipped_x = clipped_x;
+            span.clipped_y = clipped_y;
+        }
         return Ok(());
     }
+
     let rtl = match scene.string_value(node, "layout_direction") {
         Ok("rtl") => true,
         Ok("ltr") => false,
@@ -278,15 +341,41 @@ pub(crate) fn append_node(
         span: SpanBase {
             commands: start.0,
             layers: start.1,
-            previous: previous.map(|(commands, layers, span)| (commands, layers, span.built)),
+            previous: previous_base,
         },
         rtl,
         ..inherited
     };
-    let outer = std::mem::take(&mut reuse.volatile);
+    let outer_clipped_x = std::mem::take(&mut reuse.clipped_x);
+    let outer_clipped_y = std::mem::take(&mut reuse.clipped_y);
+    let outer_non_linear = std::mem::take(&mut reuse.non_linear_transform);
     paint_node(scene, layout, node, own, list, Some(&mut *reuse))?;
-    let volatile = reuse.volatile || scene.track(node).is_some();
-    reuse.volatile = outer || volatile;
+    if let Some(target) = scene.track(node) {
+        let dep = tracked_state(scene, layout, target);
+        push_unique_dep(&mut reuse.tracked, outer_tracked_len, dep);
+    }
+    let tracked = if reuse.tracked.len() > outer_tracked_len {
+        let mut unique = Vec::with_capacity(reuse.tracked.len() - outer_tracked_len);
+        for &dep in &reuse.tracked[outer_tracked_len..] {
+            if !unique
+                .iter()
+                .any(|existing: &TrackedTarget| existing.target == dep.target)
+            {
+                unique.push(dep);
+            }
+        }
+        reuse.tracked.truncate(outer_tracked_len);
+        reuse.tracked.extend_from_slice(&unique);
+        Some(unique)
+    } else {
+        None
+    };
+    let clipped_x = reuse.clipped_x;
+    let clipped_y = reuse.clipped_y;
+    let non_linear_transform = reuse.non_linear_transform;
+    reuse.clipped_x = outer_clipped_x || clipped_x;
+    reuse.clipped_y = outer_clipped_y || clipped_y;
+    reuse.non_linear_transform = outer_non_linear || non_linear_transform;
     reuse.cache.spans.insert(
         node,
         Span {
@@ -297,73 +386,45 @@ pub(crate) fn append_node(
             revision: reuse.revision,
             geometry,
             around,
-            volatile,
+            tracked,
+            clipped_x,
+            clipped_y,
+            non_linear_transform,
         },
     );
     Ok(())
 }
 
-impl Reuse<'_> {
-    /// Appends the last list's commands and layers from `at`, as `span`
-    /// counts them, with every layer index moved to where it lands and a
-    /// layer outside the span read as `layer`. False, having appended
-    /// nothing, when the last list does not hold them.
-    fn copy(
-        &mut self,
-        list: &mut DrawList,
-        (commands, layers): (usize, usize),
-        span: &Span,
-        layer: Option<usize>,
-    ) -> bool {
-        let command_range = commands..commands + span.commands.1;
-        let layer_range = layers..layers + span.layers.1;
-        let (Some(source_commands), Some(source_layers)) = (
-            self.previous.commands.get(command_range.clone()),
-            self.previous.layers.get(layer_range.clone()),
-        ) else {
-            return false;
-        };
-        let inside = |range: &std::ops::Range<usize>| {
-            range.start >= command_range.start && range.end <= command_range.end
-        };
-        let within = |index: usize| layer_range.contains(&index);
-        if !source_layers.iter().all(|layer| {
-            inside(&layer.commands)
-                && layer.alpha_mask.is_none_or(|mask| within(mask.layer))
-                && layer.mask_for.is_none_or(within)
-        }) {
-            return false;
-        }
-        let (to_command, to_layer) = (list.commands.len(), list.layers.len());
-        let moved = |index: usize| index - layers + to_layer;
-        list.commands.extend_from_slice(source_commands);
-        for source in source_layers {
-            let mut copied = source.clone();
-            copied.commands = source.commands.start - commands + to_command
-                ..source.commands.end - commands + to_command;
-            copied.parent = match source.parent {
-                Some(parent) if within(parent) => Some(moved(parent)),
-                _ => layer,
-            };
-            copied.alpha_mask = source.alpha_mask.map(|mask| AlphaMask {
-                layer: moved(mask.layer),
-                ..mask
-            });
-            copied.mask_for = source.mask_for.map(moved);
-            list.layers.push(copied);
-        }
-        let runs = &mut self.cache.runs;
-        match runs.last_mut() {
-            Some(last) if last.to + last.len == to_command && last.from + last.len == commands => {
-                last.len += span.commands.1;
-            }
-            _ if span.commands.1 == 0 => {}
-            _ => runs.push(CopiedRun {
-                to: to_command,
-                from: commands,
-                len: span.commands.1,
-            }),
-        }
-        true
+fn copy_exact(
+    previous: &DrawList,
+    runs: &mut Vec<CopiedRun>,
+    list: &mut DrawList,
+    (commands, layers): (usize, usize),
+    span: &Span,
+    layer: Option<usize>,
+) -> bool {
+    let command_range = commands..commands + span.commands.1;
+    let layer_range = layers..layers + span.layers.1;
+    let (Some(source_commands), Some(source_layers)) = (
+        previous.commands.get(command_range.clone()),
+        previous.layers.get(layer_range.clone()),
+    ) else {
+        return false;
+    };
+    if !layers_self_contained(source_layers, &command_range, &layer_range) {
+        return false;
     }
+    let (to_command, to_layer) = (list.commands.len(), list.layers.len());
+    list.commands.extend_from_slice(source_commands);
+    append_remapped_layers(
+        source_layers,
+        &layer_range,
+        (commands, to_command),
+        (layers, to_layer),
+        layer,
+        &mut list.layers,
+        None,
+    );
+    extend_runs(runs, to_command, commands, span.commands.1);
+    true
 }

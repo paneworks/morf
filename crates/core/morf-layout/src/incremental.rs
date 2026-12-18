@@ -133,7 +133,7 @@ pub(crate) struct Dirty {
 }
 
 impl Dirty {
-    fn new(
+    pub(crate) fn new(
         scene: &Scene,
         since: u64,
         extra: impl IntoIterator<Item = NodeHandle>,
@@ -409,7 +409,7 @@ impl Layout {
         Ok(())
     }
 
-    fn incremental_pass(
+    pub(crate) fn incremental_pass(
         &mut self,
         scene: &Scene,
         root: NodeHandle,
