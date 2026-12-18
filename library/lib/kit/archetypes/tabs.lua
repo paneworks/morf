@@ -344,8 +344,13 @@ function M.tab_view(spec)
   end
   view.default_icon = spec.default_icon
   view.menu_model = spec.menu_model
-  function view.get_default_icon() return view.default_icon end
-  function view.set_default_icon(icon) view.default_icon, spec.default_icon = icon, icon end
+  local icon_rev, icons = morf.signal("kit.tabs.default_icon." .. tostring(view), 0), 0
+  function view.get_default_icon() icon_rev:get() return view.default_icon end
+  function view.set_default_icon(icon)
+    view.default_icon, spec.default_icon = icon, icon
+    icons = icons + 1
+    icon_rev:set(icons)
+  end
   function view.get_menu_model() return spec.menu_model end
   function view.set_menu_model(items) view.menu_model, spec.menu_model = items, items end
   --- The page whose content is `child`.

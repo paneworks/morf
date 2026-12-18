@@ -170,10 +170,15 @@ local function build_content(widget, spec, close)
     return text { text = spec.text, font_size = 13, color = ink,
       width=spec.width and width or nil,wrap=spec.width~=nil }
   end
-  if spec.title then
-    local function title() if spec.shown_title then return spec.shown_title() end return spec.title end
+  -- A dialog's title: shown once it has one, so it may be set later.
+  if spec.title or (dialog and spec.shown_title) then
+    local function title()
+      local s = spec.shown_title and spec.shown_title() or spec.title
+      return s ~= nil and tostring(s) or ""
+    end
     column[#column + 1] = text { text = not spec.title_markup and title or nil,
-      markup = spec.title_markup and title or nil, variant = alert and "title_2" or "title_4", width = inner,
+      markup = spec.title_markup and title or nil,
+      visible = function() return title() ~= "" end, variant = alert and "title_2" or "title_4", width = inner,
       wrap=true,color = ink, horizontal_alignment = alert and "center" or nil }
   end
   if spec.body then

@@ -115,7 +115,8 @@ return function(spec)
     end
     local lead = inverted and (closable and 34 or 10) or 10
     -- A pinned tab with nothing else to show takes the view's default icon.
-    local icon_name = page.icon or (pinned and not page.indicator_icon and view.default_icon) or nil
+    local default_icon = view.get_default_icon and view.get_default_icon() or view.default_icon
+    local icon_name = page.icon or (pinned and not page.indicator_icon and default_icon) or nil
     local icon = page.loading and widgets.spinner { width = 16, height = 16, spinning = true }
       or (icon_name and widgets.image { icon = icon_name, pixel_size = 18,
         color = function() return (s.current() and tokens.color("accent") or dim)() end })
@@ -201,7 +202,8 @@ return function(spec)
         for i, page in ipairs(part(pinned)) do
           out[i] = { label = page.title, icon = page.icon, key = page.key .. tostring(page.loading)
             .. tostring(page.needs_attention) .. tostring(page.indicator_icon) .. tostring(tab_w())
-            .. extra_rev:get() .. tostring(inverted) }
+            .. extra_rev:get() .. tostring(inverted)
+            .. tostring(view.get_default_icon and view.get_default_icon()) }
         end
         return out
       end,
