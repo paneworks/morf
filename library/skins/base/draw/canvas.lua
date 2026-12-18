@@ -362,15 +362,20 @@ return function(S, theme, draw)
         if item.kind == "note" then
           local function zoom() return math.max(0.0001, s.zoom()) end
           local note = ui.Rect { anchors = { fill = true }, radius = function() return 4 / math.max(1, zoom()) end,
-            color = function() local p = P() return draw.canvas_fill(s.item().tone or "warning", p.dark and 0.45 or 0.68, p.accent_fg) end }
+            color = function()
+              local p = P()
+              return draw.canvas_fill(s.item().tone or "warning", p.dark and 0.65 or 0.72, p.dark and p.view_bg or p.accent_fg)
+            end,
+            border_width = function() return 1 / zoom() end,
+            border_color = function()
+              local p = P()
+              return (tone(s.item().tone or "warning") or p.warning_bg):mix(p.view_bg, p.dark and 0.35 or 0.45)
+            end }
           ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 3, bottom_margin = -4, left_margin = 2, right_margin = -2 },
             z = -1, radius = math.min(4, R.small), color = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.45) end }, note)
           ui.reparent(draw.text { anchors = { fill = true, margins = 12 }, text = function() return s.item().label or "" end,
             font_size = theme.size.normal, font_weight = 600, wrap = true, vertical_alignment = "top",
-            color = function()
-              local p = P()
-              return p.dark and p.shade or p.window_fg
-            end }, note)
+            color = function() return P().window_fg end }, note)
           return note
         elseif item.kind == "frame" then
           local frame = ui.Item { anchors = { fill = true } }
