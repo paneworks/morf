@@ -18,11 +18,12 @@ app.kit()
 local appearance = require("lib.kit.appearance")
 local packages = require("lib.kit.skin_package")
 local style = require("lib.kit.style")
+local tokens = require("lib.kit.tokens")
 local composites = require("lib.kit.composites")
 local widgets = require("lib.kit.widgets")
 local pages = require("pages")
 
-local SIDEBAR, HEADER = 275, 47
+local SIDEBAR = 275
 local state = morf.state { page = "welcome" }
 local area = morf.state { width = 980, height = 600 }
 
@@ -69,24 +70,39 @@ app.application {
   width = 1100, height = 760, minimum_width = 360, minimum_height = 480,
   rebuild_on_switch = true,
   build = function(win)
+    local HEADER = tokens.space("header_height") or 47
     local function W() return win.width end
     local function H() return win.height end
     local layout_node, layout, nav
     local toggle = widgets.button { id = "gallery-show-pages", width = 34, height = 34, icon = "side_navigation",
       variant = "flat circular", accessible_name = "Show pages", on_clicked = function() layout.toggle_sidebar() end }
-    local items = {}
-    for _, s in ipairs(SCHEMES) do
-      items[#items + 1] = { label = s[1], on_clicked = function() style.set_color_scheme(s[2]) end }
-    end
-    for _, p in ipairs(packages.list()) do
-      if not p.problem then
-        items[#items + 1] = { label = p.name .. " (this window)", group = "gallery-skin",
-          checked = function() return appearance.get("skin") == p.id end,
-          on_toggled = function(on) if on then appearance.override { skin = p.id } end end }
+    local MW = 256
+    local IW = MW - 8
+    local function style_menu()
+      local rows = { gap = 0 }
+      local idx = 0
+      for _, s in ipairs(SCHEMES) do
+        idx = idx + 1
+        rows[#rows + 1] = widgets.menu_item { id = "gallery-style-item-" .. idx, width = IW, height = 36,
+          label = s[1], kind = "radio", group = "gallery-scheme",
+          checked = function() return style.color_scheme() == s[2] end,
+          on_toggled = function(on) if on then style.set_color_scheme(s[2]) end end }
       end
+      rows[#rows + 1] = ui.Item { width = IW, height = 9,
+        ui.Rect { x = 8, y = 4, width = IW - 16, height = 1, color = tokens.color("border") } }
+      for _, p in ipairs(packages.list()) do
+        if not p.problem then
+          idx = idx + 1
+          rows[#rows + 1] = widgets.menu_item { id = "gallery-style-item-" .. idx, width = IW, height = 36,
+            label = p.name .. " (this window)", kind = "radio", group = "gallery-skin",
+            checked = function() return appearance.get("skin") == p.id end,
+            on_toggled = function(on) if on then appearance.override { skin = p.id } end end }
+        end
+      end
+      return ui.Column(rows)
     end
     local scheme = composites.menu_button { id = "gallery-style", icon = "menu", variant = "flat", width = 34,
-      accessible_name = "Main Menu", items = items }
+      menu_width = MW, accessible_name = "Main Menu", popover = style_menu }
     local installed, toggles = {}, {}
     for _, p in ipairs(packages.list()) do if not p.problem then installed[p.id] = p end end
     for _, id in ipairs(SHOWN) do
@@ -141,7 +157,11 @@ app.application {
       area.width = W() - (layout.t.collapsed and 0 or SIDEBAR)
       area.height = H() - HEADER
     end, { owner = layout_node })
+    morf.effect("gallery.page.active", function()
+      if pages.on_page then pages.on_page(state.page) end
+    end, { owner = layout_node })
     toggle.visible = function() return layout.t.collapsed end
+    if skins then skins.visible = function() return not layout.t.collapsed and area.width >= 420 end end
     -- For tests and scripting: the page shown, and going to one.
     morf.ipc["gallery-page"] = function(key)
       if key then state.page = key nav.go(key) end

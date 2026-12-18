@@ -22,7 +22,7 @@ local fixed = morf.signal("skins.fixed", true)
 -- halo's status pill: the tone's ink on its 13% tint, edged at 35%.
 local function pill(text, role)
   local width = 20 + 8 * #text
-  return ui.Rect { width = width, height = 22, radius = function() return math.min(4, tokens.shape("button_radius")) end,
+  return ui.Rect { width = width, height = 22, radius = function() return tokens.shape("button_radius") or 0 end,
     color = tokens.role(role, 0.13), border_width = 1, border_color = tokens.role(role, 0.35),
     widgets.label { width = width, height = 22, text = text, variant = "caption", horizontal_alignment = "center",
       vertical_alignment = "center", color = tokens.role(role .. "_text") } }
@@ -47,6 +47,7 @@ end
 local function card(entry, width)
   local inner = width - 34
   local preview = widgets.box { variant = "view", x = 12, y = 12, width = inner, height = 110,
+    radius = math.max(0, (tokens.shape("card_radius") or 0) - 6), clip = true,
     widgets.button { x = 14, y = 14, height = 28, label = "Overview", icon = "grid_view", variant = "flat" },
     widgets.label { x = 16, y = 54, text = "CPU", variant = "caption" },
     widgets.label { x = inner - 56, width = 40, horizontal_alignment = "right", y = 54, text = "68%",
