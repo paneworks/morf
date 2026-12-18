@@ -331,4 +331,10 @@ function M.activate(node) return require("lib.kit.control").activate(node) end
 function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
 function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end
 
+--- Extended composites: overlays, floating buttons/toolbars, canvases, callouts, breadcrumbs, and command palettes.
+for _, name in ipairs { "overlay", "floating_button", "floating_toolbar", "infinite_canvas", "drawing_canvas",
+  "info_bar", "breadcrumb", "command_palette" } do
+  M[name] = function(spec) return require("lib.kit.composites")[name](spec) end
+end
+
 return M
