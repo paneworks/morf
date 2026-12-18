@@ -98,7 +98,7 @@ pub fn paint_layer(
     });
     let scene = runtime.scene();
     let painted = scene.paint_stamp(root).map_err(|error| error.to_string())?;
-    let stamp = (!fresh).then(|| scene.input_stamp(root).ok()).flatten();
+    let stamp = scene.input_stamp(root).ok();
     let (input, input_paint, input_changed) = send_input_region_tracked(
         &scene,
         &layout,
@@ -106,7 +106,7 @@ pub fn paint_layer(
         layer,
         config,
         cache.as_deref(),
-        (stamp, band_input(band.as_ref())),
+        (stamp, band_input(band.as_ref()), !fresh),
     )?;
     pending_state |= input_changed;
     split.mark("input region");
@@ -378,23 +378,31 @@ pub fn send_input_region(
     layer: u64,
     config: &LayerSurfaceConfig,
     cache: Option<&CachedLayout>,
-    stamp_and_band: (Option<u64>, Option<InputRect>),
+    (stamp, band): (Option<u64>, Option<InputRect>),
 ) -> Result<(Vec<InputRect>, u64), String> {
-    let (input, derived_at, _) =
-        send_input_region_tracked(scene, layout, client, layer, config, cache, stamp_and_band)?;
+    let (input, derived_at, _) = send_input_region_tracked(
+        scene,
+        layout,
+        client,
+        layer,
+        config,
+        cache,
+        (stamp, band, stamp.is_some()),
+    )?;
     Ok((input, derived_at))
 }
 
-fn send_input_region_tracked(
+pub(crate) fn send_input_region_tracked(
     scene: &morf_scene::Scene,
     layout: &morf_layout::Layout,
     client: &dyn Backend,
     layer: u64,
     config: &LayerSurfaceConfig,
     cache: Option<&CachedLayout>,
-    (stamp, band): (Option<u64>, Option<InputRect>),
+    (stamp, band, reuse_layout): (Option<u64>, Option<InputRect>, bool),
 ) -> Result<(Vec<InputRect>, u64, bool), String> {
-    if let (Some(stamp), Some(cached)) = (stamp, cache)
+    if reuse_layout
+        && let (Some(stamp), Some(cached)) = (stamp, cache)
         && config.input_regions.is_none()
         && cached.input_paint == stamp
         && band_input(cached.band.as_ref()) == band

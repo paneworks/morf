@@ -93,7 +93,13 @@ impl Host {
         let frame_wait = self.backend.frame_wait(WindowId::Layer(PRIMARY_LAYER));
         if !repaint
             && frame_wait.is_none()
-            && (runtime.has_motion() || self.state.turning.is_some())
+            && (runtime.has_motion()
+                || self.state.turning.is_some()
+                || runtime
+                    .scene()
+                    .input_stamp(self.state.primary_root)
+                    .ok()
+                    .is_some_and(|stamp| stamp != self.state.layout.input_paint))
         {
             repaint = true;
         }

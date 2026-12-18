@@ -14,7 +14,7 @@ use crate::host::surfaces::{Window, keyboard_focus_of};
 
 use super::auxiliary::AuxiliaryKind;
 use super::cache::{CachedLayout, layout_for};
-use super::layer::send_input_region;
+use super::layer::send_input_region_tracked;
 
 /// Lays out one layer as [`super::layer::paint_layer`] paints it.
 pub fn lay_out_layer(
@@ -58,16 +58,17 @@ pub fn lay_out_layer(
         .flatten();
     let (input, input_paint) = {
         let scene = runtime.scene();
-        let stamp = (!fresh).then(|| scene.input_stamp(root).ok()).flatten();
-        send_input_region(
+        let stamp = scene.input_stamp(root).ok();
+        let (input, input_paint, _) = send_input_region_tracked(
             &scene,
             &layout,
             client,
             layer,
             config,
             cache.as_deref(),
-            (stamp, band_input(band.as_ref())),
-        )?
+            (stamp, band_input(band.as_ref()), !fresh),
+        )?;
+        (input, input_paint)
     };
     // The clock the animations run on is the frame callbacks, drawn or not.
     client.request_frame(WindowId::Layer(layer));
