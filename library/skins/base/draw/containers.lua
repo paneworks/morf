@@ -85,15 +85,9 @@ return function(S, theme, draw)
     osd = function(props, children)
       props.radius = props.radius or R.large
       props.color = props.color or function()
-        local p = P()
-        if p.surface_inverse then return p.surface_inverse:alpha(p.strong and 0.95 or 0.9) end
-        return morf.color("#000000"):alpha(p.strong and 0.9 or 0.7)
+        return morf.color("#000000"):alpha(P().strong and 0.9 or 0.7)
       end
-      draw.reink(children, function()
-        local p = P()
-        if p.ink_inverse then return p.ink_inverse:alpha(0.95) end
-        return morf.color("#ffffff"):alpha(0.9)
-      end)
+      draw.reink(children, function() return morf.color("#ffffff"):alpha(0.9) end)
     end,
   }
   GROUND.boxed_list = GROUND.card

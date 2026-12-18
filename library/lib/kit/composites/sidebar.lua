@@ -486,8 +486,9 @@ return function(spec)
     local rh = row_height(sections[s_idx])
     local top
     local part, holder = section_parts[s_idx], section_holders[s_idx]
-    if part and holder and (s_idx == 1 or (part.layout_y or 0) > 0) then
-      top = (parts.layout_y or 6) + (part.layout_y or 0) + (holder.layout_y or 0) + (local_i - 1) * (rh + 2)
+    local col_y = column.layout_y
+    if part and holder and col_y ~= nil and holder.layout_y ~= nil and (s_idx == 1 or holder.layout_y > col_y) then
+      top = (holder.layout_y - col_y) + (local_i - 1) * (rh + 2)
     else
       top = 6 + (slots.prefix and (slots.prefix.layout_height or 0) or 0)
       for s = 1, s_idx do
@@ -509,9 +510,10 @@ return function(spec)
       end
     end
     local room = math.max(1, Hn() - TOP)
+    local max_y = math.max(0, (column.layout_height or 0) - room)
     local now = flick.content_y or 0
-    if top < now then flick.content_y = math.max(0, top - 6)
-    elseif top + rh > now + room then flick.content_y = top + rh - room + 6 end
+    if top < now then flick.content_y = math.max(0, math.min(max_y, top - 6))
+    elseif top + rh > now + room then flick.content_y = math.max(0, math.min(max_y, top + rh - room + 6)) end
   end
   local last_revealed
   morf.effect("kit.sidebar.follow." .. tostring(root), function()

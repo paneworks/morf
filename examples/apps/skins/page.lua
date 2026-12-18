@@ -46,8 +46,9 @@ end
 -- A skin's card: a small preview, its name and what it looks like.
 local function card(entry, width)
   local inner = width - 34
+  local cr = tokens.shape("card_radius") or 0
   local preview = widgets.box { variant = "view", x = 12, y = 12, width = inner, height = 110,
-    radius = math.max(0, (tokens.shape("card_radius") or 0) - 6), clip = true,
+    radius = cr > 0 and math.max(3, cr - 6) or 0, clip = true,
     widgets.button { x = 14, y = 14, height = 28, label = "Overview", icon = "grid_view", variant = "flat" },
     widgets.label { x = 16, y = 54, text = "CPU", variant = "caption" },
     widgets.label { x = inner - 56, width = 40, horizontal_alignment = "right", y = 54, text = "68%",

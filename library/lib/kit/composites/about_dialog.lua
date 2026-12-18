@@ -145,8 +145,8 @@ local function make(given)
         + (spec.comments and 12 + 22 * lines or 0)
         + (#links > 0 and 24 + 8 + (row_h + 1) * #links or 0)
         + (#order > 1 and (#links > 0 and 18 or 24) + 8 + (row_h + 1) * (#order - 1) or 0) + 2 * PAD
-        + (#others > 0 and 18 + 34 + (math.max(58, row_h + 4) + 1) * #others or 0)
-      H = math.max(360, math.min(640, H))
+        + (#others > 0 and 18 + 34 + (math.max(66, row_h + 12) + 1) * #others or 0)
+      H = math.max(360, math.min(700, H))
     end
   end
   derive()

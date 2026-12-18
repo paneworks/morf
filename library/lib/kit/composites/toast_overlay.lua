@@ -95,7 +95,7 @@ function M.make(spec)
     local button = toast.button_label and widgets.button { id = sid("button", key), variant = "toast",
       label = toast.button_label, use_underline = toast.use_underline ~= false, height = 34,
       on_clicked = function() q.send("button", key) end } or nil
-    local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular osd",
+    local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular toast",
       width = 32, height = 32, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
     -- As wide as its words and buttons, up to the overlay's width.
     local function tail() return 6 + 32 + (button and ((button.layout_width or 0) + 8) or 0) end

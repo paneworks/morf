@@ -74,6 +74,7 @@ return function(S, theme, draw)
       if titlebutton then return fade(p.window_fg, down and 0.3 or (t.hovered and 0.15 or 0.1)) end
       if on_toast then
         local ti = p.toast_fg or p.ink_inverse or morf.color("#ffffff")
+        if flat then return fade(ti, down and 0.3 or (t.hovered and 0.15 or 0)) end
         return fade(ti, down and 0.3 or (t.hovered and 0.2 or 0.1))
       end
       if osd then
@@ -96,8 +97,8 @@ return function(S, theme, draw)
     local function edge()
       local p = P()
       if raised then return 1 end
-      if p.strong and not flat then return 1 end
-      if p.strong and flat and t.hovered then return 1 end
+      if p.strong and (not flat or titlebutton) then return 1 end
+      if p.strong and flat and (t.hovered or t.checked) then return 1 end
       return 0
     end
     local weight = 700

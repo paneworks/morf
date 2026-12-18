@@ -205,7 +205,7 @@ return function(S, theme, draw)
       end,
       selection_color = function() return fade(P().accent_bg, 0.3) end,
       on_accepted = give, on_escape = function() input.text = shown() end,
-      on_focus_changed = function(on) editing:set(on) if not on then give() end end }
+      on_focus_changed = function(on) local was = editing:get() editing:set(on) if was and not on then give() end end }
     morf.effect("kit.default.spin." .. tostring(input), function()
       local text = shown()
       if not input.focused then input.text = text end

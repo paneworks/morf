@@ -198,7 +198,7 @@ return function(S, theme, draw)
     local ground = round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))
     local chosen
     if flat then
-      chosen = plate(track, edge, wash("selected"))
+      chosen = plate(track, edge, wash("selected"), nil, { stroke = strong_stroke })
     elseif G.plate then
       chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
         ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end },
@@ -237,7 +237,7 @@ return function(S, theme, draw)
     }
     -- The hairline between two toggles neither of which is chosen.
     function look.hairline(s, parent)
-      if flat or X.toggle_hairlines == false then return end
+      if flat or (X.toggle_hairlines == false and G.hairlines ~= "always") then return end
       local always = G.hairlines == "always"
       ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1,
         height = always and function() return t.height or 16 end or 16,

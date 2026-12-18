@@ -211,6 +211,7 @@ return function(spec)
     local width = function() return pinned and PIN_W or tab_w() end
     return selection.make("view_switcher", { id = sid(pinned and "pinned" or "tabs"), tab_bar = true,
       accessible_name = pinned and "Pinned tabs" or (spec.accessible_name or "Tabs"),
+      visible = function() return not pinned or pinned_count() > 0 end,
       width = function() return math.max(1, #part(pinned) * (width() + 2)) end, height = BAR,
       x = pinned and 0 or function() return pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0 end,
       items = function()

@@ -452,17 +452,23 @@ function M.make(widget, spec)
     -- Detect when overlay placement flips the popup to the opposite side of its anchor.
     morf.effect("kit.popup.flipped." .. tostring(handle), function()
       local open = shown:get()
-      local px, py = root.layout_x, root.layout_y
-      local rx, ry = root.x, root.y
-      local pw, ph = root.layout_width or 0, root.layout_height or 0
       if not open then return end
+      local ok_r, px, py, rx, ry, pw, ph = pcall(function()
+        return root.layout_x, root.layout_y, root.x, root.y, root.layout_width or 0, root.layout_height or 0
+      end)
+      if not ok_r then return end
       local a = anchor_now
       if not a or footed() or pw <= 0 or ph <= 0 then
         t.flipped = false
         return
       end
-      local ax, ay = a.layout_x or 0, a.layout_y or 0
-      local aw, ah = a.layout_width or 0, a.layout_height or 0
+      local ok_a, ax, ay, aw, ah = pcall(function()
+        return a.layout_x or 0, a.layout_y or 0, a.layout_width or 0, a.layout_height or 0
+      end)
+      if not ok_a then
+        t.flipped = false
+        return
+      end
       local side = tostring(t.placement or "center"):match("^(%a+)")
       local pcx, pcy = (px or rx or 0) + pw / 2, (py or ry or 0) + ph / 2
       local acx, acy = ax + aw / 2, ay + ah / 2

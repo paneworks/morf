@@ -35,7 +35,7 @@ return function(spec)
     if type(spec.value) == "function" then return tonumber(spec.value()) or 0 end
     return value:get()
   end
-  local SW = spec.spin_width or 150
+  local SW = spec.spin_width or 136
   local spin = widgets.spin_button { id = spec.id and (spec.id .. "-value") or nil, width = SW, height = 34,
     variant = "row",
     from = function() return bounds.from end, to = function() return bounds.to end,

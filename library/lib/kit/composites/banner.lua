@@ -84,7 +84,11 @@ return function(spec)
       local bg = tokens.color("window_bg")()
       return bg:mix(tokens.color("accent_bg")(), 0.3)
     end,
-    plain, rich, button }
+    plain, rich, button,
+    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1,
+      color = function()
+        return require("lib.kit.style").high_contrast() and tokens.color("border")() or tokens.color("headerbar_shade")()
+      end } }
   local node = widgets.revealer { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
     expanded = function() return get(spec.revealed) ~= false end, content = strip, transition_type = "slide_down", accessible_role = "alert",
     accessible_name = function() return get(spec.title) end }

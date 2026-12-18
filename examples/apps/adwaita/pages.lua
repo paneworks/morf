@@ -158,7 +158,7 @@ local split_views = page("split_views", "view_sidebar", "Split Views",
     local overlay_node, overlay
     local overlay_items = { { label = "Inbox", icon = "inbox" }, { label = "Starred", icon = "star" },
       { label = "Sent", icon = "send" } }
-    local picked = morf.signal("gallery.overlay_split.item", 0)
+    local picked = morf.signal("gallery.overlay_split.item", 1)
     local toggle = widgets.button { id = "gallery-split-toggle", icon = "view_sidebar", variant = "flat",
       accessible_name = "Toggle the sidebar", on_clicked = function() overlay.toggle_sidebar() end }
     overlay_node, overlay = widgets.overlay_split_view { width = W, height = H + head, header_height = head,
@@ -783,7 +783,7 @@ local bottom_sheet = function(width, height)
     widgets.image { icon = "expand_more", pixel_size = 192, color = tokens.color("window_fg", 0.55),
       anchors = { center_in = true } },
     widgets.button { id = "gallery-bottom-sheet-close", icon = "close", variant = "flat circular titlebutton",
-      x = width - 44, y = 36, width = 32, height = 32, accessible_name = "Close",
+      x = width - 44, y = 8, width = 32, height = 32, accessible_name = "Close",
       on_clicked = function() handle.close() end } }
   local node
   node, handle = widgets.bottom_sheet { id = "gallery-bottom-sheet", width = width, height = H, sheet = sheet,
