@@ -56,7 +56,7 @@ function M.make(widget, spec)
   -- GtkEntry's 9 px at each side; a leading glyph keeps the text clear of
   -- it, and a clear or reveal button at the end the same.
   if spec.inset == nil and widget ~= "text_view" then
-    local glyph = spec.icon and (widget == "search_entry" or widget == "password_entry")
+    local glyph = spec.icon and (widget == "entry" or widget == "search_entry" or widget == "password_entry")
     spec.inset = { glyph and 38 or 9, 0, (spec.clear or spec.reveal) and 30 or 9, 0 }
   end
   local input_props, control_props = {}, {}
@@ -89,6 +89,10 @@ function M.make(widget, spec)
   -- body face, and the selection its accent.
   local tokens = require("lib.kit.tokens")
   if input_props.color == nil then input_props.color = tokens.color(widget == "text_view" and "view_fg" or "window_fg") end
+  if input_props.placeholder_color == nil then input_props.placeholder_color = tokens.role("ink_dim") end
+  if input_props.vertical_alignment == nil then
+    input_props.vertical_alignment = input_props.multiline and "top" or "center"
+  end
   if input_props.selection_color == nil then
     local accent = tokens.color("accent_bg")
     input_props.selection_color = function() local c = accent() return c:alpha((c.a or 1) * 0.3) end

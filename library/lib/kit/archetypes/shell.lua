@@ -75,11 +75,13 @@ function M.make(widget, spec)
   -- read nothing to follow) and nothing slides into place as it opens.
   local function live() return t end
   local motion = { duration = 260, easing = "out_cubic" }
-  local function header_h() return header and (spec.header_height or header.layout_height or 48) or 0 end
+  local tokens = require("lib.kit.tokens")
+  local function default_header_h() return tokens.space("header_height") or 47 end
+  local function header_h() return header and (get(spec.header_height) or header.layout_height or default_header_h()) or 0 end
   local function banner_h() return banner and banner.visible ~= false and (banner.layout_height or 0) or 0 end
   local function bottom_h() return (bottom and live() and t.bottom_bar) and (spec.bottom_height or bottom.layout_height or 56) or 0 end
-  local function bar_top_h() return bar_top and (get(spec.toolbar_top_height) or bar_top.layout_height or 46) or 0 end
-  local function bar_bottom_h() return bar_bottom and (get(spec.toolbar_bottom_height) or bar_bottom.layout_height or 46) or 0 end
+  local function bar_top_h() return bar_top and (get(spec.toolbar_top_height) or bar_top.layout_height or default_header_h()) or 0 end
+  local function bar_bottom_h() return bar_bottom and (get(spec.toolbar_bottom_height) or bar_bottom.layout_height or default_header_h()) or 0 end
   -- The bars of an edge come and go together (`reveal_top_bars`,
   -- `reveal_bottom_bars`); the content may reach under them
   -- (`extend_content_to_top_edge`, `extend_content_to_bottom_edge`).
@@ -506,20 +508,22 @@ function M.header_bar(spec)
   local press = require("lib.kit.archetypes.press")
   local skin = require("lib.kit.skin")
   local id = spec.id or "header-bar"
-  local W, H = spec.width or 600, spec.height or 46
+  local W = spec.width or 600
+  local H = spec.height or function() return tokens.space("header_height") or 47 end
   local win = spec.window
   local gap = 6
   local flat = press.has(spec, "flat")
   -- Adwaita's minimize and maximize glyphs: a low bar, an open square.
   local function glyph(name)
     local ink = tokens.color("window_fg")
+    local function r(v) return (tokens.shape("button_radius") or 0) == 0 and 0 or v end
     if name == "minimize" then
       return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 4, y = 10, width = 8, height = 2, radius = 1, color = ink } }
+        ui.Rect { x = 4, y = 10, width = 8, height = 2, radius = function() return r(1) end, color = ink } }
     end
     if name == "maximize" then
       return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = 1.5, color = "transparent",
+        ui.Rect { x = 4, y = 4, width = 8, height = 8, radius = function() return r(1.5) end, color = "transparent",
           border_width = 1.5, border_color = ink } }
     end
   end
@@ -550,8 +554,8 @@ function M.header_bar(spec)
     end
     return out
   end
-  local start_row = ui.Row { anchors = { left = true, left_margin = gap, vertical_center = true }, gap = gap }
-  local end_row = ui.Row { anchors = { right = true, right_margin = gap, vertical_center = true }, gap = gap }
+  local start_row = ui.Row { anchors = { left = true, left_margin = gap, vertical_center = true }, gap = gap, align = "center" }
+  local end_row = ui.Row { anchors = { right = true, right_margin = gap, vertical_center = true }, gap = gap, align = "center" }
   -- Each side in GTK's order: the title buttons and the back button, the
   -- given widgets, the packed ones (pack_end's from the end).
   local spec_start, spec_end, packed_start, packed_end, made = {}, {}, {}, {}, {}
@@ -586,18 +590,35 @@ function M.header_bar(spec)
     subtitle = spec.subtitle, anchors = { vertical_center = true } })
   -- Centred: always while strict; while loose, beside an end that reaches it.
   local function width(node) return node.layout_width or 0 end
+  local function title_bounds()
+    revision:get()
+    local w = get(W) or 0
+    local lo = gap + width(start_row) + gap
+    local hi = w - gap - width(end_row) - gap
+    if opts.centering_policy == "strict" then
+      local side = math.max(lo, w - hi)
+      lo, hi = side, w - side
+    end
+    return lo, math.max(0, hi - lo)
+  end
   local function seat(t)
     t.anchors = { vertical_center = true }
     t.visible = function() revision:get() return get(opts.show_title) ~= false end
     t.x = function()
-      revision:get()
       local w, tw = get(W) or 0, width(t)
-      if opts.centering_policy == "strict" then return (w - tw) / 2 end
-      local lo, hi = gap + width(start_row) + gap, w - gap - width(end_row) - gap - tw
-      return math.max(lo, math.min((w - tw) / 2, math.max(lo, hi)))
+      local lo, avail = title_bounds()
+      if opts.centering_policy == "strict" then return (avail - tw) / 2 end
+      return math.max(0, math.min((w - tw) / 2 - lo, math.max(0, avail - tw)))
     end
   end
   seat(title)
+  local title_box = ui.Item {
+    x = function() local lo = title_bounds() return lo end,
+    width = function() local _, avail = title_bounds() return avail end,
+    height = H, clip = true,
+    visible = function() revision:get() return get(opts.show_title) ~= false end,
+    title,
+  }
   -- The empty part of the bar: it moves the window, a double press toggles maximised.
   local drag = ui.MouseArea { anchors = { fill = true },
     on_pressed = function() if win then win:start_system_move() end end,
@@ -608,7 +629,7 @@ function M.header_bar(spec)
     ground,
     ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("headerbar_shade"),
       visible = not flat },
-    drag, start_row, title, end_row }
+    drag, start_row, title_box, end_row }
   -- A skin's own mark on the bar's ground, under its contents.
   local mark = not flat and skin.find("header_mark")
   mark = type(mark) == "function" and mark { width = W, height = H } or nil
@@ -631,7 +652,7 @@ function M.header_bar(spec)
     if title then ui.reparent(title, shelf) end
     spec.title_widget, title = widget, widget
     seat(title)
-    ui.reparent(title, node)
+    ui.reparent(title, title_box)
   end
   for _, k in ipairs { "decoration_layout", "show_start_title_buttons", "show_end_title_buttons", "show_back_button",
     "show_title", "centering_policy" } do

@@ -57,8 +57,9 @@ function M.make(spec)
   for _, name in ipairs { "Left", "Right", "Up", "Down", "Home", "End" } do
     shortcuts[name] = function() return car.send("key", name, "").handled end
   end
+  local area = ui.MouseArea { id = sid("swipe"), width = W, height = SH, focus_policy = "none", cursor = "grab", strip }
   local viewport = ui.Item { id = sid("slides"), width = W, height = SH, clip = true, focus_policy = "strong",
-    accessible_role = "list", accessible_name = spec.accessible_name or "Slides", shortcuts = shortcuts, strip }
+    accessible_role = "list", accessible_name = spec.accessible_name or "Slides", shortcuts = shortcuts, area }
   local root = ui.Item { id = id, width = W, height = H, viewport }
   local stride = (vertical and SH or W) + spacing
 
@@ -210,14 +211,12 @@ function M.make(spec)
   local first = math.max(1, math.min(#slots, spec.current or 1))
   car.configure("position", first - 1)
   last_page = first
+  bump()
 
-  -- The swipe, a mouse drag and the wheel, over the pages.
-  local area = ui.MouseArea { id = sid("swipe"), width = W, height = SH, z = 1, cursor = "grab",
-    accessible_hidden = true,
-    on_wheel = function(_, _, _, _, step_x, step_y)
-      return car.send("wheel", step_x or 0, step_y or 0).handled
-    end }
-  ui.reparent(area, viewport)
+  -- Swipe, mouse drag and wheel handlers on the area wrapping the page strip.
+  area.on_wheel = function(_, _, _, _, step_x, step_y)
+    return car.send("wheel", step_x or 0, step_y or 0).handled
+  end
   local tracker = swipe.track(area, {
     snap_points = function()
       local points = {}

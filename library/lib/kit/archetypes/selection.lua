@@ -180,8 +180,9 @@ local function toggle_names(full)
     full.current = function()
       local name = given
       if type(given) == "function" then name = given() end
+      if name == nil or name == "" then return 0 end
       for i in ipairs(list()) do if name_at(i) == name then return i end end
-      return 1
+      return 0
     end
   elseif full.current == nil and full.active ~= nil then
     full.current = full.active
@@ -280,6 +281,7 @@ function M.make(widget, spec)
     toggle_api, full.toggle_api = full.toggle_api, nil
     if spec and spec.homogeneous == nil then full.homogeneous = spec.item_width ~= nil end
   end
+  if widget == "view_switcher_bar" and full.reveal == nil then full.reveal = true end
   if SETTABLE[widget] then full = require("lib.kit.props").settable(full, SETTABLE[widget], settable_api) end
   local reveal = full.reveal
   full.reveal = nil
@@ -439,9 +441,13 @@ function M.make(widget, spec)
   })
   root, builders_of = node, ctl.builders
   ui.reparent(container, root)
-  -- AdwViewSwitcherBar's `reveal`: shown only while it holds.
+  -- AdwViewSwitcherBar's `reveal`: shown unless explicitly false.
   if reveal ~= nil then
-    node.visible = function() if type(reveal) == "function" then return reveal() == true end return reveal == true end
+    node.visible = function()
+      local v = reveal
+      if type(v) == "function" then v = v() end
+      return v ~= false
+    end
   end
   -- Mid-drag, a reorder moves and renames the entries' areas rather than
   -- making them again: the one under the press has to outlive it. Made again

@@ -45,7 +45,8 @@ function M.alert_dialog(spec)
   local id = spec.id
   local responses = {}
   for i, r in ipairs(spec.responses or {}) do
-    responses[i] = { id = r.id, label = r.label, appearance = r.appearance or "default", enabled = r.enabled }
+    responses[i] = { id = r.id, label = r.label, appearance = r.appearance or "default", enabled = r.enabled,
+      use_underline = r.use_underline }
   end
   local responded, chooser, dialog
   local handle
@@ -68,6 +69,7 @@ function M.alert_dialog(spec)
     for i, r in ipairs(responses) do
       out[i] = { id = id and (id .. "-response-" .. r.id) or nil,
         label = function() labels:get() return r.label end,
+        use_underline = r.use_underline ~= false,
         destructive = r.appearance == "destructive", suggested = r.appearance == "suggested",
         enabled = function() return not listed(t.disabled, r.id) end,
         on_clicked = function() model.send("respond", r.id) end }
@@ -171,9 +173,12 @@ function M.bottom_sheet(spec)
   local animation = require("lib.kit.animation")
   local swipe = require("lib.kit.swipe")
   local tokens = require("lib.kit.tokens")
+  local style = require("lib.kit.style")
   local id = spec.id
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
-  local W, H = spec.width or 400, spec.height or 600
+  local function get(v) if type(v) == "function" then return v() end return v end
+  local function Wn() return get(spec.width) or 400 end
+  local function Hn() return get(spec.height) or 600 end
   local handle = {}
   -- Its look, read and set by Adw's names; what it holds, set again too.
   spec = require("lib.kit.props").settable(spec, { "full_width", "align", "show_drag_handle" }, handle)
@@ -182,11 +187,13 @@ function M.bottom_sheet(spec)
   -- AdwBottomSheet's reveal_bottom_bar: the bar shown, the content above it.
   local reveal = morf.signal("kit.bottom_sheet.reveal." .. tostring(spec), spec.reveal_bottom_bar ~= false)
   local function bar_h() return reveal:get() and BAR() or 0 end
+  local function handle_h() return get(spec.show_drag_handle) ~= false and 28 or 0 end
   -- The sheet as tall as what it holds (or `sheet_height`), never past the top.
   local holder
   local function SH()
-    if spec.sheet_height then return math.min(H, spec.sheet_height) end
-    return math.max(1, math.min(H, holder and holder.layout_height or math.floor(H * 0.6)))
+    local h = Hn()
+    if spec.sheet_height then return math.min(h, spec.sheet_height) end
+    return math.max(1, math.min(h, (holder and holder.layout_height or math.floor(h * 0.6)) + handle_h()))
   end
   local p = morf.signal("kit.bottom_sheet." .. tostring(spec), spec.open and 1 or 0)
   local running
@@ -211,45 +218,53 @@ function M.bottom_sheet(spec)
     animate(open and 1 or 0, velocity)
     if spec.on_open_changed then spec.on_open_changed(open) end
   end
-  local function get(v) if type(v) == "function" then return v() end return v end
   local function sheet_w()
-    if get(spec.full_width) ~= false then return W end
-    return math.min(W, spec.sheet_width or 360)
+    local w = Wn()
+    if get(spec.full_width) ~= false then return w end
+    return math.min(w, spec.sheet_width or 360)
   end
-  -- AdwBottomSheet's drag handle: 54 by 6, 15 px down, over the sheet's top.
-  local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 36, z = 1,
+  local function sheet_radius() return tokens.shape("dialog_radius") or 15 end
+  local function handle_radius() return math.min(3, tokens.shape("button_radius") or 3) end
+  local fg = tokens.color("window_fg")
+  local border = tokens.color("border")
+  local shade_tok = tokens.color("shade")
+  -- Drag handle band above the sheet content.
+  local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 28, z = 1,
     visible = function() return get(spec.show_drag_handle) ~= false end,
-    ui.Rect { width = 54, height = 6, radius = 3, anchors = { horizontal_center = true }, y = 15,
-      color = tokens.color("window_fg", 0.25) } }
-  holder = ui.Item { width = sheet_w, height = function()
+    ui.Rect { width = 54, height = 6, radius = handle_radius, anchors = { horizontal_center = true }, y = 11,
+      color = function() return fg():alpha(style.high_contrast() and 0.8 or 0.25) end } }
+  holder = ui.Item { width = sheet_w, y = handle_h, height = function()
     held:get()
     local s = spec.sheet
-    return s and s.layout_height or math.floor(H * 0.6)
+    if s and (s.layout_height or 0) > 0 then return s.layout_height end
+    return math.max(1, (spec.sheet_height or math.floor(Hn() * 0.6)) - handle_h())
   end, spec.sheet }
   local sheet = ui.Rect { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
-    x = function() return math.floor((W - sheet_w()) * (tonumber(get(spec.align)) or 0.5)) end,
-    y = function() return H - p:get() * SH() end,
+    x = function() return math.floor((Wn() - sheet_w()) * (tonumber(get(spec.align)) or 0.5)) end,
+    y = function() return Hn() - p:get() * SH() end,
     visible = function() return p:get() > 0.001 end,
-    top_left_radius = 15, top_right_radius = 15, color = tokens.color("dialog_bg"),
-    shadow_color = tokens.color("shade"), shadow_blur = 5,
+    top_left_radius = sheet_radius, top_right_radius = sheet_radius, color = tokens.color("dialog_bg"),
+    border_width = function() return style.high_contrast() and 2 or 1 end, border_color = border,
+    shadow_color = function() return style.high_contrast() and shade_tok():alpha(0) or shade_tok() end,
+    shadow_blur = 5,
     accessible_role = "dialog", accessible_name = spec.accessible_name or "Sheet",
     holder, handle_node }
   -- The dimming: the shade at twice its strength.
-  local scrim = ui.MouseArea { id = sid("scrim"), width = W, height = H, z = 19,
+  local scrim = ui.MouseArea { id = sid("scrim"), width = Wn, height = Hn, z = 19,
     visible = function() return spec.modal ~= false and p:get() > 0.001 end,
     on_clicked = function() set(false) end,
     ui.Rect { anchors = { fill = true },
       color = function()
-        local shade = tokens.color("shade")()
+        local shade = shade_tok()
         return shade:alpha(math.min(1, (shade.a or 0.07) * 2))
       end,
       opacity = function() return p:get() end } }
-  local bar = ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = function() return H - BAR() end, z = 18,
+  local bar = ui.MouseArea { id = sid("bar"), width = Wn, height = BAR, y = function() return Hn() - BAR() end, z = 18,
     opacity = function() return 1 - p:get() end,
     visible = function() return BAR() > 0 and reveal:get() and p:get() < 0.999 end,
     on_clicked = function() set(true) end, spec.bottom_bar }
-  local content = ui.Item { width = W, height = function() return H - bar_h() end, spec.content }
-  local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, clip = true,
+  local content = ui.Item { width = Wn, height = function() return Hn() - bar_h() end, spec.content }
+  local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = Wn, height = Hn, clip = true,
     shortcuts = { Escape = function() if not is_open() then return false end set(false) return true end },
     content, scrim, bar, sheet }
   local function track(node, opening)

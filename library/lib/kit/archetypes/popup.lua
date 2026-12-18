@@ -155,9 +155,11 @@ local function build_content(widget, spec, close)
   -- A dialog: a title, a body and a row of buttons; an alert's centred,
   -- its responses as wide as each other.
   local alert = widget == "alert_dialog"
+  local body_size = (tokens.type("body") or {}).size or 13
   local width=content_width(360)
   local function inner() return math.max(1,width()-(alert and 48 or 40)) end
-  local column = { gap = alert and 10 or 12, x = alert and 24 or 20, y = alert and 32 or 18, width = inner }
+  local column = { gap = alert and 10 or 12, x = alert and 24 or 20, y = alert and 32 or 18, width = inner,
+    align = alert and "center" or nil }
   -- The ink that reads on its ground: the inverse ink on a tooltip's or a
   -- toast's ground, the dialog's or the popover's foreground otherwise.
   local dialog = widget:match("dialog$") ~= nil
@@ -167,7 +169,7 @@ local function build_content(widget, spec, close)
   local function text(props) return kit.label(props) end
   -- Words alone (a tooltip, a toast): as wide as they are.
   if spec.text and not spec.title and not spec.body and not spec.buttons then
-    return text { text = spec.text, font_size = 13, color = ink,
+    return text { text = spec.text, font_size = body_size, color = ink,
       width=spec.width and width or nil,wrap=spec.width~=nil }
   end
   -- A dialog's title: shown once it has one, so it may be set later.
@@ -183,11 +185,11 @@ local function build_content(widget, spec, close)
   end
   if spec.body then
     column[#column + 1] = text { text = not spec.body_markup and spec.body or nil,
-      markup = spec.body_markup and spec.body or nil, font_size = not alert and 13 or nil, width = inner, wrap = true,
+      markup = spec.body_markup and spec.body or nil, font_size = not alert and body_size or nil, width = inner, wrap = true,
       color = alert and ink or ink_lo, horizontal_alignment = alert and "center" or nil }
   end
   if spec.text then
-    column[#column + 1] = text { text = spec.text, font_size = 13, color = ink_lo,width=inner,wrap=true }
+    column[#column + 1] = text { text = spec.text, font_size = body_size, color = ink_lo,width=inner,wrap=true }
   end
   if spec.extra_child then column[#column + 1] = spec.extra_child end
   if alert and spec.buttons then column[#column + 1] = ui.Item { width = 1, height = 4 } end
@@ -248,16 +250,17 @@ local function build_content(widget, spec, close)
       if alert then variant=(variant=="destructive" and "destructive tinted" or variant or "").." response" end
       local node,_,ctl=control.make("Press","button",{widget="button",variant=variant,
         id = b.id or (spec.id and (spec.id .. "-button-" .. i)) or nil,
-        label=b.label,icon=b.icon,enabled=b.enabled,visible=b.visible,accessible_name=b.accessible_name,
+        label=b.label,use_underline=b.use_underline,icon=b.icon,enabled=b.enabled,visible=b.visible,accessible_name=b.accessible_name,
         width=function() return stacked() and inner() or (alert and share() or desired(action)) end,height=b.height or BH,
         x=function() return (stacked() and 0) or (alert and offset()) or inner()-total()+offset() end,
         y=function() return stacked() and offset() or (row_height()-height(action))/2 end,
         on_clicked = function() if clicked then clicked() end close("activated") end })
       action.control=ctl
-      -- Third-party skins may draw captions without the shared helper.
-      -- Keep a text measurement for those; built-in skins need no duplicate.
+      -- Text measurement fallback for skins without the shared caption helper.
       if not caption.preferred_width(ctl.slots().content) then
-        action.measure=text {text=b.label or "",font_size=font_size,font_weight=500,opacity=0}
+        local text_label = get(b.label)
+        if b.use_underline and type(text_label) == "string" then text_label = text_label:gsub("_(.)", "%1") end
+        action.measure=text {text=text_label or "",font_size=font_size,font_weight=500,opacity=0}
         measures[#measures+1]=action.measure
       end
       row[#row+1]=node
@@ -268,7 +271,7 @@ local function build_content(widget, spec, close)
   end
   -- The column's own margins count in the dialog's size.
   local body = ui.Column(column)
-  return ui.Item { width = width, height = function() return (body.layout_height or 0) + 36 end,
+  return ui.Item { width = width, height = function() return (body.layout_height or 0) + (alert and 56 or 36) end,
     body,ui.Item(measures) }
 end
 
@@ -283,7 +286,7 @@ function M.make(widget, spec)
   local root, t, ctl
   -- What it holds and its size, set again after it is built: a revision
   -- its bindings read.
-  local content_now, seat, revisions = nil, nil, 0
+  local content_now, host, seat, revisions = nil, nil, nil, 0
   local revision = morf.signal("kit.popup.revision." .. tostring(handle), 0)
   local function bump() revisions = revisions + 1 revision:set(revisions) end
   spec.shown_title = function() revision:get() return get(spec.title) end
@@ -426,7 +429,51 @@ function M.make(widget, spec)
       behavior.scale_y = behavior.scale_y or behavior.scale_x or behavior.scale
       props.behavior = behavior
     end
-    root, t, ctl = control.make("Popup", widget, spec, { children = { content }, props = props })
+    if DIALOGS[widget] then
+      local function top_r()
+        if widget == "alert_dialog" then
+          return tokens.shape("alert_radius") or tokens.shape("dialog_radius") or 0
+        end
+        local dr = tokens.shape("dialog_radius") or 0
+        local wr = tokens.shape("window_radius")
+        return wr and math.min(wr, dr) or dr
+      end
+      local function foot_r()
+        return (widget == "bottom_sheet" or sheet()) and 0 or top_r()
+      end
+      host = ui.ClipRect { anchors = { fill = true }, color = "transparent", focus_policy = "none",
+        top_left_radius = top_r, top_right_radius = top_r,
+        bottom_right_radius = foot_r, bottom_left_radius = foot_r,
+        content }
+    end
+    root, t, ctl = control.make("Popup", widget, spec, {
+      children = { host or content }, props = props, state = { flipped = false },
+    })
+    -- Detect when overlay placement flips the popup to the opposite side of its anchor.
+    morf.effect("kit.popup.flipped." .. tostring(handle), function()
+      local open = shown:get()
+      local px, py = root.layout_x, root.layout_y
+      local rx, ry = root.x, root.y
+      local pw, ph = root.layout_width or 0, root.layout_height or 0
+      if not open then return end
+      local a = anchor_now
+      if not a or footed() or pw <= 0 or ph <= 0 then
+        t.flipped = false
+        return
+      end
+      local ax, ay = a.layout_x or 0, a.layout_y or 0
+      local aw, ah = a.layout_width or 0, a.layout_height or 0
+      local side = tostring(t.placement or "center"):match("^(%a+)")
+      local pcx, pcy = (px or rx or 0) + pw / 2, (py or ry or 0) + ph / 2
+      local acx, acy = ax + aw / 2, ay + ah / 2
+      local flipped = false
+      if side == "bottom" then flipped = pcy < acy
+      elseif side == "top" then flipped = pcy > acy
+      elseif side == "right" then flipped = pcx < acx
+      elseif side == "left" then flipped = pcx > acx
+      end
+      t.flipped = flipped
+    end, { owner = root })
     if motion then ui.claims(root, poses) end
     local footing = spec.root and (spec.presentation == "auto" or spec.presentation == "bottom_sheet")
     if footing then root.width = props.width end
@@ -566,8 +613,9 @@ function M.make(widget, spec)
     if not root then return end
     local old = content_now
     content_now = c
-    if old and old ~= c then require("lib.kit.props").shelve(root, old) end
-    if c then ui.reparent(c, root) seat(c) end
+    local target = host or root
+    if old and old ~= c then require("lib.kit.props").shelve(target, old) end
+    if c then ui.reparent(c, target) seat(c) end
     bump()
   end
   local function resize()
