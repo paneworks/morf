@@ -17,14 +17,15 @@ function M.make(inputs)
   local tint = dark and 0.08 or 0.05
   local soft = tint * 0.68
   local primary = dark and at(h, 0.81, 0.093) or at(h, 0.46, 0.11)
-  local on_primary = dark and at(h, 0.23, 0.07) or morf.color("#ffffff")
+  local on_primary = dark and at(h, 0.16, 0.045) or morf.color("#ffffff")
   local fg, mute = pick("#1a1b1f", "#e2e2e6"), pick("#484a52", "#bfc3cc")
   local page = mix(pick("#eff1f4", "#101114"), accent, soft)
   local raised = mix(pick("#ffffff", "#26272a"), accent, soft)
   local panel = mix(pick("#edeff2", "#2d2e31"), accent, tint)
+  local dialog = dark and mix(morf.color("#1a1b1f"), accent, soft) or panel
   local r = {
     surface = page, surface_content = raised, surface_side = panel, surface_raised = raised, surface_float = panel,
-    surface_top = raised, surface_inverse = fg,
+    surface_top = dialog, surface_inverse = fg,
     ink = fg, ink_dim = mute, ink_faint = fg:alpha(0.38), ink_inverse = page,
     line = fade(primary, 0.14), line_strong = fade(primary, 0.28),
     track = fade(primary, 0.14), knob = dark and fg or raised, focus = primary,

@@ -17,7 +17,12 @@ return function(S, theme, draw)
   local press = require("lib.kit.archetypes.press")
   local has, caption = press.has, press.caption
 
-  local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
+  local function height(t, spec)
+    if t.height and t.height > 0 then return t.height end
+    local sh = spec and get(spec.height)
+    if type(sh) == "number" and sh > 0 then return sh end
+    return theme.control_height
+  end
   local function spring(ms) return { duration = ms, easing = SPATIAL } end
   local function standard(ms) return { duration = ms, easing = STANDARD } end
 
@@ -55,6 +60,10 @@ return function(S, theme, draw)
 
   -- What a button wears at rest: its ground, its edge and its ink.
   local function rest(p, spec, on)
+    if has(spec, "toast") then
+      local ink = (has(spec, "flat") or p.strong) and p.ink_inverse or (p.inverse_primary or p.accent_text)
+      return fade(ink, 0), fade(ink, 0), ink
+    end
     if has(spec, "opaque") then return get(spec.color) or p.accent_fill, on and p.ink or fade(p.ink, 0), p.accent_ink end
     if has(spec, "suggested") or (on and not has(spec, "flat")) then return p.accent_fill, p.accent_fill, p.accent_ink end
     if has(spec, "destructive") then return fade(p.bad, 0.12), fade(p.bad, 0), p.bad_text end
@@ -77,8 +86,10 @@ return function(S, theme, draw)
 
   local function button(t, spec)
     local function full()
-      if has(spec, "circular") then return height(t) / 2 end
-      return math.min(height(t) / 2, R.large)
+      local h = height(t, spec)
+      if has(spec, "circular") then return h / 2 end
+      if h > 64 then return R.large end
+      return h / 2
     end
     local function down_now() return t.down and t.enabled ~= false and not theme.reduced end
     local function radius() return down_now() and 6 or full() end
@@ -100,16 +111,17 @@ return function(S, theme, draw)
     local content
     if spec.child then
       local child = spec.child
+      if draw.set_content_ink then draw.set_content_ink(child, ink) end
       content = ui.Item {
         width = spec.width or function() return (child.layout_width or 0) + 20 + il + ir end,
-        height = function() return height(t) end,
+        height = function() return height(t, spec) end,
         (il ~= 0 or ir ~= 0) and ui.Item { anchors = { fill = true, left_margin = il, right_margin = ir }, child } or child,
       }
     elseif spec.icon and not spec.label then
       local glyph = draw.icon(spec.icon, 16, ink, { anchors = { center_in = true } })
       content = ui.Item {
-        width = spec.width or function() return math.max(height(t), 34) end,
-        height = function() return height(t) end,
+        width = spec.width or function() return math.max(height(t, spec), 34) end,
+        height = function() return height(t, spec) end,
         glyph,
       }
     else
@@ -129,8 +141,9 @@ return function(S, theme, draw)
           shown = plain_of(runs)
         end
       end
-      content = caption { width = spec.width, height = function() return height(t) end, gap = 6,
-        left = 16 + il, right = 16 + ir,
+      local pad = has(spec, "toast") and 12 or 16
+      content = caption { width = spec.width, height = function() return height(t, spec) end, gap = 6,
+        left = pad + il, right = pad + ir,
         before = spec.icon and { draw.icon(spec.icon, 14, ink) } or {},
         measure = draw.text { text = shown or "", font_weight = weight, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
@@ -144,7 +157,7 @@ return function(S, theme, draw)
       inner.opacity = function() return get(spec.loading) and 0 or 1 end
       content = ui.Item {
         width = spec.width or function() return inner.layout_width or 0 end,
-        height = function() return height(t) end,
+        height = function() return height(t, spec) end,
         inner,
         draw.motion.busy(16, ink, { anchors = { center_in = true },
           active = function() return get(spec.loading) == true end,
@@ -191,9 +204,58 @@ return function(S, theme, draw)
     return { background = background, content = content, indicator = focus_ring(t, full, rest_corners) }
   end
 
+  --- Material 3 switch: 52 x 32 pill track, outlined off with a 16 px thumb,
+  --- accent-filled on with a 24 px thumb.
+  local function switch(t)
+    local TW, TH = 52, 32
+    local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
+    local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
+    local move = theme.reduced and { duration = 0 } or spring(280)
+    local tone = theme.reduced and { duration = 0 } or standard(200)
+    local function on() return t.checked == true end
+    local function right() return on() ~= (t.mirrored == true) end
+    local function size() return on() and 24 or 16 end
+    local thumb = ui.Rect {
+      x = function()
+        local s = size()
+        local inset = (TH - s) / 2
+        return ox() + (right() and (TW - s - inset) or inset)
+      end,
+      y = function() return oy() + (TH - size()) / 2 end,
+      width = size, height = size, radius = function() return size() / 2 end,
+      color = function()
+        local p = P()
+        if on() then return p.accent_ink end
+        return t.hovered and p.ink or p.ink_dim
+      end,
+      behavior = { x = move, y = move, width = move, height = move, radius = move, color = tone },
+    }
+    local trough = ui.Rect { x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
+      color = function()
+        local p = P()
+        if on() then return t.hovered and p.accent_fill:mix(p.accent_ink, 0.08) or p.accent_fill end
+        local base = p.highest or p.surface_side
+        return t.hovered and base:mix(p.ink, 0.08) or base
+      end,
+      border_width = function() return on() and (P().strong and 1 or 0) or 2 end,
+      border_color = function()
+        local p = P()
+        if on() then return p.accent_fill end
+        return p.strong and p.ink or p.ink_dim
+      end,
+      behavior = { color = tone, border_color = tone },
+    }
+    return {
+      background = trough,
+      indicator = ui.Item { anchors = { fill = true }, thumb },
+      badge = ring(t, TH / 2),
+    }
+  end
+
   function S.Press(t, spec)
+    if spec.widget == "switch" then return switch(t) end
     if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
-      if not has(spec, "osd") and not has(spec, "titlebutton") and not has(spec, "toast") then return button(t, spec) end
+      if not has(spec, "osd") and not has(spec, "titlebutton") then return button(t, spec) end
     end
     return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
   end

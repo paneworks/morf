@@ -109,6 +109,7 @@ return function(S, theme, draw)
     local content, glyph
     if spec.child then
       local child = spec.child
+      if draw.set_content_ink then draw.set_content_ink(child, ink) end
       content = ui.Item {
         width = spec.width or function() return (child.layout_width or 0) + 20 + il + ir end,
         height = function() return height(t) end,

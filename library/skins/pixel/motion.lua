@@ -39,12 +39,12 @@ function M.body(_, o)
     border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
   ui.reparent(plate, track)
   if o.rail then
-    local rail = ui.Item { width = 3, height = 22, anchors = { left = true, vertical_center = true },
+    local rail = ui.Item { width = 3, height = 22, anchors = { left = true, left_margin = 2, vertical_center = true },
       visible = type(o.rail) == "function" and o.rail or true,
       ui.Rect { width = 3, height = 3, color = role("accent_fill", 0.35) },
       ui.Rect { y = 4, width = 3, height = 14, color = role("accent_fill") },
       ui.Rect { y = 19, width = 3, height = 3, color = role("accent_fill", 0.35) } }
-    ui.reparent(rail, track)
+    ui.reparent(ui.Item { anchors = { fill = true, top_margin = 4, bottom_margin = 4 }, clip = true, rail }, track)
   end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
@@ -157,18 +157,34 @@ function M.pour(_, _, spec, o)
   return ui.Item { anchors = { fill = true }, o.plain }
 end
 
+local owned_mask = setmetatable({}, { __mode = "k" })
+
 --- Content revealed: with `o.edge = "top"`, under a mask whose edge drops
 --- with the control in 8 px cells, the rain hanging under it; otherwise the
 --- part under the `o.header` px header blinks in over six steps (out in three).
 function M.reveal(_, t, node, o)
   o = o or {}
-  local owner = ui.Item {}
+  local cleanup
+  local owner = ui.Item { on_destroyed = function() if cleanup then cleanup() end end }
   if o.edge == "top" then
-    local last, settle, mover
+    local last, settle, mover, mask
+    local was_open, armed = t.expanded == true, false
+    local function clear()
+      if settle then settle:cancel() settle = nil end
+      mover = nil
+      if mask and owned_mask[node] == mask then owned_mask[node] = nil pcall(function() node.mask = nil end) end
+      mask = nil
+    end
+    cleanup = clear
     morf.effect("pixel.reveal.drop." .. tostring(owner), function()
+      local open = t.expanded == true
       local now = node.layout_height or 0
+      if open ~= was_open then
+        was_open = open
+        armed = true
+      end
       if last == nil then last = now return end
-      if now == last or reduced() then last = now return end
+      if not armed or now == last or reduced() then last = now return end
       last = now
       local W, wave = node.layout_width or 0, 48
       if not mover then
@@ -176,26 +192,47 @@ function M.reveal(_, t, node, o)
           ui.Rect { width = W, height = 2048, color = "#ffffff" },
           ui.Path { y = 2048, width = W, height = wave, view_box = { 0, 0, W, wave }, d = fx.rain(W, wave),
             fill_color = "#ffffff" } }
-        node.mask = ui.Item { width = W, height = 2048, mover }
+        mask = ui.Item { width = W, height = 2048, mover }
+        owned_mask[node] = mask
+        node.mask = mask
       end
       mover.y = math.floor(now / 8) * 8 - 2048 - wave / 2
       if settle then settle:cancel() end
-      settle = morf.time.timer(60, function() settle, mover = nil, nil node.mask = nil end, false)
+      settle = morf.time.timer(60, function()
+        armed = false
+        clear()
+      end, false)
     end, { owner = owner })
     return owner
   end
-  local H, was = o.header or 0, t.expanded
+  local H, was = o.header or 0, t.expanded == true
+  local active_mask, running
+  cleanup = function()
+    if running then running:stop() running = nil end
+    if active_mask and owned_mask[node] == active_mask then
+      owned_mask[node] = nil
+      pcall(function() node.mask = nil end)
+    end
+    active_mask = nil
+  end
   morf.effect("pixel.reveal." .. tostring(owner), function()
-    local now = t.expanded
+    local now = t.expanded == true
     if now == was then return end
     was = now
     if reduced() or not node then return end
+    if running then running:stop() running = nil end
     local part = ui.Rect { anchors = { fill = true, top_margin = H }, color = "#ffffff", opacity = now and 0 or 1 }
     local mask = ui.Item { anchors = { fill = true },
       ui.Rect { anchors = { left = true, right = true, top = true }, height = H, color = "#ffffff" }, part }
+    active_mask = mask
+    owned_mask[node] = mask
     node.mask = mask
-    morf.animation.play { { node = part, property = "opacity", to = now and 1 or 0, duration = now and 240 or 120,
-      easing = steps(now and 6 or 3) }, on_finished = function() if node.mask == mask then node.mask = nil end end }
+    running = morf.animation.play { { node = part, property = "opacity", to = now and 1 or 0, duration = now and 240 or 120,
+      easing = steps(now and 6 or 3) }, on_finished = function()
+        running = nil
+        if owned_mask[node] == mask then owned_mask[node] = nil node.mask = nil end
+        if active_mask == mask then active_mask = nil end
+      end }
   end, { owner = owner })
   return owner
 end
@@ -227,8 +264,8 @@ function M.swap(base, t, spec, o)
     bare(from)
     reset(from)
     to.z, from.z = 1, 0
-    local form = forms[to] or fx.form(to, { wave = 96, steps = 15, duration = 300, ink = role("accent_fill") })
-    local under = unders[from] or fx.form(from, { wave = 96, steps = 15, duration = 300, invert = true })
+    local form = forms[to] or fx.form(to, { wave = 96, steps = 15, duration = 300, ink = role("accent_fill"), defer = false })
+    local under = unders[from] or fx.form(from, { wave = 96, steps = 15, duration = 300, invert = true, defer = false })
     forms[to], unders[from] = form, under
     under.play(true)
     form.play(true, function()

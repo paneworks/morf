@@ -102,6 +102,7 @@ return function(S, theme, draw)
     local content
     if spec.child then
       local child = spec.child
+      if draw.set_content_ink then draw.set_content_ink(child, ink) end
       content = ui.Item {
         width = spec.width or function() return (child.layout_width or 0) + 20 + il + ir end,
         height = function() return height(t) end,
@@ -130,14 +131,15 @@ return function(S, theme, draw)
           shown = plain_of(runs)
         end
       end
+      local weight = (has(spec, "suggested") or has(spec, "opaque")) and 500 or 400
       content = caption { width = spec.width, height = function() return height(t) end, gap = 6,
         left = 12 + il, right = 12 + ir,
         before = spec.icon and { draw.icon(spec.icon, 14, ink) } or {},
-        measure = draw.text { text = shown or "", font_weight = 400, opacity = 0 },
+        measure = draw.text { text = shown or "", font_weight = weight, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
         label = function(w)
-          if runs then return draw.text { spans = runs, width = w, font_weight = 400, color = ink, elide = "right" } end
-          return draw.text { text = spec.label or "", width = w, font_weight = 400, color = ink, elide = "right" }
+          if runs then return draw.text { spans = runs, width = w, font_weight = weight, color = ink, elide = "right" } end
+          return draw.text { text = spec.label or "", width = w, font_weight = weight, color = ink, elide = "right" }
         end }
     end
     if spec.loading then
@@ -178,10 +180,11 @@ return function(S, theme, draw)
             fill_color = function() return P().bad end } }, ground_node)
       end
       if checkable then
-        ui.reparent(ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true },
+        local bar = ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true },
           color = function() return P().accent_fill end,
           shadow_color = function() return P().accent_fill:alpha(0.6) end, shadow_blur = 6,
-          visible = function() return t.checked == true and not has(spec, "suggested") end }, ground_node)
+          visible = function() return t.checked == true and not has(spec, "suggested") end }
+        ui.reparent(ui.Item { anchors = { fill = true }, clip = true, bar }, ground_node)
       end
     end
     local ink_of, wash_of = reticle_ink(spec), reticle_wash(spec)
@@ -200,7 +203,7 @@ return function(S, theme, draw)
     local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
     local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
     local knob = ui.Rect { width = K, height = K,
-      color = function() local p = P() return t.checked and p.accent_ink or p.accent_fill end,
+      color = function() local p = P() return t.checked and p.accent_ink or p.ink_dim end,
       behavior = { color = eased(140) } }
     local was, running
     morf.effect("tsugumori.switch." .. tostring(knob), function()

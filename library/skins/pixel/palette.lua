@@ -20,10 +20,11 @@ function M.make(inputs)
   local page = mix(pick("#eef0f6", "#0e1119"), accent, 0.04)
   local raised = mix(pick("#ffffff", "#1a1f2c"), accent, 0.04)
   local panel = mix(pick("#f5f7fc", "#202736"), accent, 0.08)
+  local dialog = dark and mix(morf.color("#131722"), accent, 0.05) or panel
   local select = mix(raised, ink, 0.15)
   local r = {
     surface = page, surface_content = raised, surface_side = panel, surface_raised = raised, surface_float = panel,
-    surface_top = raised, surface_inverse = fg,
+    surface_top = dialog, surface_inverse = fg,
     ink = fg, ink_dim = mute, ink_faint = fg:alpha(0.38), ink_inverse = page,
     line = mix(raised, ink, 0.21), line_strong = mix(raised, ink, 0.46),
     track = mix(raised, ink, 0.21), knob = dark and fg or raised, focus = ink,

@@ -147,14 +147,36 @@ end
 --- its edge; leaving, the cover comes back in 130 ms and the panel is
 --- clipped away to its left in 110. Colours: `o.fill`, `o.on_fill`, `o.bar`
 --- (bindings); `o.font`, `o.mono`. `play(open)`, `stop()`.
+local owned_mask = setmetatable({}, { __mode = "k" })
+
+local function set_mask(node, mask)
+  owned_mask[node] = mask
+  node.mask = mask
+end
+
+local function clear_mask(node, mask)
+  if mask and owned_mask[node] == mask then
+    owned_mask[node] = nil
+    pcall(function() node.mask = nil end)
+  end
+end
+
 function M.cover(node, o)
-  local h, running, shutter, mask, waiting, token = {}, nil, nil, nil, nil, 0
+  local h, running, shutter, mask, waiting, defer, token = {}, nil, nil, nil, nil, nil, 0
   local function clear()
+    token = token + 1
+    if defer then defer:cancel() defer = nil end
     if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
     if shutter then ui.destroy(shutter, true) shutter = nil end
-    if mask and node.mask == mask then node.mask = nil end
+    clear_mask(node, mask)
     mask = nil
+  end
+  local function size_of()
+    local W, H = node.layout_width or 0, node.layout_height or 0
+    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
+    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
+    return W, H
   end
   local function inside(W, H)
     local size = o.size or 24
@@ -179,22 +201,25 @@ function M.cover(node, o)
     ui.reparent(ui.Rect { width = 4, height = H, color = o.bar }, box)
     return box
   end
-  function h.play(open)
-    clear()
-    token = token + 1
-    local mine = token
-    local W, H = node.layout_width or 0, node.layout_height or 0
-    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
-    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
+  local function run(open, mine)
+    if mine ~= token then return end
+    local W, H = size_of()
     if W <= 0 or H <= 0 then
-      if open then mask = ui.Item {} node.mask = mask end
+      if open then mask = ui.Item {} set_mask(node, mask) end
       local eff
       eff = morf.effect("tsugumori.cover.wait." .. tostring(node) .. "." .. mine, function()
         local w, ht = node.layout_width or 0, node.layout_height or 0
         if w > 0 and ht > 0 and mine == token then
           if waiting == eff then waiting = nil end
           if eff then eff:dispose() eff = nil end
-          require("lib.kit.props").untracked(function() h.play(open) end)
+          if open then
+            defer = morf.time.timer(32, function()
+              defer = nil
+              require("lib.kit.props").untracked(function() run(open, mine) end)
+            end, false)
+          else
+            require("lib.kit.props").untracked(function() run(open, mine) end)
+          end
         end
       end, { owner = node })
       waiting = eff
@@ -203,7 +228,7 @@ function M.cover(node, o)
     local hold = o.hold or 140
     local reveal = ui.Rect { width = open and 0 or W, height = H, color = "#ffffff" }
     mask = ui.Item { width = W, height = H, reveal }
-    node.mask = mask
+    set_mask(node, mask)
     shutter = ui.Item { z = 2000, clip = true, x = open and 0 or W, width = open and W or 0, height = H }
     ui.reparent(inside(W, H), shutter)
     ui.reparent(shutter, node)
@@ -226,9 +251,24 @@ function M.cover(node, o)
       running = nil
       if open then
         if shutter then ui.destroy(shutter, true) shutter = nil end
-        if node.mask == mask then node.mask, mask = nil, nil end
+        clear_mask(node, mask)
+        mask = nil
       end
     end }
+  end
+  function h.play(open)
+    clear()
+    local mine = token
+    if open then
+      mask = ui.Item {}
+      set_mask(node, mask)
+      defer = morf.time.timer(32, function()
+        defer = nil
+        require("lib.kit.props").untracked(function() run(open, mine) end)
+      end, false)
+      return
+    end
+    run(open, mine)
   end
   h.stop = clear
   return h
@@ -238,29 +278,40 @@ end
 --- by 40 % of `o.duration` (280 ms), whole; shutting, the reverse in 120.
 function M.lock(node, o)
   o = o or {}
-  local h, running, mask, waiting, token = {}, nil, nil, nil, 0
+  local h, running, mask, waiting, defer, token = {}, nil, nil, nil, nil, 0
   local function clear()
+    token = token + 1
+    if defer then defer:cancel() defer = nil end
     if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
-    if mask and node.mask == mask then node.mask = nil end
+    clear_mask(node, mask)
     mask = nil
   end
-  function h.play(open)
-    clear()
-    token = token + 1
-    local mine = token
+  local function size_of()
     local W, H = node.layout_width or 0, node.layout_height or 0
     if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
     if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
+    return W, H
+  end
+  local function run(open, mine)
+    if mine ~= token then return end
+    local W, H = size_of()
     if W <= 0 or H <= 0 then
-      if open then mask = ui.Item {} node.mask = mask end
+      if open then mask = ui.Item {} set_mask(node, mask) end
       local eff
       eff = morf.effect("tsugumori.lock.wait." .. tostring(node) .. "." .. mine, function()
         local w, ht = node.layout_width or 0, node.layout_height or 0
         if w > 0 and ht > 0 and mine == token then
           if waiting == eff then waiting = nil end
           if eff then eff:dispose() eff = nil end
-          require("lib.kit.props").untracked(function() h.play(open) end)
+          if open then
+            defer = morf.time.timer(32, function()
+              defer = nil
+              require("lib.kit.props").untracked(function() run(open, mine) end)
+            end, false)
+          else
+            require("lib.kit.props").untracked(function() run(open, mine) end)
+          end
         end
       end, { owner = node })
       waiting = eff
@@ -268,7 +319,7 @@ function M.lock(node, o)
     end
     local band = ui.Rect { width = W, color = "#ffffff", y = open and H * 0.47 or 0, height = open and H * 0.06 or H }
     mask = ui.Item { width = W, height = H, band }
-    node.mask = mask
+    set_mask(node, mask)
     local d = open and (o.duration or 280) or 120
     local function keys(full, mid, low)
       if open then return { { at = 0, value = low }, { at = 0.4, value = mid }, { at = 1, value = full } } end
@@ -280,8 +331,22 @@ function M.lock(node, o)
     } }, on_finished = function()
       if mine ~= token then return end
       running = nil
-      if open and node.mask == mask then node.mask, mask = nil, nil end
+      if open then clear_mask(node, mask) mask = nil end
     end }
+  end
+  function h.play(open)
+    clear()
+    local mine = token
+    if open then
+      mask = ui.Item {}
+      set_mask(node, mask)
+      defer = morf.time.timer(32, function()
+        defer = nil
+        require("lib.kit.props").untracked(function() run(open, mine) end)
+      end, false)
+      return
+    end
+    run(open, mine)
   end
   h.stop = clear
   return h

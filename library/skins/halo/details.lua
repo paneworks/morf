@@ -31,16 +31,18 @@ return function(S, theme, draw)
         d = table.concat(blocks, " "), fill_color = function() return fade(P().accent_text, 0.35) end } }
   end
 
-  -- Tsugumori's head: a hatch mark and the set's caption in Japanese.
+  -- Tsugumori's head: a hatch mark and optional caption.
   local function caption(spec)
     local function mark() return fade(P().accent_fill, 0.5) end
+    local text = get(spec.caption)
+    local has_caption = type(text) == "string" and text ~= ""
     return ui.Row { anchors = { right = true, vertical_center = true, right_margin = 4 }, gap = 8, align = "center",
       ui.Item { width = 15, height = 7, clip = true,
         ui.Path { width = 15, height = 7, view_box = { 0, 0, 15, 7 }, d = morf.geometry.hatch(15, 7, 4),
           fill_color = "transparent", stroke_color = mark, stroke_width = 2, stroke_cap = "butt" } },
-      ui.Text { text = spec.caption or "目次", font_family = theme.caption_font or theme.font, font_size = 11,
+      has_caption and ui.Text { text = spec.caption, font_family = theme.caption_font or theme.font, font_size = 11,
         font_weight = 500, letter_spacing = 2, accessible_hidden = true,
-        color = function() return P().accent_text end } }
+        color = function() return P().accent_text end } or nil }
   end
 
   if H.section == "grip" then S.section_mark = grip
@@ -58,10 +60,16 @@ return function(S, theme, draw)
       slots.item = function(index, value, s)
         local look, moved = item(index, value, s)
         if look then
-          ui.reparent(ui.Item { x = 5, anchors = { top = true, bottom = true }, width = 9,
+          ui.reparent(ui.Item { x = 7, anchors = { top = true, bottom = true }, width = 9,
             ui.Text { anchors = { center_in = true }, text = ("%02d"):format(index), rotation = -90,
-              font_family = theme.mono or theme.font, font_size = 8, opacity = 0.65, accessible_hidden = true,
-              color = function() return P().window_fg end } }, look)
+              font_family = theme.mono or theme.font, font_size = 8,
+              opacity = function() return get(s and s.current) and 0.9 or 0.65 end,
+              accessible_hidden = true,
+              color = function()
+                local p = P()
+                if get(s and s.current) then return p.accent_soft_ink or p.accent_text or p.window_fg end
+                return p.window_fg
+              end } }, look)
         end
         return look, moved
       end

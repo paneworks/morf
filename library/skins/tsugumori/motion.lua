@@ -44,7 +44,7 @@ function M.body(_, o)
     local line = ui.Rect { width = 3, anchors = { left = true, top = true, bottom = true },
       visible = type(o.rail) == "function" and o.rail or true,
       color = role("accent_fill"), shadow_color = role("accent_fill", 0.6), shadow_blur = 6 }
-    ui.reparent(line, track)
+    ui.reparent(ui.Item { anchors = { fill = true }, clip = true, line }, track)
   end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
@@ -190,22 +190,41 @@ function M.pour(_, _, spec, o)
   return ui.Item { anchors = { fill = true }, o.plain }
 end
 
+local owned_mask = setmetatable({}, { __mode = "k" })
+
 --- Content revealed: with `o.edge = "top"`, clipped at the edge the control
 --- has reached with a lit line of the primary on it; otherwise the part
 --- under the `o.header` px header reads in (200 ms) or cuts out (90).
 function M.reveal(_, t, node, o)
   o = o or {}
-  local owner = ui.Item {}
+  local cleanup
+  local owner = ui.Item { on_destroyed = function() if cleanup then cleanup() end end }
   if o.edge == "top" then
-    local last, settle, cut, line
+    local last, settle, cut, line, mask
+    local was_open, armed = t.expanded == true, false
+    local function clear()
+      if settle then settle:cancel() settle = nil end
+      cut = nil
+      if mask and owned_mask[node] == mask then owned_mask[node] = nil pcall(function() node.mask = nil end) end
+      mask = nil
+      if line then pcall(ui.destroy, line, true) line = nil end
+    end
+    cleanup = clear
     morf.effect("tsugumori.reveal.edge." .. tostring(owner), function()
+      local open = t.expanded == true
       local now = node.layout_height or 0
+      if open ~= was_open then
+        was_open = open
+        armed = true
+      end
       if last == nil then last = now return end
-      if now == last or reduced() then last = now return end
+      if not armed or now == last or reduced() then last = now return end
       last = now
       if not cut then
         cut = ui.Rect { width = 4096, color = "#ffffff" }
-        node.mask = ui.Item { width = 4096, height = 4096, cut }
+        mask = ui.Item { width = 4096, height = 4096, cut }
+        owned_mask[node] = mask
+        node.mask = mask
         line = ui.Rect { z = 1000, height = 2, anchors = { left = true, right = true }, color = role("accent_fill"),
           shadow_color = role("accent_fill", 0.7), shadow_blur = 6 }
         ui.reparent(line, node)
@@ -214,27 +233,42 @@ function M.reveal(_, t, node, o)
       line.y = math.max(0, now - 2)
       if settle then settle:cancel() end
       settle = morf.time.timer(60, function()
-        settle, cut = nil, nil
-        node.mask = nil
-        if line then ui.destroy(line, true) line = nil end
+        armed = false
+        clear()
       end, false)
     end, { owner = owner })
     return owner
   end
-  local H, was = o.header or 0, t.expanded
+  local H, was = o.header or 0, t.expanded == true
+  local active_mask, running
+  cleanup = function()
+    if running then running:stop() running = nil end
+    if active_mask and owned_mask[node] == active_mask then
+      owned_mask[node] = nil
+      pcall(function() node.mask = nil end)
+    end
+    active_mask = nil
+  end
   morf.effect("tsugumori.reveal." .. tostring(owner), function()
-    local now = t.expanded
+    local now = t.expanded == true
     if now == was then return end
     was = now
     if reduced() or not node then return end
+    if running then running:stop() running = nil end
     local part = ui.Rect { anchors = { fill = true, top_margin = H }, color = "#ffffff", opacity = now and 0 or 1 }
     local mask = ui.Item { anchors = { fill = true },
       ui.Rect { anchors = { left = true, right = true, top = true }, height = H, color = "#ffffff" }, part }
+    active_mask = mask
+    owned_mask[node] = mask
     node.mask = mask
-    morf.animation.play { { node = part, property = "opacity", duration = now and 200 or 90,
+    running = morf.animation.play { { node = part, property = "opacity", duration = now and 200 or 90,
       keyframes = now and { { at = 0, value = 0 }, { at = 0.01, value = 0.4 }, { at = 1, value = 1, easing = EASE } }
         or { { at = 0, value = 1 }, { at = 1, value = 0 } } },
-      on_finished = function() if node.mask == mask then node.mask = nil end end }
+      on_finished = function()
+        running = nil
+        if owned_mask[node] == mask then owned_mask[node] = nil node.mask = nil end
+        if active_mask == mask then active_mask = nil end
+      end }
   end, { owner = owner })
   return owner
 end

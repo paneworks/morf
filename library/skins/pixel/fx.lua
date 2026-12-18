@@ -53,33 +53,59 @@ end
 --- where the mask is not (the page under a page forming over it). `play(open, done)` forms it, or takes it back up
 --- with `open` false (in `o.out_steps` over `o.out_duration`); formed, it
 --- wears no mask. `stop()`.
+local owned_mask = setmetatable({}, { __mode = "k" })
+
+local function set_mask(node, mask, invert)
+  owned_mask[node] = mask
+  node.mask = mask
+  if invert ~= nil then node.mask_invert = invert end
+end
+
+local function clear_mask(node, mask)
+  if mask and owned_mask[node] == mask then
+    owned_mask[node] = nil
+    pcall(function() node.mask = nil node.mask_invert = false end)
+  end
+end
+
 function M.form(node, o)
   o = o or {}
   local wave = o.wave or 96
-  local h, running, band, mask, waiting, token = {}, nil, nil, nil, nil, 0
+  local h, running, band, mask, waiting, defer, token = {}, nil, nil, nil, nil, nil, 0
   local function clear()
+    token = token + 1
+    if defer then defer:cancel() defer = nil end
     if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
     if band then ui.destroy(band, true) band = nil end
-    if mask and node.mask == mask then node.mask = nil end
+    clear_mask(node, mask)
     mask = nil
   end
-  function h.play(open, done)
-    clear()
-    token = token + 1
-    local mine = token
+  local function size_of()
     local W, H = node.layout_width or 0, node.layout_height or 0
     if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
     if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
+    return W, H
+  end
+  local function run(open, done, mine)
+    if mine ~= token then return end
+    local W, H = size_of()
     if W <= 0 or H <= 0 then
-      if open then mask = ui.Item {} node.mask = mask end
+      if open then mask = ui.Item {} set_mask(node, mask, o.invert == true) end
       local eff
       eff = morf.effect("pixel.form.wait." .. tostring(node) .. "." .. mine, function()
         local w, ht = node.layout_width or 0, node.layout_height or 0
         if w > 0 and ht > 0 and mine == token then
           if waiting == eff then waiting = nil end
           if eff then eff:dispose() eff = nil end
-          require("lib.kit.props").untracked(function() h.play(open, done) end)
+          if open and o.defer ~= false then
+            defer = morf.time.timer(32, function()
+              defer = nil
+              require("lib.kit.props").untracked(function() run(open, done, mine) end)
+            end, false)
+          else
+            require("lib.kit.props").untracked(function() run(open, done, mine) end)
+          end
         end
       end, { owner = node })
       waiting = eff
@@ -91,7 +117,7 @@ function M.form(node, o)
       ui.Path { y = H, width = W, height = wave, view_box = { 0, 0, W, wave }, d = M.rain(W, wave),
         fill_color = "#ffffff" } }
     mask = ui.Item { width = W, height = H, mover }
-    node.mask, node.mask_invert = mask, o.invert == true
+    set_mask(node, mask, o.invert == true)
     local n = open and (o.steps or 15) or (o.out_steps or o.steps or 15)
     local d = open and (o.duration or 240) or (o.out_duration or o.duration or 240)
     local tracks = { { node = mover, property = "y", to = open and bottom or top, duration = d, easing = M.steps(n) } }
@@ -109,9 +135,23 @@ function M.form(node, o)
       if mine ~= token then return end
       running = nil
       if band then ui.destroy(band, true) band = nil end
-      if open and node.mask == mask then node.mask, node.mask_invert, mask = nil, false, nil end
+      if open then clear_mask(node, mask) mask = nil end
       if done then done(reason) end
     end }
+  end
+  function h.play(open, done)
+    clear()
+    local mine = token
+    if open and o.defer ~= false then
+      mask = ui.Item {}
+      set_mask(node, mask, o.invert == true)
+      defer = morf.time.timer(32, function()
+        defer = nil
+        require("lib.kit.props").untracked(function() run(open, done, mine) end)
+      end, false)
+      return
+    end
+    run(open, done, mine)
   end
   h.stop = clear
   return h
