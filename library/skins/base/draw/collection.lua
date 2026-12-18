@@ -11,6 +11,7 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P, R = theme.P, theme.radius
+  local X = theme.extra or {}
   local SZ = theme.size
   local get, quick = draw.get, draw.quick
   local has = require("lib.kit.archetypes.press").has
@@ -137,15 +138,14 @@ return function(S, theme, draw)
           color = function() return P().dim_fg end } or nil,
         draw.icon(function() return r("icon") or "" end, 20, function() return P().window_fg end,
           { x = lead + (o.number and 44 or 0), anchors = { vertical_center = true }, visible = has_icon }),
-        draw.text { x = tx, y = two and function() return r("subtitle") and (H / 2 - 20) or (H - SZ.normal * 1.3) / 2 end
-            or (H - SZ.normal * 1.3) / 2,
-          width = function() return math.max(0, s.width() - tx() - right()) end, elide = "right",
-          text = function() return label_of(s.row() or row) end, font_size = SZ.normal,
-          color = function() return P().window_fg end },
-        two and draw.text { x = tx, y = H / 2 + 1, visible = function() return r("subtitle") ~= nil end,
-          width = function() return math.max(0, s.width() - tx() - right()) end, elide = "right",
-          text = function() return tostring(r("subtitle") or "") end, font_size = SZ.small,
-          color = function() return P().dim_fg end } or nil,
+        ui.Column { x = tx, anchors = { vertical_center = true }, gap = 2,
+          draw.text { width = function() return math.max(0, s.width() - tx() - right()) end, elide = "right",
+            text = function() return label_of(s.row() or row) end, font_size = SZ.normal,
+            color = function() return P().window_fg end },
+          two and draw.text { visible = function() return r("subtitle") ~= nil end,
+            width = function() return math.max(0, s.width() - tx() - right()) end, elide = "right",
+            text = function() return tostring(r("subtitle") or "") end, font_size = SZ.small,
+            color = function() return P().dim_fg end } or nil },
         draw.text { anchors = { right = true, vertical_center = true, right_margin = 12 + inset + (o.chevron and 22 or 0) },
           text = function() return tostring(r("trailing") or r("value") or "") end, font_size = SZ.small,
           color = function() return P().dim_fg end },
@@ -168,14 +168,23 @@ return function(S, theme, draw)
       return ui.Rect { width = function() return t.width end,
         height = function() return math.min(t.height or 0, (t.count or 0) * RH) end,
         radius = R.large, color = function() return P().card_bg end,
-        border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end,
-        border_color = function() return P().border end,
+        border_width = function()
+          local p = P()
+          if p.strong then return 2 end
+          if X.halo and X.halo.lines then return 1 end
+          return p.dark and 0 or 1
+        end,
+        border_color = function()
+          local p = P()
+          if p.strong then return p.border end
+          return (X.halo and X.halo.lines and p.line_strong) or p.border
+        end,
         shadow_color = function() local p = P() return p.dark and fade(p.shade, 0) or fade(p.shade, 0.5) end,
         shadow_blur = 3, shadow_offset_y = 1 }
     end,
     row = function(t, spec)
       if has(spec, "boxed_list") then
-        return item_row(t, spec, { separator = true, chevron = spec.activatable ~= false, inset = 0, radius = R.large })
+        return item_row(t, spec, { separator = true, chevron = spec.activatable ~= false, inset = 0, radius = 0 })
       end
       return item_row(t, spec, { separator = true, inset = 0, radius = 0 })
     end,
@@ -220,8 +229,9 @@ return function(S, theme, draw)
       local CW, CH = spec.cell_width or 128, spec.cell_height or 44
       return function(row, s)
         local function on() return s.selected() or s.current() end
+        local fr = (R.small == 0 or (X.halo and X.halo.lines)) and R.small or (CH - 10) / 2
         local node = ui.Item { width = CW, height = CH,
-          ui.Rect { anchors = { fill = true, margins = 5 }, radius = (CH - 10) / 2,
+          ui.Rect { anchors = { fill = true, margins = 5 }, radius = fr,
             color = function()
               local p = P()
               if on() then return s.hovered() and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end

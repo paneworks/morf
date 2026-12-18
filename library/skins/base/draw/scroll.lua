@@ -7,6 +7,7 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local P = theme.P
+  local R = theme.radius
   local X = theme.extra or {}
   local has = require("lib.kit.archetypes.press").has
 
@@ -29,14 +30,15 @@ return function(S, theme, draw)
     local awake = morf.signal("kit.default.scroll.awake." .. tostring(spec.id or flick), false)
     local nap, last
     local bar
-    bar = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
+        local inset_y = math.max(4, math.min(14, R.large or 4))
+        bar = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
         opacity = function()
           if awake:get() or theme.reduced or (bar and bar.contains_pointer) then return 1 end
           return 0
         end,
         behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "out_quad" } },
         inverted = true, accessible_name = "Scroll position",
-        anchors = { right = true, top = true, bottom = true, right_margin = 2, top_margin = 4, bottom_margin = 4 },
+        anchors = { right = true, top = true, bottom = true, right_margin = 3, top_margin = inset_y, bottom_margin = inset_y },
         visible = function() return t.bar_y end,
         value = function() return t.position_y end,
         size = function() return t.size_y end,

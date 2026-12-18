@@ -16,6 +16,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local press = require("lib.kit.archetypes.press")
 
   function draw.get(v) if type(v) == "function" then return v() end return v end
@@ -36,9 +37,16 @@ return function(S, theme, draw)
   --- built the first time the control is reached (most never are).
   function draw.ring(t, radius)
     return function()
-      return ui.Rect { anchors = { fill = true }, z = 50, color = "transparent", radius = radius,
+      local props = { anchors = { fill = true }, z = 50, color = "transparent",
         border_width = 2, border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end,
         visible = function() return t.visual_focus end }
+      if type(radius) == "table" then
+        props.top_left_radius, props.top_right_radius = radius[1], radius[2]
+        props.bottom_right_radius, props.bottom_left_radius = radius[3], radius[4]
+      else
+        props.radius = radius
+      end
+      return ui.Rect(props)
     end
   end
 
@@ -46,23 +54,46 @@ return function(S, theme, draw)
     card = function(props)
       props.radius = props.radius or R.large
       props.color = props.color or function() return P().card_bg end
-      props.border_width = function() local p = P() return (p.strong and 2) or (p.dark and 0) or 1 end
+      props.border_width = function()
+        local p = P()
+        if p.strong then return 2 end
+        if X.halo and X.halo.lines then return 1 end
+        return p.dark and 0 or 1
+      end
       props.border_color = function()
         local p = P()
-        return p.strong and p.border or morf.color("#000006"):alpha(0.06)
+        if p.strong then return p.border end
+        if X.halo and X.halo.lines then return p.line_strong or p.border end
+        return (p.shade or morf.color("#000006")):alpha(0.06)
       end
       -- Lifted off the page by a soft shade, as libadwaita's card is.
       props.shadow_color = props.shadow_color or function()
         local p = P()
-        return morf.color("#000006"):alpha((p.strong and 0) or (p.dark and 0.24) or 0.1)
+        return (p.shade or morf.color("#000006")):alpha((p.strong and 0) or (p.dark and 0.24) or 0.1)
       end
       props.shadow_blur, props.shadow_offset_y = props.shadow_blur or 4, props.shadow_offset_y or 1
     end,
-    view = function(props) props.color = props.color or function() return P().view_bg end end,
+    view = function(props)
+      props.color = props.color or function() return P().view_bg end
+      if props.radius == nil then props.radius = R.medium end
+      if props.border_width == nil then
+        props.border_width = function() return P().strong and 2 or 1 end
+        props.border_color = props.border_color or function() return P().border end
+      end
+      if props.clip == nil then props.clip = true end
+    end,
     osd = function(props, children)
       props.radius = props.radius or R.large
-      props.color = props.color or function() return morf.color("#000000"):alpha(P().strong and 0.9 or 0.7) end
-      draw.reink(children, function() return morf.color("#ffffff"):alpha(0.9) end)
+      props.color = props.color or function()
+        local p = P()
+        if p.surface_inverse then return p.surface_inverse:alpha(p.strong and 0.95 or 0.9) end
+        return morf.color("#000000"):alpha(p.strong and 0.9 or 0.7)
+      end
+      draw.reink(children, function()
+        local p = P()
+        if p.ink_inverse then return p.ink_inverse:alpha(0.95) end
+        return morf.color("#ffffff"):alpha(0.9)
+      end)
     end,
   }
   GROUND.boxed_list = GROUND.card
@@ -115,7 +146,7 @@ return function(S, theme, draw)
       if props.height ~= nil then inner.height = props.height
       else props.height = function() return inner.layout_height or 0 end end
     end
-    if boxed and props.clip == nil then props.clip = true end
+    if (boxed or press.has(spec, "card")) and props.clip == nil then props.clip = true end
     -- A boxed list's rows that can be activated share one liquid hover
     -- under them, which runs from row to row with the pointer.
     local rows = {}

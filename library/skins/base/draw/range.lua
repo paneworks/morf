@@ -47,7 +47,7 @@ return function(S, theme, draw)
     for _, m in ipairs(get(spec.marks) or {}) do
       local value = type(m) == "table" and m.value or m
       local at = clamp01((value - from) / math.max(1e-9, to - from))
-      ui.reparent(ui.Rect { width = 2, height = 6, radius = 1, y = function() return get(y) end,
+      ui.reparent(ui.Rect { width = 2, height = 6, radius = R.small == 0 and 0 or 1, y = function() return get(y) end,
         x = function() return x0 + travel() * vis(t, at) - 1 end,
         color = function()
           local p = P()
@@ -68,7 +68,8 @@ return function(S, theme, draw)
   --- `icon` before it; `osd` on its dark pill.
   --- A thin upright bar for a thumb, `size` { width, height }, centred on (`x`, `y`).
   local function bar(t, size, x, y, id)
-    return ui.Rect { id = id, width = size[1], height = size[2], radius = SC.thumb_radius or 1,
+    local br = SC.thumb_radius ~= nil and SC.thumb_radius or (R.small == 0 and 0 or 1)
+    return ui.Rect { id = id, width = size[1], height = size[2], radius = br,
       x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
       scale = function() return t.down and 1.1 or 1 end, behavior = { scale = quick() },
       color = function() local p = P() return t.hovered and p.accent_fill:mix(p.ink, 0.15) or p.accent_fill end }
@@ -76,7 +77,7 @@ return function(S, theme, draw)
 
   local function scale(t, spec)
     local TR, K = SC and SC.track or 4, 20
-    local TRR = SC and SC.radius or TR / 2
+    local TRR = SC and SC.radius or (R.small == 0 and 0 or TR / 2)
     local osd = has(spec, "osd")
     if spec.orientation == "vertical" then
       local function VW() return get(spec.width) or 30 end
@@ -84,15 +85,28 @@ return function(S, theme, draw)
       local function travel() return math.max(0, VH() - K) end
       local function hy() return K / 2 + travel() * clamp01(t.visual_position) end
       local function cx() return VW() / 2 end
+      local bars = SC and SC.thumb and not osd
+      local vthumb = bars and { SC.thumb[2], SC.thumb[1] } or nil
+      local fill = ui.Rect { x = function() return cx() - TR / 2 end, width = TR, radius = TRR,
+        visible = spec.has_origin ~= false,
+        color = function()
+          if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
+          return P().accent_bg
+        end,
+        y = hy, height = function() return math.max(0, VH() - K / 2 - hy()) end }
+      if SC and SC.hatch and not osd then
+        ui.reparent(ui.Item { clip = true, width = TR,
+          height = function() return math.max(0, VH() - K / 2 - hy()) end,
+          ui.Path { width = TR, height = travel, fill_color = "transparent", stroke_width = 1.5,
+            stroke_color = function() return P().accent_fill end,
+            d = function() return morf.geometry.hatch(TR, travel(), SC.hatch) end } }, fill)
+      end
       return {
         track = ui.Item { x = 0, y = K / 2, width = VW, height = travel },
         background = ui.Rect { x = function() return cx() - TR / 2 end, y = K / 2, width = TR, height = travel,
-          radius = TR / 2, color = function() return P().track end },
-        fill = ui.Rect { x = function() return cx() - TR / 2 end, width = TR, radius = TR / 2,
-          visible = spec.has_origin ~= false,
-          color = function() return P().accent_bg end,
-          y = hy, height = function() return math.max(0, VH() - K / 2 - hy()) end },
-        handle = knob(t, K, cx, hy),
+          radius = TRR, color = function() return P().track end },
+        fill = fill,
+        handle = vthumb and bar(t, vthumb, cx, hy) or knob(t, K, cx, hy),
         second_handle = ring(t, R.small),
       }
     end
@@ -109,7 +123,7 @@ return function(S, theme, draw)
     local slots = {
       track = ui.Item { x = x0, y = 0, width = travel, height = Hh },
       background = ui.Item { width = W, height = Hh,
-        osd and ui.Rect { anchors = { fill = true }, radius = function() return Hh() / 2 end,
+        osd and ui.Rect { anchors = { fill = true }, radius = R.small == 0 and 0 or function() return Hh() / 2 end,
           color = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
         ui.Rect { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
           width = function() return travel() + TR end, height = TR, radius = TRR,
@@ -135,12 +149,13 @@ return function(S, theme, draw)
     if spec.marks then slots.ticks = marks_of(t, spec, x0, travel, function() return cy() + 10 end) end
     if spec.icon then
       slots.content = draw.icon(spec.icon, 18, function() return osd and morf.color("#ffffff") or P().window_fg end,
-        { x = osd and 14 or 2, y = function() return cy() - 11 end })
+        { x = osd and 14 or 2, anchors = { vertical_center = true } })
     end
     if spec.digits then
       local digits = spec.digits
       slots.value_label = draw.text { id = spec.id and spec.id .. "-value", x = function() return W() - right + 4 end,
-        width = 40, horizontal_alignment = "right", y = function() return cy() - 10 end, height = 20,
+        width = 40, horizontal_alignment = "right", vertical_alignment = "center",
+        y = function() return cy() - 10 end, height = 20,
         text = function()
           if type(spec.format) == "function" then return spec.format(t.value or 0) end
           return ("%." .. digits .. "f"):format(t.value or 0)
@@ -230,12 +245,17 @@ return function(S, theme, draw)
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
       background = ui.Rect { width = W, height = Hh, radius = R.small,
-        color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.07) end,
-        border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end },
+        color = function()
+          local p = P()
+          return p.field or p.surface_side or fade(p.window_fg, p.dark and 0.08 or 0.07)
+        end,
+        border_width = function() local p = P() return (p.strong or p.line_strong) and 1 or 0 end,
+        border_color = function() local p = P() return p.strong and p.border or (p.line_strong or p.border) end },
       value_label = typed_value(t, send, format, W - 2 * B - 14, Hh, nil, spec.input),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
-      ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16, color = function() return P().border end },
+      ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16,
+        color = function() local p = P() return p.line_strong or p.border end },
       second_handle = ring(t, R.small),
     }
   end
@@ -250,7 +270,8 @@ return function(S, theme, draw)
     local function offset() return t.visual_position * (extent() - length()) end
     return {
       track = ui.Item { anchors = { fill = true } },
-      handle = ui.Rect { anchors = vertical and { right = true } or { bottom = true }, radius = 4,
+      handle = ui.Rect { anchors = vertical and { right = true } or { bottom = true },
+        radius = R.small == 0 and 0 or 4,
         width = vertical and thickness or length, height = vertical and length or thickness,
         x = not vertical and offset or nil, y = vertical and offset or nil,
         border_width = 1, border_color = function() return fade(P().scrollbar_outline, 0.4) end,

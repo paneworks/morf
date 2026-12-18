@@ -14,14 +14,14 @@ return function(S, theme, draw)
   function S.action_row(t, spec)
     local listed = spec and spec.listed or function() return false end
     return {
-      background = ui.Rect { anchors = { fill = true }, radius = R.small,
+      background = ui.Rect { anchors = { fill = true }, radius = 0,
         color = function()
           local p = P()
           if listed() then return fade(p.window_fg, t.down and math.max(0, p.wash.active - p.wash.hover) or 0) end
           if t.down then return fade(p.window_fg, p.wash.active) end
           return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
         end, behavior = { color = draw.quick() } },
-      indicator = draw.ring(t, R.small),
+      indicator = draw.ring(t, 0),
     }
   end
 end

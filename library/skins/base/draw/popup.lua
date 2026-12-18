@@ -23,10 +23,17 @@ return function(S, theme, draw)
 
   -- ------------------------------------------------------------ motion --
 
+  local FLIP = { bottom = "top", top = "bottom", left = "right", right = "left" }
+  local function is_flipped(t)
+    local ok, v = pcall(function() return t.flipped end)
+    return ok and v == true
+  end
   --- The side of its anchor a popup hangs on and where along it.
   local function placement(t)
     local side, align = tostring(t.placement or "center"):match("^(%a+)%-?(%a*)$")
-    return side or "center", (align ~= nil and align ~= "") and align or "center"
+    side = side or "center"
+    if is_flipped(t) and FLIP[side] then side = FLIP[side] end
+    return side, (align ~= nil and align ~= "") and align or "center"
   end
   --- How a popup comes in (lib.kit.archetypes.popup asks for it).
   function S.popup_motion(widget, spec, state) return draw.motion.appear(widget, spec, state) end
@@ -136,7 +143,8 @@ return function(S, theme, draw)
   local function none() return ui.Item {} end
   local function handle()
     return ui.Rect { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 36, height = 4,
-      radius = 2, z = 5, color = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
+      radius = R.small == 0 and 0 or 2, z = 5,
+      color = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
   end
 
   -- ------------------------------------------------------------- looks --
@@ -177,8 +185,14 @@ return function(S, theme, draw)
     local foot = function() return t.presented == "bottom_sheet" and 0 or radius end
     local plain = ground { corners = { radius, radius, foot, foot }, depth = 2,
       color = function() return P().dialog_bg end }
-    return { background = spec.pour and draw.motion.pour(t, spec, { radius = radius, plain = plain,
-      color = function() return P().dialog_bg end, dress = function(props) return shadow(props, 2) end }) or plain }
+    local frame = ui.Rect { anchors = { fill = true }, z = 40,
+      top_left_radius = radius, top_right_radius = radius, bottom_right_radius = foot, bottom_left_radius = foot,
+      color = "transparent", border_width = edge, border_color = hairline }
+    return {
+      background = spec.pour and draw.motion.pour(t, spec, { radius = radius, plain = plain,
+        color = function() return P().dialog_bg end, dress = function(props) return shadow(props, 2) end }) or plain,
+      enter = frame,
+    }
   end
   LOOK.dialog, LOOK.about_dialog = dialog, dialog
   function LOOK.alert_dialog(t, spec) return dialog(t, spec, ALERT) end
@@ -226,7 +240,7 @@ return function(S, theme, draw)
     local field = ui.Sdf { anchors = { fill = true, margins = -56 }, fill_color = color,
       blend = function() return (t.open or theme.reduced) and 0 or SEAM end,
       behavior = { blend = { duration = theme.reduced and 0 or 620, easing = "in_quad" } },
-      ui.SdfShape { shape = "box", track = pill, radius = 999 },
+      ui.SdfShape { shape = "box", track = pill, radius = R.small == 0 and 0 or 999 },
       edge and ui.SdfShape { shape = "box", track = edge, operation = "smooth_union" } or nil }
     return { background = ui.Item { anchors = { fill = true },
       on_destroyed = function() if edge then ui.destroy(edge, true) end end, pill, field } }

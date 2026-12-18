@@ -12,6 +12,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
+  local X = theme.extra or {}
   local get, quick = draw.get, draw.quick
   local function settle() return draw.spring(520) end
 
@@ -160,7 +161,8 @@ return function(S, theme, draw)
 
   --- GtkSearchEntry: a round-ended well and a magnifier.
   function LOOK.search_entry(t, spec)
-    local function r() return math.max(0, (t.height or 0) - foot(spec)) / 2 end
+    local pill = R.small > 0 and not (X.halo and X.halo.lines)
+    local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or R.small
     return { background = well(t, spec, { radius = r }), placeholder = title(t, spec),
       error = ring(t, spec, r), leading = leading(t, spec) }
   end
@@ -207,7 +209,7 @@ return function(S, theme, draw)
       background = ui.Rect { anchors = { fill = true }, color = "transparent" },
       placeholder = title(t, spec), error = ring(t, spec, R.small),
       trailing = spec.icon and ui.Rect { anchors = { right = true, right_margin = 12, vertical_center = true },
-        width = 30, height = 30, radius = 15,
+        width = 30, height = 30, radius = R.small == 0 and 0 or 15,
         color = function() local p = P() return t.focused and p.accent_bg or fade(p.window_fg, 0) end,
         behavior = { color = quick() },
         draw.icon(spec.icon, 18, function() local p = P() return t.focused and p.accent_fg or p.dim_fg end,

@@ -38,10 +38,9 @@ return function(S, theme, draw)
       draw.icon(props.icon or "expand_more", size, props.color or dim) }
     return item
   end
-  local function title(spec, x, H, props)
+  local function title(spec, x, props)
     props = props or {}
     props.x, props.text = x, spec.title or ""
-    props.y = props.y or (H - (props.font_size or theme.size.normal) * 1.4) / 2
     props.font_size = props.font_size or theme.size.normal
     props.color = props.color or ink
     if props.width then props.elide = "right" end
@@ -56,7 +55,7 @@ return function(S, theme, draw)
       background = ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
         behavior = { color = quick() } },
       header = ui.Item { width = function() return t.width end, height = H,
-        title(spec, 12, H, { width = room(t, 56) }), ring(t, R.large, H) },
+        title(spec, 14, { anchors = { vertical_center = true }, width = room(t, 58) }), ring(t, R.large, H) },
       indicator = ui.Item { chevron(t, H, 20), draw.motion.reveal(t, node, { header = H }) },
     }
   end
@@ -68,8 +67,8 @@ return function(S, theme, draw)
     local H = spec.header_height or 52
     -- Room the row's own prefixes (`header_start`) and suffixes
     -- (`header_end`) take at the header's ends.
-    local function start() return 12 + (get(spec.header_start) or 0) end
-    local function width() return math.max(0, (t.width or 0) - 60 - (get(spec.header_start) or 0) - (get(spec.header_end) or 0)) end
+    local function start() return 14 + (get(spec.header_start) or 0) end
+    local function width() return math.max(0, (t.width or 0) - 62 - (get(spec.header_start) or 0) - (get(spec.header_end) or 0)) end
     local function lines(props, n)
       if n then props.wrap, props.max_lines = true, n > 0 and n or nil end
       return props
@@ -80,21 +79,21 @@ return function(S, theme, draw)
           height = function() return math.max(0, (t.height or 0) - H) end,
           color = function()
             local p = P()
-            return morf.color("#000006"):alpha(p.strong and 0 or (p.dark and 0.18 or 0.035))
+            return p.shade:alpha(p.strong and 0 or (p.dark and 0.18 or 0.035))
           end },
-        ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
+        ui.Rect { width = function() return t.width end, height = H, radius = 0, color = wash(t),
           behavior = { color = quick() } } },
       -- The title, and a subtitle under it while there is one, made again when set.
       header = require("lib.kit.props").fill(ui.Item { width = function() return t.width end, height = H,
-        ring(t, R.large, H) }, "kit.default.expander.header." .. tostring(node), function()
+        ring(t, 0, H) }, "kit.default.expander.header." .. tostring(node), function()
         return { get(spec.subtitle), get(spec.title_lines), get(spec.subtitle_lines) }
       end, function(v)
         local sub = v[1]
         if sub == "" then sub = nil end
-        return { title(spec, start, H, lines({ y = sub and (H / 2 - theme.size.normal * 1.3) or nil, width = width },
-            v[2])),
-          sub and draw.text(lines({ x = start, y = H / 2 + 1, text = tostring(sub), font_size = theme.size.small,
-            color = dim, width = width, elide = "right" }, v[3])) or nil }
+        return { ui.Column { x = start, anchors = { vertical_center = true }, gap = 2,
+          title(spec, 0, lines({ width = width }, v[2])),
+          sub and draw.text(lines({ text = tostring(sub), font_size = theme.size.small,
+            color = dim, width = width, elide = "right" }, v[3])) or nil } }
       end),
       indicator = ui.Item { chevron(t, H, 20, { color = function() return t.expanded and P().accent or P().dim_fg end }),
         draw.motion.reveal(t, node, { header = H }) },

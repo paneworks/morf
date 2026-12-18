@@ -118,6 +118,11 @@ return function(S, theme, draw)
   --- scripts are written as text.
   local function initials(size, shown, ink, first)
     local fs = math.floor(size * 0.4)
+    local weight = (X.halo and X.halo.weight) or 700
+    if X.halo and X.halo.blocks then
+      return draw.text { anchors = { center_in = true }, text = shown, font_size = fs, font_weight = weight,
+        color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
+    end
     local cap, room = fs * 0.73, fs * 1.4
     local key = tostring(shown) .. "." .. size
     local now_text = first or shown()
@@ -127,12 +132,13 @@ return function(S, theme, draw)
     local probes, shapes, fresh = {}, {}, {}
     for i = 1, 2 do
       probes[i] = draw.text { text = function() return i == 1 and nth(target:get(), 1) or target:get() end,
-        font_size = fs, font_weight = 700, color = ink, anchors = { center_in = true },
+        font_size = fs, font_weight = weight, color = ink, anchors = { center_in = true },
+        horizontal_alignment = "center", vertical_alignment = "center",
         opacity = function() return (i == 2 and not drawable(target:get())) and 1 or 0 end }
-      local first = nth(now_text, i)
-      if first == "" then first = "A" end
-      shapes[i] = ui.SdfShape { shape = "glyph", glyph = first, glyph_morph_to = first, font_family = theme.font,
-        font_weight = 700, width = room, height = cap, y = (size - cap) / 2,
+      local first_ch = nth(now_text, i)
+      if first_ch == "" then first_ch = "A" end
+      shapes[i] = ui.SdfShape { shape = "glyph", glyph = first_ch, glyph_morph_to = first_ch, font_family = theme.font,
+        font_weight = weight, width = room, height = cap, anchors = { vertical_center = true },
         opacity = function() return nth(target:get(), i) ~= "" and 1 or 0 end,
         behavior = { opacity = { duration = theme.reduced and 0 or 160 } } }
     end
@@ -204,7 +210,8 @@ return function(S, theme, draw)
     local function size() return get(spec.size) or 32 end
     local function name() return tostring(get(spec.text) or "") end
     local function colors() return AVATAR[draw.avatar_color(name())] end
-    local node = ui.Rect(place(spec, { width = size, height = size, radius = function() return size() / 2 end,
+    local node = ui.Rect(place(spec, { width = size, height = size,
+      radius = function() return R.small == 0 and 0 or size() / 2 end,
       clip = true, gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
     local function shown()
       if get(spec.show_initials) == false then return "" end
@@ -249,16 +256,18 @@ return function(S, theme, draw)
   function S.progress_bar(spec)
     local osd = press.has(spec, "osd")
     local th = 6
+    local pr = R.small == 0 and 0 or th / 2
     local node = ui.Item(place(spec, { width = 200, height = spec.text and 28 or th,
       accessible_role = "progress" }))
     local function w() return node.layout_width or 0 end
     local function fraction() return clamp01(get(spec.fraction)) end
     local function busy() return get(spec.pulse) and true or false end
-    local function ink() return osd and morf.color("#ffffff") or P().accent_bg end
-    ui.reparent(ui.Rect { anchors = { left = true, right = true, bottom = true }, height = th, radius = th / 2,
-      color = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end }, node)
+    local function osd_ink() local p = P() return p.ink_inverse or morf.color("#ffffff") end
+    local function ink() return osd and osd_ink() or P().accent_bg end
+    ui.reparent(ui.Rect { anchors = { left = true, right = true, bottom = true }, height = th, radius = pr,
+      color = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
     ui.reparent(ui.Rect { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
-      height = th, radius = th / 2, width = function() return busy() and 0 or w() * fraction() end, color = ink,
+      height = th, radius = pr, width = function() return busy() and 0 or w() * fraction() end, color = ink,
       behavior = { width = draw.quick() } }, node)
     if spec.pulse ~= nil then
       local lane = ui.Item { id = spec.id and (spec.id .. "-pulse") or nil, anchors = { left = true, right = true, bottom = true },
@@ -273,7 +282,7 @@ return function(S, theme, draw)
         if not built then
           if theme.reduced then
             local L = math.max(24, W * 0.22)
-            built = { W = W, node = ui.Rect { x = (W - L) / 2, width = L, height = th, radius = th / 2, color = ink } }
+            built = { W = W, node = ui.Rect { x = (W - L) / 2, width = L, height = th, radius = pr, color = ink } }
           else
             local sdf, tracks = draw.motion.busy_bar(W, th, ink)
             built = { W = W, node = sdf, tracks = tracks }
@@ -326,6 +335,7 @@ return function(S, theme, draw)
     end
     local blocks = spec.mode == "discrete" and math.max(1, math.floor(hi - lo)) or 1
     local gap = blocks > 1 and 2 or 0
+    local lr = R.small == 0 and 0 or th / 2
     for i = 1, blocks do
       local function from() return (i - 1) / blocks end
       local function extent()
@@ -334,10 +344,10 @@ return function(S, theme, draw)
       end
       local function at() return (i - 1) * (extent() + gap) end
       local function full() return clamp01((fraction() - from()) * blocks) end
-      ui.reparent(ui.Rect { radius = th / 2, color = function() return P().track end,
+      ui.reparent(ui.Rect { radius = lr, color = function() return P().track end,
         x = not vertical and at or 0, y = vertical and at or 0,
         width = vertical and th or extent, height = vertical and extent or th }, node)
-      ui.reparent(ui.Rect { radius = th / 2, color = tone,
+      ui.reparent(ui.Rect { radius = lr, color = tone,
         x = not vertical and at or 0,
         y = vertical and function() return at() + extent() * (1 - full()) end or 0,
         width = vertical and th or function() return extent() * full() end,
@@ -373,13 +383,18 @@ return function(S, theme, draw)
     local compact, spinning = press.has(spec, "compact"), press.has(spec, "spinner")
     local small = compact or spinning
     local margin = small and 24 or 36
-    local function inner()
+    local node
+    local function host_w()
       local w = get(spec.width)
-      return math.max(1, math.min(600, (type(w) == "number" and w or 424) - 24))
+      if type(w) == "number" and w > 0 then return w end
+      if node and (node.layout_width or 0) > 0 then return node.layout_width end
+      return 424
+    end
+    local function inner()
+      return math.max(1, math.min(600, host_w() - 24))
     end
     local under = small and 12 or 24
     local column = ui.Column { gap = margin, align = "center" }
-    local node
     -- The icon or picture, the words and the children, made again when one is set.
     local given = {}
     for _, child in ipairs(spec) do given[child] = true end
@@ -398,7 +413,10 @@ return function(S, theme, draw)
           height = function() return (p.layout_height or 0) + under end, p } or p
       elseif icon_name then
         local size = spinning and 64 or (compact and 96 or 128)
-        local icon = draw.icon(icon_name, size, function() return fade(P().window_fg, 0.55) end)
+        local icon = draw.icon(icon_name, size, function()
+          local pal = P()
+          return fade(pal.window_fg, pal.strong and 0.9 or (theme.shape.dim_opacity or 0.55))
+        end)
         head[#head + 1] = worded and ui.Item { width = size, height = size + under, icon } or icon
       end
       if title then
@@ -420,18 +438,19 @@ return function(S, theme, draw)
       for _, c in ipairs(spec) do out[#out + 1] = c end
       return out
     end, { keep = caller, rescue = function() return { shown_picture } end })
-    column.x = function() return math.floor(((get(spec.width) or 424) - (column.layout_width or 0)) / 2) end
+    column.x = function() return math.floor((host_w() - (column.layout_width or 0)) / 2) end
     local function tall() return (column.layout_height or 0) + 2 * margin end
+    local stretched = spec.anchors and (spec.anchors.fill or (spec.anchors.left and spec.anchors.right))
     if spec.height == nil then
-      node = ui.Item(place(spec, { width = 424, height = tall }))
+      node = ui.Item(place(spec, { width = not stretched and 424 or nil, height = tall }))
       column.y = margin
       ui.reparent(column, node)
     else
       local function room() return get(spec.height) or 0 end
       column.y = function() return math.max(margin, math.floor((room() - (column.layout_height or 0)) / 2)) end
-      local content = ui.Item { width = spec.width or 424, height = function() return math.max(room(), tall()) end, column }
-      node = ui.Item(place(spec, { width = 424 }))
-      ui.reparent((require("lib.kit.archetypes.scroll").make("scrolled_window", { width = spec.width or 424,
+      local content = ui.Item { width = spec.width or host_w, height = function() return math.max(room(), tall()) end, column }
+      node = ui.Item(place(spec, { width = not stretched and 424 or nil }))
+      ui.reparent((require("lib.kit.archetypes.scroll").make("scrolled_window", { width = spec.width or host_w,
         height = spec.height, clip = true, focus_policy = "none", content })), node)
     end
     return draw.holds(node, pieces or {})
@@ -453,12 +472,14 @@ return function(S, theme, draw)
         out[1] = draw.text { text = disabled, font_size = theme.size.normal, color = function() return P().dim_fg end }
       end
       for key in now:gmatch("[^+]+") do
-        local width = math.max(h + 2, utf8.len(key) * 8 + 14)
-        out[#out + 1] = ui.Item { width = width, height = h,
+        local lbl = draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1,
+          font_weight = 700, color = function() return P().dim_fg end }
+        out[#out + 1] = ui.Item {
+          width = function() return math.max(h + 2, math.ceil((lbl.layout_width or 0) + 14)) end,
+          height = h,
           ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
             border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
-          draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1, font_weight = 700,
-            color = function() return P().dim_fg end } }
+          lbl }
       end
       return out
     end)
@@ -494,7 +515,7 @@ return function(S, theme, draw)
     require("lib.kit.props").fill(row, "kit.default.button_content." .. tostring(row), function()
       return { get(spec.label) or "", get(spec.icon_name), get(spec.width), get(spec.use_underline), get(spec.can_shrink) }
     end, function(v)
-      local props = { font_weight = 700, color = color }
+      local props = { font_weight = (X.halo and X.halo.weight) or 700, color = color }
       local label, icon_name, width = v[1], v[2], v[3]
       if v[4] and type(label) == "string" then props.spans = require("lib.kit.archetypes.press").mnemonic(label) else props.text = label end
       if v[5] and width then

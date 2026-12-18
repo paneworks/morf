@@ -6,6 +6,7 @@
 -- rule toward the page. Each ground is the skin's slot of that region,
 -- laid under the region by lib.kit.archetypes.shell so it moves with it.
 -- The behaviour -- breakpoints, the drawer, F9, F6 -- is the archetype's.
+local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -13,12 +14,12 @@ return function(S, theme, draw)
   local P = theme.P
   -- A hairline along one edge of the box it fills: `side` "start"/"end"
   -- (mirrored right to left), "top" or "bottom".
-  local function rule(t, side, color)
+  local function rule(t, side, color, z)
     local function at_right() return (side == "end") ~= (t.mirrored == true) end
     if side == "top" or side == "bottom" then
-      return ui.Rect { anchors = { left = true, right = true, [side] = true }, height = 1, color = color }
+      return ui.Rect { anchors = { left = true, right = true, [side] = true }, height = 1, z = z, color = color }
     end
-    return ui.Item { anchors = { fill = true },
+    return ui.Item { anchors = { fill = true }, z = z,
       ui.Rect { anchors = { right = true, top = true, bottom = true }, width = 1, color = color,
         visible = at_right },
       ui.Rect { anchors = { left = true, top = true, bottom = true }, width = 1, color = color,
@@ -48,30 +49,37 @@ return function(S, theme, draw)
         background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
         -- The window's edge, over its regions (in the toasts' layer, the
         -- topmost): a hairline, solid in high contrast.
-        toasts = ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
-          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end },
+        toasts = o.window and ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
+          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end } or nil,
         content = o.content and ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end } or nil,
         header_bar = bar("bottom", "top"),
         toolbar_top = bar("bottom", "top"),
         toolbar_bottom = bar("top", "bottom"),
         bottom_bar = bar("top", "bottom"),
         sidebar = ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end },
+          ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end,
+            shadow_color = function()
+              local p = P()
+              if not t.collapsed or p.strong then return morf.color("#000000"):alpha(0) end
+              return morf.color("#000000"):alpha(p.dark and 0.36 or 0.16)
+            end,
+            shadow_blur = function() return t.collapsed and 12 or 0 end,
+            shadow_offset_x = function() return t.collapsed and (t.mirrored and -2 or 2) or 0 end },
           -- As a drawer the edge is the shade line: darker, it lifts the
           -- drawer off the page it covers.
           rule(t, "end", function()
             local p = P()
             return t.collapsed and p.sidebar_shade or p.sidebar_border
-          end) },
+          end, 5) },
         inspector = ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().secondary_sidebar_bg end },
-          rule(t, "start", function() return P().secondary_sidebar_border end) },
+          rule(t, "start", function() return P().secondary_sidebar_border end, 5) },
       }
     end
   end
 
-  S.Shell = frame()
-  S.application_window = frame()
+  S.Shell = frame { window = true }
+  S.application_window = frame { window = true }
   S.toolbar_view = frame()
   S.breakpoint_bin = frame()
   S.clamp = frame()

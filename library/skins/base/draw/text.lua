@@ -45,11 +45,18 @@ return function(S, theme, draw)
     local box, scale = size or 16, X.icon_scale or 1
     props.font_size = box * scale
     if scale ~= 1 then
-      if props.anchors == nil then props.width, props.height = props.width or box, props.height or box end
-      if props.height == box and not (props.anchors and props.anchors.fill) then
-        props.horizontal_alignment = props.horizontal_alignment or "center"
-        props.vertical_alignment = props.vertical_alignment or "center"
-        if props.translate_y == nil then props.translate_y = -0.94 * (scale - 1) * box end
+      if not (props.anchors and props.anchors.fill) then
+        props.width = props.width or box
+        props.height = props.height or box
+      end
+      if props.line_height == nil then props.line_height = 1 end
+      props.horizontal_alignment = props.horizontal_alignment or "center"
+      props.vertical_alignment = props.vertical_alignment or "center"
+      if props.width == box and props.translate_x == nil then
+        props.translate_x = -0.5 * (scale - 1) * box
+      end
+      if props.height == box and props.translate_y == nil then
+        props.translate_y = -0.5 * (scale - 1) * box
       end
     end
     props.color = color or function() return P().window_fg end

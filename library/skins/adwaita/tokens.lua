@@ -74,6 +74,7 @@ local function contrast(from, ink)
   out.border, out.track = ink .. "80", ink .. "4d"
   out.dim_fg = ink .. "e6"
   out.sidebar_border, out.secondary_sidebar_border, out.headerbar_shade = ink .. "80", ink .. "80", ink .. "80"
+  out.card_shade = ink .. "80"
   out.wash = { button = 0.12, hover = 0.14, active = 0.28, selected = 0.18, checked = 0.30, raised_hover = 0.22 }
   out.strong = true
   return out
