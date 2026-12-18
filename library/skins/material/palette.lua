@@ -33,7 +33,7 @@ function M.make(inputs)
     tertiary = dark and tertiary(0.825, 0.094) or tertiary(0.445, 0.112),
     tertiary_soft = dark and tertiary(0.32, 0.057) or tertiary(0.918, 0.045),
     secondary_soft = tone({ 0.879, 0.036 }, { 0.387, 0.042 }), secondary_soft_ink = tone({ 0.293, 0.046 }, { 0.938, 0.029 }),
-    field = high, header = panel, band = page, highest = highest, hover = fade(primary, 0.10),
+    field = highest, header = panel, band = page, highest = highest, hover = fade(primary, 0.10),
     seed = accent, hue = h, dark = dark, strong = strong,
   }
   r.headerbar_bg = r.header

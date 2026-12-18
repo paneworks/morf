@@ -13,7 +13,7 @@ return function(S, theme, draw)
   local box = S.box
   function S.box(spec)
     local node = box(spec)
-    if press.has(spec, "card") then
+    if press.has(spec, "card") or press.has(spec, "boxed_list") then
       local ticks = fx.ticks(node, function() return fade(P().accent_fill, 0.6) end, 9, 41)
       if not theme.reduced then fx.arrive(ticks) end
     end

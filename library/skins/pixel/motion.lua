@@ -28,22 +28,24 @@ function M.travel(_, node, a, b, duration)
 end
 
 --- A plate of `o.color` and `o.radius` riding `o.track` (made when not given),
---- edged with `o.stroke`; a row wide enough wears halo's rail, a segmented
---- ink bar at its start. `o.extra` nodes ride the track. Returns `{ node,
---- track, go(box[, duration]), place(box) }`.
+--- edged with `o.stroke`; with `o.rail`, wears halo's segmented ink bar at
+--- its start. `o.extra` nodes ride the track. Returns `{ node, track,
+--- go(box[, duration]), place(box) }`.
 function M.body(_, o)
   local track = o.track or ui.Item { visible = o.visible }
   local radius = o.radius or 0
   local plate = ui.Rect { anchors = { fill = true }, z = -1, color = o.color,
     radius = type(radius) == "function" and function() return radius(track.layout_height or 0) end or radius,
     border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
-  local function row() return (track.layout_width or 0) >= 120 and (track.layout_height or 0) >= 26 end
-  local rail = ui.Item { width = 3, height = 22, anchors = { left = true, vertical_center = true }, visible = row,
-    ui.Rect { width = 3, height = 3, color = role("accent_fill", 0.35) },
-    ui.Rect { y = 4, width = 3, height = 14, color = role("accent_fill") },
-    ui.Rect { y = 19, width = 3, height = 3, color = role("accent_fill", 0.35) } }
   ui.reparent(plate, track)
-  ui.reparent(rail, track)
+  if o.rail then
+    local rail = ui.Item { width = 3, height = 22, anchors = { left = true, vertical_center = true },
+      visible = type(o.rail) == "function" and o.rail or true,
+      ui.Rect { width = 3, height = 3, color = role("accent_fill", 0.35) },
+      ui.Rect { y = 4, width = 3, height = 14, color = role("accent_fill") },
+      ui.Rect { y = 19, width = 3, height = 3, color = role("accent_fill", 0.35) } }
+    ui.reparent(rail, track)
+  end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
   local running

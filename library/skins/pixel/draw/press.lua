@@ -20,11 +20,48 @@ return function(S, theme, draw)
   local function stepped(ms, n) return theme.reduced and { duration = 0 } or { duration = ms, easing = fx.steps(n) } end
   local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
 
+  local KEYS = { "tl", "tr", "br", "bl" }
+  local function inset_lr(v)
+    if type(v) == "table" then return v.left or v[1] or 0, v.right or v[3] or 0 end
+    if type(v) == "number" then return v, v end
+    return 0, 0
+  end
+  local function plain_of(runs)
+    local out = {}
+    for _, run in ipairs(runs) do out[#out + 1] = type(run) == "table" and run.text or run end
+    return table.concat(out)
+  end
+  local function corner_at(corners, fallback, idx)
+    return function()
+      local c = get(corners)
+      if type(c) ~= "table" then return fallback() end
+      local v = c[KEYS[idx]]
+      if v == nil then v = c[idx] end
+      if v == nil then return fallback() end
+      return get(v)
+    end
+  end
+  local function focus_ring(t, radius, corners)
+    if not corners then return ring(t, radius) end
+    return function()
+      return ui.Rect { anchors = { fill = true }, z = 50, color = "transparent",
+        top_left_radius = corners[1], top_right_radius = corners[2],
+        bottom_right_radius = corners[3], bottom_left_radius = corners[4],
+        border_width = 2, border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end,
+        visible = function() return t.visual_focus end }
+    end
+  end
+
   -- A button's ground, edge and ink at rest, under the pointer (`hot`) and
   -- pressed (`down`).
   local function look(t, spec)
     local p = P()
     local hot, down, on = t.hovered or t.visual_focus, t.down, t.checked == true
+    if has(spec, "titlebutton") then
+      if down then return p.accent_soft:mix(p.accent_fill, 0.12), p.accent_fill, p.accent_text end
+      if hot then return p.accent_soft, p.accent_fill, p.accent_text end
+      return p.surface_side, p.line_strong, p.ink
+    end
     if has(spec, "suggested") or has(spec, "opaque") then
       local g = get(spec.color) or p.accent_fill
       if down then g = g:mix(p.ink, 0.22) elseif hot then g = g:mix(p.ink, 0.1) end
@@ -54,27 +91,56 @@ return function(S, theme, draw)
   end
 
   local function button(t, spec)
-    local function radius() return has(spec, "circular") and math.min(height(t) / 2, R.large) or R.small end
+    local titlebutton = has(spec, "titlebutton")
+    local function radius()
+      if titlebutton then return R.small end
+      return has(spec, "circular") and math.min(height(t) / 2, R.large) or R.small
+    end
+    local corners
+    if not titlebutton and spec.corners ~= nil then
+      corners = {}
+      for i = 1, 4 do corners[i] = corner_at(spec.corners, radius, i) end
+    end
     local function ground() local g = look(t, spec) return g end
     local function edge() local _, e = look(t, spec) return e end
     local function ink() local _, _, i = look(t, spec) return i end
     local icon_only = spec.icon and not spec.label
+    local il, ir = inset_lr(spec.insets)
     local content, glyph
     if spec.child then
-      content = ui.Item { width = spec.width, height = function() return height(t) end, spec.child }
+      local child = spec.child
+      content = ui.Item {
+        width = spec.width or function() return (child.layout_width or 0) + 20 + il + ir end,
+        height = function() return height(t) end,
+        (il ~= 0 or ir ~= 0) and ui.Item { anchors = { fill = true, left_margin = il, right_margin = ir }, child } or child,
+      }
     elseif icon_only then
-      glyph = draw.icon(spec.icon, 16, ink)
-      content = ui.Item { width = 16, height = 16, anchors = { center_in = true }, glyph }
+      glyph = draw.icon(spec.icon, 16, ink, { anchors = { center_in = true } })
+      content = ui.Item {
+        width = spec.width or function() return math.max(height(t), 34) end,
+        height = function() return height(t) end,
+        glyph,
+      }
     else
       glyph = spec.icon and draw.icon(spec.icon, 14, ink) or nil
       local shown, runs = spec.label, nil
-      if spec.use_underline and type(spec.label) == "string" then
-        runs = press.mnemonic(spec.label)
-        local plain = {}
-        for _, run in ipairs(runs) do plain[#plain + 1] = type(run) == "table" and run.text or run end
-        shown = table.concat(plain)
+      if spec.use_underline then
+        if type(spec.label) == "function" or type(spec.use_underline) == "function" then
+          runs = function()
+            local s = tostring(get(spec.label) or "")
+            return get(spec.use_underline) and press.mnemonic(s) or { s }
+          end
+          shown = function()
+            local s = tostring(get(spec.label) or "")
+            return get(spec.use_underline) and plain_of(press.mnemonic(s)) or s
+          end
+        elseif type(spec.label) == "string" then
+          runs = press.mnemonic(spec.label)
+          shown = plain_of(runs)
+        end
       end
-      content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = 12, right = 12,
+      content = caption { width = spec.width, height = function() return height(t) end, gap = 6,
+        left = 12 + il, right = 12 + ir,
         before = glyph and { glyph } or {},
         measure = draw.text { text = shown or "", font_weight = 500, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
@@ -82,6 +148,17 @@ return function(S, theme, draw)
           if runs then return draw.text { spans = runs, width = w, font_weight = 500, color = ink, elide = "right" } end
           return draw.text { text = spec.label or "", width = w, font_weight = 500, color = ink, elide = "right" }
         end }
+    end
+    if spec.loading then
+      local inner = content
+      inner.opacity = function() return get(spec.loading) and 0 or 1 end
+      content = ui.Item {
+        width = spec.width or function() return inner.layout_width or 0 end,
+        height = function() return height(t) end,
+        inner,
+        draw.motion.busy(16, ink, { anchors = { center_in = true },
+          visible = function() return get(spec.loading) == true end }),
+      }
     end
     local face = content
     local sunk, sinking, tapping, lit = { face }, nil, nil, false
@@ -112,18 +189,25 @@ return function(S, theme, draw)
           on_finished = function() tapping = nil end }
       end, { owner = glyph })
     end
-    if spec.loading then
-      content.visible = function() return not get(spec.loading) end
-      content = ui.Item { anchors = { fill = true }, content,
-        draw.motion.busy(16, ink, { anchors = { center_in = true }, visible = function() return get(spec.loading) == true end }) }
+    local plate
+    if titlebutton then
+      plate = ui.Rect { anchors = { center_in = true }, width = 24, height = 24, radius = R.small, color = ground,
+        border_width = 1, border_color = edge, behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
+    elseif corners then
+      plate = ui.Rect { anchors = { fill = true },
+        top_left_radius = corners[1], top_right_radius = corners[2],
+        bottom_right_radius = corners[3], bottom_left_radius = corners[4],
+        color = ground, border_width = 1, border_color = edge,
+        behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
+    else
+      plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground, border_width = 1,
+        border_color = edge, behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
     end
-    local plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground, border_width = 1,
-      border_color = edge, behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
     local ink_of = feedback_ink(spec)
     return {
       background = sink(plate),
       content = content,
-      indicator = ring(t, radius),
+      indicator = focus_ring(t, radius, corners),
       badge = function()
         return sink(draw.motion.feedback(t, { ink = ink_of }))
       end,
@@ -207,7 +291,7 @@ return function(S, theme, draw)
     local look_of = DRAW[spec.widget]
     if look_of then return look_of(t, spec) end
     if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
-      if not has(spec, "osd") and not has(spec, "titlebutton") and not has(spec, "toast") then return button(t, spec) end
+      if not has(spec, "osd") and not has(spec, "toast") then return button(t, spec) end
     end
     return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
   end

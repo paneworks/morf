@@ -33,7 +33,7 @@ M.ease = { standard = "linear", decelerate = "linear", accelerate = "linear" }
 -- halo's switches for the shared drawings (skins.halo).
 M.extra = {
   halo = { motion = "tap", blocks = true, header = "rule", lines = true, weight = 500, section = "grip", sprites = true },
-  group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 0, hairlines = "always",
+  group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 3, hairlines = "always",
     weight = 500 },
   scale = { track = 6, radius = 0, thumb = { 4, 22 } },
   meter = { block = 6, gap = 2 },

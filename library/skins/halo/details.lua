@@ -19,10 +19,10 @@ return function(S, theme, draw)
   -- Pixel's head: the ink's wash to the right edge, a grip of 4 px blocks on it.
   local function grip(spec)
     local h = get(spec.height) or 24
-    local function wash() return math.min(140, math.floor((get(spec.width) or 360) * 0.4)) end
+    local function wash() return math.min(72, math.floor((get(spec.width) or 360) * 0.2)) end
     local blocks = {}
     for y = 0, h - 4, 8 do blocks[#blocks + 1] = ("M0 %dh4v4H0z"):format(y) end
-    return ui.Item { anchors = { right = true, top = true }, width = wash, height = h,
+    return ui.Item { z = -1, anchors = { right = true, vertical_center = true }, width = wash, height = h,
       ui.Rect { anchors = { fill = true }, gradient = function()
         local ink = P().accent_text
         return { angle = 90, stops = { fade(ink, 0), fade(ink, 0.08) } }
@@ -34,7 +34,7 @@ return function(S, theme, draw)
   -- Tsugumori's head: a hatch mark and the set's caption in Japanese.
   local function caption(spec)
     local function mark() return fade(P().accent_fill, 0.5) end
-    return ui.Row { anchors = { right = true, vertical_center = true, right_margin = 16 }, gap = 8, align = "center",
+    return ui.Row { anchors = { right = true, vertical_center = true, right_margin = 4 }, gap = 8, align = "center",
       ui.Item { width = 15, height = 7, clip = true,
         ui.Path { width = 15, height = 7, view_box = { 0, 0, 15, 7 }, d = morf.geometry.hatch(15, 7, 4),
           fill_color = "transparent", stroke_color = mark, stroke_width = 2, stroke_cap = "butt" } },
@@ -51,13 +51,14 @@ return function(S, theme, draw)
     local parent = S[name]
     if type(parent) ~= "function" then return end
     S[name] = function(t, spec, ...)
+      if spec and spec.tab_bar then return parent(t, spec, ...) end
       local slots = parent(t, spec, ...)
       local item = slots and slots.item
       if type(item) ~= "function" then return slots end
       slots.item = function(index, value, s)
         local look, moved = item(index, value, s)
         if look then
-          ui.reparent(ui.Item { x = 3, anchors = { top = true, bottom = true }, width = 9,
+          ui.reparent(ui.Item { x = 5, anchors = { top = true, bottom = true }, width = 9,
             ui.Text { anchors = { center_in = true }, text = ("%02d"):format(index), rotation = -90,
               font_family = theme.mono or theme.font, font_size = 8, opacity = 0.65, accessible_hidden = true,
               color = function() return P().window_fg end } }, look)

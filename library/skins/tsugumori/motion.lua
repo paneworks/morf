@@ -29,23 +29,26 @@ function M.travel(_, node, a, b, duration)
 end
 
 --- A plate of `o.color` riding `o.track` (made when not given), square,
---- edged with `o.stroke`; a row wears a 3 px lit line at its start, anything
---- else four brackets that lock onto it as it lands. `o.extra` ride it.
+--- edged with `o.stroke`; with `o.rail`, wears a 3 px lit line at its start,
+--- anything else four brackets that lock onto it as it lands. `o.extra` ride it.
 function M.body(_, o)
   local track = o.track or ui.Item { visible = o.visible }
   local radius = o.radius or 0
   local plate = ui.Rect { anchors = { fill = true }, z = -1, color = o.color,
     radius = type(radius) == "function" and function() return radius(track.layout_height or 0) end or radius,
     border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
-  local function row() return (track.layout_width or 0) >= 120 and (track.layout_height or 0) >= 26 end
-  local function boxed() return not row() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
-  local line = ui.Rect { width = 3, anchors = { left = true, top = true, bottom = true }, visible = row,
-    color = role("accent_fill"), shadow_color = role("accent_fill", 0.6), shadow_blur = 6 }
+  local function is_rail() return o.rail == true or (type(o.rail) == "function" and o.rail() == true) end
+  local function boxed() return not is_rail() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
   local frame, marks = fx.brackets(6, 1, role("accent_fill"), 3)
   frame.visible = boxed
   frame.opacity = 0
   ui.reparent(plate, track)
-  ui.reparent(line, track)
+  if o.rail then
+    local line = ui.Rect { width = 3, anchors = { left = true, top = true, bottom = true },
+      visible = type(o.rail) == "function" and o.rail or true,
+      color = role("accent_fill"), shadow_color = role("accent_fill", 0.6), shadow_blur = 6 }
+    ui.reparent(line, track)
+  end
   ui.reparent(frame, track)
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
