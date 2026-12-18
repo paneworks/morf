@@ -20,6 +20,13 @@ local serial = 0
 return function(spec)
   spec = spec or {}
   local W, H = spec.width or 480, spec.height or 46
+  -- Adw's properties, read and set again.
+  local api = {}
+  local given = {}
+  for k, v in pairs(spec) do given[k] = v end
+  if given.revealed == nil then given.revealed = true end
+  spec = require("lib.kit.props").settable(given,
+    { "title", "button_label", "button_style", "revealed", "use_markup" }, api)
   local function style()
     local s = get(spec.button_style) or "default"
     if s ~= "default" and s ~= "suggested" then error("no banner button style " .. tostring(s), 2) end
@@ -29,7 +36,7 @@ return function(spec)
   local clicked = spec.on_button_clicked or spec.on_button
   local function label() local s = get(spec.button_label) return s ~= nil and s ~= "" and s or nil end
   local button, current
-  if spec.button_label ~= nil then
+  do
     local function make(suggested, text)
       local b = widgets.button { id = spec.id and (spec.id .. "-button") or nil, use_underline = spec.use_underline,
         label = text, variant = suggested and "suggested" or nil, height = 34,
@@ -55,21 +62,25 @@ return function(spec)
     local side = (button and label()) and ((button.layout_width or 0) + 12) or 12
     return math.max(80, W - 2 * side)
   end
-  local title = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
-    text = not spec.use_markup and function() return get(spec.title) or "" end or nil,
-    markup = spec.use_markup and function() return get(spec.title) or "" end or nil,
+  -- The title as words or as markup, whichever `use_markup` says.
+  local function marked() return get(spec.use_markup) == true end
+  local plain = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
+    text = function() return not marked() and get(spec.title) or "" end, visible = function() return not marked() end,
     width = room, horizontal_alignment = "center" }
-  local strip = ui.Rect { width = W, height = function() return math.max(H, (title.layout_height or 0) + 24) end,
+  local rich = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
+    markup = function() return marked() and get(spec.title) or "" end, visible = marked,
+    width = room, horizontal_alignment = "center" }
+  local function title_h() return ((marked() and rich or plain).layout_height or 0) end
+  local strip = ui.Rect { width = W, height = function() return math.max(H, title_h() + 24) end,
     color = function()
       local bg = tokens.color("window_bg")()
       return bg:mix(morf.color("#7d7d83"), 0.3)
     end,
-    title, button }
-  local revealed = spec.revealed
-  if revealed == nil then revealed = true end
+    plain, rich, button }
   local node = widgets.revealer { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
-    expanded = revealed, content = strip, transition_type = "slide_down", accessible_role = "alert",
+    expanded = function() return get(spec.revealed) ~= false end, content = strip, transition_type = "slide_down", accessible_role = "alert",
     accessible_name = function() return get(spec.title) end }
-  return node, setmetatable({ node = node, button = button },
-    { __index = function(_, k) if k == "button_style" then return style() end end })
+  api.node, api.button = node, button
+  require("lib.kit.props").keep(node, api)
+  return node, setmetatable(api, { __index = function(_, k) if k == "button_style" then return style() end end })
 end

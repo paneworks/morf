@@ -105,16 +105,12 @@ function M.bin(spec)
   local s = {}
   for k, v in pairs(spec or {}) do if k ~= "child" then s[k] = v end end
   local node = ui.Item(s)
-  local child, shelf
+  local child
   local api = {}
   function api.get_child() return child end
   --- The child in place of the one before, which is taken out.
   function api.set_child(c)
-    if child and child ~= c then
-      shelf = shelf or ui.Item { visible = false, width = 0, height = 0 }
-      ui.reparent(shelf, node)
-      ui.reparent(child, shelf)
-    end
+    if child and child ~= c then props.shelve(node, child) end
     child = c
     if c then ui.reparent(c, node) end
   end

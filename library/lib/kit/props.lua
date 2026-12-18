@@ -55,6 +55,20 @@ end
 --- The accessors kept for `node`, or nil.
 function M.handle(node) return handles[node] end
 
+-- Each holder's hidden shelf.
+local shelves = setmetatable({}, { __mode = "k" })
+--- Takes `node` out of sight into `holder`'s hidden shelf, kept for
+--- whoever owns it.
+function M.shelve(holder, node)
+  local shelf = shelves[holder]
+  if not shelf then
+    shelf = ui.Item { visible = false, width = 0, height = 0 }
+    ui.reparent(shelf, holder)
+    shelves[holder] = shelf
+  end
+  ui.reparent(node, shelf)
+end
+
 -- Whether two of `watch`'s results are the same values.
 local function same(a, b)
   if type(a) ~= "table" or type(b) ~= "table" then return a == b end

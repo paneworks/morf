@@ -85,7 +85,7 @@ local function make(given)
   for k, v in pairs(given or {}) do spec[k] = v end
   spec.app_name = spec.app_name or spec.application_name
   spec.icon = spec.icon or spec.application_icon
-  spec.license = spec.license or (spec.license_type and (LICENSES[spec.license_type] or spec.license_type))
+  local given_license = spec.license
   local id = spec.id
   local W, H = spec.width or 360, spec.height or 0
   local PAD, HEAD = 12, 48
@@ -94,48 +94,55 @@ local function make(given)
   local function is_open() return menu ~= nil and menu.is_open() end
   local function close(reason) if menu then menu.close(reason or "closed") end end
 
-  -- The credits: given sections, then the named roles.
-  local credits = {}
-  for _, section in ipairs(spec.credits or {}) do credits[#credits + 1] = section end
-  for _, role in ipairs { { "developers", "Code by" }, { "designers", "Design by" }, { "artists", "Artwork by" },
-    { "documenters", "Documentation by" }, { "translators", "Translated by" } } do
-    if spec[role[1]] and #spec[role[1]] > 0 then credits[#credits + 1] = { title = role[2], names = spec[role[1]] } end
+  -- What the pages show, from the spec and what was added to it; derived
+  -- again when a setter changes the spec.
+  local credits, legal_sections, others, links, order = {}, {}, {}, {}, {}
+  local added = { credits = {}, legal = {}, others = {}, links = {} }
+  local function refill(list, ...)
+    for i = #list, 1, -1 do list[i] = nil end
+    for _, more in ipairs { ... } do for _, v in ipairs(more) do list[#list + 1] = v end end
   end
-  if spec.translator_credits then
-    local names = {}
-    for line in tostring(spec.translator_credits):gmatch("[^\n]+") do names[#names + 1] = line end
-    credits[#credits + 1] = { title = "Translated by", names = names }
-  end
-  for _, section in ipairs(spec.acknowledgements or {}) do credits[#credits + 1] = section end
-  local legal_sections = {}
-  for _, section in ipairs(spec.legal_sections or {}) do legal_sections[#legal_sections + 1] = section end
-  -- AdwAboutDialog's other apps by the developer: `{ appid, name, summary }`.
-  local others = {}
-  for _, app in ipairs(spec.other_apps or {}) do others[#others + 1] = app end
-  local links = {}
-  if spec.website then links[#links + 1] = { label = "Website", url = spec.website } end
-  if spec.support_url then links[#links + 1] = { label = "Support Questions", url = spec.support_url } end
-  if spec.issue_url then links[#links + 1] = { label = "Report an Issue", url = spec.issue_url } end
-  for _, link in ipairs(spec.links or {}) do links[#links + 1] = link end
-  local order = {}
   local function pages_now()
-    for i = #order, 1, -1 do order[i] = nil end
-    order[1] = "about"
+    refill(order, { "about" })
     if spec.release_notes then order[#order + 1] = "whats_new" end
     if #credits > 0 then order[#order + 1] = "credits" end
     if spec.legal or spec.license or spec.copyright or #legal_sections > 0 then order[#order + 1] = "legal" end
     if spec.debug_info then order[#order + 1] = "troubleshooting" end
   end
-  pages_now()
-  -- Without a `height`, as tall as the first page's column.
-  if H == 0 then
-    local lines = spec.comments and math.ceil(#tostring(spec.comments) * 7.4 / (PW - 24)) or 0
-    H = HEAD + 176 + (spec.developer_name and 26 or 0) + (spec.version and 42 or 0)
-      + (spec.comments and 12 + 21 * lines or 0) + (#links > 0 and 24 + 51 * #links or 0)
-      + (#order > 1 and (#links > 0 and 18 or 24) + 51 * (#order - 1) or 0) + 2 * PAD
-      + (#others > 0 and 18 + 30 + 59 * #others or 0)
-    H = math.max(360, math.min(640, H))
+  local function derive()
+    spec.license = given_license or (spec.license_type and (LICENSES[spec.license_type] or spec.license_type))
+    -- The credits: given sections, then the named roles.
+    local roles = {}
+    for _, role in ipairs { { "developers", "Code by" }, { "designers", "Design by" }, { "artists", "Artwork by" },
+      { "documenters", "Documentation by" }, { "translators", "Translated by" } } do
+      if spec[role[1]] and #spec[role[1]] > 0 then roles[#roles + 1] = { title = role[2], names = spec[role[1]] } end
+    end
+    if spec.translator_credits then
+      local names = {}
+      for line in tostring(spec.translator_credits):gmatch("[^\n]+") do names[#names + 1] = line end
+      roles[#roles + 1] = { title = "Translated by", names = names }
+    end
+    refill(credits, spec.credits or {}, roles, spec.acknowledgements or {}, added.credits)
+    refill(legal_sections, spec.legal_sections or {}, added.legal)
+    -- AdwAboutDialog's other apps by the developer: `{ appid, name, summary }`.
+    refill(others, spec.other_apps or {}, added.others)
+    local named = {}
+    if spec.website then named[#named + 1] = { label = "Website", url = spec.website } end
+    if spec.support_url then named[#named + 1] = { label = "Support Questions", url = spec.support_url } end
+    if spec.issue_url then named[#named + 1] = { label = "Report an Issue", url = spec.issue_url } end
+    refill(links, named, spec.links or {}, added.links)
+    pages_now()
+    -- Without a `height`, as tall as the first page's column.
+    if not spec.height then
+      local lines = spec.comments and math.ceil(#tostring(spec.comments) * 7.4 / (PW - 24)) or 0
+      H = HEAD + 176 + (spec.developer_name and 26 or 0) + (spec.version and 42 or 0)
+        + (spec.comments and 12 + 21 * lines or 0) + (#links > 0 and 24 + 51 * #links or 0)
+        + (#order > 1 and (#links > 0 and 18 or 24) + 51 * (#order - 1) or 0) + 2 * PAD
+        + (#others > 0 and 18 + 30 + 59 * #others or 0)
+      H = math.max(360, math.min(640, H))
+    end
   end
+  derive()
   local current = morf.signal("kit.composites.about." .. tostring(id) .. "." .. tostring(spec), 1)
 
   -- A page's column, centred and scrolled below `top`; groups of rows.
@@ -319,6 +326,20 @@ local function make(given)
 
   local handle = {}
   local node
+  -- After a set: made again in place when inline, at once while shut, on
+  -- its next opening while open.
+  local dirty = false
+  local function stale()
+    derive()
+    if spec.inline then
+      if content then ui.destroy(content, true) end
+      content, nav = nil, nil
+      current:set(1)
+      node.height = H
+      ui.reparent(build(), node)
+    elseif is_open() then dirty = true
+    else menu, content, nav = nil, nil, nil end
+  end
   if spec.inline then
     build()
     node = ui.Item { id = id, x = spec.x, y = spec.y, width = W, height = H, anchors = spec.anchors,
@@ -340,6 +361,7 @@ local function make(given)
     end
     function handle.open(anchor)
       if is_open() then return end
+      if dirty then dirty, menu, content, nav = false, nil, nil, nil end
       ensure()
       if nav then nav.pop_to_tag("about") end
       menu.open(anchor)
@@ -348,15 +370,34 @@ local function make(given)
     handle.is_open = is_open
   end
   handle.node = node
-  function handle.add_link(label, url) links[#links + 1] = { label = label, url = url } end
-  function handle.add_other_app(appid, name, summary) others[#others + 1] = { appid = appid, name = name, summary = summary } end
-  function handle.add_credit_section(title, names) credits[#credits + 1] = { title = title, names = names } end
+  function handle.add_link(label, url) added.links[#added.links + 1] = { label = label, url = url } stale() end
+  function handle.add_other_app(appid, name, summary)
+    added.others[#added.others + 1] = { appid = appid, name = name, summary = summary }
+    stale()
+  end
+  function handle.add_credit_section(title, names)
+    added.credits[#added.credits + 1] = { title = title, names = names }
+    stale()
+  end
   handle.add_acknowledgement_section = handle.add_credit_section
   function handle.add_legal_section(title, copyright, license_type, license)
-    legal_sections[#legal_sections + 1] = { title = title, copyright = copyright, license_type = license_type,
+    added.legal[#added.legal + 1] = { title = title, copyright = copyright, license_type = license_type,
       license = license }
+    stale()
   end
   handle.pages = function() return order end
+  -- AdwAboutDialog's properties, by Adw's names, each set making it again.
+  local KEY = { application_icon = "icon", application_name = "app_name" }
+  for _, f in ipairs { "application_icon", "application_name", "artists", "comments", "copyright", "debug_info",
+    "debug_info_filename", "designers", "developer_name", "developers", "documenters", "issue_url", "license_type",
+    "other_apps_title", "release_notes", "release_notes_version", "support_url", "translator_credits", "version",
+    "website" } do
+    handle["get_" .. f] = function() return spec[KEY[f] or f] end
+    handle["set_" .. f] = function(v) spec[KEY[f] or f] = v stale() end
+  end
+  function handle.get_license() return given_license end
+  function handle.set_license(text) given_license = text stale() end
+  function handle.get_appdata_resource_path() return spec.appdata_resource_path end
   handle.page = function() return order[current:get()] end
   handle.show = function(name)
     build()

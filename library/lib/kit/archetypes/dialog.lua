@@ -149,6 +149,10 @@ function M.alert_dialog(spec)
   function handle.set_body(s) spec.body = s dialog = nil end
   function handle.get_heading() return spec.heading or spec.title end
   function handle.get_body() return spec.body end
+  for _, f in ipairs { "heading_use_markup", "body_use_markup", "prefer_wide_layout", "extra_child" } do
+    handle["get_" .. f] = function() return spec[f] end
+    handle["set_" .. f] = function(v) spec[f] = v dialog = nil end
+  end
   function handle.get_default_response() return t.default_response end
   function handle.get_close_response() return t.close_response end
   function handle.set_default_response(rid) model.configure("default_response", rid) end
@@ -170,10 +174,14 @@ function M.bottom_sheet(spec)
   local id = spec.id
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local W, H = spec.width or 400, spec.height or 600
-  local BAR = spec.bottom_bar and (spec.bottom_bar_height or 56) or 0
+  local handle = {}
+  -- Its look, read and set by Adw's names; what it holds, set again too.
+  spec = require("lib.kit.props").settable(spec, { "full_width", "align", "show_drag_handle" }, handle)
+  local held, holds = morf.signal("kit.bottom_sheet.held." .. tostring(spec), 0), 0
+  local function BAR() held:get() return spec.bottom_bar and (spec.bottom_bar_height or 56) or 0 end
   -- AdwBottomSheet's reveal_bottom_bar: the bar shown, the content above it.
   local reveal = morf.signal("kit.bottom_sheet.reveal." .. tostring(spec), spec.reveal_bottom_bar ~= false)
-  local function bar_h() return reveal:get() and BAR or 0 end
+  local function bar_h() return reveal:get() and BAR() or 0 end
   -- The sheet as tall as what it holds (or `sheet_height`), never past the top.
   local holder
   local function SH()
@@ -182,7 +190,6 @@ function M.bottom_sheet(spec)
   end
   local p = morf.signal("kit.bottom_sheet." .. tostring(spec), spec.open and 1 or 0)
   local running
-  local handle = {}
   local function is_open() return p:get() >= 0.5 end
   local function animate(to, velocity)
     if running then running.pause() end
@@ -204,19 +211,23 @@ function M.bottom_sheet(spec)
     animate(open and 1 or 0, velocity)
     if spec.on_open_changed then spec.on_open_changed(open) end
   end
-  local full = spec.full_width ~= false
-  local sheet_w = full and W or math.min(W, spec.sheet_width or 360)
-  local align = spec.align or 0.5
+  local function get(v) if type(v) == "function" then return v() end return v end
+  local function sheet_w()
+    if get(spec.full_width) ~= false then return W end
+    return math.min(W, spec.sheet_width or 360)
+  end
   -- AdwBottomSheet's drag handle: 54 by 6, 15 px down, over the sheet's top.
-  local handle_node = spec.show_drag_handle ~= false and ui.Item { id = sid("handle"), width = sheet_w, height = 36,
-    z = 1, ui.Rect { width = 54, height = 6, radius = 3, anchors = { horizontal_center = true }, y = 15,
-      color = tokens.color("window_fg", 0.25) } } or nil
+  local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 36, z = 1,
+    visible = function() return get(spec.show_drag_handle) ~= false end,
+    ui.Rect { width = 54, height = 6, radius = 3, anchors = { horizontal_center = true }, y = 15,
+      color = tokens.color("window_fg", 0.25) } }
   holder = ui.Item { width = sheet_w, height = function()
+    held:get()
     local s = spec.sheet
     return s and s.layout_height or math.floor(H * 0.6)
   end, spec.sheet }
   local sheet = ui.Rect { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
-    x = math.floor((W - sheet_w) * align),
+    x = function() return math.floor((W - sheet_w()) * (tonumber(get(spec.align)) or 0.5)) end,
     y = function() return H - p:get() * SH() end,
     visible = function() return p:get() > 0.001 end,
     top_left_radius = 15, top_right_radius = 15, color = tokens.color("dialog_bg"),
@@ -233,12 +244,14 @@ function M.bottom_sheet(spec)
         return shade:alpha(math.min(1, (shade.a or 0.07) * 2))
       end,
       opacity = function() return p:get() end } }
-  local bar = spec.bottom_bar and ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = H - BAR, z = 18,
-    opacity = function() return 1 - p:get() end, visible = function() return reveal:get() and p:get() < 0.999 end,
-    on_clicked = function() set(true) end, spec.bottom_bar } or nil
+  local bar = ui.MouseArea { id = sid("bar"), width = W, height = BAR, y = function() return H - BAR() end, z = 18,
+    opacity = function() return 1 - p:get() end,
+    visible = function() return BAR() > 0 and reveal:get() and p:get() < 0.999 end,
+    on_clicked = function() set(true) end, spec.bottom_bar }
+  local content = ui.Item { width = W, height = function() return H - bar_h() end, spec.content }
   local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, clip = true,
     shortcuts = { Escape = function() if not is_open() then return false end set(false) return true end },
-    ui.Item { width = W, height = function() return H - bar_h() end, spec.content }, scrim, bar, sheet }
+    content, scrim, bar, sheet }
   local function track(node, opening)
     swipe.track(node, { snap_points = { 0, 1 }, distance = SH, orientation = "vertical", reversed = true,
       allow_mouse_drag = true, progress = function() return p:get() end,
@@ -248,7 +261,7 @@ function M.bottom_sheet(spec)
       on_end_swipe = function(velocity, to) set(to >= 0.5, velocity) end })
   end
   track(sheet, false)
-  if bar then track(bar, true) end
+  track(bar, true)
   function handle.open() set(true) end
   function handle.close() set(false) end
   handle.is_open = is_open
@@ -267,6 +280,20 @@ function M.bottom_sheet(spec)
   function handle.get_content() return spec.content end
   function handle.get_sheet() return spec.sheet end
   function handle.get_bottom_bar() return spec.bottom_bar end
+  -- What it holds, in place of what it held, which is taken out.
+  local function holding(key, slot)
+    return function(node)
+      local old = spec[key]
+      spec[key] = node
+      if old and old ~= node then require("lib.kit.props").shelve(slot, old) end
+      if node then ui.reparent(node, slot) end
+      holds = holds + 1
+      held:set(holds)
+    end
+  end
+  handle.set_content = holding("content", content)
+  handle.set_sheet = holding("sheet", holder)
+  handle.set_bottom_bar = holding("bottom_bar", bar)
   handle.node = root
   return root, handle
 end

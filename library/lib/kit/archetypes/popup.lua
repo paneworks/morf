@@ -171,8 +171,9 @@ local function build_content(widget, spec, close)
       width=spec.width and width or nil,wrap=spec.width~=nil }
   end
   if spec.title then
-    column[#column + 1] = text { text = not spec.title_markup and spec.title or nil,
-      markup = spec.title_markup and spec.title or nil, variant = alert and "title_2" or "title_4", width = inner,
+    local function title() if spec.shown_title then return spec.shown_title() end return spec.title end
+    column[#column + 1] = text { text = not spec.title_markup and title or nil,
+      markup = spec.title_markup and title or nil, variant = alert and "title_2" or "title_4", width = inner,
       wrap=true,color = ink, horizontal_alignment = alert and "center" or nil }
   end
   if spec.body then
@@ -275,6 +276,33 @@ function M.make(widget, spec)
   local handle = {}
   local points, breakpoints
   local root, t, ctl
+  -- What it holds and its size, set again after it is built: a revision
+  -- its bindings read.
+  local content_now, seat, revisions = nil, nil, 0
+  local revision = morf.signal("kit.popup.revision." .. tostring(handle), 0)
+  local function bump() revisions = revisions + 1 revision:set(revisions) end
+  spec.shown_title = function() revision:get() return get(spec.title) end
+  local own = { width = spec.width or spec.content_width, height = spec.height or spec.content_height }
+  -- Return for its default widget, once it has one; out of the defaults
+  -- when it closes.
+  local returns = false
+  local function with_return(given)
+    returns = true
+    local keys = {}
+    for k, v in pairs(given or {}) do keys[k] = v end
+    keys.Return = keys.Return or function()
+      local target = get(spec.default_widget)
+      if target == nil then return false end
+      require("lib.kit.composites.rows").activate(target)
+      return true
+    end
+    local closed = spec.on_closed
+    spec.on_closed = function(...)
+      forget_default(spec)
+      if closed then return closed(...) end
+    end
+    return keys
+  end
   -- Where the theme pours a dialog from: set as it opens.
   local source = morf.signal("kit.popup.source." .. tostring(handle), false)
   local opener
@@ -332,29 +360,23 @@ function M.make(widget, spec)
     if root then return end
     local content = build_content(widget, spec, close)
     if spec.pour then spec.pour.content = content end
+    content_now = content
     local pad = spec.padding or 0
-    local base_w = spec.width or function() return (content.layout_width or 0) + 2 * pad end
+    local function sized(axis)
+      revision:get()
+      local given = get(spec[axis])
+      if given ~= nil then return given end
+      return (content_now and content_now["layout_" .. axis] or 0) + 2 * pad
+    end
+    local function base_w() return sized("width") end
     local props = {
-      width = function() if sheet() then return spec.root.layout_width or get(base_w) end return get(base_w) end,
-      height = spec.height or function() return (content.layout_height or 0) + 2 * pad end,
+      width = function() if sheet() then return spec.root.layout_width or base_w() end return base_w() end,
+      height = function() return sized("height") end,
       focus_policy = "none", shortcuts = spec.shortcuts,
     }
     -- AdwDialog's default widget: Return, when what has focus does not take it.
     if spec.default_widget ~= nil then
-      local keys = {}
-      for k, v in pairs(spec.shortcuts or {}) do keys[k] = v end
-      keys.Return = keys.Return or function()
-        local target = get(spec.default_widget)
-        if target == nil then return false end
-        require("lib.kit.composites.rows").activate(target)
-        return true
-      end
-      local given = spec.on_closed
-      spec.on_closed = function(...)
-        forget_default(spec)
-        if given then return given(...) end
-      end
-      props.shortcuts = keys
+      props.shortcuts = with_return(spec.shortcuts)
       props.focus_policy = "click"
     end
     -- How the skin in use brings it in (`popup_motion`), asked once shut and
@@ -401,21 +423,26 @@ function M.make(widget, spec)
     end
     root, t, ctl = control.make("Popup", widget, spec, { children = { content }, props = props })
     if motion then ui.claims(root, poses) end
-    if spec.root and (spec.presentation == "auto" or spec.presentation == "bottom_sheet") then
-      root.width = props.width
-      local own_x = content.x or 0
-      content.x = function()
-        if sheet() then return math.max(0, ((root.layout_width or 0) - (content.layout_width or 0)) / 2) end
-        return own_x
+    local footing = spec.root and (spec.presentation == "auto" or spec.presentation == "bottom_sheet")
+    if footing then root.width = props.width end
+    -- Where its content sits: centred while a sheet, inside the padding.
+    seat = function(c)
+      if footing then
+        local own_x = c.x or 0
+        c.x = function()
+          if sheet() then return math.max(0, ((root.layout_width or 0) - (c.layout_width or 0)) / 2) end
+          return own_x
+        end
       end
+      if pad > 0 then c.x, c.y = pad, pad end
     end
+    seat(content)
     if spec.root and spec.presentation == "auto" then
       morf.effect("kit.popup.window." .. tostring(handle), function()
         local w, h = spec.root.layout_width or 0, spec.root.layout_height or 0
         if w > 0 and h > 0 then ctl.send("resize", w, h, 1) end
       end, { owner = root })
     end
-    if pad > 0 then content.x, content.y = pad, pad end
     handle.node, handle.t = root, t
   end
   -- Into the layer: as itself, or as the ghost it leaves as.
@@ -521,6 +548,41 @@ function M.make(widget, spec)
   function handle.get_title() return get(spec.title) end
   function handle.get_can_close() return spec.can_close ~= false end
   function handle.get_child() return spec.content or spec.child end
+  --- AdwDialog's child in place of what it held, which is taken out.
+  function handle.set_child(c)
+    spec.content, spec.child = c, nil
+    if not root then return end
+    local old = content_now
+    content_now = c
+    if old and old ~= c then require("lib.kit.props").shelve(root, old) end
+    if c then ui.reparent(c, root) seat(c) end
+    bump()
+  end
+  local function resize()
+    if spec.follows_content_size then spec.width, spec.height = nil, nil
+    else spec.width, spec.height = own.width, own.height end
+    bump()
+  end
+  function handle.set_content_width(w) own.width = w resize() end
+  function handle.set_content_height(h) own.height = h resize() end
+  function handle.get_follows_content_size() return spec.follows_content_size == true end
+  function handle.set_follows_content_size(on) spec.follows_content_size = on == true resize() end
+  function handle.set_title(s) spec.title = s bump() end
+  function handle.get_focus() return get(spec.focus_widget) end
+  function handle.set_focus(w)
+    spec.focus_widget = w
+    if phase == "open" and w then morf.focus.set(w, true) end
+  end
+  function handle.get_default_widget() return get(spec.default_widget) end
+  function handle.set_default_widget(w)
+    spec.default_widget = w
+    if root and w ~= nil and not returns then
+      root.shortcuts = with_return(spec.shortcuts)
+      root.focus_policy = "click"
+    end
+    forget_default(spec)
+    if phase == "open" and w ~= nil then defaults[#defaults + 1] = spec end
+  end
   -- AdwDialog's breakpoints, against its own size once it is built.
   breakpoints = function()
     if points or not root then return points end

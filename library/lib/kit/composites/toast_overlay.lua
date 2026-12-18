@@ -43,6 +43,14 @@ function M.toast(spec)
   toast.set_action_target = toast.set_action_target_value
   function toast.get_action_target_value() return toast.action_target end
   if toast.detailed_action_name then toast.set_detailed_action_name(toast.detailed_action_name) end
+  -- AdwToast's properties: the title shows at once on a toast in view, the
+  -- rest from its next showing.
+  local revision, revisions = morf.signal("kit.toast." .. tostring(toast), 0), 0
+  function toast.shown_title() revision:get() return tostring(toast.title or "") end
+  for _, f in ipairs { "title", "button_label", "custom_title", "use_markup", "timeout", "priority", "action_name" } do
+    toast["get_" .. f] = function() return toast[f] end
+    toast["set_" .. f] = function(v) toast[f] = v revisions = revisions + 1 revision:set(revisions) end
+  end
   return toast
 end
 
@@ -77,8 +85,9 @@ function M.make(spec)
     -- As wide as its words and buttons, up to the overlay's width.
     local function tail() return 6 + 32 + (button and ((button.layout_width or 0) + 8) or 0) end
     local function room() return math.max(1, W - 18 - 12 - tail()) end
-    local text = not toast.use_markup and tostring(toast.title or "") or nil
-    local markup = toast.use_markup and tostring(toast.title or "") or nil
+    local function shown() if toast.shown_title then return toast.shown_title() end return tostring(toast.title or "") end
+    local text = not toast.use_markup and shown or nil
+    local markup = toast.use_markup and shown or nil
     local measure = not toast.custom_title and widgets.label { variant = "heading", text = text, markup = markup,
       opacity = 0, accessible_hidden = true } or nil
     local function natural()
@@ -90,7 +99,7 @@ function M.make(spec)
       or widgets.label { color = white, variant = "heading", elide = "right", text = text, markup = markup,
         width = function() return math.max(1, math.min(natural(), room())) end }
     local area = ui.MouseArea { id = sid("toast", key), width = width, height = H,
-      accessible_role = "alert", accessible_name = tostring(toast.title or ""),
+      accessible_role = "alert", accessible_name = shown,
       on_entered = function() q.send("hover", true) end,
       on_exited = function() q.send("hover", false) end,
       ui.Item { anchors = { left = true, left_margin = 18, vertical_center = true }, width = room, height = H, title,

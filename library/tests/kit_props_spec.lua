@@ -114,6 +114,49 @@ test.it("a combo row's drop-down is made again by its setters, its choice kept",
   test.eq(selected, 2) test.eq(sub, true) test.eq(search, true) test.eq(mode, "substring") test.eq(shown, "Pear")
 end)
 
+test.it("dialogs, banners, toasts and sheets take their properties again", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local w = require("lib.kit.widgets")
+    local c = require("lib.kit.composites")
+    morf.surface.width, morf.surface.height = 640, 480
+    local root = ui.Item { width = 640, height = 480 }
+    local outer = ui.Item { width = 640, height = 480, root }
+    local dialog = w.dialog { id = "dlg", root = root, title = "First", body = "B", content_width = 300 }
+    local about_node, about = c.about_dialog { id = "about", inline = true, app_name = "One", width = 320, height = 400 }
+    ui.reparent(about_node, root)
+    local banner_node, banner = c.banner { id = "banner", width = 400, title = "Offline", revealed = false }
+    local sheet_node, sheet = w.bottom_sheet { id = "sheet", width = 400, height = 300,
+      sheet = ui.Item { width = 10, height = 120 }, content = ui.Item {} }
+    ui.reparent(banner_node, root) ui.reparent(sheet_node, root)
+    local toast = w.toast { title = "Saved" }
+    morf.ipc.open = function() dialog.open() end
+    morf.ipc.set = function()
+      dialog.set_title("Second")
+      dialog.set_content_width(420)
+      local swapped = ui.Item { id = "swapped", width = 200, height = 80 }
+      dialog.set_child(swapped)
+      about.set_application_name("Two")
+      about.set_developers { "Ada" }
+      banner.set_title("Online") banner.set_revealed(true) banner.set_use_markup(true)
+      sheet.set_full_width(false) sheet.set_align(0) sheet.set_show_drag_handle(false)
+      toast.set_title("Kept") toast.set_timeout(0)
+      return dialog.get_title(), dialog.get_child() == swapped, about.get_application_name(), about.pages()[2],
+        banner.get_revealed(), sheet.get_full_width(), toast.get_title(), toast.get_timeout()
+    end
+    return outer
+  ]==], size = { 640, 480 } }
+  test.settle(20)
+  test.ipc("open") test.settle(400)
+  local title, swapped, name, second, revealed, full, toast, timeout = test.ipc("set")
+  test.eq(title, "Second") test.eq(swapped, true) test.eq(name, "Two") test.eq(second, "credits")
+  test.eq(revealed, true) test.eq(full, false) test.eq(toast, "Kept") test.eq(timeout, 0)
+  test.settle(30)
+  test.eq(math.floor(test.get("dlg").width), 420)
+  test.find("swapped")
+end)
+
 test.it("what an effect reads untracked does not run it again", function()
   test.load { source = [==[
     local props = require("lib.kit.props")

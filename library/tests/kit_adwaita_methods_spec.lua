@@ -5,7 +5,7 @@
 --     morf test --no-dbus library/tests/kit_adwaita_methods_spec.lua
 
 local test = morf.test
-local LIMIT = 347
+local LIMIT = 253
 
 local HOST = [==[
   local ui = require("morf.ui")
