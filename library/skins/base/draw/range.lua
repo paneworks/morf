@@ -197,7 +197,7 @@ return function(S, theme, draw)
     end
     input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
       horizontal_alignment = align,
-      font_family = theme.font, font_size = theme.size.normal, text = shown(),
+      font_family = theme.font, font_size = theme.size.normal, font_weight = 400, text = shown(),
       color = function()
         local p = P()
         if drawn() and not editing:get() then return fade(p.window_fg, 0) end

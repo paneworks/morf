@@ -375,9 +375,9 @@ return function(spec)
       if titled then
         local top = function() return first_shown(s_index) and 0 or 12 end
         local tail = section.suffix and ((section.suffix.width or 24) + 8) or 0
-        local head = ui.Item { width = W, height = function() return top() + 29 end,
-          widgets.label { x = 18, y = top, width = W - 30 - tail, elide = "right", text = section.title,
-            variant = "caption_heading dim", accessible_role = "heading" } }
+        local head = ui.Item { width = W, height = function() return top() + 30 end,
+          widgets.label { x = 18, y = function() return top() + 4 end, width = W - 30 - tail, elide = "right",
+            text = section.title, variant = "heading", accessible_role = "heading" } }
         if section.suffix then
           section.suffix.anchors = { right = true, right_margin = 12 }
           section.suffix.y = function() return top() - 4 end

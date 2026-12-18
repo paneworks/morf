@@ -94,7 +94,7 @@ return function(spec)
   if flat then
     divider = ui.Item { width = 1, height = H,
       ui.Rect { width = 1, height = H - 12, anchors = { vertical_center = true },
-        color = tokens.color("border") } }
+        color = tokens.color("window_fg", 0.25) } }
   elseif show_divider then
     divider = ui.Rect { width = 1, height = H, color = function()
       if suggested then return tokens.color("accent_bg")():mix(tokens.color("accent_fg")(), 0.25) end

@@ -106,7 +106,7 @@ test.it("draws a spinner as a picture in a status page", function()
   test.truthy(paintable.y > status.y and paintable.y < status.y + status.height / 2, "where the icon goes")
 end)
 
-test.it("runs a slug of liquid along a busy progress bar and fills an idle one", function()
+test.it("runs a clean pill pulse along a busy progress bar without SDF and fills an idle one", function()
   test.load { size = { 400, 100 }, source = [[
     local ui = require("morf.ui")
     package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "light" }
@@ -117,12 +117,37 @@ test.it("runs a slug of liquid along a busy progress bar and fills an idle one",
       w.progress_bar { id = "bar", x = 20, y = 40, width = 300, fraction = 0.5, pulse = function() return busy:get() end } }
   ]] }
   test.settle(400)
-  test.truthy(test.get({ id = "bar-pulse" }).visible, "the slug's lane shows")
-  test.truthy(test.find({ element = "Sdf" }), "the slug is a field")
+  test.truthy(test.get({ id = "bar-pulse" }).visible, "the pulse lane shows")
+  test.falsy(test.find({ element = "Sdf" }), "adwaita progress pulse avoids liquid SDF")
   test.near(test.get({ id = "bar-fill" }).width, 0, 0.5, "no fraction while busy")
   test.ipc("busy", "0") test.settle(400)
   test.eq(test.get({ id = "bar-pulse" }).visible, false)
   test.near(test.get({ id = "bar-fill" }).width, 150, 1)
+end)
+
+test.it("uses subtle non-SDF motion across core adwaita controls", function()
+  test.load { size = { 500, 260 }, source = [[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "dark" }
+    local w = require("lib.kit.widgets")
+    local checked = morf.signal("checked", false)
+    return ui.Column { x = 16, y = 16, gap = 12,
+      w.button { id = "btn", label = "Save", variant = "suggested" },
+      w.switch { id = "sw", checked = function() return checked:get() end, on_toggled = function(v) checked:set(v) end },
+      w.check_button { id = "chk", label = "Remember", checked = function() return checked:get() end,
+        on_toggled = function(v) checked:set(v) end },
+      w.entry { id = "ent", width = 220, height = 36, placeholder = "Name" },
+      w.spinner { id = "sp", size = 24 },
+      (w.toggle_group { id = "tg", toggles = { w.toggle { name = "a", label = "A" }, w.toggle { name = "b", label = "B" } } }),
+    }
+  ]] }
+  test.settle(200)
+  test.click("btn")
+  test.click("sw")
+  test.click("chk")
+  test.click("ent")
+  test.settle(250)
+  test.falsy(test.find({ element = "Sdf" }), "adwaita controls should not create SDF elements")
 end)
 
 test.it("cuts a closing revealer's content away from below, and pours a banner", function()

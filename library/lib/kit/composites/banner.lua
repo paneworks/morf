@@ -82,7 +82,8 @@ return function(spec)
   local strip = ui.Rect { width = W, height = function() return math.max(H, title_h() + 24) end,
     color = function()
       local bg = tokens.color("window_bg")()
-      return bg:mix(tokens.color("accent_bg")(), 0.3)
+      local fg = tokens.color("window_fg")()
+      return bg:mix(fg, 0.12)
     end,
     plain, rich, button,
     ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1,

@@ -119,7 +119,7 @@ return function(S, theme, draw)
   local function initials(size, shown, ink, first, static)
     local fs = math.floor(size * 0.4)
     local weight = (X.halo and X.halo.weight) or 700
-    if static or (X.halo and X.halo.blocks) then
+    if static or X.plain_initials or (X.halo and X.halo.blocks) then
       return draw.text { anchors = { center_in = true }, text = shown, font_size = fs, font_weight = weight,
         color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
     end

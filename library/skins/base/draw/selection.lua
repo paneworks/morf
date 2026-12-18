@@ -134,6 +134,7 @@ return function(S, theme, draw)
     return ui.Rect { anchors = { fill = true }, radius = radius,
       color = function()
         local p = P()
+        if p.dark and X.recessed_trough then return morf.color("#000000"):alpha(0.28) end
         return fade(p.window_fg, p.dark and math.min(p.wash.hover, 0.025) or 0.06)
       end,
       border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end }
@@ -315,7 +316,7 @@ return function(S, theme, draw)
         end
         ui.reparent(content, look)
         if own then
-          local pad = (G.round and 24 or 16) + bar_pad
+          local pad = (G.round and 26 or 24) + (glyph and label ~= "" and 6 or 0) + bar_pad
           s.area.width = function()
             if glyph and label == "" then return 34 end
             return math.max(24, (content.layout_width or 0) + pad)

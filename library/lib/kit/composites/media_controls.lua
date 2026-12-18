@@ -31,6 +31,7 @@ return function(spec)
   spec = spec or {}
   local id = spec.id or "media"
   local W = spec.width or 460
+  local Wn = function() return get(W) or 460 end
   local H = spec.height or 48
   local function length() return math.max(0, tonumber(get(spec.length)) or 0) end
   local function position() return math.max(0, tonumber(get(spec.position)) or 0) end
@@ -48,7 +49,7 @@ return function(spec)
     button("previous", "skip_previous", "Previous", spec.on_previous), play,
     button("next", "skip_next", "Next", spec.on_next) }
   local TW = 52
-  local SW = W - 2 * TW - 16
+  local SW = type(W) == "function" and function() return math.max(80, Wn() - 2 * TW - 16) end or (W - 2 * TW - 16)
   local function label(text, align)
     return widgets.label { text = text, width = TW, height = 34, vertical_alignment = "center",
       horizontal_alignment = align, variant = "caption dim numeric" }
@@ -63,7 +64,8 @@ return function(spec)
     label(function() return clock(length()) end, "left") }
   local rows = { gap = 10, x = spec.x, y = spec.y, width = W, transport, seek_row }
   if spec.volume ~= false and (spec.on_volume or spec.volume ~= nil) then
-    local VW = math.min(W, spec.volume_width or 240)
+    local VW = type(W) == "function" and function() return math.min(Wn(), spec.volume_width or 240) end
+      or math.min(W, spec.volume_width or 240)
     local volume = widgets.scale { id = id .. "-volume", width = VW, height = 36, from = 0, to = 1, step = 0.05,
       icon = "volume_up", value = function() return math.max(0, math.min(1, tonumber(get(spec.volume)) or 0)) end,
       accessible_name = "Volume",
