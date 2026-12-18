@@ -383,7 +383,8 @@ local function make(spec)
     item_id = function(i) return id and (id .. "-emoji-" .. i) or nil end,
     delegate = function(_, e, s)
       return ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true, margins = 3 }, radius = CELL / 4,
+        ui.Rect { anchors = { fill = true, margins = 3 },
+          radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(CELL / 4, r) end,
           color = function() return tokens.color("accent_bg")():alpha(s.hovered() and 0.1 or 0) end },
         widgets.label { anchors = { center_in = true }, text = e.emoji, font_size = math.floor(CELL * 0.55),
           font_source = "", accessible_name = e.name } }

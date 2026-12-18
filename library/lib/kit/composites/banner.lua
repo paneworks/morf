@@ -19,7 +19,8 @@ local serial = 0
 
 return function(spec)
   spec = spec or {}
-  local W, H = spec.width or 480, spec.height or 46
+  local W_raw, H = spec.width or 480, spec.height or 46
+  local function W() return get(W_raw) or 480 end
   -- Adw's properties, read and set again.
   local api = {}
   local given = {}
@@ -43,7 +44,7 @@ return function(spec)
         on_clicked = function() if clicked then clicked() end end }
       return b
     end
-    button = ui.Item { anchors = { right = true, right_margin = 6, vertical_center = true },
+    button = ui.Item { anchors = { right = true, right_margin = 8, vertical_center = true },
       width = function() return current and current.layout_width or 0 end,
       height = 34, visible = function() return label() ~= nil end }
     local shown_key
@@ -54,27 +55,34 @@ return function(spec)
       shown_key = key
       if current then ui.destroy(current, true) current = nil end
       if label() then current = make(style() == "suggested", label()) ui.reparent(current, button) end
-    end)
+    end, { owner = button })
   end
-  -- The title centred on the whole strip, kept clear of the button on
-  -- both sides; a long one wraps and the strip grows to hold it.
+  -- Centred symmetrically on wide strips; uses full left-of-button width when narrow.
+  local function side_w()
+    return (button and label()) and ((button.layout_width or 0) + 16) or 12
+  end
+  local function title_x()
+    local w, s = W(), side_w()
+    return (w - 2 * s >= 180) and s or 12
+  end
   local function room()
-    local side = (button and label()) and ((button.layout_width or 0) + 12) or 12
-    return math.max(80, W - 2 * side)
+    local w, s = W(), side_w()
+    if w - 2 * s >= 180 then return math.max(80, w - 2 * s) end
+    return math.max(80, w - 12 - s)
   end
   -- The title as words or as markup, whichever `use_markup` says.
   local function marked() return get(spec.use_markup) == true end
-  local plain = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
+  local plain = widgets.label { x = title_x, anchors = { vertical_center = true }, variant = "heading", wrap = true,
     text = function() return not marked() and get(spec.title) or "" end, visible = function() return not marked() end,
     width = room, horizontal_alignment = "center" }
-  local rich = widgets.label { anchors = { center_in = true }, variant = "heading", wrap = true,
+  local rich = widgets.label { x = title_x, anchors = { vertical_center = true }, variant = "heading", wrap = true,
     markup = function() return marked() and get(spec.title) or "" end, visible = marked,
     width = room, horizontal_alignment = "center" }
   local function title_h() return ((marked() and rich or plain).layout_height or 0) end
   local strip = ui.Rect { width = W, height = function() return math.max(H, title_h() + 24) end,
     color = function()
       local bg = tokens.color("window_bg")()
-      return bg:mix(morf.color("#7d7d83"), 0.3)
+      return bg:mix(tokens.color("accent_bg")(), 0.3)
     end,
     plain, rich, button }
   local node = widgets.revealer { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,

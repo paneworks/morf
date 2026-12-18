@@ -48,9 +48,13 @@ local function make(given)
     end
     return out
   end)
-  local titles = ui.Column { gap = 2, width = W * 0.55, anchors = { left = true, left_margin = 8, vertical_center = true },
-    widgets.label { text = function() return get(spec.title) or "" end, width = W * 0.55, elide = "right" },
-    widgets.label { text = function() return sub() or "" end, width = W * 0.55, elide = "right", variant = "caption dim",
+  local function tw()
+    local cw = caps.layout_width or 0
+    return math.max(60, W - 16 - (cw > 0 and (cw + 12) or 0))
+  end
+  local titles = ui.Column { gap = 2, width = tw, anchors = { left = true, left_margin = 8, vertical_center = true },
+    widgets.label { text = function() return get(spec.title) or "" end, width = tw, elide = "right" },
+    widgets.label { text = function() return sub() or "" end, width = tw, elide = "right", variant = "caption dim",
       visible = function() return sub() ~= nil end } }
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
     layout_direction = function() return get(spec.direction) or "" end, accessible_role = "list_item",

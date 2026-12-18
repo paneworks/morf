@@ -29,16 +29,34 @@ return function(spec)
     local title, description = v[1], v[2]
     suffix = v[3]
     if title then
-      local head = ui.Item { width = W, height = 24,
-        widgets.label { text = tostring(title), x = 4, width = W - 8, elide = "right", variant = "heading",
+      local mark
+      if not suffix then
+        local fn = skin.find("section_mark")
+        mark = type(fn) == "function" and fn { width = W, height = 24, title = title, caption = spec.caption } or nil
+      end
+      local function head_h()
+        local sh = suffix and (suffix.layout_height or (type(suffix.height) == "number" and suffix.height) or 0) or 0
+        return math.max(24, sh)
+      end
+      local function title_w()
+        local tail = 0
+        if suffix then
+          local sw = suffix.layout_width or (type(suffix.width) == "number" and suffix.width) or 0
+          if sw > 0 then tail = sw + 12 end
+        elseif mark then
+          local mw = mark.layout_width or (type(mark.width) == "number" and mark.width) or 0
+          if mw > 0 then tail = math.min(mw + 24, math.floor(W * 0.45)) end
+        end
+        return math.max(40, W - 8 - tail)
+      end
+      local head = ui.Item { width = W, height = head_h,
+        widgets.label { text = tostring(title), x = 4, width = title_w, elide = "right", variant = "heading",
           anchors = { vertical_center = true } } }
       if suffix then
         suffix.anchors = { right = true, vertical_center = true }
         ui.reparent(suffix, head)
-      else
-        local mark = skin.find("section_mark")
-        mark = type(mark) == "function" and mark { width = W, height = 24, title = title, caption = spec.caption }
-        if mark then ui.reparent(mark, head) end
+      elseif mark then
+        ui.reparent(mark, head)
       end
       out[#out + 1] = head
     end

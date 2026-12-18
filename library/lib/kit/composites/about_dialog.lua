@@ -54,7 +54,12 @@ local function tag(text, height)
   height = height or 24
   local label = widgets.label { text = text, variant = height > 24 and "heading accent" or "caption_heading accent",
     anchors = { center_in = true } }
-  return ui.Rect { height = height, radius = height / 2, color = tokens.color("accent_bg", 0.14),
+  return ui.Rect { height = height,
+    radius = function()
+      local r = tokens.shape("button_radius") or 0
+      return r == 0 and 0 or (r >= 9 and height / 2 or r)
+    end,
+    color = tokens.color("accent_bg", 0.14),
     width = function() return (label.layout_width or 0) + height end, label }
 end
 
@@ -134,11 +139,13 @@ local function make(given)
     pages_now()
     -- Without a `height`, as tall as the first page's column.
     if not spec.height then
-      local lines = spec.comments and math.ceil(#tostring(spec.comments) * 7.4 / (PW - 24)) or 0
-      H = HEAD + 176 + (spec.developer_name and 26 or 0) + (spec.version and 42 or 0)
-        + (spec.comments and 12 + 21 * lines or 0) + (#links > 0 and 24 + 51 * #links or 0)
-        + (#order > 1 and (#links > 0 and 18 or 24) + 51 * (#order - 1) or 0) + 2 * PAD
-        + (#others > 0 and 18 + 30 + 59 * #others or 0)
+      local row_h = tokens.space("row_height") or 54
+      local lines = spec.comments and math.ceil(#tostring(spec.comments) * 8.2 / math.max(1, PW - 24)) or 0
+      H = HEAD + 184 + (spec.developer_name and 28 or 0) + (spec.version and 42 or 0)
+        + (spec.comments and 12 + 22 * lines or 0)
+        + (#links > 0 and 24 + 8 + (row_h + 1) * #links or 0)
+        + (#order > 1 and (#links > 0 and 18 or 24) + 8 + (row_h + 1) * (#order - 1) or 0) + 2 * PAD
+        + (#others > 0 and 18 + 34 + (math.max(58, row_h + 4) + 1) * #others or 0)
       H = math.max(360, math.min(640, H))
     end
   end
@@ -169,7 +176,12 @@ local function make(given)
 
   local function about_page()
     local items = { space(HEAD),
-      ui.Rect { width = 128, height = 128, radius = 32, color = tokens.color("accent_bg", 0.14),
+      ui.Rect { width = 128, height = 128,
+        radius = function()
+          local r = tokens.shape("card_radius") or 0
+          return r == 0 and 0 or (r >= 12 and 32 or r)
+        end,
+        color = tokens.color("accent_bg", 0.14),
         widgets.image { icon = spec.icon or "apps", pixel_size = 72, variant = "accent", anchors = { center_in = true } } },
       space(12),
       widgets.label { text = spec.app_name or "Application", width = PW, horizontal_alignment = "center",
@@ -290,8 +302,11 @@ local function make(given)
       widgets.label { text = "To assist in troubleshooting, please include the following information.", width = PW,
         wrap = true, variant = "dim" },
       space(8),
-      ui.Rect { width = PW, height = 160, radius = 8, color = tokens.color("window_fg", 0.06), clip = true,
-        widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info, font_family = "monospace" } } }
+      ui.Rect { width = PW, height = 160,
+        radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
+        color = tokens.color("window_fg", 0.06), clip = true,
+        widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info,
+          font_family = function() local m = tokens.type("monospace") return m and m.family or "monospace" end } } }
     if spec.debug_info_filename then
       items[#items + 1] = space(6)
       items[#items + 1] = widgets.label { text = spec.debug_info_filename, width = PW, variant = "caption dim" }

@@ -122,8 +122,9 @@ return function(spec)
       end,
       on_escape = function() input.text = hex() end }
     local row = ui.Item { width = W, height = ROW,
-      ui.Rect { width = ROW, height = ROW, radius = ROW / 4, color = color,
-        border_width = 1, border_color = tokens.color("border") },
+      ui.Rect { width = ROW, height = ROW,
+        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(ROW / 4, r) end,
+        color = color, border_width = 1, border_color = tokens.color("border") },
       field_node }
     if trailing then
       trailing.anchors = { right = true, vertical_center = true }
@@ -137,7 +138,11 @@ return function(spec)
         item_id = function(i) return id and (id .. "-swatch-" .. i) or nil end,
         delegate = function(i, _, s)
           return ui.Rect { anchors = { fill = true, margins = 2 },
-            radius = function() return s.hovered() and sw / 6 or sw / 3 end,
+            radius = function()
+              local r = tokens.shape("button_radius") or 0
+              if r == 0 then return 0 end
+              return math.min(r, s.hovered() and sw / 6 or sw / 3)
+            end,
             color = function() return swatch(i) or "transparent" end,
             border_width = 1, border_color = tokens.color("border"),
             behavior = { radius = tokens.motion("spring_gentle") } }

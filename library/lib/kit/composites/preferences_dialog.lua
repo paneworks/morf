@@ -106,7 +106,7 @@ return function(spec)
         if page.use_underline then label = tostring(label):gsub("_(.)", "%1") end
         items[i] = { label = label, icon = page.icon or page.icon_name }
       end
-      local SW = math.min(W - 160, #order * 110)
+      local SW = math.min(W - 120, #order * 136)
       top = selection.make("inline_view_switcher", { id = sid("switcher"), accessible_name = "Pages",
         items = items, item_width = math.floor(SW / #order), item_height = 34, width = SW, height = 34,
         x = (W - SW) / 2, y = (HEAD - 34) / 2, press_activates = true,
@@ -118,8 +118,8 @@ return function(spec)
         visible = function() return not searching:get() end }
     end
     local head = ui.Item { width = W, height = HEAD, top,
-      widgets.button { id = sid("close"), icon = "close", variant = "flat circular",
-        width = 34, height = 34, x = W - 44, y = (HEAD - 34) / 2, accessible_name = "Close",
+      widgets.button { id = sid("close"), icon = "close", variant = "flat circular titlebutton",
+        width = 32, height = 32, x = W - 40, y = (HEAD - 32) / 2, accessible_name = "Close",
         on_clicked = function() close("closed") end } }
     if spec.search_enabled then
       ui.reparent(widgets.button { id = sid("search-button"), icon = "search", variant = "flat circular",
@@ -158,7 +158,7 @@ return function(spec)
       on_popped = function() subpages = math.max(0, subpages - 1) depth:set(subpages) end })
     content = ui.Item { width = W, height = H, z = 1, stack_node }
     local _, overlay = require("lib.kit.composites").toast_overlay { id = sid("toasts"), root = content,
-      width = math.min(360, W - 32) }
+      width = math.min(540, W - 32) }
     toasts = overlay
     return content
   end
@@ -223,7 +223,7 @@ return function(spec)
       local node = type(body) == "function" and body(W, H - HEAD) or body
       return ui.Item { width = W, height = H, z = 1, ui.Rect { anchors = { fill = true }, color = tokens.color("dialog_bg") },
         ui.Item { width = W, height = HEAD,
-          widgets.button { id = sid("back"), icon = "go_previous", variant = "flat circular", width = 34, height = 34,
+          widgets.button { id = sid("back"), icon = "arrow_back", variant = "flat circular", width = 34, height = 34,
             x = 10, y = (HEAD - 34) / 2, accessible_name = "Back", on_clicked = function() handle.pop_subpage() end },
           widgets.window_title { title = page.title or "" } },
         ui.Item { y = HEAD, width = W, height = H - HEAD, node } }

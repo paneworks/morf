@@ -25,8 +25,12 @@ return function(spec)
   local col = { gap = spec.gap or 24, width = inner, x = (W - inner) / 2, ui.Item { width = 1, height = 0 } }
   -- AdwPreferencesPage's banner (1.7): across the top, over the scroll.
   local banner = spec.banner
-  local top = 0
-  if banner then top = function() return banner.visible == false and 0 or (banner.layout_height or 0) end end
+  local banner_rev, banner_revs = morf.signal(require("lib.kit.composites.rows").key(spec, "prefs_page.banner"), 0), 0
+  local function top()
+    banner_rev:get()
+    if not banner or banner.visible == false then return 0 end
+    return banner.layout_height or 0
+  end
   -- The description over the groups, there while it has one, made again when set.
   local about = ui.Column { width = inner, gap = 0 }
   props.fill(about, require("lib.kit.composites.rows").key(spec, "prefs_page.description"), function()
@@ -58,7 +62,7 @@ return function(spec)
   col[#col + 1] = foot
   local column = ui.Column(col)
   local scroller, flick = scroll.make("scrolled_window", { y = top, width = W,
-    height = function() return H - (type(top) == "function" and top() or top) end,
+    height = function() return H - top() end,
     clip = true, focus_policy = "none", variant = spec.variant or "undershoot_top", column })
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, width = W, height = H, scroller }
   if banner then ui.reparent(banner, node) banner.width = W end
@@ -84,9 +88,11 @@ return function(spec)
   function handle.scroll_to_top() flick.content_y = 0 end
   function handle.get_banner() return banner end
   function handle.set_banner(b)
-    if banner then ui.destroy(banner, true) end
+    if banner and banner ~= b then ui.destroy(banner, true) end
     banner = b
     if b then ui.reparent(b, node) b.width = W end
+    banner_revs = banner_revs + 1
+    banner_rev:set(banner_revs)
   end
   --- The title as shown: with `use_underline`, without its underscores.
   function handle.shown_title()

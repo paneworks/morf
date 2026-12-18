@@ -70,29 +70,43 @@ return function(spec)
   local function make_drop(selected)
     local longest = 0
     for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
-    local DW = spec.drop_width or ((opt.use_subtitle or factory) and 44
-      or math.max(80, math.min(math.floor(W * 0.55), math.ceil(longest * 7.4) + 46)))
-    local LW = spec.list_width or ((opt.use_subtitle or opt.search or factory) and 220 or nil)
+    local est = math.ceil(longest * 9.0) + 48
+    local DW = spec.drop_width or (opt.use_subtitle and 44
+      or (factory and 30 or math.max(96, math.min(math.floor(W * 0.58), est))))
+    local LW = spec.list_width or ((opt.use_subtitle or opt.search or factory) and math.max(220, math.min(280, est + 16))
+      or math.max(DW, math.min(280, est + 16)))
     local delegate
     if list_factory or header_factory then
       local lf, hf = list_factory, header_factory
       delegate = function(index, value, s)
         local IW = (LW or DW) - 8
         if type(value) == "table" and value.header ~= nil then
-          return ui.Item { width = IW, height = 36, accessible_hidden = true,
+          local head = ui.Item { width = IW, height = 36, accessible_hidden = true,
             hf and hf(value.header) or widgets.label { text = tostring(value.header), variant = "heading", x = 10,
               anchors = { vertical_center = true } } }
+          if index > 1 then
+            ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, left_margin = 8, right_margin = 8 },
+              height = 1, color = tokens.color("border") }, head)
+          end
+          return head
         end
         local i = to_item[index] or index
-        local wash = ui.Rect { anchors = { fill = true }, radius = 6, color = function()
-          return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)() end }
+        local wash = ui.Rect { anchors = { fill = true },
+          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
+          color = function()
+            return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)()
+          end }
         local body = lf and lf(items[i], i)
-          or widgets.label { text = label_of(labels[i]), x = 10, anchors = { vertical_center = true } }
-        return ui.Item { width = IW, height = 36, wash, body }
+          or widgets.label { text = label_of(labels[i]), x = 10, width = math.max(1, IW - 42), elide = "right",
+            anchors = { vertical_center = true } }
+        local check = widgets.image { icon = "check", pixel_size = 16, color = tokens.color("window_fg"),
+          anchors = { right = true, right_margin = 10, vertical_center = true },
+          visible = function() return chosen() == i end }
+        return ui.Item { width = IW, height = 36, wash, body, check }
       end
     end
     return require("lib.kit.composites").drop_down {
-      id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = 34, variant = "flat",
+      id = spec.id and (spec.id .. "-drop") or nil, width = DW, height = tokens.space("control_height") or 34, variant = "flat",
       items = function() changes:get() return entries end, selected = selected,
       search = opt.search, delegate = delegate,
       search_match_mode = opt.match, search_in_popup = true,

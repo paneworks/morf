@@ -55,11 +55,13 @@ function M.toast(spec)
 end
 
 local serial = 0
+local function get(v) if type(v) == "function" then return v() end return v end
 
 function M.make(spec)
   spec = spec or {}
   local id = spec.id
-  local W, H = spec.width or 360, spec.height or 48
+  local W_raw = spec.width
+  local H = spec.child and (spec.toast_height or 48) or (spec.height or 48)
   local function sid(part, key) return id and ("%s-%s-%s"):format(id, part, key) or nil end
   local corner = ui.Item { width = 1, height = 1, accessible_hidden = true,
     anchors = { bottom = true, horizontal_center = true, bottom_margin = 16 } }
@@ -70,6 +72,19 @@ function M.make(spec)
       width = spec.width, height = spec.height, spec.child }
     ui.reparent(corner, wrap)
   elseif spec.root then ui.reparent(corner, spec.root) end
+  local function max_w()
+    if spec.child then
+      local w = get(W_raw) or (wrap and wrap.layout_width) or 360
+      return math.min(540, math.max(240, w - 32))
+    end
+    if W_raw ~= nil then
+      local w = get(W_raw) or 360
+      return w > 540 and math.min(540, w - 32) or w
+    end
+    local host_w = spec.root and (spec.root.layout_width or get(spec.root.width))
+    if host_w and host_w > 0 then return math.min(540, math.max(240, host_w - 32)) end
+    return 540
+  end
   local toasts, cards = {}, {}
   local q, timer
   local handle = { node = corner }
@@ -78,13 +93,13 @@ function M.make(spec)
     local key = toast.key
     local white = tokens.role("ink_inverse")
     local button = toast.button_label and widgets.button { id = sid("button", key), variant = "toast",
-      label = toast.button_label, height = 34,
+      label = toast.button_label, use_underline = toast.use_underline ~= false, height = 34,
       on_clicked = function() q.send("button", key) end } or nil
     local close = widgets.button { id = sid("close", key), icon = "close", variant = "flat circular osd",
       width = 32, height = 32, accessible_name = "Dismiss", on_clicked = function() q.send("dismiss", key) end }
     -- As wide as its words and buttons, up to the overlay's width.
     local function tail() return 6 + 32 + (button and ((button.layout_width or 0) + 8) or 0) end
-    local function room() return math.max(1, W - 18 - 12 - tail()) end
+    local function room() return math.max(1, max_w() - 18 - 12 - tail()) end
     local function shown() if toast.shown_title then return toast.shown_title() end return tostring(toast.title or "") end
     local text = not toast.use_markup and shown or nil
     local markup = toast.use_markup and shown or nil
@@ -94,7 +109,7 @@ function M.make(spec)
       if measure then return measure.layout_width or 0 end
       return toast.custom_title.layout_width or room()
     end
-    local function width() return math.min(W, 18 + math.min(natural(), room()) + 12 + tail()) end
+    local function width() return math.min(max_w(), 18 + math.min(natural(), room()) + 12 + tail()) end
     local title = toast.custom_title
       or widgets.label { color = white, variant = "heading", elide = "right", text = text, markup = markup,
         width = function() return math.max(1, math.min(natural(), room())) end }

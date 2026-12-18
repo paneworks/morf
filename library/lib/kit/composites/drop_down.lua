@@ -98,13 +98,46 @@ end
 
 -- The list of a plain combo: a Selection in a Scroll, kept in sight of its
 -- current entry.
-local function plain_list(spec, items, highlight, pick, item_id)
+local function plain_list(spec, items, highlight, pick, item_id, selected)
   local W = (spec.list_width or spec.width or 220) - 8
   local ITEM_H = spec.item_height or 36
   local most = spec.visible_items or 8
+  local delegate = spec.delegate
+  if not delegate then
+    delegate = function(index, value, s)
+      if type(value) == "table" and value.header ~= nil then
+        local head = ui.Item { width = W, height = ITEM_H, accessible_hidden = true,
+          widgets.label { x = 10, width = math.max(1, W - 20), elide = "right", variant = "heading",
+            anchors = { vertical_center = true }, text = tostring(value.header) } }
+        if index > 1 then
+          ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, left_margin = 8, right_margin = 8 },
+            height = 1, color = tokens.color("border") }, head)
+        end
+        return head
+      end
+      local glyph = type(value) == "table" and (value.icon or value.icon_name) or nil
+      local lx = glyph and 38 or 12
+      local look = ui.Item { anchors = { fill = true },
+        ui.Rect { anchors = { fill = true },
+          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
+          color = function()
+            return tokens.color("window_fg")():alpha((s.hovered() and not s.current()) and 0.07 or 0)
+          end },
+        widgets.label { x = lx, width = math.max(1, W - lx - 32), anchors = { vertical_center = true },
+          text = label_of(value) or "", elide = "right", color = tokens.color("window_fg") },
+        widgets.image { icon = "check", pixel_size = 16, color = tokens.color("window_fg"),
+          anchors = { right = true, right_margin = 10, vertical_center = true },
+          visible = function() return selected() == index end } }
+      if glyph then
+        ui.reparent(widgets.image { icon = glyph, pixel_size = 16, color = tokens.color("window_fg"),
+          x = 12, anchors = { vertical_center = true } }, look)
+      end
+      return look
+    end
+  end
   local list, t = selection.make("sidebar_list", {
     id = spec.id and (spec.id .. "-list") or nil, items = items, orientation = "vertical", gap = 0,
-    item_width = W, item_height = ITEM_H, press_activates = true, delegate = spec.delegate,
+    item_width = W, item_height = ITEM_H, press_activates = true, delegate = delegate,
     current = function() return highlight:get() end,
     on_current_changed = function(i) highlight:set(i) end,
     on_activated = function(i) pick(i) end,
@@ -251,6 +284,23 @@ local function make(spec)
         if n and is_open() then pick_filtered(n) end
       end,
       on_activated = function(n) pick_filtered(n) end,
+      delegate = function(row, s)
+        local cur = row
+        local rev, revs = morf.signal(next_key(spec, "drop.row"), 0), 0
+        local function now() rev:get() return cur end
+        local look = ui.Item { width = LW, height = ITEM_H,
+          ui.Rect { anchors = { fill = true },
+            radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
+            color = function()
+              return tokens.color("window_fg")():alpha((s.current() or s.hovered()) and 0.08 or 0)
+            end },
+          widgets.label { x = 12, width = math.max(1, LW - 44), anchors = { vertical_center = true },
+            elide = "right", text = function() return now().label or "" end },
+          widgets.image { icon = "check", pixel_size = 16, color = tokens.color("window_fg"),
+            anchors = { right = true, right_margin = 10, vertical_center = true },
+            visible = function() return current() == now().index end } }
+        return look, function(next_row) cur = next_row revs = revs + 1 rev:set(revs) end
+      end,
     })
     handle.list = list_handle
     return ui.Item { width = LW, height = list_h, clip = true, list }
@@ -345,7 +395,7 @@ local function make(spec)
         return false
       end,
     }
-    build_content = function() return plain_list(spec, items, highlight, pick, item_id) end
+    build_content = function() return plain_list(spec, items, highlight, pick, item_id, current) end
     handle.open = open_list
   end
 

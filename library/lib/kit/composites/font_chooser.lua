@@ -124,7 +124,8 @@ return function(spec)
         visible = function() return name() ~= "" end,
         accessible_role = "list_item", accessible_name = name,
         on_clicked = function() pick(name()) end,
-        ui.Rect { anchors = { fill = true, margins = 2 }, radius = 10,
+        ui.Rect { anchors = { fill = true, margins = 2 },
+          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
           color = function()
             local c = tokens.color("accent_bg")()
             if s.current() then return c:alpha(0.18) end
@@ -153,7 +154,8 @@ return function(spec)
     return ""
   end
   if SAMPLE > 0 then
-    ui.reparent(ui.Rect { y = H - SAMPLE, width = W, height = SAMPLE, radius = 12,
+    ui.reparent(ui.Rect { y = H - SAMPLE, width = W, height = SAMPLE,
+      radius = function() return tokens.shape("card_radius") or 0 end,
       color = tokens.color("window_fg", 0.06),
       widgets.label { id = id and (id .. "-sample"), x = 14, anchors = { vertical_center = true }, width = W - 28,
         elide = "right", font_size = 22, font_source = "",

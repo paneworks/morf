@@ -43,14 +43,26 @@ local function list_of(v)
   return { v }
 end
 
+local function nodes_width(list, gap)
+  local total = 0
+  for i, n in ipairs(list) do
+    local w = n and ((type(n.width) == "number" and n.width) or n.layout_width or 0) or 0
+    if w > 0 then total = total + w + (i > 1 and gap or 0) end
+  end
+  return total
+end
+
 return function(spec)
   spec = spec or {}
-  local W, H = spec.width or 360, spec.height or 54
+  local tokens = require("lib.kit.tokens")
+  local W, H = spec.width or 360, spec.height or math.max(54, tokens.space("row_height") or 54)
   local password = spec.widget == "password_entry"
   local prefixes, suffixes = list_of(spec.prefix), list_of(spec.suffix)
-  local lead = #prefixes > 0 and (spec.prefix_width or 28) + 8 or 0
-  local pencil = require("lib.kit.tokens").extra("entry_pencil") ~= false
-  local tail = (#suffixes > 0 and (spec.suffix_width or 34) + 6 or 0) + (spec.show_apply_button and 40 or 0)
+  local pre_w = math.max(spec.prefix_width or 0, nodes_width(prefixes, 6))
+  local lead = #prefixes > 0 and (pre_w > 0 and pre_w or 28) + 8 or 0
+  local pencil = tokens.extra("entry_pencil") ~= false
+  local suf_w = math.max(spec.suffix_width or 0, nodes_width(suffixes, 6))
+  local tail = (#suffixes > 0 and (suf_w > 0 and suf_w or 34) + 6 or 0) + (spec.show_apply_button and 40 or 0)
     + (pencil and 24 or 0)
   local hints = {}
   for _, h in ipairs(list_of(spec.input_hints)) do hints[h] = true end
@@ -62,7 +74,7 @@ return function(spec)
   local handle
   local field, input, t, ctl = text_field.make("entry_row", {
     id = spec.id and (spec.id .. "-entry") or nil, width = W, height = H, label = spec.title,
-    inset = { 12 + lead, 24, (password and 44 or 12) + tail, 6 }, echo = password and "password" or nil,
+    inset = { 14 + lead, 24, (password and 44 or 14) + tail, 6 }, echo = password and "password" or nil,
     reveal = password or nil, text = spec.text, placeholder = spec.placeholder,
     validator = validator or PURPOSE[spec.input_purpose or ""],
     max_length = spec.max_length and function() return opts.max_length end or nil,
@@ -83,7 +95,7 @@ return function(spec)
   })
   local node = widgets.box { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, field }
   local ends = ui.Row { gap = 6, align = "center",
-    anchors = { right = true, right_margin = password and 44 or 10, vertical_center = true } }
+    anchors = { right = true, right_margin = password and 44 or 14, vertical_center = true } }
   handle = { node = node, input = input, t = t }
   local attributes
   -- Pango's attributes on the text; set again, what the last ones changed goes back.
@@ -181,7 +193,7 @@ return function(spec)
     on_clicked = function() handle.apply() end }, ends)
   for _, n in ipairs(suffixes) do ui.reparent(n, ends) end
   ui.reparent(ends, node)
-  local starts = ui.Row { gap = 6, align = "center", x = 12, anchors = { vertical_center = true } }
+  local starts = ui.Row { gap = 6, align = "center", x = 14, anchors = { vertical_center = true } }
   for _, n in ipairs(prefixes) do ui.reparent(n, starts) end
   ui.reparent(starts, node)
   function handle.add_prefix(n) ui.reparent(n, starts) end

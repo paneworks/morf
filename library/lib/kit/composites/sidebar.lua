@@ -220,7 +220,8 @@ return function(spec)
     local width = rail and RAIL or W - 12
     local look = ui.Item { anchors = { fill = true },
       opacity = function() return get(item.enabled) == false and 0.5 or 1 end,
-      ui.Rect { anchors = { fill = true }, radius = tokens.shape("button_radius") or 9,
+      ui.Rect { anchors = { fill = true },
+        radius = function() return math.min(10, tokens.shape("button_radius") or 9) end,
         color = function()
           local c = tokens.color("window_fg")()
           local a = (s.down() and (s.current() and 0.09 or 0.16)) or (s.hovered() and (s.current() and 0.03 or 0.07)) or 0
@@ -280,13 +281,15 @@ return function(spec)
     end
     if badge ~= nil and rail then
       -- Folded, a badge is a dot on the icon's shoulder.
-      ui.reparent(ui.Rect { x = RAIL / 2 + 2, y = 4, width = 7, height = 7, radius = 3.5,
+      ui.reparent(ui.Rect { x = RAIL / 2 + 2, y = 4, width = 7, height = 7,
+        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(3.5, r) end,
         color = tokens.color("error_bg"), visible = has_badge }, look)
     elseif badge ~= nil then
       local count = widgets.label { anchors = { center_in = true }, variant = "caption_heading",
         color = tokens.color("accent_fg"), text = function() return tostring(get(badge) or "") end }
       ui.reparent(ui.Rect { anchors = { right = true, right_margin = 10, vertical_center = true }, height = 18,
-        radius = 9, color = tokens.color("accent_bg"), visible = has_badge,
+        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(9, r) end,
+        color = tokens.color("accent_bg"), visible = has_badge,
         width = function() return math.max(18, (count.layout_width or 0) + 10) end, count }, look)
     end
     return look
@@ -310,7 +313,7 @@ return function(spec)
   local parts = ui.Column { gap = 0, width = W }
   ui.reparent(parts, column)
   own("suffix")
-  local folds, lists, built_parts = {}, {}, {}
+  local folds, lists, built_parts, section_parts, section_holders = {}, {}, {}, {}, {}
   local function items_of(s_index) local _ = st.shown return shown[s_index] or {} end
   local function first_shown(s_index)
     for i = 1, s_index - 1 do if #items_of(i) > 0 then return false end end
@@ -338,7 +341,7 @@ return function(spec)
     for _, item in ipairs(section.items or {}) do keep(item.prefix) keep(item.suffix) keep(item.icon_paintable) end
   end
   for _, node in ipairs(built_parts) do ui.destroy(node, true) end
-  built_parts, folds, lists = {}, {}, {}
+  built_parts, folds, lists, section_parts, section_holders = {}, {}, {}, {}, {}
   for s_index, section in ipairs(sections) do
     local RH = row_height(section)
     local function items() return items_of(s_index) end
@@ -361,6 +364,7 @@ return function(spec)
         width = W, header_height = HEAD, expanded = section.expanded ~= false, content = holder,
         on_toggled = section.on_toggled, visible = any }
       folds[s_index] = t
+      section_parts[s_index], section_holders[s_index] = fold, holder
       built_parts[#built_parts + 1] = fold
       ui.reparent(fold, parts)
     else
@@ -384,6 +388,7 @@ return function(spec)
           ui.Rect { x = 6, y = 6, width = W - 12, height = 1, color = tokens.color("window_fg", 0.15) } }, part)
       end
       ui.reparent(holder, part)
+      section_parts[s_index], section_holders[s_index] = part, holder
       built_parts[#built_parts + 1] = part
       ui.reparent(part, parts)
     end
@@ -395,8 +400,8 @@ return function(spec)
     height = function() return math.max(120, Hn() - TOP - 8) end,
     visible = function() held_rev:get() return st.count == 0 and held.placeholder ~= nil end, held.placeholder }
   ui.reparent(slots.placeholder, column)
-  if held.placeholder and held.placeholder.anchors == nil then held.placeholder.anchors = { center_in = true } end
-  local scroller = widgets.scrolled_window { id = sid("scroll"), y = TOP, width = W, height = function() return Hn() - TOP end, clip = true,
+  if held.placeholder then held.placeholder.anchors = { center_in = true } end
+  local scroller, flick = widgets.scrolled_window { id = sid("scroll"), y = TOP, width = W, height = function() return Hn() - TOP end, clip = true,
     scroll_policy_x = "never", column }
   local expanded_view = ui.Item { width = W, height = H, clip = true,
     opacity = function() return st.collapsed and 0 or 1 end,
@@ -438,13 +443,18 @@ return function(spec)
       return true
     end
   end
-  root = ui.Item { id = id, height = H, clip = true, anchor, stash,
+  local root_props = { id = id, height = H, clip = true, anchor, stash,
     shortcuts = { Down = walk("Down"), Up = walk("Up"), Home = walk("Home"), End = walk("End") },
     width = function() return st.collapsed and RAIL or W end,
     behavior = { width = { duration = 220, easing = "out_cubic" } },
-    accessible_role = "navigation", accessible_name = spec.accessible_name or "Sidebar",
-    ui.Rect { anchors = { fill = true }, radius = 14, color = tokens.color("sidebar_bg") },
-    expanded_view, rail_view }
+    accessible_role = "navigation", accessible_name = spec.accessible_name or "Sidebar" }
+  if spec.background == true then
+    root_props[#root_props + 1] = ui.Rect { anchors = { fill = true }, radius = spec.radius or 0,
+      color = tokens.color("sidebar_bg") }
+  end
+  root_props[#root_props + 1] = expanded_view
+  root_props[#root_props + 1] = rail_view
+  root = ui.Item(root_props)
   if toggle then ui.reparent(toggle, root) end
   if title then ui.reparent(title, root) end
   for _, k in ipairs { "x", "y", "anchors", "visible", "z" } do if spec[k] ~= nil then root[k] = spec[k] end end
@@ -462,6 +472,55 @@ return function(spec)
     morf.effect("kit.sidebar.collapsed." .. tostring(root), function() st.collapsed = spec.collapsed() == true end,
       { owner = root })
   end
+  -- Keeps the selected item inside the visible viewport when `current` moves.
+  local function reveal_current()
+    if not flick or st.collapsed then return end
+    local key = st.current
+    local idx = index_of[key]
+    if not idx then return end
+    local s_idx = section_of[idx]
+    local list = shown[s_idx] or {}
+    local local_i
+    for i, it in ipairs(list) do if key_of(it) == key then local_i = i break end end
+    if not local_i then return end
+    local rh = row_height(sections[s_idx])
+    local top
+    local part, holder = section_parts[s_idx], section_holders[s_idx]
+    if part and holder and (s_idx == 1 or (part.layout_y or 0) > 0) then
+      top = (parts.layout_y or 6) + (part.layout_y or 0) + (holder.layout_y or 0) + (local_i - 1) * (rh + 2)
+    else
+      top = 6 + (slots.prefix and (slots.prefix.layout_height or 0) or 0)
+      for s = 1, s_idx do
+        local items = shown[s] or {}
+        if #items > 0 then
+          local sec = sections[s]
+          local titled = (sec.title or "") ~= ""
+          if titled and sec.collapsible then top = top + HEAD
+          elseif titled then top = top + (first_shown(s) and 0 or 12) + 29
+          elseif s > 1 and not first_shown(s) then top = top + 13 end
+          if s < s_idx then
+            if not (titled and sec.collapsible and folds[s] and not folds[s].expanded) then
+              top = top + #items * (row_height(sec) + 2)
+            end
+          else
+            top = top + (local_i - 1) * (rh + 2)
+          end
+        end
+      end
+    end
+    local room = math.max(1, Hn() - TOP)
+    local now = flick.content_y or 0
+    if top < now then flick.content_y = math.max(0, top - 6)
+    elseif top + rh > now + room then flick.content_y = top + rh - room + 6 end
+  end
+  local last_revealed
+  morf.effect("kit.sidebar.follow." .. tostring(root), function()
+    local key = st.current
+    local _ = st.collapsed
+    if key == "" or key == last_revealed then return end
+    last_revealed = key
+    require("lib.kit.props").untracked(reveal_current)
+  end, { owner = root })
   -- Shown again when an item's `visible` or `enabled`, or what the filter
   -- reads, changes.
   morf.effect("kit.sidebar.shown." .. tostring(root), function()
@@ -539,7 +598,7 @@ return function(spec)
       if old and old ~= node then ui.reparent(old, stash) end
       held[name] = node
       if node then
-        if name == "placeholder" and node.anchors == nil then node.anchors = { center_in = true } end
+        if name == "placeholder" then node.anchors = { center_in = true } end
         ui.reparent(node, slots[name])
       end
       held_revs = held_revs + 1

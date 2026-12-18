@@ -34,7 +34,7 @@ function M.key(spec, what)
   return ("kit.composites.rows.%s.%s.%d"):format(what, tostring(spec.id or "anon"), serial)
 end
 
-function M.height_of(spec) return spec.height or 54 end
+function M.height_of(spec) return spec.height or (tokens.space("row_height") or 54) end
 
 local function text_of(v) v = M.get(v) if v == nil then return "" end return tostring(v) end
 
@@ -121,15 +121,22 @@ function M.frame(spec, parts)
     end, function(v)
       local key = v[1] and "markup" or "text"
       local top, under
+      local body_type = tokens.type("body") or {}
+      local cap_type = tokens.type("caption") or {}
       if v[2] then
-        top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 16 or 20,
-          font_size = property and 12 or tokens.type("body").size, color = tokens.color("window_fg", property and 0.55 or 1) }
+        top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 18 or 22,
+          font_family = property and (cap_type.family or body_type.family) or body_type.family,
+          font_size = property and (cap_type.size or 12) or (body_type.size or 15),
+          vertical_alignment = "center",
+          color = tokens.color("window_fg", property and 0.55 or 1) }
       else
         top = widgets.label(lines({ [key] = title, width = tw,
           variant = property and "caption dim" or nil }, v[4]))
       end
       if v[3] then
-        under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18, font_size = 12,
+        under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18,
+          font_family = cap_type.family or body_type.family, font_size = cap_type.size or 12,
+          vertical_alignment = "center",
           color = tokens.color("window_fg", 0.55), visible = function() return sub() ~= "" end }
       else
         under = widgets.label(lines({ [key] = sub, width = tw, visible = function() return sub() ~= "" end,
@@ -139,7 +146,12 @@ function M.frame(spec, parts)
     end, { keep = function(n) return n == body end })
   end
   local H = spec.height or function()
-    return math.max(54, column and (column.layout_height or 0) + 16 or 0)
+    local base = tokens.space("row_height") or 54
+    if sub() ~= "" then base = math.max(base, 54) end
+    local col_h = column and (column.layout_height or 0) + 16 or 0
+    local pre_h = (prefix.layout_height or 0) + 12
+    local suf_h = (suffix.layout_height or 0) + 12
+    return math.max(base, col_h, pre_h, suf_h)
   end
   local children = { prefix }
   if column then children[#children + 1] = column end

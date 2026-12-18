@@ -155,7 +155,7 @@ local function make(spec)
       for n, action in ipairs(note and note.actions or {}) do
         built[n] = widgets.button { variant = "flat",
           id = id and ("%s-action-%s-%d"):format(id, r.key, n) or nil, label = action.label,
-          width = 28 + math.ceil(utf8.len(tostring(action.label or "")) * 8), height = 32,
+          width = math.max(64, 28 + math.ceil(utf8.len(tostring(action.label or "")) * 9)), height = 32,
           on_clicked = function()
             if action.on_clicked then action.on_clicked(note) end
             if action.keep ~= true then dismiss(r.key, "action") end
@@ -175,7 +175,8 @@ local function make(spec)
     card = ui.Item { x = 0, y = 0, width = W, height = function() return now().height - GAP end,
       widgets.box { variant = "card", anchors = { fill = true } },
       ui.Item { x = 14, y = 14, width = 32, height = 32,
-        ui.Rect { anchors = { fill = true }, radius = 16,
+        ui.Rect { anchors = { fill = true },
+          radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or (r >= 9 and 16 or r) end,
           color = function() return tone():alpha(0.18) end },
         widgets.image { icon = function() return now().icon or "notifications" end, pixel_size = 18, color = tone,
           anchors = { center_in = true } } },

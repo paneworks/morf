@@ -21,6 +21,7 @@
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
 local press = require("lib.kit.archetypes.press")
+local tokens = require("lib.kit.tokens")
 local widgets = require("lib.kit.widgets")
 
 local M = {}
@@ -35,7 +36,21 @@ function M.menu(spec, anchor)
   local id = spec.id
   local open = morf.signal("kit.composites.menu_button.open." .. tostring(id) .. "." .. serial, false)
   local menu
-  local MW = spec.menu_width or math.max(spec.width or 150, 200)
+  local function measure_width(items)
+    if spec.menu_width then return spec.menu_width end
+    local base = math.max(spec.width or 150, 200)
+    if type(items) ~= "table" then return base end
+    local longest, extra = 0, 40
+    for _, it in ipairs(items) do
+      if type(it) == "table" then
+        local lbl = tostring(it.label or "")
+        local len = utf8 and utf8.len(lbl) or #lbl
+        if len > longest then longest = len end
+        if it.icon or it.checked ~= nil or it.group then extra = 64 end
+      end
+    end
+    return math.max(base, math.min(280, math.ceil(longest * 8.8) + extra))
+  end
   local function close(reason) if menu then menu.close(reason or "closed") end end
   local function ensure()
     if menu then return menu end
@@ -44,6 +59,7 @@ function M.menu(spec, anchor)
     if type(own) == "function" then own = own() end
     local items = spec.items or spec.menu_model
     if type(items) == "function" and not own then items = items() end
+    local MW = measure_width(items)
     menu = popup.make(own and "popover" or "popover_menu", {
       id = id and (id .. "-menu") or nil, items = not own and items or nil, content = own, item_id = spec.item_id,
       width = own and (own.width or MW) or MW, height = own and own.height or nil, padding = 4,
@@ -79,11 +95,14 @@ function M.make(spec)
   local node
   local menu = M.menu(spec, function() return node end)
   local icon_only = spec.icon and not spec.label
-  local chevron = not icon_only and ui.Item { z = 1, width = 20, height = 20,
+  local ink = press.has(spec, "suggested") and tokens.color("accent_fg")
+    or (press.has(spec, "destructive") and tokens.color("destructive_fg")
+    or tokens.color("window_fg"))
+  local chevron = not icon_only and ui.Item { z = 1, width = 16, height = 16,
     anchors = { right = true, right_margin = 8, vertical_center = true },
     rotation = function() return menu.open_now:get() and 180 or 0 end,
     behavior = { rotation = { duration = 200, easing = "out_cubic" } },
-    widgets.image { icon = "expand_more", pixel_size = 20 } } or nil
+    widgets.image { icon = "expand_more", pixel_size = 16, color = ink } } or nil
   node = press.make("button", { id = spec.id and (spec.id .. "-button") or nil, x = spec.x, y = spec.y,
     variant = spec.variant, label = spec.label, icon = spec.icon, width = W, height = H, on_clicked = menu.toggle,
     on_key_pressed = menu.keys, accessible_name = spec.accessible_name or spec.label,

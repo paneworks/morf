@@ -72,12 +72,11 @@ local function make(spec)
   serial = serial + 1
   local key = "kit.composites.shortcuts_dialog." .. tostring(spec.id) .. "." .. serial
   local id = spec.id
-  local W, H = spec.width or 480, spec.height or 440
+  local W = spec.width or 480
   local PAD, FIELD_H = 12, 36
   local ROW_H, HEAD_H = 46, 40
   local LW = W - 2 * PAD
   local LIST_Y = PAD + FIELD_H + PAD
-  local LIST_H = H - LIST_Y - PAD
   local function groups()
     local sections = get(spec.sections)
     if not sections then return get(spec.groups) or {} end
@@ -91,6 +90,16 @@ local function make(spec)
     end
     return out
   end
+  local H = spec.height
+  if not H then
+    local content_h = 0
+    for _, grp in ipairs(groups()) do
+      local n = #(grp.shortcuts or {})
+      if n > 0 then content_h = content_h + HEAD_H + n * ROW_H end
+    end
+    H = math.max(220, math.min(480, LIST_Y + content_h + PAD + 8))
+  end
+  local LIST_H = H - LIST_Y - PAD
   local model = morf.list_model({})
   local count = morf.signal(key .. ".count", 0)
   local query = morf.signal(key .. ".query", "")
@@ -197,13 +206,19 @@ local function make(spec)
         accessible_name = function() local r = now() return (r.description or "") .. ", " .. (r.keys or ""):gsub("|", " or ") end,
         ui.Rect { width = LW, height = function() return ROW_H + (now().last and 0 or 1) end,
           color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("card_shade"),
-          top_left_radius = function() return now().first and 12 or 0 end,
-          top_right_radius = function() return now().first and 12 or 0 end,
-          bottom_left_radius = function() return now().last and 12 or 0 end,
-          bottom_right_radius = function() return now().last and 12 or 0 end },
-        ui.Rect { anchors = { fill = true, margins = 1 }, radius = 8,
+          top_left_radius = function() return now().first and (tokens.shape("card_radius") or 0) or 0 end,
+          top_right_radius = function() return now().first and (tokens.shape("card_radius") or 0) or 0 end,
+          bottom_left_radius = function() return now().last and (tokens.shape("card_radius") or 0) or 0 end,
+          bottom_right_radius = function() return now().last and (tokens.shape("card_radius") or 0) or 0 end },
+        ui.Rect { anchors = { fill = true, margins = 1 },
+          radius = function() return math.min(8, tokens.shape("button_radius") or 0) end,
           color = function() local t = list_handle and list_handle.t return tokens.color("accent_bg")():alpha((t and t.current == index_now() and t.focused) and 0.14 or 0) end },
-        widgets.label { x = 12, anchors = { vertical_center = true }, width = LW * 0.55, elide = "right",
+        widgets.label { x = 12, anchors = { vertical_center = true },
+          width = function()
+            local cw = caps.layout_width or 0
+            return math.max(60, LW - 24 - (cw > 0 and (cw + 12) or 0))
+          end,
+          elide = "right",
           text = function() return now().description or "" end },
         caps }
       draw(row)

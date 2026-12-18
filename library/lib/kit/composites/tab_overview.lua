@@ -123,7 +123,8 @@ return function(spec)
         on_clicked = function() open_card(index()) end,
         widgets.box { variant = "card", anchors = { fill = true, margins = 6 } },
         thumb,
-        ui.Rect { anchors = { fill = true, margins = 6 }, radius = 12,
+        ui.Rect { anchors = { fill = true, margins = 6 },
+          radius = function() return tokens.shape("card_radius") or 0 end,
           border_width = function() return is_current() and 2 or 0 end,
           border_color = tokens.color("accent_bg"),
           color = function()
@@ -133,12 +134,14 @@ return function(spec)
         -- Over the thumbnail: a press opens the card, never the page under it.
         ui.MouseArea { x = 6, y = 6, width = CW - 12, height = THUMB_H, cursor = "pointer",
           on_clicked = function() open_card(index()) end },
-        widgets.image { icon = function() return now().icon or "tab" end, pixel_size = 16,
-          x = 14, y = CH - 30 },
-        ui.Rect { x = inverted and 40 or CW - 26, y = CH - 26, width = 8, height = 8, radius = 4,
-          color = tokens.color("accent_bg"), visible = function() return now().needs_attention == true end },
-        widgets.label { x = 38, y = CH - 32, width = CW - 76, elide = "right",
-          text = function() return now().title end } }
+        ui.Item { x = 14, y = 6 + THUMB_H, width = CW - 28, height = math.max(24, CH - THUMB_H - 12),
+          ui.Row { anchors = { left = true, vertical_center = true }, gap = 8, align = "center",
+            widgets.image { icon = function() return now().icon or "tab" end, pixel_size = 16 },
+            widgets.label { width = math.max(1, CW - 28 - 24 - 16), elide = "right",
+              text = function() return now().title end } },
+          ui.Rect { anchors = { right = true, vertical_center = true }, width = 8, height = 8,
+            radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 4 end,
+            color = tokens.color("accent_bg"), visible = function() return now().needs_attention == true end } } }
       local close = widgets.button { id = sid(("close-%d"):format(row.slot)), width = 26, height = 26,
         variant = "osd circular", x = inverted and 12 or CW - 38, y = 12,
         icon = function() return now().pinned and "keep_off" or "close" end,

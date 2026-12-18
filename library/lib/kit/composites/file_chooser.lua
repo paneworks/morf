@@ -250,7 +250,8 @@ function M.make(spec)
         local function now() return s.row() or row end
         local look
         look = ui.Item { id = sid("entry-" .. row.name), width = LW, height = ROW,
-          ui.Rect { x = 4, y = 1, height = ROW - 2, radius = 8,
+          ui.Rect { x = 4, y = 1, height = ROW - 2,
+            radius = function() return math.min(8, tokens.shape("button_radius") or 0) end,
             width = function() return cw() - 8 end,
             color = function()
               local c = tokens.color("accent_bg")()

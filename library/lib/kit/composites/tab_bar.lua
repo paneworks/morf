@@ -47,7 +47,7 @@ return function(spec)
   local start_node = spec.start_action_widget
   local end_node = spec.end_action_widget or spec.end_widget
   local function start_w() settings_rev:get() return start_node and 40 or 0 end
-  local function BUTTONS() settings_rev:get() return (addable and 36 or 0) + (end_node and 40 or 0) end
+  local function BUTTONS() settings_rev:get() return (addable and (end_node and 36 or 40) or 0) + (end_node and 40 or 0) end
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local dim = tokens.color("window_fg", 0.55)
   local function pinned_count() settings_rev:get() return view.n_pinned_pages and view.n_pinned_pages() or 0 end
@@ -90,12 +90,15 @@ return function(spec)
     local closable = not pinned and ((page.closable == nil and closable_default) or page.closable == true)
     local width = pinned and PIN_W or tab_w()
     local node = ui.Item { anchors = { fill = true },
-      ui.Rect { anchors = { fill = true, margins = 3 }, radius = 10,
+      ui.Rect { anchors = { fill = true, margins = 3 },
+        radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
         color = function()
           return tokens.color("window_fg")():alpha((s.hovered() and not s.current()) and 0.05 or 0)
         end },
       ui.Rect { anchors = { left = true, right = true, bottom = true, left_margin = 12, right_margin = 12,
-        bottom_margin = 4 }, height = 2, radius = 1, visible = page.needs_attention == true,
+        bottom_margin = 4 }, height = 2,
+        radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 1 end,
+        visible = page.needs_attention == true,
         color = tokens.color("accent_bg") },
       -- The hairline before a tab, where neither it nor the one before it is chosen.
       ui.Rect { anchors = { left = true, vertical_center = true }, x = -1, width = 1, height = 20,
@@ -140,7 +143,20 @@ return function(spec)
       ui.reparent(ind, node)
       if inverted then tail = tail + 26 else lead = lead + 26 end
     end
-    ui.reparent(widgets.label { x = lead, anchors = { vertical_center = true }, width = math.max(0, width - lead - tail),
+    local sym = math.max(lead, tail)
+    local function title_box()
+      if width - 2 * sym >= 52 then return sym, width - 2 * sym end
+      if closable and not (s.current() or s.hovered()) then
+        local r_lead = inverted and 10 or lead
+        local r_tail = inverted and tail or 10
+        local r_sym = math.max(r_lead, r_tail)
+        if width - 2 * r_sym >= 36 then return r_sym, width - 2 * r_sym end
+        return r_lead, math.max(0, width - r_lead - r_tail)
+      end
+      return lead, math.max(0, width - lead - tail)
+    end
+    ui.reparent(widgets.label { x = function() return (title_box()) end, anchors = { vertical_center = true },
+      width = function() local _, tw = title_box() return tw end,
       elide = "right", text = page.title, horizontal_alignment = "center", color = tokens.color("window_fg") }, node)
     if closable then
       close = widgets.button { id = sid("close-" .. i), accessible_name = "Close " .. tostring(page.title),
@@ -193,7 +209,7 @@ return function(spec)
   local function strip(pinned)
     local offset = function() return pinned and 0 or pinned_count() end
     local width = function() return pinned and PIN_W or tab_w() end
-    return selection.make("view_switcher", { id = sid(pinned and "pinned" or "tabs"),
+    return selection.make("view_switcher", { id = sid(pinned and "pinned" or "tabs"), tab_bar = true,
       accessible_name = pinned and "Pinned tabs" or (spec.accessible_name or "Tabs"),
       width = function() return math.max(1, #part(pinned) * (width() + 2)) end, height = BAR,
       x = pinned and 0 or function() return pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0 end,
@@ -224,9 +240,10 @@ return function(spec)
   local buttons = ui.Row { x = function() return W - BUTTONS() end, width = BUTTONS, height = BAR, gap = 0,
     align = "center" }
   if addable then
-    ui.reparent(ui.Item { width = 36, height = BAR,
+    ui.reparent(ui.Item { width = function() settings_rev:get() return end_node and 36 or 40 end, height = BAR,
       widgets.button { id = sid("add"), accessible_name = "New tab", width = 32, height = 32, icon = "add",
-        variant = "flat", anchors = { center_in = true }, on_clicked = function() view.add() end } }, buttons)
+        variant = "flat", x = 2, anchors = { vertical_center = true }, on_clicked = function() view.add() end } },
+      buttons)
   end
   local end_slot = ui.Item { width = function() settings_rev:get() return end_node and 40 or 0 end, height = BAR }
   ui.reparent(end_slot, buttons)
@@ -248,7 +265,9 @@ return function(spec)
       local x = over.x
       d:read(tabs.MIME, function(bytes) if bytes then drop(bytes, x) end end)
     end }
-  local mark = ui.Rect { width = 2, height = BAR - 12, y = 6, radius = 1, color = tokens.color("accent_bg"),
+  local mark = ui.Rect { width = 2, height = BAR - 12, y = 6,
+    radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 1 end,
+    color = tokens.color("accent_bg"),
     visible = function() return over.on end,
     x = function()
       local start = start_w() + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)

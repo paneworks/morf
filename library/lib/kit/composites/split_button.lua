@@ -28,12 +28,13 @@ local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local press = require("lib.kit.archetypes.press")
 local popup = require("lib.kit.archetypes.popup")
+local tokens = require("lib.kit.tokens")
 local menu_button = require("lib.kit.composites.menu_button")
 
 return function(spec)
   spec = spec or {}
   local H = spec.height or 34
-  local AW = spec.arrow_width or 24
+  local AW = spec.arrow_width or 30
   local MW = spec.width and (spec.width - AW - 1) or nil
   local node, main, arrow, menu
   spec.icon = spec.icon or spec.icon_name
@@ -56,17 +57,25 @@ return function(spec)
   -- child taken out first.
   local shelf = ui.Item { visible = false }
   local tips = {}
+  local function outer_r()
+    local r = tokens.shape("button_radius") or 0
+    if press.has(spec, "pill") and r > 0 then return math.floor(H / 2) end
+    return r
+  end
+  local function main_corners() local r = outer_r() return { r, 0, 0, r } end
+  local function arrow_corners() local r = outer_r() return { 0, r, r, 0 } end
   local function halves()
     if spec.child then ui.reparent(spec.child, shelf) end
     if main then ui.destroy(main, true) end
     if arrow then ui.destroy(arrow, true) end
     main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
       use_underline = spec.use_underline, child = spec.child, can_shrink = spec.can_shrink,
+      corners = main_corners,
       width = MW, height = H, on_clicked = function() model.send("click", "main") end, on_activate = spec.on_activate,
       on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
       accessible_name = spec.accessible_name or spec.label })
     arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,
-      icon = function() return t.arrow_icon end, width = AW, height = H,
+      icon = function() return t.arrow_icon end, corners = arrow_corners, width = AW, height = H,
       on_clicked = function() model.send("click", "arrow") end, on_key_pressed = keys("arrow"),
       on_focus_changed = function(on) if on then model.send("focus", "arrow") end end,
       accessible_name = spec.dropdown_tooltip or "More options" })
@@ -75,9 +84,21 @@ return function(spec)
   end
   halves()
   local flat = press.has(spec, "flat")
-  local divider = flat and ui.Rect { width = 1, height = H - 12, y = 6,
-    color = function() return require("lib.kit.tokens").color("window_fg")():alpha(0.3) end } or nil
-  node = ui.Row { x = spec.x, y = spec.y, gap = flat and 0 or 1, main, divider, arrow, shelf }
+  local suggested = press.has(spec, "suggested")
+  local destructive = press.has(spec, "destructive")
+  local divider
+  if flat then
+    divider = ui.Item { width = 1, height = H,
+      ui.Rect { width = 1, height = H - 12, anchors = { vertical_center = true },
+        color = function() return tokens.color("window_fg")():alpha(0.3) end } }
+  else
+    divider = ui.Rect { width = 1, height = H, color = function()
+      if suggested then return tokens.color("accent_bg")():mix(tokens.color("accent_fg")(), 0.25) end
+      if destructive then return tokens.color("destructive_bg")():mix(tokens.color("destructive_fg")(), 0.25) end
+      return tokens.color("border")()
+    end }
+  end
+  node = ui.Row { x = spec.x, y = spec.y, gap = 0, align = "center", main, divider, arrow, shelf }
   local handle = { node = node, t = t, open = menu.open, close = menu.close, is_open = menu.is_open,
     toggle = menu.toggle, keys = menu.keys }
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end
