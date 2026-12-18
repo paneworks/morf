@@ -16,6 +16,8 @@ local inked = setmetatable({}, { __mode = "k" })
 local reinkers = setmetatable({}, { __mode = "k" })
 local held = setmetatable({}, { __mode = "k" })
 local labels = setmetatable({}, { __mode = "k" })
+local content_inks = setmetatable({}, { __mode = "k" })
+local content_ink_hooks = setmetatable({}, { __mode = "k" })
 local labels_hooked = false
 
 return function(S, theme, draw)
@@ -105,6 +107,21 @@ return function(S, theme, draw)
         if custom then custom(c) else node.color = c end
       elseif held[node] then draw.reink(held[node], color) end
     end
+  end
+
+  --- Propagates a button ink binding to a child node such as `button_content`.
+  function draw.set_content_ink(node, ink_fn)
+    if not node then return end
+    content_inks[node] = ink_fn
+    local hook = content_ink_hooks[node]
+    if hook then hook(ink_fn)
+    elseif inked[node] or held[node] then draw.reink({ node }, ink_fn) end
+  end
+
+  --- Registers an ink update hook for `node` and returns any active ink binding.
+  function draw.content_ink(node, on_change)
+    if on_change then content_ink_hooks[node] = on_change end
+    return content_inks[node]
   end
 
   -- Updates registered labels when a skin switch changes theme typography.

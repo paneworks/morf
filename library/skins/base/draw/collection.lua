@@ -46,7 +46,7 @@ return function(S, theme, draw)
     return fade(p.window_fg, 0)
   end
   local function focus_edge(t, s) return function() return t.visual_focus and s.current() and 2 or 0 end end
-  local function focus_color() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end
+  local function focus_color() return P().focus end
   -- A value as a cell shows it: whole numbers grouped by thousands.
   local function show(v)
     if type(v) ~= "number" then return tostring(v == nil and "" or v) end
@@ -167,7 +167,7 @@ return function(S, theme, draw)
       local RH = spec.row_height or 50
       return ui.Rect { width = function() return t.width end,
         height = function() return math.min(t.height or 0, (t.count or 0) * RH) end,
-        radius = R.large, color = function() return P().card_bg end,
+        radius = R.large, color = function() return draw.card_fill(P()) end,
         border_width = function()
           local p = P()
           if p.strong then return 2 end
@@ -177,10 +177,15 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           if p.strong then return p.border end
-          return (X.halo and X.halo.lines and p.line_strong) or p.border
+          if X.halo and X.halo.lines then return p.line_strong or p.border end
+          return (p.shade or morf.color("#000006")):alpha(0.10)
         end,
-        shadow_color = function() local p = P() return p.dark and fade(p.shade, 0) or fade(p.shade, 0.5) end,
-        shadow_blur = 3, shadow_offset_y = 1 }
+        shadow_color = function()
+          local p = P()
+          if p.strong or (X.halo and X.halo.lines) then return (p.shade or morf.color("#000006")):alpha(0) end
+          return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.14)
+        end,
+        shadow_blur = 6, shadow_offset_y = 1 }
     end,
     row = function(t, spec)
       if has(spec, "boxed_list") then

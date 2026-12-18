@@ -27,7 +27,7 @@ return function(S, theme, draw)
   local function ring(t, radius, H)
     return ui.Rect { width = function() return t.width end, height = H, radius = radius, color = "transparent", z = 5,
       border_width = function() return t.visual_focus and 2 or 0 end,
-      border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end }
+      border_color = function() return P().focus end }
   end
   local function chevron(t, H, size, props)
     props = props or {}
@@ -95,7 +95,7 @@ return function(S, theme, draw)
           sub and draw.text(lines({ text = tostring(sub), font_size = theme.size.small,
             color = dim, width = width, elide = "right" }, v[3])) or nil } }
       end),
-      indicator = ui.Item { chevron(t, H, 20, { color = function() return t.expanded and P().accent or P().dim_fg end }),
+      indicator = ui.Item { chevron(t, H, 20, { color = function() return t.expanded and P().window_fg or P().dim_fg end }),
         draw.motion.reveal(t, node, { header = H }) },
       content = ui.Rect { y = H, width = function() return t.width end, height = 1,
         color = function() return P().border end, opacity = function() return t.expanded and 1 or 0 end,

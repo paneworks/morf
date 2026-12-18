@@ -25,7 +25,7 @@ return function(S, theme, draw)
   end
   local function icon_of(v) return type(v) == "table" and (v.icon or v.icon_name) or nil end
   local function nothing() return ui.Item {} end
-  local function focus_color() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end
+  local function focus_color() return P().focus end
   local seq = 0
   local function key(name) seq = seq + 1 return "kit.default.selection." .. name .. "." .. seq end
 
@@ -132,7 +132,10 @@ return function(S, theme, draw)
 
   local function trough(radius)
     return ui.Rect { anchors = { fill = true }, radius = radius,
-      color = function() local p = P() return fade(p.window_fg, p.dark and 0.08 or 0.06) end,
+      color = function()
+        local p = P()
+        return fade(p.window_fg, p.dark and math.min(p.wash.hover, 0.025) or 0.06)
+      end,
       border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end }
   end
 
@@ -179,7 +182,10 @@ return function(S, theme, draw)
   local function linked_ink(s, flat)
     return function()
       local p = P()
-      if not flat and G.ink and s and s.current and s.current() then return p[G.ink] end
+      if s and s.current and s.current() then
+        if flat and G.plate then return p.accent_soft_ink or (G.ink and p[G.ink]) or p.window_fg end
+        if not flat and G.ink then return p[G.ink] end
+      end
       return p.window_fg
     end
   end
@@ -191,14 +197,16 @@ return function(S, theme, draw)
   local function linked(t, spec)
     local square = (X.halo and X.halo.square) or R.small == 0
     local round = not square and (has(spec, "round") or G.round)
+    local pill_round = round and not (X.halo and X.halo.lines)
     local flat = has(spec, "flat")
     local d = G.inset or 3
     local track = glide(t, inset(d))
-    local edge = round and function(h) return h / 2 end or (G.radius or R.toggle or R.small)
-    local ground = round and function() return (t.height or 0) / 2 end or (R.group or (R.medium + 2))
+    local edge = pill_round and function(h) return h / 2 end or (round and R.large or (G.radius or R.toggle or R.small))
+    local ground = pill_round and function() return (t.height or 0) / 2 end or (round and R.large or (R.group or (R.medium + 2)))
     local chosen
     if flat then
-      chosen = plate(track, edge, wash("selected"), nil, { stroke = strong_stroke })
+      local flat_plate = G.plate and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
+      chosen = plate(track, edge, flat_plate, nil, { stroke = strong_stroke })
     elseif G.plate then
       chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
         ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end },
@@ -211,7 +219,7 @@ return function(S, theme, draw)
     if flat then
       background = nothing()
     elseif G.trough == "lines" then
-      background = ui.Rect { anchors = { fill = true }, clip = true, radius = lines_r,
+      background = ui.Rect { anchors = { fill = true }, radius = lines_r,
         color = function() return P().surface_raised end,
         border_width = 1, border_color = function() return P().line_strong end }
     elseif G.trough == "soft" then
@@ -232,13 +240,13 @@ return function(S, theme, draw)
     local look = {
       background = background,
       indicator = indicator,
-      hover = round and function() return math.max(0, ((t.current_height or 0) - 2 * d) / 2) end
-        or (G.radius or R.toggle or R.small),
+      hover = pill_round and function() return math.max(0, ((t.current_height or 0) - 2 * d) / 2) end
+        or (round and R.large or (G.radius or R.toggle or R.small)),
     }
     -- The hairline between two toggles neither of which is chosen.
     function look.hairline(s, parent)
       if flat or (X.toggle_hairlines == false and G.hairlines ~= "always") then return end
-      local always = G.hairlines == "always"
+      local always = G.hairlines == "always" and not round
       ui.reparent(ui.Rect { anchors = { left = true, vertical_center = true }, x = -0.5, width = 1,
         height = always and function() return t.height or 16 end or 16,
         color = function() local p = P() return always and p.line_strong or fade(p.window_fg, 0.15) end,
@@ -379,7 +387,7 @@ return function(S, theme, draw)
   --- A view's icon with its badge on its shoulder.
   local function badged(value, size, ink, s)
     return ui.Item { width = size, height = size,
-      draw.icon(icon_of(value) or "circle", size, ink, { fill = s.current }), badge_of(value, size - 6, -4) }
+      draw.icon(icon_of(value) or "circle", size, ink, { fill = s.current }), badge_of(value, size - 3, -5) }
   end
 
   --- AdwViewSwitcher: no trough; each view an icon over its name (the
@@ -442,19 +450,32 @@ return function(S, theme, draw)
   --- under a plate of the selected wash.
   function S.sidebar_list(t, spec)
     local track = glide(t, inset(0))
+    local pill = G.round and R.small > 0
+    local edge = pill and function(h) return h / 2 end or R.small
+    local hover_r = pill and function() return (t.current_height or 0) / 2 end or R.small
+    local toned = G.plate ~= nil
+    local plate_color = toned and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
+    local function item_ink(s)
+      return function()
+        local p = P()
+        if toned and s.current() then return p.accent_soft_ink or (G.ink and p[G.ink]) or p.window_fg end
+        return p.window_fg
+      end
+    end
     return delegated(spec, {
       background = nothing(),
-      indicator = beneath(t, inset(0), R.small, plate(track, R.small, wash("selected"), nil,
+      indicator = beneath(t, inset(0), edge, plate(track, edge, plate_color, nil,
         { stroke = strong_stroke, rail = true })),
       item = function(_, value, s)
         local glyph = icon_of(value)
+        local ink = item_ink(s)
         return ui.Item { anchors = { fill = true },
-          hover(t, s, R.small, { flowing = true }),
-          glyph and draw.icon(glyph, 18, function() return P().window_fg end,
+          hover(t, s, hover_r, { flowing = true }),
+          glyph and draw.icon(glyph, 18, ink,
             { x = 12, anchors = { vertical_center = true }, fill = s.current }) or nil,
           draw.text { anchors = { fill = true, left_margin = glyph and 42 or 12, right_margin = 8 }, text = label_of(value),
             font_size = theme.size.normal, elide = "right", vertical_alignment = "center",
-            color = function() return P().window_fg end } }
+            color = ink, behavior = { color = quick() } } }
       end,
     })
   end

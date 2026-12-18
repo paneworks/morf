@@ -15,7 +15,6 @@ return function(S, theme, draw)
   local R = theme.radius
   local X = theme.extra or {}
   local get, quick = draw.get, draw.quick
-  local function settle() return draw.spring(520) end
 
   local function sides(v)
     if type(v) == "table" then return v[1] or 0, v[2] or 0, v[3] or 0, v[4] or 0 end
@@ -74,7 +73,7 @@ return function(S, theme, draw)
           fill_color = function()
             local p = P()
             if bad(t) then return p.error_bg end
-            return p.strong and p.accent_bg or fade(p.focus, 0.6)
+            return p.strong and p.accent_bg or p.focus
           end,
           opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
           behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
@@ -95,25 +94,46 @@ return function(S, theme, draw)
   --- holds text -- a move and a scale of one drawing.
   local function title(t, spec, always_up)
     if not spec.label then return nil end
-    local l,_,r = sides(spec.inset)
+    local l, _, r = sides(spec.inset)
     local size = theme.size.normal
     local lh = math.ceil(size * 1.3)
     local function box() return math.max(0, (t.height or 0) - foot(spec)) end
     local function rest() return math.floor((box() - lh) / 2) end
     local function up() return always_up or t.focused or not t.empty or (spec.tags ~= nil) end
-    return draw.text { text = spec.label, x = l, height = lh, font_size = size, vertical_alignment = "center",
-      width=function() return math.max(1e-3,t.width-l-r) end,elide="right",
+    local node = draw.text { text = spec.label, x = l, height = lh, font_size = size, vertical_alignment = "center",
+      width = function() return math.max(1e-3, t.width - l - r) end, elide = "right",
       transform_origin_x = 0, transform_origin_y = 0, z = 4,
       y = rest,
-      translate_y = function() return up() and (6 - rest()) or 0 end,
-      scale = function() return up() and 0.8 or 1 end,
       color = function()
         local p = P()
         if bad(t) then return p.error end
         if t.focused then return p.accent end
         return p.dim_fg
       end,
-      behavior = { translate_y = settle(), scale = settle(), color = quick() } }
+      behavior = { color = quick() } }
+    local was_up, running
+    morf.effect("kit.default.text_field.title." .. tostring(node), function()
+      local h = box()
+      local floated = up()
+      local ty = floated and (5 - rest()) or 0
+      local sc = floated and 0.78 or 1
+      if h <= 0 or was_up == nil or was_up == floated or theme.reduced then
+        if running then running:stop() running = nil end
+        node.translate_y, node.scale = ty, sc
+      else
+        if running then running:stop() end
+        local ms = theme.duration.small or 150
+        running = morf.animation.play {
+          { parallel = {
+            { node = node, property = "translate_y", to = ty, duration = ms, easing = theme.ease.standard },
+            { node = node, property = "scale", to = sc, duration = ms, easing = theme.ease.standard },
+          } },
+          on_finished = function() running = nil end,
+        }
+      end
+      if h > 0 then was_up = floated end
+    end, { owner = node })
+    return node
   end
 
   --- A glyph at the start, centred on the well (or on its text line).
@@ -172,7 +192,7 @@ return function(S, theme, draw)
 
   --- GtkSearchEntry: a round-ended well and a magnifier.
   function LOOK.search_entry(t, spec)
-    local pill = R.small > 0 and not (X.halo and X.halo.lines)
+    local pill = R.small > 0 and (X.halo and X.halo.round)
     local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or R.small
     return { background = well(t, spec, { radius = r }), placeholder = title(t, spec),
       error = ring(t, spec, r), leading = leading(t, spec) }
@@ -241,7 +261,7 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           if bad(t) then return p.error_bg end
-          return p.strong and p.accent_bg or fade(p.focus, 0.6)
+          return p.strong and p.accent_bg or p.focus
         end,
         opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
         behavior = { opacity = quick() } },

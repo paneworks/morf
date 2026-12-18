@@ -86,7 +86,7 @@ return function(theme, draw, verbs)
     }
   end
 
-  local SEAM_POUR, OPEN_POUR, SHUT_POUR = 30, 440, 200
+  local SEAM_POUR, OPEN_POUR, SHUT_POUR = 30, 280, 200
   --- A dialog's ground poured out of the press that opened it (`spec.pour`):
   --- one field of its body, which travels from that press's box to its own
   --- as a liquid does, and a mouth left on the press, melted to it by a
@@ -94,14 +94,19 @@ return function(theme, draw, verbs)
   --- shut, it drains back the way it came. With no press it swells from its
   --- middle; as a sheet it rises from below. `plain` is the ground at rest.
   function verbs.pour(t, spec, o)
-    local radius, plain = o.radius, o.plain
+    local radius, plain, frame = o.radius, o.plain, o.frame
     local pour, content = spec.pour, spec.pour.content
     local body = ui.Item {}
     local mouth = ui.SdfShape { shape = "box", operation = "smooth_union", radius = R.medium, opacity = 0 }
     local field = ui.Sdf(o.dress({ visible = false, blend = 0, fill_color = o.color,
       ui.SdfShape { shape = "box", track = body, radius = radius }, mouth }))
     local holder = ui.Item { anchors = { fill = true }, plain, field, body }
-    plain.opacity, content.opacity = 0, 0
+    local function set_plain(v)
+      plain.opacity = v
+      if frame then frame.opacity = v end
+    end
+    set_plain(0)
+    content.opacity = 0
     local running, moving, token, was = nil, nil, 0, false
     local function stop()
       if running then running:stop() running = nil end
@@ -128,7 +133,8 @@ return function(theme, draw, verbs)
       cover(a, b)
       body.x, body.y, body.width, body.height = a[1], a[2], a[3], a[4]
       mouth.track = node
-      field.visible, plain.opacity = true, 0
+      field.visible = true
+      set_plain(0)
       moving = draw.motion.travel(body, a, b, duration)
       running = morf.animation.play { { parallel = steps } }
       token = token + 1
@@ -142,11 +148,12 @@ return function(theme, draw, verbs)
         { node = field, property = "blend", duration = d, keyframes = {
           { at = 0, value = SEAM_POUR }, { at = 0.45, value = SEAM_POUR }, { at = 1, value = 0 } } },
         { node = mouth, property = "opacity", to = 0, delay = math.floor(d * 0.25), duration = math.floor(d * 0.35) },
-        { node = content, property = "opacity", to = 1, delay = math.floor(d * 0.5), duration = math.floor(d * 0.4),
+        { node = content, property = "opacity", to = 1, delay = math.floor(d * 0.72), duration = math.floor(d * 0.28),
           easing = "in_quad" } })
       morf.time.timer(d + 16, function()
         if mine ~= token then return end
-        plain.opacity, field.visible, mouth.track = 1, false, nil
+        set_plain(1)
+        field.visible, mouth.track = false, nil
       end, false)
     end
     local function shut(b)
@@ -172,7 +179,8 @@ return function(theme, draw, verbs)
       field.opacity = 1
       if theme.reduced then
         stop()
-        plain.opacity, content.opacity, field.visible = 1, now and 1 or 0, false
+        set_plain(1)
+        content.opacity, field.visible = now and 1 or 0, false
       elseif now then
         token = token + 1
         local mine = token

@@ -139,22 +139,19 @@ return function(theme, draw, verbs)
     return node, function() return active:get() and target ~= nil and ok(target:get()) end
   end
 
-  -- The spinner's liquid: one field of an arc of the ring (a ring cut by
-  -- a sector), a round tail and a drop at its head melted on. Each turn the
-  -- head runs three quarters of the way ahead and the tail follows; the arc
-  -- keeps its volume, so drawn out it is a thin thread behind the drop and
-  -- gathered a short fat one.
+  -- The spinner's arc: a uniform round-capped ring segment that stretches and
+  -- gathers as it turns.
   local PERIOD, SAMPLES, LEAD, REST = 1600, 48, 270, 20
   local function in_out(u) return u < 0.5 and 4 * u ^ 3 or 1 - (-2 * u + 2) ^ 3 / 2 end
   local function ends(u)
     return 90 * u + LEAD * in_out(math.min(1, u / 0.55)), 90 * u + LEAD * in_out(math.max(0, (u - 0.45) / 0.55)) - REST
   end
   local function liquid_arc(size, stroke, color, rc)
-    local c, D = size / 2, stroke * 1.4
-    local ring = ui.SdfShape { shape = "ring" }
+    local c, o = size / 2, rc + stroke / 2
+    local ring = ui.SdfShape { shape = "ring", x = c - o, y = c - o, width = 2 * o, height = 2 * o, thickness = stroke }
     local pie = ui.SdfShape { shape = "pie", operation = "intersect", x = 0, y = 0, width = size, height = size }
-    local tail = ui.SdfShape { shape = "circle", operation = "union" }
-    local drop = ui.SdfShape { shape = "circle", operation = "smooth_union", width = D, height = D }
+    local tail = ui.SdfShape { shape = "circle", operation = "union", width = stroke, height = stroke }
+    local head_cap = ui.SdfShape { shape = "circle", operation = "union", width = stroke, height = stroke }
     local keys = {}
     local function key(node, property, u, value)
       keys[node] = keys[node] or {}
@@ -168,18 +165,14 @@ return function(theme, draw, verbs)
     for s = 0, SAMPLES do
       local u = s / SAMPLES
       local head, back = ends(u)
-      local t = stroke * math.max(0.6, math.min(1.3, math.sqrt(110 / (head - back))))
-      local o = rc + t / 2
-      for property, value in pairs { x = c - o, y = c - o, width = 2 * o, height = 2 * o, thickness = t } do
-        key(ring, property, u, value)
-      end
       key(pie, "rotation", u, (head + back) / 2)
       key(pie, "angle", u, head - back)
-      local tx, ty = on_ring(back, t)
-      for property, value in pairs { x = tx, y = ty, width = t, height = t } do key(tail, property, u, value) end
-      local hx, hy = on_ring(head, D)
-      key(drop, "x", u, hx)
-      key(drop, "y", u, hy)
+      local tx, ty = on_ring(back, stroke)
+      key(tail, "x", u, tx)
+      key(tail, "y", u, ty)
+      local hx, hy = on_ring(head, stroke)
+      key(head_cap, "x", u, hx)
+      key(head_cap, "y", u, hy)
     end
     local tracks = {}
     for node, properties in pairs(keys) do
@@ -188,7 +181,7 @@ return function(theme, draw, verbs)
         tracks[#tracks + 1] = { node = node, property = property, duration = PERIOD, keyframes = list }
       end
     end
-    return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = stroke * 0.8, ring, pie, tail, drop }, tracks
+    return ui.Sdf { anchors = { fill = true }, fill_color = color, blend = 0, ring, pie, tail, head_cap }, tracks
   end
 
   --- libadwaita's spinner, `size` across, in `color` (the window's ink): an arc

@@ -14,6 +14,7 @@ M.palette_has_roles = false
 
 local INK_LIGHT, INK_DARK = "#000006cc", "#ffffff"
 local WASH = { button = 0.10, hover = 0.07, active = 0.16, selected = 0.10, checked = 0.24, raised_hover = 0.15 }
+local WASH_DARK = { button = 0.032, hover = 0.025, active = 0.055, selected = 0.030, checked = 0.085, raised_hover = 0.048 }
 
 local light = {
   accent_bg = "#3584e4", accent_fg = "#ffffff",
@@ -60,11 +61,11 @@ local dark = {
   popover_bg = "#36363a", popover_fg = INK_DARK, popover_shade = "#00000640",
   thumbnail_bg = "#39393d", thumbnail_fg = INK_DARK,
   shade = "#00000640", scrollbar_outline = "#00000cf2",
-  active_toggle_bg = "#ffffff33", active_toggle_fg = INK_DARK, overview_bg = "#28282c", overview_fg = INK_DARK,
-  toast_bg = "#505053", tooltip_bg = "#000006cc", tooltip_border = "#ffffff1a",
+  active_toggle_bg = "#525258", active_toggle_fg = INK_DARK, overview_bg = "#28282c", overview_fg = INK_DARK,
+  toast_bg = "#38383c", tooltip_bg = "#000006cc", tooltip_border = "#ffffff1a",
   border = "#ffffff26", dim_fg = "#ffffff8c", info_bg = "#1c71d8", extra_bg = "#9141ac",
-  track = "#ffffff26", knob = "#d2d2d3",
-  wash = WASH, strong = false, dark = true,
+  track = "#ffffff26", knob = "#f2f2f4",
+  wash = WASH_DARK, strong = false, dark = true,
 }
 
 -- High contrast: `--border-opacity` 50%, `--dim-opacity` 90%, troughs at 30%.
@@ -95,7 +96,7 @@ local STANDALONE = { "accent", "destructive", "success", "warning", "error", "in
 function M.finish(p, accent_bg, style)
   if accent_bg then p.accent_bg = accent_bg end
   for _, name in ipairs(STANDALONE) do p[name] = style.rgba_to_standalone(p[name .. "_bg"], p.dark) end
-  p.focus = p.accent:alpha(p.strong and 0.8 or 0.5)
+  p.focus = p.accent:alpha(p.strong and 0.8 or (p.dark and 0.65 or 0.5))
 end
 
 -- ------------------------------------------------------------------ type --
@@ -124,7 +125,7 @@ M.type = {
 M.radius = { small = 9, medium = 9, large = 12, window = 15, popover = 15, alert = 18, tooltip = 9, group = 9,
   toggle = 6 }
 -- Adwaita's own choices (the default kit's `extra`).
-M.extra = { destructive_tint = true, icon_weight = 500, icon_scale = 1.2, spinner_ink = "window_fg", dot_ink = "window_fg",
+M.extra = { destructive_tint = false, icon_weight = 500, icon_scale = 1.2, spinner_ink = "window_fg", dot_ink = "window_fg",
   dropdown_beak = true, switcher_plate = 34, toggle_hairlines = true, entry_pencil = true, undershoot_line = true,
   group = { size = "normal" } }
 

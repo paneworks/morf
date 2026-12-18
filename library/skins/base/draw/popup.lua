@@ -189,8 +189,12 @@ return function(S, theme, draw)
       top_left_radius = radius, top_right_radius = radius, bottom_right_radius = foot, bottom_left_radius = foot,
       color = "transparent", border_width = edge, border_color = hairline }
     return {
-      background = spec.pour and draw.motion.pour(t, spec, { radius = radius, plain = plain,
-        color = function() return P().dialog_bg end, dress = function(props) return shadow(props, 2) end }) or plain,
+      background = spec.pour and draw.motion.pour(t, spec, { radius = radius, plain = plain, frame = frame,
+        color = function() return P().dialog_bg end,
+        dress = function(props)
+          props.stroke_width, props.stroke_color = edge, hairline
+          return shadow(props, 2)
+        end }) or plain,
       enter = frame,
     }
   end

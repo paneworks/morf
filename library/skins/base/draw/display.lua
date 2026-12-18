@@ -344,9 +344,26 @@ return function(S, theme, draw)
         return morf.geometry.segments(w(), th, math.max(1, math.floor((w() + M.gap) / (M.block + M.gap))), M.gap)
       end
       ui.reparent(ui.Path { width = w, height = th, d = cells, fill_color = function() return P().track end }, node)
-      ui.reparent(ui.Item { clip = true, height = th, width = function() return w() * fraction() end,
-        behavior = { width = draw.quick() },
-        ui.Path { width = w, height = th, d = cells, fill_color = tone } }, node)
+      local fill = ui.Item { clip = true, height = th, width = 0,
+        visible = function() return w() > 0 and fraction() > 0 end,
+        ui.Path { width = w, height = th, d = cells, fill_color = tone } }
+      local last_f, running
+      morf.effect("kit.default.level_bar.meter." .. tostring(fill), function()
+        local W, f = w(), fraction()
+        local target = W * f
+        if W <= 0 or last_f == nil or last_f == f or theme.reduced then
+          if running then running:stop() running = nil end
+          fill.width = target
+        else
+          if running then running:stop() end
+          running = morf.animation.play {
+            { node = fill, property = "width", to = target, duration = theme.duration.small, easing = theme.ease.standard },
+            on_finished = function() running = nil end,
+          }
+        end
+        if W > 0 then last_f = f end
+      end, { owner = fill })
+      ui.reparent(fill, node)
       node.accessible = { value = function() return tonumber(get(spec.value)) or 0 end, minimum = lo, maximum = hi }
       return node
     end
@@ -364,12 +381,32 @@ return function(S, theme, draw)
       ui.reparent(ui.Rect { radius = lr, color = function() return P().track end,
         x = not vertical and at or 0, y = vertical and at or 0,
         width = vertical and th or extent, height = vertical and extent or th }, node)
-      ui.reparent(ui.Rect { radius = lr, color = tone,
+      local fill = ui.Rect { radius = lr, color = tone,
+        visible = function() return extent() > 0 and full() > 0 end,
         x = not vertical and at or 0,
         y = vertical and function() return at() + extent() * (1 - full()) end or 0,
-        width = vertical and th or function() return extent() * full() end,
-        height = vertical and function() return extent() * full() end or th,
-        behavior = { width = draw.quick(), height = draw.quick() } }, node)
+        width = vertical and th or 0,
+        height = vertical and 0 or th }
+      local last_f, running
+      morf.effect("kit.default.level_bar.block." .. tostring(fill), function()
+        local ext, f = extent(), full()
+        local target = math.max(0, ext * f)
+        local prop = vertical and "height" or "width"
+        if ext <= 0 or last_f == nil or last_f == f or theme.reduced then
+          if running then running:stop() running = nil end
+          fill[prop] = target
+          if vertical then fill.y = at() + ext * (1 - f) end
+        else
+          if running then running:stop() end
+          local steps = { { node = fill, property = prop, to = target, duration = theme.duration.small, easing = theme.ease.standard } }
+          if vertical then
+            steps[2] = { node = fill, property = "y", to = at() + ext * (1 - f), duration = theme.duration.small, easing = theme.ease.standard }
+          end
+          running = morf.animation.play { { parallel = steps }, on_finished = function() running = nil end }
+        end
+        if ext > 0 then last_f = f end
+      end, { owner = fill })
+      ui.reparent(fill, node)
     end
     node.accessible = { value = function() return tonumber(get(spec.value)) or 0 end, minimum = lo, maximum = hi }
     return node
@@ -432,7 +469,7 @@ return function(S, theme, draw)
         local size = spinning and 64 or (compact and 96 or 128)
         local icon = draw.icon(icon_name, size, function()
           local pal = P()
-          return fade(pal.window_fg, pal.strong and 0.9 or (theme.shape.dim_opacity or 0.55))
+          return fade(pal.window_fg, pal.strong and 0.9 or (pal.dark and 0.45 or (theme.shape.dim_opacity or 0.55)))
         end)
         head[#head + 1] = worded and ui.Item { width = size, height = size + under, icon } or icon
       end
@@ -468,7 +505,8 @@ return function(S, theme, draw)
       local content = ui.Item { width = spec.width or host_w, height = function() return math.max(room(), tall()) end, column }
       node = ui.Item(place(spec, { width = not stretched and 424 or nil }))
       ui.reparent((require("lib.kit.archetypes.scroll").make("scrolled_window", { width = spec.width or host_w,
-        height = spec.height, clip = true, focus_policy = "none", content })), node)
+        height = spec.height, clip = true, focus_policy = "none",
+        variant = spec.scroll_variant or "undershoot_top", content })), node)
     end
     return draw.holds(node, pieces or {})
   end
@@ -490,12 +528,17 @@ return function(S, theme, draw)
       end
       for key in now:gmatch("[^+]+") do
         local lbl = draw.text { anchors = { center_in = true }, text = key, font_size = theme.size.small - 1,
-          font_weight = 700, color = function() return P().dim_fg end }
+          font_weight = 700, color = function() local p = P() return p.strong and p.window_fg or fade(p.window_fg, 0.88) end }
         out[#out + 1] = ui.Item {
           width = function() return math.max(h + 2, math.ceil((lbl.layout_width or 0) + 14)) end,
           height = h,
           ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
-            border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
+            border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end,
+            shadow_color = function()
+              local p = P()
+              return p.strong and fade(p.shade, 0) or (p.shade or morf.color("#000006")):alpha(p.dark and 0.25 or 0.12)
+            end,
+            shadow_offset_y = 1, shadow_blur = 1 },
           lbl }
       end
       return out
@@ -505,18 +548,18 @@ return function(S, theme, draw)
 
   function S.window_title(spec)
     local column = ui.Column { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
-      visible = spec.visible, gap = 0, align = "center", accessible_role = "heading",
+      visible = spec.visible, gap = 1, align = "center", accessible_role = "heading",
       accessible_name = function() return tostring(get(spec.title) or "") end }
     -- The subtitle's line is there only while it has one.
     return require("lib.kit.props").fill(column, "kit.default.window_title." .. tostring(column), function()
       return { get(spec.title), get(spec.subtitle) }
     end, function(v)
-      local out = { draw.text { text = tostring(v[1] or ""), font_weight = 700,
+      local out = { draw.text { text = tostring(v[1] or ""), font_weight = 700, line_height = 1.05,
         elide = "right", width = spec.width, horizontal_alignment = "center" } }
       local subtitle = v[2]
       if subtitle ~= nil and subtitle ~= "" then
-        out[2] = draw.text { text = tostring(subtitle),
-          font_size = theme.size.small, elide = "right", width = spec.width, horizontal_alignment = "center",
+        out[2] = draw.text { text = tostring(subtitle), line_height = 1.05,
+          font_size = theme.size.small - 1, elide = "right", width = spec.width, horizontal_alignment = "center",
           color = function() return P().dim_fg end }
       end
       return out
@@ -524,24 +567,42 @@ return function(S, theme, draw)
   end
 
 
+  local function plain_mnemonic(label)
+    local out = {}
+    for _, run in ipairs(press.mnemonic(label)) do out[#out + 1] = type(run) == "table" and run.text or run end
+    return table.concat(out)
+  end
+
   function S.button_content(spec)
-    local color = spec.color or function() return P().window_fg end
     local row = ui.Row { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors or { center_in = true },
       visible = spec.visible, gap = 6, align = "center" }
+    local color = spec.color or (draw.content_ink and draw.content_ink(row)) or function() return P().window_fg end
+    local items = {}
+    if not spec.color and draw.content_ink then
+      draw.content_ink(row, function(fn)
+        color = fn or function() return P().window_fg end
+        draw.reink(items, color)
+      end)
+    end
     -- The icon and label, made again when one of them is set.
     require("lib.kit.props").fill(row, "kit.default.button_content." .. tostring(row), function()
       return { get(spec.label) or "", get(spec.icon_name), get(spec.width), get(spec.use_underline), get(spec.can_shrink) }
     end, function(v)
       local props = { font_weight = (X.halo and X.halo.weight) or 700, color = color }
       local label, icon_name, width = v[1], v[2], v[3]
-      if v[4] and type(label) == "string" then props.spans = require("lib.kit.archetypes.press").mnemonic(label) else props.text = label end
+      if v[4] and type(label) == "string" then props.text = plain_mnemonic(label) else props.text = label end
       if v[5] and width then
         props.width = math.max(1, width - (icon_name and 22 or 0))
         props.elide = "right"
       end
       local out = {}
-      if icon_name then out[1] = draw.icon(icon_name, 16, color) end
-      out[#out + 1] = draw.text(props)
+      if icon_name then
+        local icon = draw.icon(icon_name, 16, color)
+        out[1] = spec.color and icon or draw.inked(icon)
+      end
+      local text = draw.text(props)
+      out[#out + 1] = spec.color and text or draw.inked(text)
+      items = out
       return out
     end)
     return row

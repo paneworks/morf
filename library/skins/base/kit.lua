@@ -9,13 +9,39 @@
 local morf = require("morf")
 local tokens = require("skins.base.tokens")
 local contract = require("lib.kit.contract")
+local style = require("lib.kit.style")
 
 local M = { tokens = tokens, VARIANTS = tokens.VARIANTS }
 
 -- The drawings (draw/), the helpers first, the motion verbs after them.
 local HELPERS = { "text", "containers" }
-local FILES = { "display", "press", "range", "plane", "selection", "popup", "text_field",
-  "scroll", "collection", "disclosure", "drag", "navigation", "shell", "composites", "canvas", "dock" }
+local LAZY_FILES = {
+  display = { "image", "avatar", "spinner", "progress_bar", "level_bar", "separator", "status_page", "shortcut_label",
+    "window_title", "button_content" },
+  press = { "Press" },
+  range = { "Range" },
+  plane = { "Plane" },
+  selection = { "toggle_group", "view_switcher", "inline_view_switcher", "sidebar_list", "day_grid", "swatch_grid",
+    "emoji_grid", "carousel_indicator_dots", "stack_switcher", "view_switcher_sidebar", "view_switcher_bar",
+    "carousel_indicator_lines", "Selection" },
+  popup = { "popup_motion", "popover_menu", "popover_menu_bar", "dropdown", "popover", "tooltip", "dialog",
+    "about_dialog", "alert_dialog", "preferences_dialog", "shortcuts_dialog", "bottom_sheet", "toast",
+    "notification", "Popup" },
+  text_field = { "entry", "password_entry", "search_entry", "text_view", "editable_label", "entry_row", "TextField" },
+  scroll = { "Scroll" },
+  collection = { "list_view", "list_box", "grid_view", "flow_box", "column_view", "tree_expander", "Collection" },
+  disclosure = { "expander", "expander_row", "revealer", "Disclosure" },
+  drag = { "paned", "window_handle", "drag_source", "drop_target", "Drag" },
+  navigation = { "navigation_view", "view_stack", "stack", "tab_view", "carousel", "Navigation" },
+  shell = { "Shell", "application_window", "toolbar_view", "breakpoint_bin", "clamp", "navigation_split_view",
+    "overlay_split_view", "multi_layout_view" },
+  composites = { "action_row" },
+  canvas = { "Canvas", "node_graph", "whiteboard", "diagram", "map_view", "image_viewer", "chart_inspector",
+    "timeline_track", "drawing_board" },
+  dock = { "Dock", "document_tabs", "tool_windows", "shelf_dock", "tabbed_container" },
+}
+local TABLE_FILES = { collection = true }
+local palette_seq = 0
 
 --- `(variant, accent)` to a tokens table's palette in morf colours, with an
 --- accent's colours (or the table's `finish`); high contrast keeps its own.
@@ -27,7 +53,6 @@ function M.palettes(tok)
       local src = assert(tok.palettes[variant], "unknown variant " .. tostring(variant))
       local out = {}
       for k, v in pairs(src) do out[k] = type(v) == "string" and morf.color(v) or v end
-      local style = require("lib.kit.style")
       if tok.finish then
         tok.finish(out, accent and style.accent_color(accent) or nil, style)
       elseif accent and variant ~= "high_contrast" then
@@ -88,7 +113,7 @@ function M.named(palette, tok, names)
 end
 
 --- The variant the style manager resolves (lib.kit.style).
-function M.preferred() return require("lib.kit.style").variant() end
+function M.preferred() return style.variant() end
 
 function M.make(options)
   options = options or {}
@@ -98,7 +123,6 @@ function M.make(options)
   local fixed = options.variant
   if fixed == "auto" or fixed == "" then fixed = nil end
   if fixed then palette(fixed) end
-  local style = require("lib.kit.style")
   local function accent() return options.accent or style.accent_asked() or tok.default_accent end
   local reduced = options.reduced_motion
   if reduced == nil then reduced = require("lib.kit.appearance").reduced() end
@@ -111,16 +135,59 @@ function M.make(options)
   }
   if options.P then
     theme.P = options.P
-  elseif fixed then
-    theme.P = function() return palette(fixed, accent()) end
   else
-    theme.P = function() return palette(M.preferred(), accent()) end
+    local function resolve() return palette(fixed or M.preferred(), accent()) end
+    local current = resolve()
+    palette_seq = palette_seq + 1
+    local sig = morf.signal("kit.base.palette." .. palette_seq, current)
+    morf.effect("kit.base.palette.sync." .. palette_seq, function()
+      local next_p = resolve()
+      if next_p ~= current then
+        current = next_p
+        sig:set(next_p)
+      end
+    end)
+    theme.P = function() return sig:get() end
   end
 
   local S, draw = {}, {}
   for _, file in ipairs(HELPERS) do require("skins.base.draw." .. file)(S, theme, draw) end
   require("lib.kit.motion").attach(theme, draw)
-  for _, file in ipairs(FILES) do require("skins.base.draw." .. file)(S, theme, draw) end
+  -- Lazy-load each base draw module on first use while preserving stub identity.
+  local loaded, real, stubs = {}, {}, {}
+  local function load_file(file)
+    if loaded[file] then return end
+    loaded[file] = true
+    require("skins.base.draw." .. file)(real, theme, draw)
+    for _, key in ipairs(LAZY_FILES[file]) do
+      if S[key] == stubs[key] then S[key] = real[key] end
+    end
+  end
+  for file, keys in pairs(LAZY_FILES) do
+    if TABLE_FILES[file] then
+      for _, key in ipairs(keys) do
+        local stub = setmetatable({}, {
+          __index = function(self, slot)
+            load_file(file)
+            local target = real[key]
+            if type(target) == "table" then
+              for sk, sv in pairs(target) do rawset(self, sk, sv) end
+              return target[slot]
+            end
+          end,
+        })
+        stubs[key], S[key] = stub, stub
+      end
+    else
+      for _, key in ipairs(keys) do
+        local stub = function(...)
+          load_file(file)
+          return real[key](...)
+        end
+        stubs[key], S[key] = stub, stub
+      end
+    end
+  end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
   local press = {}
   for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end

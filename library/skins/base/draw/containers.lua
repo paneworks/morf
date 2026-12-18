@@ -10,6 +10,7 @@
 -- ground), `osd` (dark and translucent, the labels and icons in it light),
 -- `toolbar` (6 px around and between), `linked` (no room between),
 -- `boxed_list` (a card whose children are rows with hairlines between).
+local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -38,7 +39,7 @@ return function(S, theme, draw)
   function draw.ring(t, radius)
     return function()
       local props = { anchors = { fill = true }, z = 50, color = "transparent",
-        border_width = 2, border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end,
+        border_width = 2, border_color = function() return P().focus end,
         visible = function() return t.visual_focus end }
       if type(radius) == "table" then
         props.top_left_radius, props.top_right_radius = radius[1], radius[2]
@@ -50,10 +51,23 @@ return function(S, theme, draw)
     end
   end
 
+  --- Calibrates translucent dark card fills for linear-light compositing.
+  function draw.card_fill(p)
+    local c = p.card_bg
+    if p.dark and (c.a or 1) < 1 and not (morf.surface and morf.surface.blend == "srgb") then
+      local a = c.a
+      local b = 0.133
+      local t = b + a * (1 - b)
+      local a_lin = (t ^ 2.2 - b ^ 2.2) / (1 - b ^ 2.2)
+      return c:alpha(math.max(0.015, math.min(a, a_lin)))
+    end
+    return c
+  end
+
   local GROUND = {
     card = function(props)
       props.radius = props.radius or R.large
-      props.color = props.color or function() return P().card_bg end
+      props.color = props.color or function() return draw.card_fill(P()) end
       props.border_width = function()
         local p = P()
         if p.strong then return 2 end
@@ -64,14 +78,15 @@ return function(S, theme, draw)
         local p = P()
         if p.strong then return p.border end
         if X.halo and X.halo.lines then return p.line_strong or p.border end
-        return (p.shade or morf.color("#000006")):alpha(0.06)
+        return (p.shade or morf.color("#000006")):alpha(0.10)
       end
       -- Lifted off the page by a soft shade, as libadwaita's card is.
       props.shadow_color = props.shadow_color or function()
         local p = P()
-        return (p.shade or morf.color("#000006")):alpha((p.strong and 0) or (p.dark and 0.24) or 0.1)
+        if p.strong or (X.halo and X.halo.lines) then return (p.shade or morf.color("#000006")):alpha(0) end
+        return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.14)
       end
-      props.shadow_blur, props.shadow_offset_y = props.shadow_blur or 4, props.shadow_offset_y or 1
+      props.shadow_blur, props.shadow_offset_y = props.shadow_blur or 6, props.shadow_offset_y or 1
     end,
     view = function(props)
       props.color = props.color or function() return P().view_bg end
@@ -106,15 +121,30 @@ return function(S, theme, draw)
     local toolbar, linked, boxed = press.has(spec, "toolbar"), press.has(spec, "linked"), press.has(spec, "boxed_list")
     local orientation = spec.orientation or ((toolbar and "horizontal") or (boxed and "vertical") or nil)
     if not orientation then
-      for i, child in ipairs(children) do props[i] = child end
-      if not grounded then return draw.holds(ui.Item(props), children) end
-      -- A card holds what it is given inside its corners, its outline over it.
-      if press.has(spec, "card") then
-        if props.clip == nil then props.clip = true end
-        props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
-          border_width = props.border_width, border_color = props.border_color }
-        props.border_width, props.border_color = nil, nil
+      if not grounded then
+        for i, child in ipairs(children) do props[i] = child end
+        return draw.holds(ui.Item(props), children)
       end
+      -- A card separates its outer shadow/border from an inner clipped rect.
+      if press.has(spec, "card") then
+        local should_clip = props.clip ~= false
+        props.clip = nil
+        local bw, bc = props.border_width, props.border_color
+        props.border_width, props.border_color = nil, nil
+        if should_clip then
+          local body = { anchors = { fill = true }, radius = props.radius, color = "transparent", clip = true }
+          for i, child in ipairs(children) do body[i] = child end
+          props[#props + 1] = ui.Rect(body)
+        else
+          for i, child in ipairs(children) do props[#props + 1] = child end
+        end
+        if bw ~= nil then
+          props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
+            border_width = bw, border_color = bc }
+        end
+        return ui.Rect(props)
+      end
+      for i, child in ipairs(children) do props[i] = child end
       return ui.Rect(props)
     end
     local flex = { direction = orientation == "vertical" and "column" or "row",
@@ -140,7 +170,7 @@ return function(S, theme, draw)
       if props.height ~= nil then inner.height = props.height
       else props.height = function() return inner.layout_height or 0 end end
     end
-    if (boxed or press.has(spec, "card")) and props.clip == nil then props.clip = true end
+    local is_card = boxed or press.has(spec, "card")
     -- A boxed list's rows that can be activated share one liquid hover
     -- under them, which runs from row to row with the pointer.
     local rows = {}
@@ -148,8 +178,9 @@ return function(S, theme, draw)
       local set = press.listed[child]
       if set then set(true) rows[#rows + 1] = child end
     end
+    local content_nodes = {}
     if #rows > 0 then
-      props[#props + 1] = draw.motion.hover { radius = 0,
+      content_nodes[#content_nodes + 1] = draw.motion.hover { radius = 0,
         color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
         at = function()
           for i, row in ipairs(rows) do
@@ -159,7 +190,20 @@ return function(S, theme, draw)
           end
         end }
     end
-    props[#props + 1] = inner
+    content_nodes[#content_nodes + 1] = inner
+    if is_card then
+      local should_clip = props.clip ~= false
+      props.clip = nil
+      if should_clip then
+        local body = { anchors = { fill = true }, radius = props.radius, color = "transparent", clip = true }
+        for i, n in ipairs(content_nodes) do body[i] = n end
+        props[#props + 1] = ui.Rect(body)
+      else
+        for _, n in ipairs(content_nodes) do props[#props + 1] = n end
+      end
+    else
+      for _, n in ipairs(content_nodes) do props[#props + 1] = n end
+    end
     -- A card's outline lies over its rows, whatever ground they paint.
     if props.border_width ~= nil then
       props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",

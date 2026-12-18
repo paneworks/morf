@@ -74,8 +74,8 @@ return function(S, theme, draw)
       if titlebutton then return fade(p.window_fg, down and 0.3 or (t.hovered and 0.15 or 0.1)) end
       if on_toast then
         local ti = p.toast_fg or p.ink_inverse or morf.color("#ffffff")
-        if flat then return fade(ti, down and 0.3 or (t.hovered and 0.15 or 0)) end
-        return fade(ti, down and 0.3 or (t.hovered and 0.2 or 0.1))
+        if flat then return fade(ti, down and 0.30 or (t.hovered and 0.18 or 0)) end
+        return fade(ti, down and 0.32 or (t.hovered and 0.22 or 0.15))
       end
       if osd then
         if flat then return morf.color("#ffffff"):alpha(down and 0.25 or (t.hovered and 0.15 or 0)) end
@@ -109,28 +109,23 @@ return function(S, theme, draw)
       for _, run in ipairs(list) do out[#out + 1] = type(run) == "table" and run.text or run end
       return table.concat(out)
     end
-    local shown, runs = spec.label, nil
+    local shown = spec.label
     if spec.use_underline and spec.label ~= nil then
       if type(spec.label) == "function" or type(spec.use_underline) == "function" then
-        runs = function()
-          local s = get(spec.label)
-          if type(s) ~= "string" then return { tostring(s or "") } end
-          return get(spec.use_underline) and press_arch.mnemonic(s) or { s }
-        end
         shown = function()
           local s = get(spec.label)
           if type(s) ~= "string" then return tostring(s or "") end
           return get(spec.use_underline) and plain_of(press_arch.mnemonic(s)) or s
         end
       elseif type(spec.label) == "string" then
-        runs = press_arch.mnemonic(spec.label)
-        shown = plain_of(runs)
+        shown = plain_of(press_arch.mnemonic(spec.label))
       end
     end
     local ins = type(spec.insets) == "table" and spec.insets or {}
     local ins_l, ins_r = ins.left or ins[1] or 0, ins.right or ins[3] or 0
     if spec.child then
       local child = spec.child
+      if draw.set_content_ink and spec.child then draw.set_content_ink(spec.child, ink) end
       local inner = (ins_l > 0 or ins_r > 0)
         and ui.Item { anchors = { fill = true, left_margin = ins_l, right_margin = ins_r }, child } or child
       content = ui.Item { width = spec.width or function() return (child.layout_width or 0) + 20 + ins_l + ins_r end,
@@ -141,15 +136,14 @@ return function(S, theme, draw)
       content = titlebutton and icon or ui.Item { width = spec.width or function() return height(t) end,
         height = function() return height(t) end, icon }
     else
-      local side = has(spec, "pill") and 32 or (on_toast and 17 or 10)
+      local side = has(spec, "pill") and 32 or (on_toast and 17 or 14)
       content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = side + ins_l,
         right = side + ins_r,
         before = spec.icon and { draw.icon(spec.icon, 16, ink) } or {},
         measure = draw.text { text = shown or "", font_weight = weight, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
         label = function(w)
-          if runs then return draw.text { spans = runs, width = w, font_weight = weight, color = ink, elide = "right" } end
-          return draw.text { text = spec.label or "", width = w, font_weight = weight, color = ink, elide = "right" }
+          return draw.text { text = shown or "", width = w, font_weight = weight, color = ink, elide = "right" }
         end }
     end
     if spec.loading then
@@ -214,7 +208,7 @@ return function(S, theme, draw)
   local function knob(t, TW, TH, K, ox, oy)
     local body = draw.motion.body { radius = K / 2, depth = 1,
       color = function() local p = P() return (t.checked and not p.strong) and morf.color("#ffffff") or p.knob end,
-      stroke = function() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.5 or 0.35) end }
+      stroke = function() local p = P() return p.strong and p.window_fg or (p.dark and fade(p.shade, 0.5) or p.shade:alpha(0.35)) end }
     local was
     morf.effect("kit.default.switch." .. tostring(body.track), function()
       local on = t.checked ~= (t.mirrored == true)
@@ -236,7 +230,8 @@ return function(S, theme, draw)
         color = function()
           local p = P()
           if t.checked then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-          return fade(p.window_fg, t.hovered and p.wash.raised_hover + 0.05 or p.wash.raised_hover)
+          local off = (p.dark and not p.strong) and math.min(p.wash.raised_hover, 0.12) or p.wash.raised_hover
+          return fade(p.window_fg, t.hovered and off + (p.dark and 0.03 or 0.05) or off)
         end,
         border_width = function() return P().strong and 1 or 0 end,
         border_color = function() return P().border end,
@@ -347,11 +342,20 @@ return function(S, theme, draw)
       end, { owner = slots.background })
     end
     if marked then
-      slots.indicator = draw.icon(function()
-        if spec.kind == "radio" then return t.checked and "radio_button_checked" or "radio_button_unchecked" end
-        return "check"
-      end, 16, function() return P().popover_fg end, { anchors = { right = true, right_margin = 12, vertical_center = true },
-        visible = function() return spec.kind == "radio" or t.checked end })
+      if spec.kind == "radio" and (R.small == 0 or (X.halo and X.halo.lines)) then
+        slots.indicator = ui.Rect { anchors = { right = true, right_margin = 13, vertical_center = true },
+          width = 14, height = 14, radius = 0, color = "transparent", border_width = 2,
+          border_color = function() return P().popover_fg end,
+          ui.Rect { anchors = { center_in = true }, width = 6, height = 6, radius = 0,
+            color = function() return P().popover_fg end,
+            visible = function() return t.checked end } }
+      else
+        slots.indicator = draw.icon(function()
+          if spec.kind == "radio" then return t.checked and "radio_button_checked" or "radio_button_unchecked" end
+          return "check"
+        end, 16, function() return P().popover_fg end, { anchors = { right = true, right_margin = 12, vertical_center = true },
+          visible = function() return spec.kind == "radio" or t.checked end })
+      end
     end
     return slots
   end

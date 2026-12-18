@@ -242,9 +242,10 @@ return function(S, theme, draw)
         second_handle = ring(t, R.small),
       }
     end
+    local sr = (X.halo and X.halo.round) and Hh / 2 or R.small
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
-      background = ui.Rect { width = W, height = Hh, radius = R.small,
+      background = ui.Rect { width = W, height = Hh, radius = sr,
         color = function()
           local p = P()
           return p.field or p.surface_side or fade(p.window_fg, p.dark and 0.08 or 0.07)
@@ -256,7 +257,7 @@ return function(S, theme, draw)
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
       ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16,
         color = function() local p = P() return p.line_strong or p.border end },
-      second_handle = ring(t, R.small),
+      second_handle = ring(t, sr),
     }
   end
 
