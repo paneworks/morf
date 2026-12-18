@@ -74,6 +74,8 @@ return function(theme, draw, verbs)
             local text = pending
             pending = nil
             morf.time.timer(16, function() if text ~= now_text and not busy then start(text) end end, false)
+          else
+            active:set(false)
           end
         end } } }
       for j = 1, N do list[j] = shapes[j] end
@@ -82,8 +84,9 @@ return function(theme, draw, verbs)
         local n = #now_text
         local widths = { [0] = 0 }
         for k = 1, math.min(n, N) do
-          widths[k] = probes[k].layout_width
-          if widths[k] == nil then return end
+          local w = probes[k].layout_width
+          if w == nil then return end
+          widths[k] = w > 0 and w or (k * fs * 0.58)
         end
         if not ok(now_text) then return end
         local W = (type(o.width) == "function" and o.width() or o.width) or 0
@@ -118,13 +121,18 @@ return function(theme, draw, verbs)
       end
       sliding = digits and was ~= "" and not theme.reduced
       target:set(text)
-      if not sliding then return end
+      if not sliding then
+        active:set(false)
+        return
+      end
+      active:set(true)
       busy = true
       progress:set(1)
     end
     morf.effect("kit.digits." .. key, function()
       local text = value()
       if text == now_text then pending = nil return end
+      if now_text == "" then now_text = text return end
       if not field then
         require("lib.kit.props").untracked(function()
           build(now_text)

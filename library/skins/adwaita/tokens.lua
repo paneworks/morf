@@ -14,7 +14,6 @@ M.palette_has_roles = false
 
 local INK_LIGHT, INK_DARK = "#000006cc", "#ffffff"
 local WASH = { button = 0.10, hover = 0.07, active = 0.16, selected = 0.10, checked = 0.24, raised_hover = 0.15 }
-local WASH_DARK = { button = 0.032, hover = 0.025, active = 0.055, selected = 0.030, checked = 0.085, raised_hover = 0.048 }
 
 local light = {
   accent_bg = "#3584e4", accent_fg = "#ffffff",
@@ -65,7 +64,7 @@ local dark = {
   toast_bg = "#38383c", tooltip_bg = "#000006cc", tooltip_border = "#ffffff1a",
   border = "#ffffff26", dim_fg = "#ffffff8c", info_bg = "#1c71d8", extra_bg = "#9141ac",
   track = "#ffffff26", knob = "#f2f2f4",
-  wash = WASH_DARK, strong = false, dark = true,
+  wash = WASH, strong = false, dark = true,
 }
 
 -- High contrast: `--border-opacity` 50%, `--dim-opacity` 90%, troughs at 30%.

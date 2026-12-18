@@ -26,7 +26,17 @@ fn renderer(
         pollster::block_on(WgpuBackend::new(width as u32, height as u32)).expect("a GPU adapter");
     let mut engine = RenderEngine::new(backend);
     // The surface's own blend space, as the shell would paint it.
-    let blend = BlendSpace::parse(&runtime.layer_surface_config().blend).unwrap_or_default();
+    let surface_blend = runtime
+        .window_surface_configs()
+        .into_iter()
+        .find(|surface| surface.root == root)
+        .map(|surface| match surface.kind {
+            WindowSurfaceKind::Toplevel(config) => config.blend,
+            WindowSurfaceKind::Popup(config) => config.blend,
+            WindowSurfaceKind::Layer(config) => config.blend,
+        });
+    let blend_name = surface_blend.unwrap_or_else(|| runtime.layer_surface_config().blend);
+    let blend = BlendSpace::parse(&blend_name).unwrap_or_default();
     engine.backend_mut().set_blend(blend);
     // Settled again against the real faces: what the frame draws is
     // shaped by the renderer's text system, and a binding placing

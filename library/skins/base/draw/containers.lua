@@ -51,17 +51,8 @@ return function(S, theme, draw)
     end
   end
 
-  --- Calibrates translucent dark card fills for linear-light compositing.
   function draw.card_fill(p)
-    local c = p.card_bg
-    if p.dark and (c.a or 1) < 1 and not (morf.surface and morf.surface.blend == "srgb") then
-      local a = c.a
-      local b = 0.133
-      local t = b + a * (1 - b)
-      local a_lin = (t ^ 2.2 - b ^ 2.2) / (1 - b ^ 2.2)
-      return c:alpha(math.max(0.015, math.min(a, a_lin)))
-    end
-    return c
+    return p.card_bg
   end
 
   local GROUND = {

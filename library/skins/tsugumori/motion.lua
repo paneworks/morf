@@ -400,7 +400,7 @@ function M.morph(_, o)
   local was, timer, seed = nil, nil, 0
   morf.effect("tsugumori.digits." .. tostring(node), function()
     local now = value()
-    if was == nil or now == was or reduced() then was = now shown:set(now) return end
+    if was == nil or was == "" or now == was or reduced() then was = now shown:set(now) return end
     was = now
     if timer then timer:cancel() timer = nil end
     local step = 0

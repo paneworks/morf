@@ -659,7 +659,15 @@ local function wrap_box(width, height)
       local row = ui.Row { x = 12, gap = 4, align = "center", anchors = { vertical_center = true }, label, close }
       return ui.Rect { height = 32,
         radius = function() local br = tokens.shape("button_radius") or 0 return br >= 9 and 16 or br end,
-        color = tokens.role("surface_side"), border_width = 1, border_color = tokens.role("line_strong"),
+        color = function()
+          if tokens.extra("halo") then return tokens.role("surface_side")() end
+          return tokens.color("card_bg")()
+        end,
+        border_width = 1,
+        border_color = function()
+          if tokens.extra("halo") then return tokens.role("line_strong")() end
+          return tokens.color("border")()
+        end,
         width = function() return (row.layout_width or 0) + 16 end, row }
     end
     local plus = widgets.button { id = "gallery-wrap-add", icon = "add", variant = "circular", width = 32, height = 32,
