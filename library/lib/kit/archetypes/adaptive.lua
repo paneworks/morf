@@ -192,44 +192,71 @@ end
 
 --- AdwClampLayout: `measure` and `place` for a `ui.Layout` holding one
 --- child, from `maximum_size` (600), `tightening_threshold` (400), `unit`,
---- `text_scale` (each a value or a binding) and `orientation`.
+--- `text_scale` (each a value or a binding) and `orientation`; a `get_`
+--- and `set_` for each, and `on_changed(f)`, called after a set.
 function M.clamp_layout(spec)
   spec = spec or {}
-  local vertical = spec.orientation == "vertical"
-  local function limits() return limits_of(spec) end
-  local l = {}
+  local options = {}
+  local KEYS = { "maximum_size", "tightening_threshold", "unit", "text_scale", "orientation" }
+  for _, k in ipairs(KEYS) do options[k] = spec[k] end
+  local function limits() return limits_of(options) end
+  local function vertical() return options.orientation == "vertical" end
+  local l, changed = { options = options }, {}
   function l.measure(available, children)
     local c = children[1] or { width = 0, height = 0 }
     local max, threshold = limits()
-    local room = vertical and available.height or available.width
-    local along = room < math.huge and room or native.clamp_natural(max, threshold, 0, vertical and c.height or c.width)
-    if vertical then return c.width, along end
+    local room = vertical() and available.height or available.width
+    local along = room < math.huge and room or native.clamp_natural(max, threshold, 0, vertical() and c.height or c.width)
+    if vertical() then return c.width, along end
     return along, c.height
   end
   function l.place(bounds, children)
     if not children[1] then return {} end
     local max, threshold = limits()
-    if vertical then
+    if vertical() then
       local h = native.clamp_child(max, threshold, 0, bounds.height)
       return { { x = 0, y = (bounds.height - h) / 2, width = bounds.width, height = h } }
     end
     local w = native.clamp_child(max, threshold, 0, bounds.width)
     return { { x = (bounds.width - w) / 2, y = 0, width = w, height = bounds.height } }
   end
+  local DEFAULTS = { maximum_size = 600, tightening_threshold = 400, unit = "px", text_scale = 1,
+    orientation = "horizontal" }
+  for _, k in ipairs(KEYS) do
+    l["get_" .. k] = function() local v = get(options[k]) if v == nil then v = DEFAULTS[k] end return v end
+    l["set_" .. k] = function(v)
+      options[k] = v
+      for _, f in ipairs(changed) do f() end
+    end
+  end
+  function l.on_changed(f) changed[#changed + 1] = f end
   return l
 end
 
 --- AdwClamp: its child no wider than `maximum_size`, easing to it past the
---- `tightening_threshold`, centred. Returns the node and `{ node }`.
+--- `tightening_threshold`, centred. Returns the node and its handle: the
+--- clamp layout's getters and setters, `get_child` and `set_child`.
 function M.clamp(spec)
   spec = spec or {}
   local l = M.clamp_layout(spec)
-  local node = ui.Layout(holder(spec, { measure = l.measure, place = l.place, spec.child or spec.content }))
-  return node, { node = node }
+  local child = spec.child or spec.content
+  local node = ui.Layout(holder(spec, { measure = l.measure, place = l.place, child }))
+  local handle = { node = node, layout = l }
+  for k, f in pairs(l) do if k:match("^[gs]et_") then handle[k] = f end end
+  -- A setting set again: the child placed again, so the clamp is laid out again.
+  l.on_changed(function() if child then ui.reparent(child, node) end end)
+  function handle.get_child() return child end
+  function handle.set_child(c)
+    if child and child ~= c then require("lib.kit.props").shelve(node, child) end
+    child = c
+    if c then ui.reparent(c, node) end
+  end
+  require("lib.kit.props").keep(node, handle)
+  return node, handle
 end
 
 --- AdwClampScrollable: a clamp that scrolls. Returns the node and `{ node,
---- clamp }`.
+--- clamp }` with the clamp's getters and setters.
 function M.clamp_scrollable(spec)
   spec = spec or {}
   local inner = {}
@@ -237,9 +264,12 @@ function M.clamp_scrollable(spec)
   inner.id, inner.x, inner.y, inner.anchors, inner.height = nil, nil, nil, nil, nil
   local flick
   inner.width = function() return flick and flick.layout_width or get(spec.width) or 0 end
-  local clamp = M.clamp(inner)
+  local clamp, clamped = M.clamp(inner)
   flick = ui.Flickable(holder(spec, { clamp }))
-  return flick, { node = flick, clamp = clamp }
+  local handle = { node = flick, clamp = clamp }
+  for k, f in pairs(clamped) do if k:match("^[gs]et_") then handle[k] = f end end
+  require("lib.kit.props").keep(flick, handle)
+  return flick, handle
 end
 
 --- AdwWrapLayout: `measure` and `place` for a `ui.Layout` (see flow.rs for

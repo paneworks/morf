@@ -101,7 +101,8 @@ function M.make(widget, spec)
   -- A navigation split view collapses into two pages; an overlay split
   -- view's sidebar may stand at the end.
   local pages = widget == "navigation_split_view" or spec.split == "navigation"
-  local at_end = spec.sidebar_position == "end"
+  local position = morf.signal("kit.shell.position." .. tostring(spec), spec.sidebar_position or "start")
+  local function at_end() return position:get() == "end" end
   local function paged() return pages and live() and t.collapsed end
   local function inspecting() return inspector and live() and t.inspector_shown end
   local regions = spec.regions or {}
@@ -216,18 +217,18 @@ function M.make(widget, spec)
   local function side_rel()
     if paged() then return t.show_content and -math.floor((get(W) or 0) * 0.3) or 0 end
     local open = live() and t.sidebar_open
-    if at_end then return open and -sidebar_w() or 0 end
+    if at_end() then return open and -sidebar_w() or 0 end
     return open and 0 or -sidebar_w()
   end
   local function main_rel()
     if paged() then return t.show_content and 0 or (get(W) or 0) end
-    return (beside() and not at_end) and sidebar_w() or 0
+    return (beside() and not at_end()) and sidebar_w() or 0
   end
   -- (The skin's `content` slot is the page's ground: placed in the main
   -- region, not over the window.)
   local function main_x() return flip(main_rel(), main_w()) end
   local function side_x()
-    if at_end and not paged() then return flip((get(W) or 0) + side_rel(), side_w()) end
+    if at_end() and not paged() then return flip((get(W) or 0) + side_rel(), side_w()) end
     return flip(side_rel(), side_w())
   end
   local main = region(content, "main", spec.content_name or "Content", {
@@ -316,7 +317,7 @@ function M.make(widget, spec)
   -- A drawer's leading edge bows as it slides (the kit's `edge` verb).
   local function lip(node, opening)
     require("lib.kit.motion").current().edge(node, { width = sidebar_w(), height = body_h(), opening = opening,
-      lead_left = at_end ~= (root.effective_direction == "rtl"), duration = motion.duration + 160 })
+      lead_left = at_end() ~= (root.effective_direction == "rtl"), duration = motion.duration + 160 })
   end
   -- (From the start edge, so a window resized right to left, where the
   -- regions' x follows the width, slides nothing.)
@@ -352,9 +353,11 @@ function M.make(widget, spec)
       morf.animation.play { { node = node, property = "translate_x", to = 0, duration = duration, easing = "out_cubic" } }
     end
   end
+  local edge_swipe
   if side and widget == "overlay_split_view" and not pages then
-    local base, sign = 0, at_end and -1 or 1
-    swipe.track(root, { snap_points = { 0, 1 }, distance = sidebar_w, reversed = not at_end,
+    local base = 0
+    local function sign() return at_end() and -1 or 1 end
+    edge_swipe = swipe.track(root, { snap_points = { 0, 1 }, distance = sidebar_w, reversed = not at_end(),
       progress = function() return t.sidebar_open and 1 or 0 end,
       mirrored = function() return root.effective_direction == "rtl" end,
       enabled = function()
@@ -363,10 +366,10 @@ function M.make(widget, spec)
         return spec.enable_show_gesture ~= false
       end,
       on_begin_swipe = function() base = t.sidebar_open and 1 or 0 end,
-      on_update_swipe = function(p) side.translate_x = (p - base) * sidebar_w() * sign * dir() end,
+      on_update_swipe = function(p) side.translate_x = (p - base) * sidebar_w() * sign() * dir() end,
       on_end_swipe = function(_, to, duration)
         local rest = side.translate_x or 0
-        settle(side, rest - (to - base) * sidebar_w() * sign * dir(), function()
+        settle(side, rest - (to - base) * sidebar_w() * sign() * dir(), function()
           if (to == 1) ~= (t.sidebar_open == true) then ctl.send("toggle_sidebar") end
         end, duration)
       end })
@@ -405,6 +408,59 @@ function M.make(widget, spec)
     function handle.remove(bar) ui.reparent(bar, shelf) end
   end
   function handle.bottom_bar_height() return bottom_bars_h() end
+  -- Adw's settings by name, read back and set again: what the model holds
+  -- told to it, the rest kept here.
+  local kept = {}
+  for _, k in ipairs { "sidebar_width_fraction", "min_sidebar_width", "max_sidebar_width", "pin_sidebar",
+    "top_bar_style", "bottom_bar_style", "reveal_top_bars", "reveal_bottom_bars", "extend_content_to_top_edge",
+    "extend_content_to_bottom_edge", "collapsed" } do
+    kept[k] = full[k]
+    handle["get_" .. k] = function()
+      local v = t[k]
+      if v == nil then v = kept[k] end
+      return v
+    end
+    handle["set_" .. k] = function(v)
+      kept[k] = v
+      local px = v
+      if (k == "min_sidebar_width" or k == "max_sidebar_width") and type(v) == "number" and unit and unit ~= "px" then
+        px = require("lib.kit.archetypes.adaptive").to_px(v, unit)
+      end
+      ctl.configure(k, px)
+    end
+  end
+  function handle.get_sidebar_width_unit() return unit or "px" end
+  function handle.set_sidebar_width_unit(u)
+    unit = u
+    handle.set_min_sidebar_width(kept.min_sidebar_width)
+    handle.set_max_sidebar_width(kept.max_sidebar_width)
+  end
+  function handle.get_sidebar_position() return position:get() end
+  function handle.set_sidebar_position(p)
+    position:set(p == "end" and "end" or "start")
+    if edge_swipe then edge_swipe.set_reversed(not at_end()) end
+  end
+  for _, k in ipairs { "enable_hide_gesture", "enable_show_gesture" } do
+    handle["get_" .. k] = function() return spec[k] ~= false end
+    handle["set_" .. k] = function(on) spec[k] = on end
+  end
+  handle.set_show_content, handle.set_show_sidebar = handle.show_content, handle.show_sidebar
+  handle.set_reveal_top_bars, handle.set_reveal_bottom_bars = handle.reveal_top_bars, handle.reveal_bottom_bars
+  -- What a region holds, in place of what it held, which is taken out.
+  local held = { content = content, sidebar = sidebar }
+  local places = { content = main, sidebar = side }
+  for _, name in ipairs { "content", "sidebar" } do
+    local place = places[name]
+    handle["get_" .. name] = function() return held[name] end
+    handle["set_" .. name] = function(node)
+      local old = held[name]
+      held[name] = node
+      if not place then return end
+      if old and old ~= node then require("lib.kit.props").shelve(place, old) end
+      if node then ui.reparent(node, place) end
+    end
+  end
+  require("lib.kit.props").keep(root, handle)
   --- As a navigation view, for a header bar's back button: the content
   --- page of a collapsed navigation split view pops back to the sidebar.
   handle.navigation = { t = setmetatable({}, { __index = function(_, k)
@@ -476,9 +532,12 @@ function M.header_bar(spec)
     maximize = { "crop_square", "Maximize", function() win:maximized(not win:maximized()) end },
     close = { "close", "Close", function() win:close() end },
   }
-  local layout = spec.decoration_layout or ":minimize,maximize,close"
-  local before, after = layout:match("^([^:]*):?(.*)$")
-  if not layout:find(":", 1, true) then before, after = "", layout end
+  -- Adw's settings, read and set again; a revision the title's bindings read.
+  local opts = { decoration_layout = spec.decoration_layout or ":minimize,maximize,close",
+    show_start_title_buttons = spec.show_start_title_buttons, show_end_title_buttons = spec.show_end_title_buttons,
+    show_back_button = spec.show_back_button, show_title = spec.show_title,
+    centering_policy = spec.centering_policy or "loose" }
+  local revision, revisions = morf.signal("kit.header_bar." .. tostring(opts), 0), 0
   local function title_buttons(list, shown)
     local out = {}
     if not (win and spec.controls ~= false and shown ~= false) then return out end
@@ -488,39 +547,54 @@ function M.header_bar(spec)
     end
     return out
   end
-  local starts = title_buttons(before, spec.show_start_title_buttons)
-  if nav and spec.show_back_button ~= false then
-    local back = control("back", "arrow_back", "Back", function() nav.back() end)
-    back.visible = function() return nav.t.can_pop == true end
-    starts[#starts + 1] = back
+  local start_row = ui.Row { anchors = { left = true, left_margin = gap, vertical_center = true }, gap = gap }
+  local end_row = ui.Row { anchors = { right = true, right_margin = gap, vertical_center = true }, gap = gap }
+  -- Each side in GTK's order: the title buttons and the back button, the
+  -- given widgets, the packed ones (pack_end's from the end).
+  local spec_start, spec_end, packed_start, packed_end, made = {}, {}, {}, {}, {}
+  for _, node in ipairs(spec.start or {}) do spec_start[#spec_start + 1] = node end
+  for _, node in ipairs(spec["end"] or {}) do spec_end[#spec_end + 1] = node end
+  local function arrange()
+    for _, c in ipairs(made) do ui.destroy(c, true) end
+    made = {}
+    local layout = opts.decoration_layout
+    local before, after = layout:match("^([^:]*):?(.*)$")
+    if not layout:find(":", 1, true) then before, after = "", layout end
+    local function put(list, row, own)
+      for _, c in ipairs(list) do
+        if own then made[#made + 1] = c end
+        ui.reparent(c, row)
+      end
+    end
+    put(title_buttons(before, opts.show_start_title_buttons), start_row, true)
+    if nav and opts.show_back_button ~= false then
+      local back = control("back", "arrow_back", "Back", function() nav.back() end)
+      back.visible = function() return nav.t.can_pop == true end
+      put({ back }, start_row, true)
+    end
+    put(spec_start, start_row) put(packed_start, start_row)
+    put(packed_end, end_row) put(spec_end, end_row)
+    put(title_buttons(after, opts.show_end_title_buttons), end_row, true)
   end
-  for _, node in ipairs(spec.start or {}) do starts[#starts + 1] = node end
-  local ends = {}
-  for _, node in ipairs(spec["end"] or {}) do ends[#ends + 1] = node end
-  for _, node in ipairs(title_buttons(after, spec.show_end_title_buttons)) do ends[#ends + 1] = node end
-  local start_row = ui.Row { anchors = { left = true, left_margin = gap, vertical_center = true }, gap = gap,
-    table.unpack(starts) }
-  local end_row = ui.Row { anchors = { right = true, right_margin = gap, vertical_center = true }, gap = gap,
-    table.unpack(ends) }
+  arrange()
   local text = spec.title
   if text == nil and nav then text = function() return nav.t.title or "" end end
-  local strict = spec.centering_policy == "strict"
   local title = spec.title_widget or skin.draw("window_title", { id = id .. "-title", title = text or "",
-    subtitle = spec.subtitle, anchors = strict and { center_in = true } or { vertical_center = true } })
-  if strict and spec.title_widget then title.anchors = { center_in = true } end
-  if spec.show_title ~= nil then
-    title.visible = function() return get(spec.show_title) ~= false end
-  end
-  if not strict then
-    -- Centred unless an end reaches it, then beside that end.
-    local function width(node) return node.layout_width or 0 end
-    title.anchors = { vertical_center = true }
-    title.x = function()
-      local w, tw = get(W) or 0, width(title)
+    subtitle = spec.subtitle, anchors = { vertical_center = true } })
+  -- Centred: always while strict; while loose, beside an end that reaches it.
+  local function width(node) return node.layout_width or 0 end
+  local function seat(t)
+    t.anchors = { vertical_center = true }
+    t.visible = function() revision:get() return get(opts.show_title) ~= false end
+    t.x = function()
+      revision:get()
+      local w, tw = get(W) or 0, width(t)
+      if opts.centering_policy == "strict" then return (w - tw) / 2 end
       local lo, hi = gap + width(start_row) + gap, w - gap - width(end_row) - gap - tw
       return math.max(lo, math.min((w - tw) / 2, math.max(lo, hi)))
     end
   end
+  seat(title)
   -- The empty part of the bar: it moves the window, a double press toggles maximised.
   local drag = ui.MouseArea { anchors = { fill = true },
     on_pressed = function() if win then win:start_system_move() end end,
@@ -538,27 +612,35 @@ function M.header_bar(spec)
   if mark then ui.reparent(mark, ground) end
   -- AdwHeaderBar's pack_start, pack_end and remove: start widgets after the
   -- last, end widgets before the first (GTK's order from the end).
-  local packed_end, shelf = {}, ui.Item { visible = false }
+  local shelf = ui.Item { visible = false }
   ui.reparent(shelf, node)
   local handle = { node = node }
-  function handle.pack_start(child) ui.reparent(child, start_row) end
-  function handle.pack_end(child)
-    table.insert(packed_end, 1, child)
-    local tail = {}
-    for _, c in ipairs(packed_end) do ui.reparent(c, end_row) end
-    for _, c in ipairs(ends) do tail[#tail + 1] = c end
-    for _, c in ipairs(tail) do ui.reparent(c, end_row) end
-  end
+  function handle.pack_start(child) packed_start[#packed_start + 1] = child ui.reparent(child, start_row) end
+  function handle.pack_end(child) table.insert(packed_end, 1, child) arrange() end
   function handle.remove(child)
-    for i, c in ipairs(packed_end) do if c == child then table.remove(packed_end, i) break end end
+    for _, list in ipairs { packed_start, packed_end, spec_start, spec_end } do
+      for i, c in ipairs(list) do if c == child then table.remove(list, i) break end end
+    end
     ui.reparent(child, shelf)
   end
+  function handle.get_title_widget() return spec.title_widget end
   function handle.set_title_widget(widget)
     if title then ui.reparent(title, shelf) end
-    title = widget
-    title.anchors = { center_in = true }
+    spec.title_widget, title = widget, widget
+    seat(title)
     ui.reparent(title, node)
   end
+  for _, k in ipairs { "decoration_layout", "show_start_title_buttons", "show_end_title_buttons", "show_back_button",
+    "show_title", "centering_policy" } do
+    handle["get_" .. k] = function() return get(opts[k]) end
+    handle["set_" .. k] = function(v)
+      opts[k] = v
+      if k ~= "show_title" and k ~= "centering_policy" then arrange() end
+      revisions = revisions + 1
+      revision:set(revisions)
+    end
+  end
+  require("lib.kit.props").keep(node, handle)
   return node, handle
 end
 

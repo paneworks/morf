@@ -133,14 +133,15 @@ function M.window(spec)
   ui.reparent(widgets.button { id = "adaptive-preview-close", icon = "close", accessible_name = "Close Preview",
     width = 34, height = 34, variant = "flat circular", on_clicked = function() preview.on = false end }, bar)
   ui.reparent(bar, holder)
-  extras[win] = { preview = preview }
+  extras[win] = { preview = preview, frame = frame, content = content }
   local live = require("lib.kit.live")
   following[#following + 1] = live.surface(holder, win)
   if spec.build and spec.rebuild_on_switch then
     following[#following + 1] = live.on_switch(function()
-      if content then ui.destroy(content, true) end
-      content = spec.build(view)
-      if content then ui.reparent(content, frame) end
+      local e = extras[win]
+      if e.content then ui.destroy(e.content, true) end
+      e.content = spec.build(view)
+      if e.content then ui.reparent(e.content, frame) end
     end)
   end
   extras[win].breakpoints = require("lib.kit.archetypes.adaptive").breakpoints(holder, {
@@ -170,6 +171,16 @@ function M.set_adaptive_preview(win, on, preset)
   if preset then e.preview.preset = preset end
 end
 function M.get_adaptive_preview(win) local e = extras[win] return e ~= nil and e.preview.on end
+--- AdwWindow's content: what it holds, and another in its place (the one
+--- before taken out).
+function M.get_content(win) local e = extras[win] return e and e.content end
+function M.set_content(win, node)
+  local e = extras[win]
+  if not e then return end
+  if e.content and e.content ~= node then require("lib.kit.props").shelve(e.frame, e.content) end
+  e.content = node
+  if node then ui.reparent(node, e.frame) end
+end
 --- AdwWindow's breakpoints: added after, and the one that applies.
 function M.add_breakpoint(win, b) local e = extras[win] return e and e.breakpoints.add_breakpoint(b) end
 function M.remove_breakpoint(win, b) local e = extras[win] if e then e.breakpoints.remove_breakpoint(b) end end

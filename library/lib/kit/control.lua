@@ -60,7 +60,7 @@ local SETTINGS = {
   Shell = { "breakpoints", "layouts", "collapse_below", "inspector_below", "regions", "width", "sidebar", "split",
     "sidebar_width", "sidebar_width_fraction", "min_sidebar_width", "max_sidebar_width", "pin_sidebar", "show_sidebar",
     "show_content", "top_bar_style", "bottom_bar_style", "reveal_top_bars", "reveal_bottom_bars",
-    "extend_content_to_top_edge", "extend_content_to_bottom_edge" },
+    "extend_content_to_top_edge", "extend_content_to_bottom_edge", "collapsed" },
   Sidebar = { "items", "mode", "selected" },
   Tabs = { "shortcuts", "confirm_close" },
   Carousel = { "n_pages", "position", "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel",

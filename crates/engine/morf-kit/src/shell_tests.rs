@@ -170,3 +170,17 @@ fn a_toolbar_views_bars_are_its_state() {
     assert_eq!(get(&shell.state(), "top_bar_style"), IpcValue::from("flat"));
     assert!(shell.configure("top_bar_style", &"glass".into()).is_err());
 }
+
+#[test]
+fn collapsed_as_set_until_set_free() {
+    let mut shell = Shell::new();
+    assert_eq!(get(&shell.state(), "collapsed"), IpcValue::Boolean(false));
+    let effects = shell
+        .configure("collapsed", &IpcValue::Boolean(true))
+        .unwrap();
+    assert!(effects.signals.iter().any(|s| s.0 == "collapsed"));
+    shell.handle("resize", &[IpcValue::Number(1400.0)]).unwrap();
+    assert_eq!(get(&shell.state(), "collapsed"), IpcValue::Boolean(true));
+    shell.configure("collapsed", &IpcValue::Nil).unwrap();
+    assert_eq!(get(&shell.state(), "collapsed"), IpcValue::Boolean(false));
+}

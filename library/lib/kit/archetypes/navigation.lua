@@ -36,7 +36,44 @@ local control = require("lib.kit.control")
 
 local M = {}
 
+-- A page's fields, each read by `get_<field>` and set by `set_<field>`:
+-- on a page record (`navigation.page`), on what `pages()`, `find_page`
+-- and `visible_page` return, the stack it is in shown again. A page's
+-- name and tag are its key once added.
+local FIELDS = { title = true, can_pop = true, icon_name = true, badge_number = true, needs_attention = true,
+  visible = true, use_underline = true, starts_section = true, section_title = true, child = true, tag = true,
+  name = true }
+local function accessor(k)
+  if type(k) ~= "string" then return nil end
+  local verb, field = k:match("^([gs]et)_(.+)$")
+  if not verb or not FIELDS[field] then return nil end
+  return verb, field
+end
+local function read(v) if type(v) == "function" then return v() end return v end
 local PAGE = {}
+PAGE.__index = function(page, k)
+  local verb, field = accessor(k)
+  if verb == "get" then return function() return read(rawget(page, field)) end end
+  if verb == "set" then
+    return function(v)
+      rawset(page, field, v)
+      local changed = rawget(page, "_changed")
+      if changed then changed(field) end
+    end
+  end
+end
+local RECORD = {}
+RECORD.__index = function(rec, k)
+  local verb, field = accessor(k)
+  if verb == "get" then return function() return rawget(rec, field) end end
+  if verb == "set" then
+    return function(v)
+      rawset(rec, field, v)
+      local apply = rawget(rec, "_apply")
+      if apply then apply(rawget(rec, "name"), field, v) end
+    end
+  end
+end
 
 --- AdwViewStackPages: a view stack's pages as a selection model --
 --- `n_items()`, `get_item(i)` (a page record), `is_selected(i)`,
@@ -287,13 +324,32 @@ function M.make(widget, spec)
   local pages_rev = morf.signal("kit.navigation.pages." .. tostring(area), 0)
   local page_changes = 0
   local function pages_changed() page_changes = page_changes + 1 pages_rev:set(page_changes) end
+  -- A page's field set again: the stack's own record of it told, and
+  -- what reads its pages shown again.
+  local function apply(name, field, v)
+    local i = info[name]
+    if not i then return end
+    if field and field ~= "name" and field ~= "tag" then
+      if getmetatable(i) == PAGE then rawset(i, field, v) else i[field] = v end
+    end
+    if records[name] then
+      records[name] = { title = get(i.title) or name, can_pop = i.can_pop ~= false, visible = get(i.visible) ~= false }
+      ctl.configure("records", records)
+    end
+    pages_changed()
+  end
+  for name, i in pairs(info) do
+    if getmetatable(i) == PAGE then rawset(i, "_changed", function() apply(name) end) end
+  end
   local function record(name)
+    pages_rev:get()
     if not name or name == "" or not builders[name] then return nil end
     local i = info[name]
-    return { tag = name, name = name, title = get(i.title) or name, can_pop = i.can_pop ~= false,
+    return setmetatable({ tag = name, name = name, title = get(i.title) or name, can_pop = i.can_pop ~= false,
       icon_name = get(i.icon_name), badge_number = get(i.badge_number), needs_attention = get(i.needs_attention),
       visible = get(i.visible) ~= false, use_underline = i.use_underline == true,
-      starts_section = get(i.starts_section) == true, section_title = get(i.section_title) }
+      starts_section = get(i.starts_section) == true, section_title = get(i.section_title),
+      child = built[name] or builders[name], _apply = apply }, RECORD)
   end
   local function tag_of(page) return type(page) == "table" and page.tag or page end
   function handle.push(name) ctl.send("push", tag_of(name)) end
@@ -329,6 +385,7 @@ function M.make(widget, spec)
     local p = getmetatable(child) == PAGE and child or M.page { child = child, title = title, icon_name = icon_name }
     name = name or p.tag or p.name or ("page" .. (#full.pages + 1))
     builders[name], info[name] = p.child, p
+    rawset(p, "_changed", function() apply(name) end)
     records[name] = { title = get(p.title) or name, can_pop = p.can_pop ~= false, visible = get(p.visible) ~= false }
     local known = false
     for _, n in ipairs(full.pages) do if n == name then known = true end end

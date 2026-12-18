@@ -58,6 +58,8 @@ pub(crate) struct Shell {
     max_sidebar: f64,
     pin: bool,
     show_content: bool,
+    /// Collapsed or not as set, whatever the width says.
+    forced: Option<bool>,
     bars: Bars,
 }
 
@@ -86,6 +88,7 @@ impl Shell {
             max_sidebar: 280.0,
             pin: false,
             show_content: false,
+            forced: None,
             bars: Bars::default(),
         }
     }
@@ -117,6 +120,9 @@ impl Shell {
     }
 
     fn collapsed(&self) -> bool {
+        if let Some(on) = self.forced {
+            return self.has_sidebar && on;
+        }
         let narrow = match self.collapse_below {
             Some(below) => self.width < below,
             None => self.applies(self.breakpoints.first()) == Some(false),
@@ -391,6 +397,13 @@ impl Archetype for Shell {
             "pin_sidebar" => {
                 let on = expect_boolean(Some(value), field)?;
                 self.changing(|s| s.pin = on)
+            }
+            "collapsed" => {
+                let forced = match value {
+                    IpcValue::Nil => None,
+                    _ => Some(expect_boolean(Some(value), field)?),
+                };
+                self.changing(|s| s.forced = forced)
             }
             "show_sidebar" => {
                 let on = expect_boolean(Some(value), field)?;

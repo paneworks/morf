@@ -157,6 +157,45 @@ test.it("dialogs, banners, toasts and sheets take their properties again", funct
   test.find("swapped")
 end)
 
+test.it("pages, header bars, clamps and split views take their properties again", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local w = require("lib.kit.widgets")
+    local navigation = require("lib.kit.archetypes.navigation")
+    local adaptive = require("lib.kit.archetypes.adaptive")
+    local stack_node, stack = navigation.make("view_stack", { id = "stack", width = 300, height = 200,
+      pages = { one = navigation.page { title = "One", child = function() return ui.Item {} end },
+        two = navigation.page { title = "Two", child = function() return ui.Item {} end } } })
+    local switcher = w.view_switcher { id = "switch", y = 210, width = 300, stack = stack }
+    local header_node = w.header_bar { id = "hb", y = 260, width = 400, title = "Title" }
+    local header = w.handle(header_node)
+    local clamp_node, clamp = adaptive.clamp { y = 320, width = 400, height = 40, maximum_size = 300,
+      child = ui.Item { id = "clamped", height = 40 } }
+    local split_node, split = w.overlay_split_view { id = "split", x = 420, width = 400, height = 300,
+      sidebar = ui.Item {}, content = ui.Item {} }
+    morf.ipc.set = function()
+      stack.find_page("two").set_badge_number(3)
+      stack.find_page("one").set_title("First")
+      header.set_show_title(false) header.set_centering_policy("strict")
+      clamp.set_maximum_size(200)
+      split.set_collapsed(true) split.set_sidebar_position("end") split.set_pin_sidebar(true)
+      local swapped = ui.Item { id = "swapped" }
+      split.set_content(swapped)
+      return stack.find_page("two").get_badge_number(), stack.find_page("one").title, header.get_show_title(),
+        clamp.get_maximum_size(), split.get_collapsed(), split.get_sidebar_position(), split.get_content() == swapped
+    end
+    return ui.Item { width = 840, height = 400, stack_node, switcher, header_node, clamp_node, split_node }
+  ]==], size = { 840, 400 } }
+  test.settle(30)
+  local badge, title, shown, max, collapsed, position, swapped = test.ipc("set")
+  test.eq(badge, 3) test.eq(title, "First") test.eq(shown, false) test.eq(max, 200)
+  test.eq(collapsed, true) test.eq(position, "end") test.eq(swapped, true)
+  test.settle(30)
+  test.eq(math.floor(test.get("clamped").width), 200)
+  test.find("swapped")
+end)
+
 test.it("what an effect reads untracked does not run it again", function()
   test.load { source = [==[
     local props = require("lib.kit.props")
