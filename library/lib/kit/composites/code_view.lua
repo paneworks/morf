@@ -1,0 +1,81 @@
+-- Monospace code block viewer with header bar, language badge, line numbers,
+-- and a one-click Copy button with temporary copied feedback.
+local morf = require("morf")
+local ui = require("morf.ui")
+local widgets = require("lib.kit.widgets")
+local tokens = require("lib.kit.tokens")
+local style = require("lib.kit.style")
+
+local function get(v) if type(v) == "function" then return v() end return v end
+
+return function(spec)
+  spec = spec or {}
+  local W = spec.width or 480
+  local code = tostring(spec.code or "")
+  local lines = {}
+  for line in (code .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+  if #lines > 1 and lines[#lines] == "" then lines[#lines] = nil end
+  local copied = morf.signal("kit.code_view.copied." .. tostring(spec), false)
+
+  local LINE_H = 20
+  local HEADER_H = 36
+  local GUTTER_W = spec.line_numbers == false and 12 or 40
+  local BODY_H = math.max(48, #lines * LINE_H + 16)
+  local mono = (tokens.type("monospace") or {}).family or "monospace"
+
+  local rows = { x = 0, y = HEADER_H + 8, gap = 0, width = W }
+  for i, text in ipairs(lines) do
+    local line_props = { width = W, height = LINE_H }
+    if spec.line_numbers ~= false then
+      line_props[#line_props + 1] = ui.Text { x = 0, width = GUTTER_W - 8, height = LINE_H,
+        text = tostring(i), font_family = mono, font_size = 12,
+        color = tokens.color("window_fg", 0.42),
+        horizontal_alignment = "right", vertical_alignment = "center" }
+    end
+    line_props[#line_props + 1] = ui.Text { x = GUTTER_W + 4,
+      width = function() return math.max(40, get(W) - GUTTER_W - 16) end, height = LINE_H,
+      text = text, font_family = mono, font_size = 12,
+      color = tokens.color("view_fg"), vertical_alignment = "center", elide = "right" }
+    rows[#rows + 1] = ui.Item(line_props)
+  end
+
+  local header_props = {
+    anchors = { left = true, right = true, top = true }, height = HEADER_H,
+    color = function() return tokens.color("window_fg")():alpha(style.dark() and 0.05 or 0.04) end,
+    ui.Text { x = 14, anchors = { vertical_center = true }, text = spec.title or spec.language or "Code",
+      font_size = 12, font_weight = 700, color = tokens.color("window_fg", 0.78) },
+  }
+  if spec.language and spec.title then
+    header_props[#header_props + 1] = ui.Rect { x = 110, anchors = { vertical_center = true },
+      width = math.max(44, #spec.language * 7 + 14), height = 20,
+      radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
+      color = function() return tokens.color("accent_bg")():alpha(0.16) end,
+      ui.Text { anchors = { fill = true }, text = spec.language, font_size = 11, font_weight = 600,
+        color = tokens.color("accent"), horizontal_alignment = "center", vertical_alignment = "center" } }
+  end
+  header_props[#header_props + 1] = widgets.button {
+    id = spec.id and (spec.id .. "-copy") or nil,
+    anchors = { right = true, right_margin = 6, vertical_center = true },
+    variant = "flat", height = 26,
+    icon = function() return copied:get() and "check" or "content_copy" end,
+    label = function() return copied:get() and "Copied" or "Copy" end,
+    on_clicked = function()
+      if morf.clipboard and morf.clipboard.set then pcall(morf.clipboard.set, code) end
+      copied:set(true)
+      if spec.on_copied then spec.on_copied(code) end
+      morf.time.timer(1600, function() copied:set(false) end, false)
+    end,
+  }
+  header_props[#header_props + 1] = ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1,
+    color = tokens.color("border") }
+
+  return ui.Rect {
+    id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
+    width = W, height = HEADER_H + BODY_H, clip = true,
+    radius = function() return tokens.shape("card_radius") or 12 end,
+    color = tokens.color("view_bg"),
+    border_width = 1, border_color = tokens.color("border"),
+    ui.Rect(header_props),
+    ui.Column(rows),
+  }
+end

@@ -61,7 +61,7 @@ return function(spec)
     end
     for i, cmd in ipairs(list) do
       local hovered = morf.signal("kit.cmdpal.row." .. i .. "." .. tostring(cmd), false)
-      local row = ui.MouseArea { width = W - 24, height = 42, cursor = "pointer",
+      local row_props = { width = W - 24, height = 42, cursor = "pointer",
         accessible_role = "button", accessible_name = cmd.title or "",
         on_entered = function() hovered:set(true) active:set(i) end,
         on_exited = function() hovered:set(false) end,
@@ -71,13 +71,19 @@ return function(spec)
             local fg = tokens.color("window_fg")()
             if active:get() == i then return fg:alpha(0.11) end
             return hovered:get() and fg:alpha(0.06) or fg:alpha(0)
-          end },
-        cmd.icon and widgets.image { icon = cmd.icon, pixel_size = 18, x = 12, anchors = { vertical_center = true },
-          color = tokens.color("window_fg", 0.8) } or nil,
-        widgets.label { x = cmd.icon and 42 or 14, anchors = { vertical_center = true },
-          width = W - (cmd.shortcut and 160 or 64), elide = "right", text = cmd.title or "" },
-        cmd.shortcut and widgets.shortcut_label { anchors = { right = true, right_margin = 12, vertical_center = true },
-          accelerator = cmd.shortcut } or nil }
+          end } }
+      if cmd.icon then
+        row_props[#row_props + 1] = widgets.image { icon = cmd.icon, pixel_size = 18, x = 12,
+          anchors = { vertical_center = true }, color = tokens.color("window_fg", 0.8) }
+      end
+      row_props[#row_props + 1] = widgets.label { x = cmd.icon and 42 or 14, anchors = { vertical_center = true },
+        width = W - (cmd.shortcut and 160 or 64), elide = "right", text = cmd.title or "" }
+      if cmd.shortcut then
+        row_props[#row_props + 1] = widgets.shortcut_label {
+          anchors = { right = true, right_margin = 12, vertical_center = true },
+          accelerator = cmd.shortcut }
+      end
+      local row = ui.MouseArea(row_props)
       rows[#rows + 1] = row
       ui.reparent(row, list_col)
     end
