@@ -173,6 +173,12 @@ function M.breakpoint_bin(spec)
     size = function() return node.layout_width, node.layout_height end })
   handle.node = node
   handle.get_child = function() return child end
+  --- The child in place of the one before, which is taken out.
+  function handle.set_child(c)
+    if child and child ~= c then require("lib.kit.props").shelve(node, child) end
+    child = c
+    if c then ui.reparent(c, node) end
+  end
   return node, handle
 end
 
@@ -491,6 +497,10 @@ function M.multi_layout_view(spec)
     end,
   })
   handle.layout_name = spec.layout_name or order[1]
+  function handle.get_layout_name() return current:get() end
+  function handle.set_layout_name(name) handle.layout_name = name end
+  --- The layout shown, by its record (`adaptive.layout`) or its name.
+  function handle.set_layout(layout) show(type(layout) == "table" and layout.name or layout) end
   if spec.breakpoints then
     local list = {}
     for i, b in ipairs(spec.breakpoints) do

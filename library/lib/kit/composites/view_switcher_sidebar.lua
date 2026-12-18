@@ -33,12 +33,15 @@ return function(spec)
     end
     return out
   end
+  -- The stack set again: a revision what follows it reads.
+  local stacks = 0
+  local stack_rev = morf.signal("kit.view_switcher_sidebar.stack." .. tostring(spec), 0)
   local full = {}
   for k, v in pairs(spec) do full[k] = v end
   full.stack = nil
   full.toggle = spec.toggle == true
   full.sections = sections_of()
-  full.current = function() return stack and stack.t.current or nil end
+  full.current = function() stack_rev:get() return stack and stack.t.current or nil end
   full.on_changed = function(key)
     if stack and stack.t.current ~= key then stack.go(key) end
     if spec.on_changed then spec.on_changed(key) end
@@ -53,19 +56,30 @@ return function(spec)
     if spec.on_activated then spec.on_activated(index_of_key(key, side)) end
   end
   node, side = sidebar(full)
-  -- Pages added or taken away: the sections again.
-  local count
+  -- Pages added, taken away or retitled, or another stack: the sections again.
+  local shape
   morf.effect("kit.view_switcher_sidebar." .. tostring(node), function()
-    local n = #(stack and stack.pages() or {})
-    if count ~= nil and n ~= count then
+    stack_rev:get()
+    local words = { tostring(stack) }
+    for _, p in ipairs(stack and stack.pages() or {}) do
+      words[#words + 1] = table.concat({ p.name, tostring(p.title), tostring(p.icon_name),
+        tostring(p.starts_section), tostring(p.section_title), tostring(p.use_underline) }, "\1")
+    end
+    local now = table.concat(words, "\0")
+    if shape ~= nil and now ~= shape then
       local fresh = sections_of()
       local old = side.get_sections()
       for i = #old, 1, -1 do old[i] = nil end
       for i, s in ipairs(fresh) do old[i] = s end
       side.relayout()
     end
-    count = n
+    shape = now
   end, { owner = node })
   function side.get_stack() return stack end
+  function side.set_stack(s)
+    stack = s
+    stacks = stacks + 1
+    stack_rev:set(stacks)
+  end
   return node, side
 end

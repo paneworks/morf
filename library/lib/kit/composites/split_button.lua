@@ -52,22 +52,32 @@ return function(spec)
   local function keys(part)
     return function(_, _, modifiers, _, name) return model.send("key", part, name or "", modifiers or "").handled end
   end
-  main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
-    use_underline = spec.use_underline, child = spec.child, can_shrink = spec.can_shrink,
-    width = MW, height = H, on_clicked = function() model.send("click", "main") end, on_activate = spec.on_activate,
-    on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
-    accessible_name = spec.accessible_name or spec.label })
-  arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,
-    icon = function() return t.arrow_icon end, width = AW, height = H,
-    on_clicked = function() model.send("click", "arrow") end, on_key_pressed = keys("arrow"),
-    on_focus_changed = function(on) if on then model.send("focus", "arrow") end end,
-    accessible_name = spec.dropdown_tooltip or "More options" })
-  if spec.tooltip then popup.tooltip(main, spec.tooltip) end
-  if spec.dropdown_tooltip then popup.tooltip(arrow, spec.dropdown_tooltip) end
+  -- The halves, made again when what they show is set again; the caller's
+  -- child taken out first.
+  local shelf = ui.Item { visible = false }
+  local tips = {}
+  local function halves()
+    if spec.child then ui.reparent(spec.child, shelf) end
+    if main then ui.destroy(main, true) end
+    if arrow then ui.destroy(arrow, true) end
+    main = press.make("button", { id = spec.id, variant = spec.variant, label = spec.label, icon = spec.icon,
+      use_underline = spec.use_underline, child = spec.child, can_shrink = spec.can_shrink,
+      width = MW, height = H, on_clicked = function() model.send("click", "main") end, on_activate = spec.on_activate,
+      on_key_pressed = keys("main"), on_focus_changed = function(on) if on then model.send("focus", "main") end end,
+      accessible_name = spec.accessible_name or spec.label })
+    arrow = press.make("button", { id = spec.id and (spec.id .. "-arrow") or nil, variant = spec.variant,
+      icon = function() return t.arrow_icon end, width = AW, height = H,
+      on_clicked = function() model.send("click", "arrow") end, on_key_pressed = keys("arrow"),
+      on_focus_changed = function(on) if on then model.send("focus", "arrow") end end,
+      accessible_name = spec.dropdown_tooltip or "More options" })
+    if spec.tooltip then popup.tooltip(main, spec.tooltip) end
+    if spec.dropdown_tooltip then popup.tooltip(arrow, spec.dropdown_tooltip) end
+  end
+  halves()
   local flat = press.has(spec, "flat")
   local divider = flat and ui.Rect { width = 1, height = H - 12, y = 6,
     color = function() return require("lib.kit.tokens").color("window_fg")():alpha(0.3) end } or nil
-  node = ui.Row { x = spec.x, y = spec.y, gap = flat and 0 or 1, main, divider, arrow }
+  node = ui.Row { x = spec.x, y = spec.y, gap = flat and 0 or 1, main, divider, arrow, shelf }
   local handle = { node = node, t = t, open = menu.open, close = menu.close, is_open = menu.is_open,
     toggle = menu.toggle, keys = menu.keys }
   function handle.focus(part) morf.focus.set(part == "arrow" and arrow or main, true) end
@@ -79,5 +89,26 @@ return function(spec)
   function handle.get_menu_model() return spec.items end
   function handle.get_popover() return spec.popover end
   function handle.get_main() return main end
+  -- AdwSplitButton's properties: the halves made again in their places.
+  local KEY = { icon_name = "icon" }
+  for _, k in ipairs { "label", "icon_name", "use_underline", "can_shrink", "child", "dropdown_tooltip" } do
+    handle["get_" .. k] = function() return spec[KEY[k] or k] end
+    handle["set_" .. k] = function(v)
+      local old = spec.child
+      spec[KEY[k] or k] = v
+      if k == "child" and old and old ~= v then ui.reparent(old, shelf) end
+      halves()
+      for _, n in ipairs { main, divider, arrow, shelf } do ui.reparent(n, node) end
+    end
+  end
+  -- A menu model or a popover, each in place of the other.
+  local function opens(items, own)
+    spec.items, spec.popover = items, own
+    menu_spec.items, menu_spec.popover = items, own
+    menu.reset()
+  end
+  function handle.set_menu_model(items) opens(items, nil) end
+  function handle.set_popover(own) opens(nil, own) end
+  require("lib.kit.props").keep(node, handle)
   return node, handle
 end

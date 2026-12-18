@@ -43,8 +43,10 @@ return function(spec)
   local CH = spec.card_height or (THUMB_H + 46)
   local query = morf.signal("kit.composites.tab_overview.query." .. tostring(view), "")
   local focused = morf.signal("kit.composites.tab_overview.searching." .. tostring(view), false)
-  local search_on = spec.enable_search ~= false
   local TOP = 48
+  -- Its settings set again: a revision what shows them reads.
+  local settings_rev, settings_revs = morf.signal("kit.tab_overview.settings." .. tostring(spec), 0), 0
+  local function changed() settings_revs = settings_revs + 1 settings_rev:set(settings_revs) end
   local inverted = spec.inverted == true
   local extra_keys = spec.extra_drag_keys
   -- AdwTabOverview's extra_drag_preferred_action: what the drag over a card offers.
@@ -57,6 +59,7 @@ return function(spec)
       or tostring(tab.tooltip or ""):lower():find(q, 1, true) ~= nil
   end
   local function refill()
+    settings_rev:get()
     local out = {}
     for i, tab in ipairs(view.tabs()) do
       if matches(tab) then out[#out + 1] = { key = tab.key, slot = i, title = tab.title, icon = tab.icon } end
@@ -169,10 +172,8 @@ return function(spec)
         end
       end
     end }
-  -- (Over a `child`, the holder takes the place given; the overview sits at its corner.)
-  local placed = spec.child == nil
-  local root = ui.Rect { id = id, x = placed and spec.x or 0, y = placed and spec.y or 0,
-    anchors = placed and spec.anchors or nil, width = W, height = H,
+  -- The holder takes the place given: its `child` under the overview.
+  local root = ui.Rect { id = id, width = W, height = H,
     color = tokens.color("window_bg"), visible = function() return open:get() end,
     grid_node,
     widgets.label { anchors = { center_in = true }, variant = "dim", visible = function() return view.count() == 0 end,
@@ -180,9 +181,9 @@ return function(spec)
   morf.effect("kit.tab_overview.cards." .. tostring(root), refill, { owner = root })
   -- The header: new tab at the start, the search as its title, the menu at the end.
   local starts, ends = {}, {}
-  if spec.enable_new_tab then
+  do
     starts[1] = widgets.button { id = sid("new"), accessible_name = "New Tab", icon = "add", variant = "flat",
-      width = 34, height = 34,
+      width = 34, height = 34, visible = function() settings_rev:get() return spec.enable_new_tab == true end,
       on_clicked = function()
         open:set(false)
         if spec.on_create_tab then
@@ -194,9 +195,9 @@ return function(spec)
       end }
   end
   local menu_button
-  if spec.secondary_menu then
+  do
     menu_button = widgets.button { id = sid("menu"), accessible_name = "Main Menu", icon = "menu", variant = "flat",
-      width = 34, height = 34 }
+      width = 34, height = 34, visible = function() settings_rev:get() return spec.secondary_menu ~= nil end }
     menu_button.on_clicked = function()
       local items = type(spec.secondary_menu) == "function" and spec.secondary_menu() or spec.secondary_menu
       require("lib.kit.archetypes.popup").make("popover_menu", { id = sid("secondary"), items = items, width = 220,
@@ -205,23 +206,22 @@ return function(spec)
     ends[1] = menu_button
   end
   local search
-  if search_on then
+  do
     search = widgets.search_entry { id = sid("search"), width = math.min(360, W - 180), height = 34, icon = "search",
       placeholder = spec.placeholder or "Search tabs…", accessible_name = "Search tabs",
       on_text_changed = function(text) query:set(text or "") end,
       on_focus_changed = function(on) focused:set(on == true) end }
   end
-  local header = require("lib.kit.archetypes.shell").header_bar { id = sid("header") or "tab-overview-header",
+  local header, header_api = require("lib.kit.archetypes.shell").header_bar { id = sid("header") or "tab-overview-header",
     width = W, height = TOP, window = spec.window, start = starts, ["end"] = ends, title_widget = search,
     centering_policy = "strict", show_start_title_buttons = spec.show_start_title_buttons,
+    show_title = function() settings_rev:get() return spec.enable_search ~= false end,
     show_end_title_buttons = spec.show_end_title_buttons, flat = true,
     controls = spec.window ~= nil }
   ui.reparent(header, root)
-  local holder = root
-  if spec.child then
-    holder = ui.Item { x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, spec.child }
-    ui.reparent(root, holder)
-  end
+  local child = spec.child
+  local holder = ui.Item { x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H, child }
+  ui.reparent(root, holder)
   morf.effect("kit.tab_overview.open." .. tostring(root), function()
     if not open:get() then give_back() end
   end, { owner = root })
@@ -240,7 +240,33 @@ return function(spec)
   function handle.get_view() return view end
   function handle.get_extra_drag_preferred_action() return preferred end
   handle.extra_drag_preferred_action = handle.get_extra_drag_preferred_action
-  function handle.get_child() return spec.child end
+  function handle.get_child() return child end
+  -- AdwTabOverview's properties, read and set again.
+  local shelf = ui.Item { visible = false }
+  ui.reparent(shelf, holder)
+  function handle.set_child(node)
+    if child and child ~= node then ui.reparent(child, shelf) end
+    child = node
+    if node then ui.reparent(node, holder) end
+    ui.reparent(root, holder)
+  end
+  for _, k in ipairs { "enable_new_tab", "enable_search", "extra_drag_preload", "secondary_menu" } do
+    handle["get_" .. k] = function()
+      if k == "enable_search" then return spec[k] ~= false end
+      if k == "secondary_menu" then return spec[k] end
+      return spec[k] == true
+    end
+    handle["set_" .. k] = function(v) spec[k] = v changed() end
+  end
+  for _, k in ipairs { "show_start_title_buttons", "show_end_title_buttons" } do
+    handle["get_" .. k] = function() return header_api["get_" .. k]() ~= false end
+    handle["set_" .. k] = function(v) header_api["set_" .. k](v) end
+  end
+  -- The cards dealt again: their close buttons on the other side, or another view's tabs.
+  local function redeal() give_back() cards:replace({}, "key") changed() end
+  function handle.get_inverted() return inverted end
+  function handle.set_inverted(on) inverted = on == true redeal() end
+  function handle.set_view(v) view = v redeal() end
   function handle.button(own)
     own = own or {}
     return widgets.tab_button { id = sid("overview"), accessible_name = "Overview", width = own.width or 32,

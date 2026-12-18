@@ -214,6 +214,35 @@ function M.sidebar_item(spec)
   for k, v in pairs(spec or {}) do item[k] = v end
   item.label = item.label or item.title
   item.icon = item.icon or item.icon_name
+  return M.sidebar_item_api(item)
+end
+--- AdwSidebarItem's getters and setters on `item` (a plain table too): a
+--- set shows in the sidebar it is in; `get_index`, `get_section` and
+--- `get_section_index` place it once it is in one.
+function M.sidebar_item_api(item)
+  if item.set_title then return item end
+  local function relayout()
+    local sidebar = item.section and item.section.sidebar
+    if sidebar and sidebar.relayout then sidebar.relayout() end
+  end
+  local ALSO = { title = "label", icon_name = "icon" }
+  for _, k in ipairs { "title", "subtitle", "icon_name", "icon_paintable", "prefix", "suffix", "tooltip", "enabled",
+    "visible", "use_underline", "title_lines", "subtitle_lines", "drag_motion_activate" } do
+    item["get_" .. k] = function()
+      local v = item[k]
+      if v == nil and ALSO[k] then v = item[ALSO[k]] end
+      if k == "enabled" or k == "visible" then return v ~= false end
+      return v
+    end
+    item["set_" .. k] = function(v)
+      item[k] = v
+      if ALSO[k] then item[ALSO[k]] = v end
+      relayout()
+    end
+  end
+  item.get_section = item.get_section or function() return item.section end
+  item.get_index = item.get_index or function() return 0 end
+  item.get_section_index = item.get_section_index or function() return 0 end
   return item
 end
 --- AdwSidebarSection: `title`, `items`, `suffix`, `menu_model`; its
@@ -246,6 +275,16 @@ function M.sidebar_section(spec)
   function section.get_item(i) return section.items[i] end
   function section.get_items() return section.items end
   function section.get_sidebar() return section.sidebar end
+  -- Its title, heading suffix and items' menu, set again: the sidebar it is
+  -- in laid out again.
+  for _, k in ipairs { "title", "suffix", "menu_model" } do
+    section["get_" .. k] = function() return section[k] end
+    section["set_" .. k] = function(v)
+      section[k] = v
+      local sidebar = section.sidebar
+      if sidebar and sidebar.relayout then sidebar.relayout() end
+    end
+  end
   --- Items made from `list` (a table, or a function read as a binding) by
   --- `create(entry)`, again whenever the list changes; nil unbinds.
   function section.bind_model(list, create)

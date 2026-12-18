@@ -61,6 +61,11 @@ function M.menu(spec, anchor)
   local handle = { open = open_menu, close = close, open_now = open,
     is_open = function() return menu ~= nil and menu.is_open() end }
   function handle.toggle() if menu and menu.is_open() then close("closed") else open_menu() end end
+  --- Made again from `spec` on its next opening (after its items or popover change).
+  function handle.reset()
+    if menu and menu.is_open() then close("closed") end
+    menu = nil
+  end
   function handle.keys(_, _, modifiers, _, name)
     if (name == "Down" or name == "Up") and tostring(modifiers or ""):find("alt", 1, true) then open_menu() return true end
     return false

@@ -196,6 +196,42 @@ test.it("pages, header bars, clamps and split views take their properties again"
   test.find("swapped")
 end)
 
+test.it("sidebars, tabs, split buttons and shortcut items take their properties again", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local w = require("lib.kit.widgets")
+    local c = require("lib.kit.composites")
+    local item = w.sidebar_item { key = "inbox", title = "Inbox" }
+    local section = w.sidebar_section { title = "Mail", items = { item } }
+    local side_node, side = c.sidebar { id = "side", width = 240, height = 300, sections = { section } }
+    local view_node, view = w.tab_view { id = "tv", x = 260, width = 400, height = 200 }
+    local bar_node, bar = c.tab_bar { id = "bar", x = 260, y = 210, width = 400, view = view, autohide = false }
+    local overview_node, overview = c.tab_overview { id = "ov", x = 260, y = 260, width = 400, height = 200, view = view }
+    local split_node, split = c.split_button { id = "split", y = 320, label = "Save", items = { { label = "As" } } }
+    local keys_node = c.shortcuts_item { id = "keys", y = 370, width = 240, title = "Save", accelerator = "Ctrl+S" }
+    local keys = w.handle(keys_node)
+    morf.ipc.set = function()
+      item.set_title("Letters") item.set_subtitle("3 new")
+      section.set_title("Post")
+      side.set_placeholder(ui.Item { id = "empty", width = 10, height = 10 })
+      bar.set_expand_tabs(false) bar.set_inverted(true)
+      overview.set_enable_new_tab(true) overview.set_inverted(true)
+      split.set_label("Keep") split.set_icon_name("document-save")
+      keys.set_accelerator("Ctrl+Shift+S")
+      return item.get_title(), item.get_index(), section.get_title(), bar.get_inverted(), overview.get_enable_new_tab(),
+        split.get_label(), keys.get_accelerator()
+    end
+    return ui.Item { width = 700, height = 480, side_node, view_node, bar_node, overview_node, split_node, keys_node }
+  ]==], size = { 700, 480 } }
+  test.settle(30)
+  local title, index, section, inverted, new_tab, label, accel = test.ipc("set")
+  test.eq(title, "Letters") test.eq(index, 1) test.eq(section, "Post") test.eq(inverted, true)
+  test.eq(new_tab, true) test.eq(label, "Keep") test.eq(accel, "Ctrl+Shift+S")
+  test.settle(30)
+  test.find("split")
+end)
+
 test.it("what an effect reads untracked does not run it again", function()
   test.load { source = [==[
     local props = require("lib.kit.props")

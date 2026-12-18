@@ -111,11 +111,17 @@ function M.make(widget, spec)
     if merged.enabled == nil then merged.enabled = function() return actions.is_enabled(name) end end
     merged.action_name, merged.action_target = nil, nil
   end
-  if widget == "tab_button" and merged.view then
-    local view = merged.view
+  -- AdwTabButton's view, held to be set again.
+  local tab_api
+  if widget == "tab_button" then
+    local held, views = merged.view, 0
+    local rev = morf.signal("kit.tab_button.view." .. tostring(merged), 0)
     merged.view = nil
-    merged.count = merged.count or function() return view.count() end
-    merged.needs_attention = merged.needs_attention or function() return view.needs_attention() end
+    tab_api = { get_view = function() return held end,
+      set_view = function(v) held = v views = views + 1 rev:set(views) end }
+    merged.count = merged.count or function() rev:get() return held and held.count() or 0 end
+    merged.needs_attention = merged.needs_attention
+      or function() rev:get() return held ~= nil and held.needs_attention() == true end
   elseif widget == "button" and M.has(merged, "circular") then
     merged.width, merged.height = merged.width or 34, merged.height or 34
   end
@@ -130,6 +136,7 @@ function M.make(widget, spec)
     end
   end
   node = control.make("Press", widget, merged)
+  if tab_api then require("lib.kit.props").keep(node, tab_api) end
   return node
 end
 

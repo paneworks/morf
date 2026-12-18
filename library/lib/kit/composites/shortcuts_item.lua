@@ -13,38 +13,52 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 
-local function make(spec)
-  spec = spec or {}
+local props = require("lib.kit.props")
+local get = props.read
+
+local function make(given)
+  local api = {}
+  local spec = props.settable(given or {}, { "title", "subtitle", "accelerator", "direction", "action_name" }, api)
   local W = spec.width or 360
-  local H = spec.height or ((spec.subtitle and spec.subtitle ~= "") and 52 or 40)
+  local function sub() local s = get(spec.subtitle) return s ~= nil and s ~= "" and s or nil end
+  local H = spec.height or function() return sub() and 52 or 40 end
   local chords = require("lib.kit.composites.shortcuts_dialog").chords
-  -- With `action_name` and no accelerator: the action's own (lib.kit.actions).
-  if not spec.accelerator and not spec.keys and spec.action_name then
+  -- The keys given, or with only `action_name` the action's own (lib.kit.actions).
+  local function keys()
+    local given_keys = get(spec.accelerator) or spec.keys
+    if given_keys then return given_keys end
+    local name = get(spec.action_name)
+    if not name then return "" end
     local actions = require("lib.kit.actions")
     local list = {}
-    for i, accel in ipairs(actions.get_accels_for_action(spec.action_name)) do
+    for i, accel in ipairs(actions.get_accels_for_action(name)) do
       list[i] = actions.shortcut_of(accel):gsub("(%a)(%a*)", function(a, b) return a:upper() .. b end)
     end
-    spec.accelerator = table.concat(list, "|")
+    return table.concat(list, "|")
   end
   local caps = ui.Row { gap = 4, align = "center", anchors = { right = true, right_margin = 8, vertical_center = true } }
-  for a, sequence in ipairs(chords(spec.accelerator or spec.keys or "")) do
-    if a > 1 then ui.reparent(widgets.label { text = "/", variant = "dim" }, caps) end
-    for c, chord in ipairs(sequence) do
-      if c > 1 then ui.reparent(widgets.label { text = "then", variant = "caption dim" }, caps) end
-      ui.reparent(widgets.shortcut_label { accelerator = table.concat(chord, "+"), height = 24 }, caps)
+  props.fill(caps, "kit.shortcuts_item.caps." .. tostring(api), keys, function(accel)
+    local out = {}
+    for a, sequence in ipairs(chords(accel)) do
+      if a > 1 then out[#out + 1] = widgets.label { text = "/", variant = "dim" } end
+      for c, chord in ipairs(sequence) do
+        if c > 1 then out[#out + 1] = widgets.label { text = "then", variant = "caption dim" } end
+        out[#out + 1] = widgets.shortcut_label { accelerator = table.concat(chord, "+"), height = 24 }
+      end
     end
-  end
+    return out
+  end)
   local titles = ui.Column { gap = 2, width = W * 0.55, anchors = { left = true, left_margin = 8, vertical_center = true },
-    widgets.label { text = spec.title or "", width = W * 0.55, elide = "right" } }
-  if spec.subtitle and spec.subtitle ~= "" then
-    ui.reparent(widgets.label { text = spec.subtitle, width = W * 0.55, elide = "right", variant = "caption dim" }, titles)
-  end
+    widgets.label { text = function() return get(spec.title) or "" end, width = W * 0.55, elide = "right" },
+    widgets.label { text = function() return sub() or "" end, width = W * 0.55, elide = "right", variant = "caption dim",
+      visible = function() return sub() ~= nil end } }
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
-    layout_direction = spec.direction, accessible_role = "list_item",
-    accessible_name = (spec.title or "") .. ", " .. tostring(spec.accelerator or spec.keys or ""):gsub("|", " or "),
+    layout_direction = function() return get(spec.direction) or "" end, accessible_role = "list_item",
+    accessible_name = function() return (get(spec.title) or "") .. ", " .. (keys():gsub("|", " or ")) end,
     titles, caps }
-  return node, { node = node }
+  api.node = node
+  props.keep(node, api)
+  return node, api
 end
 
 return { make = make }

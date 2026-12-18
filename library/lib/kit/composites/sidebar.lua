@@ -101,6 +101,7 @@ return function(spec)
       section.sidebar = handle
       if section.attach then section.attach(bump) end
       for at, item in ipairs(section.items or {}) do
+        widgets.sidebar_item_api(item)
         item.section = section
         item.get_section = function() return item.section end
         item.get_section_index = function()
@@ -120,6 +121,10 @@ return function(spec)
   gather()
   local first = flat[1] and key_of(flat[1])
   local page_mode = spec.mode == "page"
+  -- The nodes before and after the items, and the one shown with none:
+  -- each set again in place.
+  local held = { prefix = spec.prefix, suffix = spec.suffix, placeholder = spec.placeholder }
+  local held_rev, held_revs = morf.signal("kit.sidebar.held." .. serial, 0), 0
   local st = morf.state { current = "", collapsed = get(spec.collapsed) == true, shown = 0, count = #flat }
   local current_key, shown_count = "", 0
   local anchor = ui.Item {}
@@ -289,15 +294,22 @@ return function(spec)
 
   -- Expanded: a list per section under its heading, separator or fold.
   local column = ui.Column { gap = 0, width = W, ui.Item { width = 1, height = 6 } }
-  local function own(node)
-    if not node then return end
+  local slots = {}
+  local function own(name)
+    local node = held[name]
     node = type(node) == "function" and node() or node
-    ui.reparent(ui.Item { width = W, height = function() return node.layout_height or node.height or 0 end, node }, column)
+    held[name] = node
+    slots[name] = ui.Item { width = W, height = function()
+      held_rev:get()
+      local n = held[name]
+      return n and (n.layout_height or n.height or 0) or 0
+    end, node }
+    ui.reparent(slots[name], column)
   end
-  own(spec.prefix)
+  own("prefix")
   local parts = ui.Column { gap = 0, width = W }
   ui.reparent(parts, column)
-  own(spec.suffix)
+  own("suffix")
   local folds, lists, built_parts = {}, {}, {}
   local function items_of(s_index) local _ = st.shown return shown[s_index] or {} end
   local function first_shown(s_index)
@@ -379,12 +391,11 @@ return function(spec)
   end
   build()
   ui.reparent(ui.Item { width = 1, height = 2 }, column)
-  if spec.placeholder then
-    local hold = spec.placeholder
-    ui.reparent(ui.Item { id = sid("placeholder"), width = W, height = function() return math.max(120, Hn() - TOP - 8) end,
-      visible = function() return st.count == 0 end, hold }, column)
-    if hold.anchors == nil then hold.anchors = { center_in = true } end
-  end
+  slots.placeholder = ui.Item { id = sid("placeholder"), width = W,
+    height = function() return math.max(120, Hn() - TOP - 8) end,
+    visible = function() held_rev:get() return st.count == 0 and held.placeholder ~= nil end, held.placeholder }
+  ui.reparent(slots.placeholder, column)
+  if held.placeholder and held.placeholder.anchors == nil then held.placeholder.anchors = { center_in = true } end
   local scroller = widgets.scrolled_window { id = sid("scroll"), y = TOP, width = W, height = function() return Hn() - TOP end, clip = true,
     scroll_policy_x = "never", column }
   local expanded_view = ui.Item { width = W, height = H, clip = true,
@@ -511,6 +522,30 @@ return function(spec)
   function handle.get_filter() return filter end
   function handle.setup_drop_target(keys) drop_keys = keys build() bump() end
   function handle.get_mode() return spec.mode or "sidebar" end
+  function handle.set_mode(mode)
+    spec.mode = mode
+    page_mode = mode == "page"
+    side.configure("mode", mode or "sidebar")
+    restructure()
+  end
+  for _, k in ipairs { "menu_model", "drop_preload" } do
+    handle["get_" .. k] = function() return spec[k] end
+    handle["set_" .. k] = function(v) spec[k] = v end
+  end
+  for _, name in ipairs { "prefix", "suffix", "placeholder" } do
+    handle["get_" .. name] = function() return held[name] end
+    handle["set_" .. name] = function(node)
+      local old = held[name]
+      if old and old ~= node then ui.reparent(old, stash) end
+      held[name] = node
+      if node then
+        if name == "placeholder" and node.anchors == nil then node.anchors = { center_in = true } end
+        ui.reparent(node, slots[name])
+      end
+      held_revs = held_revs + 1
+      held_rev:set(held_revs)
+    end
+  end
   handle.relayout = restructure
   return root, handle
 end

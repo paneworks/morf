@@ -341,6 +341,19 @@ function M.tab_view(spec)
   function view.is_transferring_page() return transferring:get() end
   view.default_icon = spec.default_icon
   view.menu_model = spec.menu_model
+  function view.get_default_icon() return view.default_icon end
+  function view.set_default_icon(icon) view.default_icon, spec.default_icon = icon, icon end
+  function view.get_menu_model() return spec.menu_model end
+  function view.set_menu_model(items) view.menu_model, spec.menu_model = items, items end
+  --- The page whose content is `child`.
+  function view.get_page(child)
+    for _, p in ipairs(view.tabs()) do if p.content == child or p.built == child then return p end end
+  end
+  --- AdwTabViewShortcuts: exactly `names` on (`"all_shortcuts"` for each).
+  function view.set_shortcuts(names)
+    shortcut_set("all_shortcuts", false)
+    shortcut_set(names, true)
+  end
   --- AdwTabView's context menu for `page`: `menu_model`'s items (`label`,
   --- `icon`, `enabled` -- a value or `function(page)` --, `on_clicked(page)`),
   --- `on_setup_menu(page)` first and `on_setup_menu(nil)` once it closes.

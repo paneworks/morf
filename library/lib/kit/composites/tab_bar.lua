@@ -41,22 +41,27 @@ return function(spec)
   local closable_default = spec.closable ~= false
   local addable = spec.addable ~= false
   local inverted = spec.inverted == true
-  local start_w = spec.start_action_widget and 40 or 0
+  -- Its settings and action widgets, set again: a revision its bindings read.
+  local settings_rev, settings_revs = morf.signal("kit.tab_bar.settings." .. tostring(spec), 0), 0
+  local function changed() settings_revs = settings_revs + 1 settings_rev:set(settings_revs) end
+  local start_node = spec.start_action_widget
   local end_node = spec.end_action_widget or spec.end_widget
-  local BUTTONS = (addable and 36 or 0) + (end_node and 40 or 0)
+  local function start_w() settings_rev:get() return start_node and 40 or 0 end
+  local function BUTTONS() settings_rev:get() return (addable and 36 or 0) + (end_node and 40 or 0) end
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local dim = tokens.color("window_fg", 0.55)
-  local function pinned_count() return view.n_pinned_pages and view.n_pinned_pages() or 0 end
+  local function pinned_count() settings_rev:get() return view.n_pinned_pages and view.n_pinned_pages() or 0 end
   local function part(pinned)
+    settings_rev:get()
     local out = {}
     for _, page in ipairs(view.tabs()) do if (page.pinned == true) == pinned then out[#out + 1] = page end end
     return out
   end
-  local room = W - start_w - BUTTONS
+  local function room() return W - start_w() - BUTTONS() end
   local function tab_w()
     local n = #part(false)
     if spec.expand_tabs == false or n == 0 then return TAB_W end
-    local free = room - pinned_count() * (PIN_W + 2)
+    local free = room() - pinned_count() * (PIN_W + 2)
     return math.max(64, math.min(260, math.floor(free / n) - 2))
   end
 
@@ -173,7 +178,7 @@ return function(spec)
   -- Where a tab dropped at `x` goes: after the pinned part, by the tabs it
   -- passes.
   local function position_at(x)
-    local start = start_w + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
+    local start = start_w() + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
     local i = math.floor((x - start) / (tab_w() + 2) + 0.5)
     return pinned_count() + math.max(0, math.min(#part(false), i)) + 1
   end
@@ -196,7 +201,7 @@ return function(spec)
         for i, page in ipairs(part(pinned)) do
           out[i] = { label = page.title, icon = page.icon, key = page.key .. tostring(page.loading)
             .. tostring(page.needs_attention) .. tostring(page.indicator_icon) .. tostring(tab_w())
-            .. extra_rev:get() }
+            .. extra_rev:get() .. tostring(inverted) }
         end
         return out
       end,
@@ -214,16 +219,23 @@ return function(spec)
       end })
   end
 
-  local buttons = ui.Row { x = W - BUTTONS, width = BUTTONS, height = BAR, gap = 0, align = "center" }
+  local buttons = ui.Row { x = function() return W - BUTTONS() end, width = BUTTONS, height = BAR, gap = 0,
+    align = "center" }
   if addable then
     ui.reparent(ui.Item { width = 36, height = BAR,
       widgets.button { id = sid("add"), accessible_name = "New tab", width = 32, height = 32, icon = "add",
         variant = "flat", anchors = { center_in = true }, on_clicked = function() view.add() end } }, buttons)
   end
-  if end_node then
-    end_node.anchors = { center_in = true }
-    ui.reparent(ui.Item { width = 40, height = BAR, end_node }, buttons)
+  local end_slot = ui.Item { width = function() settings_rev:get() return end_node and 40 or 0 end, height = BAR }
+  ui.reparent(end_slot, buttons)
+  local start_slot = ui.Item { width = 40, height = BAR, visible = function() settings_rev:get() return start_node ~= nil end }
+  local function seat(node, slot)
+    if not node then return end
+    node.anchors = { center_in = true }
+    ui.reparent(node, slot)
   end
+  seat(end_node, end_slot)
+  seat(start_node, start_slot)
   local strips = ui.Item { x = start_w, width = room, height = BAR, clip = true, strip(true), (strip(false)) }
   local over = morf.state { on = false, x = 0 }
   local target = ui.DropArea { id = sid("drop"), anchors = { fill = true }, keys = { tabs.MIME },
@@ -237,31 +249,61 @@ return function(spec)
   local mark = ui.Rect { width = 2, height = BAR - 12, y = 6, radius = 1, color = tokens.color("accent_bg"),
     visible = function() return over.on end,
     x = function()
-      local start = start_w + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
+      local start = start_w() + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)
       return start + (position_at(over.x) - pinned_count() - 1) * (tab_w() + 2) - 2
     end }
   local function revealed()
+    settings_rev:get()
     if spec.autohide == false then return true end
     return (view.count() or 0) > 1 or pinned_count() > 0
   end
   local root = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = BAR,
     shortcuts = view.shortcuts, visible = revealed,
-    target, strips, buttons, mark }
-  if spec.start_action_widget then
-    spec.start_action_widget.anchors = { center_in = true }
-    ui.reparent(ui.Item { width = 40, height = BAR, spec.start_action_widget }, root)
-  end
+    target, strips, buttons, mark, start_slot }
   -- More tabs than fit at their narrowest: the strip runs on past its end.
   local function overflowing()
     local n = #part(false)
-    return n > 0 and n * (64 + 2) > room - pinned_count() * (PIN_W + 2)
+    return n > 0 and n * (64 + 2) > room() - pinned_count() * (PIN_W + 2)
   end
   local function setup_extra_drop_target(keys)
     extra_keys = keys
     extra_changes = extra_changes + 1
     extra_rev:set(extra_changes)
   end
-  return root, { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing,
+  local handle = { node = root, drop = drop, tabs_revealed = revealed, is_overflowing = overflowing,
     setup_extra_drop_target = setup_extra_drop_target, extra_drag_preferred_action = function() return preferred end,
     get_view = function() return view end }
+  -- AdwTabBar's properties, read and set again.
+  for _, k in ipairs { "autohide", "expand_tabs", "extra_drag_preload" } do
+    handle["get_" .. k] = function()
+      if k == "extra_drag_preload" then return spec[k] == true end
+      return spec[k] ~= false
+    end
+    handle["set_" .. k] = function(v) spec[k] = v changed() end
+  end
+  function handle.get_inverted() return inverted end
+  function handle.set_inverted(on) inverted = on == true changed() end
+  local shelf = ui.Item { visible = false }
+  ui.reparent(shelf, root)
+  local function holding(get_node, put, slot)
+    return function(node)
+      local old = get_node()
+      if old and old ~= node then ui.reparent(old, shelf) end
+      put(node)
+      seat(node, slot)
+      changed()
+    end
+  end
+  function handle.get_start_action_widget() return start_node end
+  function handle.get_end_action_widget() return end_node end
+  handle.set_start_action_widget = holding(function() return start_node end, function(n) start_node = n end, start_slot)
+  handle.set_end_action_widget = holding(function() return end_node end, function(n) end_node = n end, end_slot)
+  --- Another tab view's tabs.
+  function handle.set_view(v)
+    view = v
+    root.shortcuts = v.shortcuts
+    changed()
+  end
+  require("lib.kit.props").keep(root, handle)
+  return root, handle
 end

@@ -259,22 +259,24 @@ function M.make(widget, spec)
     builders = { transition = true } })
   show(t.current, 1)
   -- Without a size, the largest page built or the one shown.
-  local function extent(axis, both)
+  local settings_rev, settings_revs = morf.signal("kit.navigation.settings." .. tostring(area), 0), 0
+  local function homogeneous(which)
+    local v = get(spec[which])
+    if v == nil then v = get(spec.homogeneous) end
+    return v ~= false
+  end
+  local function extent(axis, which)
     return function()
-      local shown_name, most = active:get(), 0
+      settings_rev:get()
+      local shown_name, most, both = active:get(), 0, homogeneous(which)
       for name, layer in pairs(built) do
         if both or name == shown_name then most = math.max(most, layer[axis] or 0) end
       end
       return most
     end
   end
-  local function homogeneous(which)
-    local v = spec[which]
-    if v == nil then v = spec.homogeneous end
-    return v ~= false
-  end
-  if W == nil then area.width = extent("layout_width", homogeneous("hhomogeneous")) end
-  if H == nil then area.height = extent("layout_height", homogeneous("vhomogeneous")) end
+  if W == nil then area.width = extent("layout_width", "hhomogeneous") end
+  if H == nil then area.height = extent("layout_height", "vhomogeneous") end
   if full.mode == "stack" and spec.swipe_back ~= false then
     local under, over
     local function width() return W or root.layout_width or 400 end
@@ -421,6 +423,28 @@ function M.make(widget, spec)
   function handle.visible_child() return built[t.current] end
   handle.visible_child_name = handle.visible_page_tag
   function handle.transition_running() return running:get() end
+  -- Adw's settings, read and set again: each read where it is used.
+  for _, k in ipairs { "animate_transitions", "enable_transitions", "pop_on_escape", "hhomogeneous", "vhomogeneous",
+    "transition_duration" } do
+    handle["get_" .. k] = function()
+      if k == "hhomogeneous" or k == "vhomogeneous" then return homogeneous(k) end
+      local v = get(spec[k])
+      if v == nil and k ~= "transition_duration" then return true end
+      return v
+    end
+    handle["set_" .. k] = function(v)
+      spec[k] = v
+      if k == "transition_duration" then full[k] = v end
+      settings_revs = settings_revs + 1
+      settings_rev:set(settings_revs)
+    end
+  end
+  handle.set_visible_child_name = handle.go
+  function handle.set_visible_child(node)
+    for name, b in pairs(builders) do
+      if b == node or built[name] == node then handle.go(name) return end
+    end
+  end
   function handle.next() ctl.send("next") end
   function handle.previous() ctl.send("previous") end
   return root, handle
