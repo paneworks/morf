@@ -24,13 +24,11 @@ pub(crate) fn wanted() -> bool {
 
 /// The device features profiling needs, when it is asked for and the adapter
 /// has them.
-pub(crate) fn features(adapter: &wgpu::Adapter) -> wgpu::Features {
+pub(crate) fn features_for(available: wgpu::Features) -> wgpu::Features {
     let needed = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
-    if wanted() && adapter.features().contains(needed) {
+    if wanted() && available.contains(needed) {
         if morf_value::env::flags("MORF_PROFILE").has("gpu_commands")
-            && adapter
-                .features()
-                .contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES)
+            && available.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES)
         {
             needed | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES
         } else {

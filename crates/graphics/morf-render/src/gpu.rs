@@ -95,6 +95,7 @@ mod present_stalls;
 #[cfg(test)]
 mod present_tests;
 mod profile;
+mod quad_pass;
 mod shader_registry;
 mod shaders;
 mod snapshot;
@@ -104,7 +105,7 @@ mod terminal_batch;
 mod textures;
 mod warm;
 
-pub use backend_init::{lose_devices, opened_device_count};
+pub use backend_init::{lose_devices, opened_device_count, prewarm_device};
 pub use backend_types::*;
 pub use depth::OutputDepth;
 pub use hdr::HdrRequest;

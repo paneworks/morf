@@ -15,6 +15,7 @@ use super::super::pipelines::{
     build_lcd_pipeline_with_module, build_mask_pipeline_with_module, create_blur_layout_sampler,
     create_glyph_layout_sampler,
 };
+use super::super::quad_pass::build_quad_pipeline_with_module;
 use super::super::shaders::{
     effect_shader_source, field_shader_source, fullscreen_source, shader_source,
 };
@@ -22,6 +23,7 @@ use super::super::targets::{
     CompositePipeline, build_composite_pipeline_with_module, create_composite_layout_sampler,
 };
 use super::super::{Space, target_format};
+use super::pipeline_cache::DiskPipelineCache;
 
 type LcdKey = (Space, bool, u8);
 type TransferKey = (u64, bool, u64);
@@ -40,7 +42,7 @@ struct PipelineStore {
 /// Shared layouts, samplers, shader modules, and compiled pipelines for one GPU device.
 pub(crate) struct SharedPipelines {
     device: wgpu::Device,
-    pipeline_cache: Option<wgpu::PipelineCache>,
+    pipeline_cache: Option<DiskPipelineCache>,
     pub(crate) viewport_layout: wgpu::BindGroupLayout,
     clear_layout: wgpu::PipelineLayout,
     clear_shader: OnceLock<wgpu::ShaderModule>,
@@ -59,6 +61,7 @@ pub(crate) struct SharedPipelines {
     pub(crate) field_layout: wgpu::BindGroupLayout,
     pub(crate) field_shader_layout: wgpu::BindGroupLayout,
     field_pipeline_layout: wgpu::PipelineLayout,
+    quad_shader: OnceLock<wgpu::ShaderModule>,
     field_shader: OnceLock<wgpu::ShaderModule>,
     field_shader_subgroup: OnceLock<wgpu::ShaderModule>,
     composite_layout: wgpu::BindGroupLayout,
@@ -69,17 +72,8 @@ pub(crate) struct SharedPipelines {
 }
 
 impl SharedPipelines {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
-        let pipeline_cache = device
-            .features()
-            .contains(wgpu::Features::PIPELINE_CACHE)
-            .then(|| unsafe {
-                device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
-                    label: Some("morf pipeline cache"),
-                    data: None,
-                    fallback: true,
-                })
-            });
+    pub(crate) fn new(device: &wgpu::Device, adapter_info: &wgpu::AdapterInfo) -> Self {
+        let pipeline_cache = DiskPipelineCache::open(device, adapter_info);
         let viewport_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("morf viewport layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -142,6 +136,7 @@ impl SharedPipelines {
             field_layout,
             field_shader_layout,
             field_pipeline_layout,
+            quad_shader: OnceLock::new(),
             field_shader: OnceLock::new(),
             field_shader_subgroup: OnceLock::new(),
             composite_layout,
@@ -153,7 +148,13 @@ impl SharedPipelines {
     }
 
     pub(crate) fn pipeline_cache(&self) -> Option<&wgpu::PipelineCache> {
-        self.pipeline_cache.as_ref()
+        self.pipeline_cache.as_ref().map(DiskPipelineCache::as_wgpu)
+    }
+
+    pub(crate) fn flush_pipeline_cache(&self) {
+        if let Some(cache) = &self.pipeline_cache {
+            cache.flush();
+        }
     }
 
     fn lock_store(&self) -> std::sync::MutexGuard<'_, PipelineStore> {
@@ -224,6 +225,18 @@ impl SharedPipelines {
         })
     }
 
+    fn quad_shader(&self) -> &wgpu::ShaderModule {
+        self.quad_shader.get_or_init(|| {
+            self.device
+                .create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("morf quad shader"),
+                    source: wgpu::ShaderSource::Wgsl(
+                        shader_source(include_str!("../../quad.wgsl")).into(),
+                    ),
+                })
+        })
+    }
+
     fn field_shader(&self, subgroup: bool) -> &wgpu::ShaderModule {
         if subgroup {
             self.field_shader_subgroup.get_or_init(|| {
@@ -276,6 +289,7 @@ impl SharedPipelines {
             format,
             self.pipeline_cache(),
         );
+        self.flush_pipeline_cache();
         self.lock_store()
             .clear
             .entry(format)
@@ -294,6 +308,7 @@ impl SharedPipelines {
             space,
             self.pipeline_cache(),
         );
+        self.flush_pipeline_cache();
         self.lock_store()
             .glyph
             .entry(space)
@@ -313,6 +328,7 @@ impl SharedPipelines {
             format,
             self.pipeline_cache(),
         );
+        self.flush_pipeline_cache();
         self.lock_store()
             .blur
             .entry(format)
@@ -332,6 +348,7 @@ impl SharedPipelines {
             format,
             self.pipeline_cache(),
         );
+        self.flush_pipeline_cache();
         self.lock_store()
             .mask
             .entry(format)
@@ -362,6 +379,7 @@ impl SharedPipelines {
             text,
             self.pipeline_cache(),
         );
+        self.flush_pipeline_cache();
         self.lock_store().lcd.entry(key).or_insert(built).clone()
     }
 
@@ -374,16 +392,27 @@ impl SharedPipelines {
         if let Some(cached) = self.lock_store().field.get(&key) {
             return cached.clone();
         }
-        let subgroup = variant == FieldVariant::BoxesUniform
-            && self.device.features().contains(wgpu::Features::SUBGROUP);
-        let built = build_field_pipeline_with_module(
-            &self.device,
-            &self.field_pipeline_layout,
-            self.field_shader(subgroup),
-            variant,
-            space,
-            self.pipeline_cache(),
-        );
+        let built = if variant == FieldVariant::Quad {
+            build_quad_pipeline_with_module(
+                &self.device,
+                &self.field_pipeline_layout,
+                self.quad_shader(),
+                space,
+                self.pipeline_cache(),
+            )
+        } else {
+            let subgroup = variant == FieldVariant::BoxesUniform
+                && self.device.features().contains(wgpu::Features::SUBGROUP);
+            build_field_pipeline_with_module(
+                &self.device,
+                &self.field_pipeline_layout,
+                self.field_shader(subgroup),
+                variant,
+                space,
+                self.pipeline_cache(),
+            )
+        };
+        self.flush_pipeline_cache();
         self.lock_store().field.entry(key).or_insert(built).clone()
     }
 
@@ -411,6 +440,7 @@ impl SharedPipelines {
                 transfer,
                 self.pipeline_cache(),
             );
+            self.flush_pipeline_cache();
             self.lock_store()
                 .composite
                 .entry(key)

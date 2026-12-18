@@ -9,7 +9,7 @@ use morf_text::TextSystem;
 pub enum Painter {
     Gpu(Box<RenderEngine<WgpuBackend>>),
     /// GPU rendering without a primary layer surface.
-    GpuNoPrimary(Box<TextSystem>),
+    GpuNoPrimary(Option<Box<TextSystem>>),
     /// No GPU: the one text system every window is laid out with.
     Layout(Box<TextSystem>),
 }
@@ -24,7 +24,8 @@ impl Painter {
     pub fn text(&mut self) -> &mut TextSystem {
         match self {
             Self::Gpu(renderer) => renderer.backend_mut().text_system(),
-            Self::GpuNoPrimary(text) | Self::Layout(text) => text,
+            Self::GpuNoPrimary(text) => text.get_or_insert_with(|| Box::new(TextSystem::new())),
+            Self::Layout(text) => text,
         }
     }
 

@@ -147,6 +147,40 @@ pub fn resolve_popup_parent(
     Ok(parent)
 }
 
+/// Resolves the effective blend space for a popup, inheriting its parent's space when default.
+pub fn inherited_popup_blend(
+    config: &PopupSurfaceConfig,
+    parent: WindowId,
+    runtime: &morf_lua::Runtime,
+    windows: &Windows,
+) -> String {
+    if !config.blend.is_empty() && config.blend != "linear" {
+        return config.blend.clone();
+    }
+    let parent_blend = match parent {
+        WindowId::Layer(PRIMARY_LAYER) => Some(runtime.layer_surface_config().blend),
+        WindowId::Toplevel(id) => windows
+            .get(Kind::Toplevel, id)
+            .and_then(|win| win.floating_config.as_ref())
+            .map(|cfg| cfg.blend.clone()),
+        WindowId::Layer(layer) => window_surface_id(layer)
+            .and_then(|id| windows.get(Kind::Layer, id))
+            .and_then(|win| win.layer_config.as_ref())
+            .map(|cfg| cfg.blend.clone())
+            .or_else(|| Some(runtime.layer_surface_config().blend)),
+        WindowId::Popup(id) => windows.get(Kind::Popup, id).and_then(|win| {
+            win.inherited_blend
+                .clone()
+                .or_else(|| win.popup_config.as_ref().map(|cfg| cfg.blend.clone()))
+        }),
+        WindowId::Lock(_) => None,
+    };
+    match parent_blend {
+        Some(blend) if !blend.is_empty() => blend,
+        _ => config.blend.clone(),
+    }
+}
+
 /// Creates a popup's Wayland surface and records the host state that tracks it.
 ///
 /// The renderer starts empty and is rebuilt from the first configure. It cannot
@@ -158,6 +192,7 @@ pub fn open_popup_surface(
     surface: &WindowSurfaceConfig,
     config: &PopupSurfaceConfig,
     parent: WindowId,
+    inherited_blend: String,
     windows: &mut Windows,
 ) -> Result<(), String> {
     client
@@ -181,8 +216,11 @@ pub fn open_popup_surface(
             renderer: None,
             layout: None,
             popup_config: Some(config.clone()),
+            popup_parent: Some(parent),
+            inherited_blend: Some(inherited_blend),
             floating_config: None,
             layer_config: None,
+            configured: false,
             needs_paint: true,
             last_frame: None,
             pacer: crate::paint::pacing::FramePacer::new(),
@@ -193,4 +231,93 @@ pub fn open_popup_surface(
         },
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod blend_tests {
+    use super::*;
+    use morf_lua::{Limits, PopupConstraintConfig, Runtime, ToplevelSurfaceConfig};
+
+    fn popup_cfg(blend: &str) -> PopupSurfaceConfig {
+        PopupSurfaceConfig {
+            parent: Some(1),
+            anchor_x: 0,
+            anchor_y: 0,
+            anchor_width: 10,
+            anchor_height: 10,
+            width: 100,
+            height: 100,
+            anchor_edge: "bottom_left".to_owned(),
+            gravity: "bottom_right".to_owned(),
+            offset_x: 0,
+            offset_y: 0,
+            constraints: PopupConstraintConfig::default(),
+            grab_focus: false,
+            blend: blend.to_owned(),
+        }
+    }
+
+    #[test]
+    fn popup_inherits_parent_blend_when_default_and_keeps_explicit() {
+        let runtime = Runtime::new(Limits::default());
+        let mut windows = Windows::default();
+        windows.insert(
+            Kind::Toplevel,
+            1,
+            Window {
+                id: 1,
+                root: morf_scene::NodeHandle::from_bits(1),
+                updates_enabled: true,
+                width: 400,
+                height: 300,
+                renderer: None,
+                layout: None,
+                popup_config: None,
+                popup_parent: None,
+                inherited_blend: None,
+                floating_config: Some(ToplevelSurfaceConfig {
+                    parent: None,
+                    width: 400,
+                    height: 300,
+                    minimum_width: 1,
+                    minimum_height: 1,
+                    maximum_width: None,
+                    maximum_height: None,
+                    title: "app".to_owned(),
+                    app_id: "app".to_owned(),
+                    minimized: false,
+                    maximized: false,
+                    fullscreen: false,
+                    blend: "srgb".to_owned(),
+                }),
+                layer_config: None,
+                configured: false,
+                needs_paint: false,
+                last_frame: None,
+                pacer: crate::paint::pacing::FramePacer::new(),
+                forced_paint: None,
+                skipped: false,
+                owns_root: false,
+                built_for: None,
+            },
+        );
+        assert_eq!(
+            inherited_popup_blend(
+                &popup_cfg("linear"),
+                WindowId::Toplevel(1),
+                &runtime,
+                &windows
+            ),
+            "srgb"
+        );
+        assert_eq!(
+            inherited_popup_blend(
+                &popup_cfg("srgb"),
+                WindowId::Toplevel(1),
+                &runtime,
+                &windows
+            ),
+            "srgb"
+        );
+    }
 }

@@ -16,7 +16,8 @@ pub(crate) use composite::{
     create_composite_bind_group, create_composite_layout_sampler, plain_view,
 };
 pub(crate) use damage_rects::{
-    clamp_scissor, grow_damage, intersect_damage, placed_scissor, quad_reach, union_damage,
+    clamp_scissor, damage_contains, grow_damage, intersect_damage, placed_scissor, quad_reach,
+    union_damage,
 };
 pub(crate) use surface::{SurfaceState, acquire_frame, create_surface_state};
 

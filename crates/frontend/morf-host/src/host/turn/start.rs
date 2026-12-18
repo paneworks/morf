@@ -137,7 +137,7 @@ impl Host {
             (first, painter, primary_root, layout, clock, clock_second)
         } else {
             let mut painter = if options.gpu {
-                Painter::GpuNoPrimary(Box::new(TextSystem::new()))
+                Painter::GpuNoPrimary(None)
             } else {
                 Painter::Layout(Box::new(TextSystem::new()))
             };

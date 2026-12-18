@@ -1,12 +1,10 @@
 use morf_app::Backend;
 use morf_lua::Runtime;
-use morf_paint::RenderEngine;
 
 use morf_app::{Event, PRIMARY_LAYER, WindowId, physical_size};
 use std::sync::mpsc;
 
 use crate::host::windows::Kind;
-use crate::paint::render_target::surface_backend;
 use crate::{
     host::layers::*, host::surfaces::*, input::keys::*, input::pointer::*, lock::*,
     paint::pacing::*,
@@ -158,7 +156,8 @@ pub fn handle_surface_event(
         }
         Event::PopupConfigure { id, width, height } => {
             if let Some(surface) = state.windows.get_mut(Kind::Popup, id) {
-                let initial = surface.renderer.is_none() && surface.layout.is_none();
+                let initial = !surface.configured && surface.layout.is_none();
+                surface.configured = true;
                 surface.width = width.max(1);
                 surface.height = height.max(1);
                 runtime.set_window_surface_size(surface.id, surface.width, surface.height);
@@ -169,19 +168,10 @@ pub fn handle_surface_event(
                             client.surface_scale_120(WindowId::Popup(id)),
                         )
                     });
-                if let Some(renderer) = &mut surface.renderer {
-                    if renderer.backend_mut().target_size() != (physical_width, physical_height) {
-                        renderer.resize(physical_width, physical_height);
-                    }
-                } else if state.painter.is_gpu() {
-                    let target = client
-                        .render_target(WindowId::Popup(id))
-                        .ok_or_else(|| "configured popup disappeared".to_owned())?;
-                    let backend = surface_backend(target, physical_width, physical_height)
-                        .map_err(|error| error.to_string())?;
-                    let mut renderer = RenderEngine::new(backend);
-                    crate::host::run::register_shaders(runtime, &mut renderer)?;
-                    surface.renderer = Some(renderer);
+                if let Some(renderer) = &mut surface.renderer
+                    && renderer.backend_mut().target_size() != (physical_width, physical_height)
+                {
+                    renderer.resize(physical_width, physical_height);
                 }
                 if initial || surface.updates_enabled {
                     surface.needs_paint = true;
@@ -222,7 +212,8 @@ pub fn handle_surface_event(
         }
         Event::ToplevelConfigure { id, width, height } => {
             if let Some(surface) = state.windows.get_mut(Kind::Toplevel, id) {
-                let initial = surface.renderer.is_none() && surface.layout.is_none();
+                let initial = !surface.configured && surface.layout.is_none();
+                surface.configured = true;
                 surface.width = width.max(1);
                 surface.height = height.max(1);
                 runtime.set_window_surface_size(surface.id, surface.width, surface.height);
@@ -234,19 +225,10 @@ pub fn handle_surface_event(
                             client.surface_scale_120(WindowId::Toplevel(id)),
                         )
                     });
-                if let Some(renderer) = &mut surface.renderer {
-                    if renderer.backend_mut().target_size() != (physical_width, physical_height) {
-                        renderer.resize(physical_width, physical_height);
-                    }
-                } else if state.painter.is_gpu() {
-                    let target = client
-                        .render_target(WindowId::Toplevel(id))
-                        .ok_or_else(|| "configured floating surface disappeared".to_owned())?;
-                    let backend = surface_backend(target, physical_width, physical_height)
-                        .map_err(|error| error.to_string())?;
-                    let mut renderer = RenderEngine::new(backend);
-                    crate::host::run::register_shaders(runtime, &mut renderer)?;
-                    surface.renderer = Some(renderer);
+                if let Some(renderer) = &mut surface.renderer
+                    && renderer.backend_mut().target_size() != (physical_width, physical_height)
+                {
+                    renderer.resize(physical_width, physical_height);
                 }
                 if initial || surface.updates_enabled {
                     surface.needs_paint = true;

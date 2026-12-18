@@ -76,6 +76,12 @@ fn drive_surface(
     if desktop_canvas {
         runtime.set_capabilities(&[("desktop_canvas".to_owned(), "true".to_owned())]);
     }
+    static GPU_PREWARM: AtomicBool = AtomicBool::new(false);
+    if !GPU_PREWARM.swap(true, Ordering::AcqRel) {
+        let _ = std::thread::Builder::new()
+            .name("morf-gpu-prewarm".to_owned())
+            .spawn(morf_render::prewarm_device);
+    }
     let loading = Instant::now();
     let runtime_directory =
         std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is unset")?;

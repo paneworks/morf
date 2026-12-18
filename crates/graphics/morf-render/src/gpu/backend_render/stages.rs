@@ -4,6 +4,7 @@
 use crate::DamageRect;
 
 use super::super::{backdrops::ChildLayers, layer_pool::Stage, targets::*};
+use super::batch_draw::BatchDrawer;
 use super::frame_draw::{FrameDraw, PassState};
 
 impl FrameDraw<'_> {
@@ -80,25 +81,29 @@ impl FrameDraw<'_> {
                 ..Default::default()
             });
             let mut state = PassState::default();
+            let mut batcher = BatchDrawer::default();
             state.set_scissor(&mut pass, (region.x, region.y, region.width, region.height));
             state.set_pipeline(&mut pass, self.backend.clear_pipeline());
             state.set_bind_group(&mut pass, 0, &self.backend.viewport_bind_group);
             pass.draw(0..3, 0..1);
             for op in ops {
                 match *op {
-                    super::super::backdrops::BeneathOp::Command(index) => self.command(
+                    super::super::backdrops::BeneathOp::Command(index) => self.command_batched(
                         &mut pass,
                         &mut state,
+                        &mut batcher,
                         index,
                         region,
                         self.surface_frame(),
                         false,
                     ),
                     super::super::backdrops::BeneathOp::Layer(layer) => {
+                        batcher.flush(self, &mut pass, &mut state);
                         self.layer(&mut pass, &mut state, layer, region, self.surface_frame())
                     }
                 }
             }
+            batcher.flush(self, &mut pass, &mut state);
         }
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -189,6 +194,7 @@ impl FrameDraw<'_> {
                     ..Default::default()
                 });
                 let mut state = PassState::default();
+                let mut batcher = BatchDrawer::default();
                 for &layer_index in &batch {
                     let layer = &self.list.layers[layer_index];
                     let target = self.layer_targets[layer_index]
@@ -211,14 +217,16 @@ impl FrameDraw<'_> {
                                 .get(&(Some(layer_index), command_index))
                                 .copied()
                             {
+                                batcher.flush(self, &mut pass, &mut state);
                                 self.layer(&mut pass, &mut state, child, read, frame);
                                 command_index =
                                     self.list.layers[child].commands.end.max(command_index + 1);
                             } else {
                                 if command_layers[command_index] == Some(layer_index) {
-                                    self.command(
+                                    self.command_batched(
                                         &mut pass,
                                         &mut state,
+                                        &mut batcher,
                                         command_index,
                                         read,
                                         frame,
@@ -228,6 +236,7 @@ impl FrameDraw<'_> {
                                 command_index += 1;
                             }
                         }
+                        batcher.flush(self, &mut pass, &mut state);
                     }
                 }
             }
@@ -285,6 +294,7 @@ impl FrameDraw<'_> {
                 ..Default::default()
             });
             let mut state = PassState::default();
+            let mut batcher = BatchDrawer::default();
             for damage in damage {
                 let Some(scissor) = clamp_scissor(*damage, self.backend.width, self.backend.height)
                 else {
@@ -297,13 +307,15 @@ impl FrameDraw<'_> {
                 let mut command_index = 0;
                 while command_index < self.list.commands.len() {
                     if let Some(layer) = child_layers.get(&(None, command_index)).copied() {
+                        batcher.flush(self, &mut pass, &mut state);
                         self.layer(&mut pass, &mut state, layer, *damage, self.surface_frame());
                         command_index = self.list.layers[layer].commands.end.max(command_index + 1);
                     } else {
                         if command_layers[command_index].is_none() {
-                            self.command(
+                            self.command_batched(
                                 &mut pass,
                                 &mut state,
+                                &mut batcher,
                                 command_index,
                                 *damage,
                                 self.surface_frame(),
@@ -313,6 +325,7 @@ impl FrameDraw<'_> {
                         command_index += 1;
                     }
                 }
+                batcher.flush(self, &mut pass, &mut state);
             }
         }
     }

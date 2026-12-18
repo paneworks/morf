@@ -1,10 +1,12 @@
 //! Painting the auxiliary surfaces: popups and floating windows.
 
-use morf_app::{Backend, WindowId};
+use morf_app::{Backend, WindowId, physical_size};
 use morf_lua::Runtime;
+use morf_paint::{BlendSpace, RenderEngine};
 use morf_text::TextSystem;
 
 use crate::host::surfaces::Window;
+use crate::paint::render_target::surface_backend;
 
 use super::cache::{CachedLayout, layout_for};
 use super::layout_only::lay_out_auxiliary;
@@ -120,10 +122,45 @@ pub fn paint_auxiliary_surface(
     surface: &mut Window,
     animating: bool,
 ) -> Result<bool, String> {
+    let window_id = kind.role(surface.id);
+    if surface.renderer.is_none() {
+        if !surface.configured {
+            return Ok(false);
+        }
+        let target = client
+            .render_target(window_id)
+            .ok_or_else(|| format!("configured {} surface disappeared", kind.name()))?;
+        let (physical_width, physical_height) =
+            client.buffer_size(window_id).unwrap_or_else(|| {
+                physical_size(
+                    (surface.width, surface.height),
+                    client.surface_scale_120(window_id),
+                )
+            });
+        let mut backend = surface_backend(target, physical_width, physical_height)
+            .map_err(|error| error.to_string())?;
+        let initial_blend = match kind {
+            AuxiliaryKind::Popup => surface.inherited_blend.as_deref().or_else(|| {
+                surface
+                    .popup_config
+                    .as_ref()
+                    .map(|config| config.blend.as_str())
+            }),
+            AuxiliaryKind::Floating => surface
+                .floating_config
+                .as_ref()
+                .map(|config| config.blend.as_str()),
+        };
+        if let Some(blend) = initial_blend.and_then(BlendSpace::parse) {
+            backend.set_blend(blend);
+        }
+        let mut renderer = RenderEngine::new(backend);
+        crate::host::run::register_shaders(runtime, &mut renderer)?;
+        surface.renderer = Some(renderer);
+    }
     let Some(renderer) = &mut surface.renderer else {
         return Ok(false);
     };
-    let window_id = kind.role(surface.id);
     let size = (surface.width, surface.height);
     let scale_120 = client.surface_scale_120(window_id);
     let (revision, paint_stamp) = {
@@ -152,8 +189,16 @@ pub fn paint_auxiliary_surface(
     let what = format!("{} {}", kind.name(), surface.id);
     crate::paint::recover::recover_lost_device(runtime, renderer, &what)?;
     let blend = match kind {
-        AuxiliaryKind::Popup => surface.popup_config.as_ref().map(|config| &config.blend),
-        AuxiliaryKind::Floating => surface.floating_config.as_ref().map(|config| &config.blend),
+        AuxiliaryKind::Popup => surface.inherited_blend.as_deref().or_else(|| {
+            surface
+                .popup_config
+                .as_ref()
+                .map(|config| config.blend.as_str())
+        }),
+        AuxiliaryKind::Floating => surface
+            .floating_config
+            .as_ref()
+            .map(|config| config.blend.as_str()),
     };
     if let Some(blend) = blend
         && apply_blend(renderer, blend)

@@ -89,7 +89,7 @@ fn fields_kept_from_the_last_frame_match_fields_gathered_afresh() {
             // read from.
             if !rng.chance(10) {
                 let fonts = (fonts, font_count(&mut text));
-                kept.keep(batch, copies.frame, 120, fonts);
+                kept.keep(batch, &list.commands, copies.frame, 120, fonts);
             }
         }
     }
@@ -371,4 +371,62 @@ fn frames_drawn_with_kept_fields_and_quads_match_frames_drawn_whole() {
             "step {step}: the frame drawn with kept buffers differs by {difference} at ({x}, {y})"
         );
     }
+}
+
+#[test]
+fn scroll_translation_fast_path_patches_quad_matching_fresh() {
+    let mut scene = Scene::new();
+    let node = scene.create(Element::Rect);
+    let quad = |y: f64, ty: f64| crate::DrawCommand::Quad {
+        node,
+        bounds: morf_layout::Geometry {
+            x: 10.0,
+            y,
+            width: 200.0,
+            height: 60.0,
+        },
+        transform: morf_layout::Transform2D {
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, ty],
+        },
+        clip: None,
+        color: morf_scene::Color::rgba8(0, 0, 0, 0),
+        color_overlay: morf_scene::Color::rgba8(0, 0, 0, 0),
+        gradient: None,
+        radii: [6.0; 4],
+        border_width: 2.0,
+        antialiasing: true,
+        border_pixel_aligned: false,
+        border_color: morf_scene::Color::rgba8(200, 210, 220, 255),
+        blur: 0.0,
+        shadow_color: morf_scene::Color::rgba8(0, 0, 0, 0),
+        shadow_blur: 0.0,
+        shadow_spread: 0.0,
+        shadow_offset_x: 0.0,
+        shadow_offset_y: 0.0,
+        shadow_inner: false,
+        shader: None,
+    };
+    let (mut text, mut drawings) = (TextSystem::new(), SvgOutlines::new());
+    let first = crate::DrawList {
+        commands: vec![quad(20.0, 0.0)],
+        layers: Vec::new(),
+    };
+    let fonts = (font_count(&mut text), font_count(&mut text));
+    let batch1 = collect_field_instances(&first, 120, &mut text, &mut drawings, None);
+    let mut kept = KeptFields::default();
+    kept.keep(batch1, &first.commands, Some(1), 120, fonts);
+    let scrolled = crate::DrawList {
+        commands: vec![quad(5.0, -12.0)],
+        layers: Vec::new(),
+    };
+    let copies = crate::Copies {
+        frame: Some(2),
+        from: Some(1),
+        runs: &[],
+    };
+    let copier = kept.copier(copies, 120, &mut text);
+    assert!(copier.is_some());
+    let patched = collect_field_instances(&scrolled, 120, &mut text, &mut drawings, copier);
+    let fresh = collect_field_instances(&scrolled, 120, &mut text, &mut drawings, None);
+    assert!(same_fields(&patched, &fresh));
 }

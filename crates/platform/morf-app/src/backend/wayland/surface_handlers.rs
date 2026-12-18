@@ -23,19 +23,34 @@ impl CompositorHandler for LayerState {
         surface: &wl_surface::WlSurface,
         factor: i32,
     ) {
-        let Some(id) = self.layer_id(surface) else {
+        if let Some(id) = self.layer_id(surface) {
+            let Some(layer) = self
+                .layers
+                .get_mut(&id)
+                .filter(|layer| layer.fractional_scale.is_none())
+            else {
+                return;
+            };
+            layer.scale_120 = factor.max(1) as u32 * 120;
+            let scale_120 = layer.scale_120;
+            self.events.push_back(Event::Scale { id, scale_120 });
+            return;
+        }
+        let Some(role) = self.surface_role(surface) else {
             return;
         };
-        let Some(layer) = self
-            .layers
-            .get_mut(&id)
-            .filter(|layer| layer.fractional_scale.is_none())
+        let Some(entry) = self
+            .aux_scales
+            .get_mut(&role)
+            .filter(|entry| entry.fractional.is_none())
         else {
             return;
         };
-        layer.scale_120 = factor.max(1) as u32 * 120;
-        let scale_120 = layer.scale_120;
-        self.events.push_back(Event::Scale { id, scale_120 });
+        let scale_120 = factor.max(1) as u32 * 120;
+        if entry.scale_120 != scale_120 {
+            entry.scale_120 = scale_120;
+            self.events.push_back(Event::AuxScale { role, scale_120 });
+        }
     }
 
     fn transform_changed(

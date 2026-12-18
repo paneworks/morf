@@ -71,6 +71,7 @@ impl WgpuBackend {
                 "the GPU rejected the shader: {error}"
             )));
         }
+        self.shared.flush_pipeline_cache();
         let registry = if shader.effect {
             &mut self.effect_shaders
         } else {

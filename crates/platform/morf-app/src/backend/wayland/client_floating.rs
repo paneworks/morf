@@ -52,8 +52,12 @@ impl LayerClient {
             .insert(id, (config.width.max(1), config.height.max(1)));
         self.state.floating_configs.insert(id, config);
         let qh = self.queue.handle();
-        self.state
-            .track_aux_scale(WindowId::Toplevel(id), window.wl_surface(), &qh);
+        self.state.track_aux_scale(
+            WindowId::Toplevel(id),
+            window.wl_surface(),
+            parent.map(WindowId::Toplevel),
+            &qh,
+        );
         let surface = window.wl_surface().clone();
         self.state
             .inhibit_surface_shortcuts(WindowId::Toplevel(id), &surface, &qh);

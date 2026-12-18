@@ -276,7 +276,7 @@ impl LayerClient {
         // preferred scale with its first configure rather than after it.
         let qh = self.queue.handle();
         self.state
-            .track_aux_scale(WindowId::Popup(id), popup.wl_surface(), &qh);
+            .track_aux_scale(WindowId::Popup(id), popup.wl_surface(), Some(parent), &qh);
         popup.wl_surface().commit();
         self.state.popups.insert(id, popup);
         self.state.popup_parents.insert(id, parent);

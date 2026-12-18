@@ -78,18 +78,49 @@ impl LayerState {
         }
     }
 
+    /// Picks the initial scale in 120ths for an auxiliary surface before compositor scale events.
+    pub(crate) fn initial_aux_scale_120(&self, parent: Option<WindowId>) -> u32 {
+        if let Some(parent) = parent {
+            match parent {
+                WindowId::Layer(id) => {
+                    if let Some(layer) = self.layers.get(&id) {
+                        return layer.scale_120;
+                    }
+                }
+                WindowId::Toplevel(_) | WindowId::Popup(_) => {
+                    if let Some(entry) = self.aux_scales.get(&parent) {
+                        return entry.scale_120;
+                    }
+                }
+                WindowId::Lock(_) => {}
+            }
+        }
+        match self.screens.as_slice() {
+            [only] => (only.scale.max(1) as u32) * 120,
+            [first, rest @ ..] => {
+                if rest.iter().all(|s| s.scale == first.scale) {
+                    (first.scale.max(1) as u32) * 120
+                } else if self.fractional_manager.is_some() {
+                    120
+                } else {
+                    self.output_power_id
+                        .and_then(|id| self.screens.iter().find(|s| s.id == id))
+                        .map_or(120, |s| (s.scale.max(1) as u32) * 120)
+                }
+            }
+            [] => 120,
+        }
+    }
+
     /// Starts tracking fractional scale for a popup or floating window.
-    ///
-    /// The same two objects a layer surface gets, kept in `aux_scales` because
-    /// those surfaces have no record of their own. A compositor offering
-    /// neither protocol leaves both `None`, and the surface stays at 1x --
-    /// which is what it did before this existed.
     pub(crate) fn track_aux_scale(
         &mut self,
         role: WindowId,
         surface: &wayland_client::protocol::wl_surface::WlSurface,
+        parent: Option<WindowId>,
         qh: &QueueHandle<Self>,
     ) {
+        let scale_120 = self.initial_aux_scale_120(parent);
         let fractional = self
             .fractional_manager
             .as_ref()
@@ -103,7 +134,7 @@ impl LayerState {
             AuxSurfaceScale {
                 fractional,
                 viewport,
-                scale_120: 120,
+                scale_120,
             },
         );
     }

@@ -132,8 +132,11 @@ pub fn sync_window_surfaces(
                     renderer: None,
                     layout: None,
                     popup_config: None,
+                    popup_parent: None,
+                    inherited_blend: None,
                     floating_config: Some(config.clone()),
                     layer_config: None,
+                    configured: false,
                     needs_paint: true,
                     last_frame: None,
                     pacer: crate::paint::pacing::FramePacer::new(),
@@ -193,21 +196,31 @@ pub fn sync_window_surfaces(
         }
         if structural {
             let parent = resolve_popup_parent(config, &surfaces_by_id, client, windows)?;
-            open_popup_surface(client, surface, config, parent, windows)?;
+            let blend = inherited_popup_blend(config, parent, runtime, windows);
+            open_popup_surface(client, surface, config, parent, blend, windows)?;
             reopened.insert(id);
-        } else if let Some(current) = windows.get_mut(Kind::Popup, id) {
-            // The stored size is deliberately left alone. A repositioned popup
-            // keeps its current dimensions until the compositor answers with the
-            // configure carrying the geometry it settled on, and that configure
-            // is also what resizes the swapchain — writing the requested size
-            // here would let the two disagree for a frame.
-            resumed |= !current.updates_enabled && surface.updates_enabled;
-            let moved = current.root != surface.root;
-            current.root = surface.root;
-            current.updates_enabled = surface.updates_enabled;
-            current.popup_config = Some(config.clone());
-            if moved {
-                current.layout = None;
+        } else {
+            let parent = windows
+                .get(Kind::Popup, id)
+                .and_then(|current| current.popup_parent);
+            let blend = parent.map(|p| inherited_popup_blend(config, p, runtime, windows));
+            if let Some(current) = windows.get_mut(Kind::Popup, id) {
+                // The stored size is deliberately left alone. A repositioned popup
+                // keeps its current dimensions until the compositor answers with the
+                // configure carrying the geometry it settled on, and that configure
+                // is also what resizes the swapchain — writing the requested size
+                // here would let the two disagree for a frame.
+                resumed |= !current.updates_enabled && surface.updates_enabled;
+                let moved = current.root != surface.root;
+                current.root = surface.root;
+                current.updates_enabled = surface.updates_enabled;
+                current.popup_config = Some(config.clone());
+                if let Some(blend) = blend {
+                    current.inherited_blend = Some(blend);
+                }
+                if moved {
+                    current.layout = None;
+                }
             }
         }
     }

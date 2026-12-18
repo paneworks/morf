@@ -3,6 +3,7 @@ use morf_layout::{Size, TextMeasurer, TextOptions};
 use morf_scene::{Element, NodeHandle};
 use std::collections::HashMap;
 
+mod batch_draw;
 mod frame_draw;
 mod split;
 mod stages;
@@ -240,11 +241,11 @@ impl RenderBackend for WgpuBackend {
         // in ten panels is ten small rectangles, and each used to issue every
         // draw of the surface, scissored to nothing.
         split.mark("upload");
-        let reach = frame_draw::command_reach(
+        let (reach, clip_elided) = frame_draw::command_reach(
             self,
             list,
             scale_120,
-            (&fields.indices, &fields.shaders),
+            &fields,
             &texture_batch,
             &backdrop_draws,
             glyph_batch.as_ref(),
@@ -263,6 +264,7 @@ impl RenderBackend for WgpuBackend {
             list,
             scale_120,
             reach: &reach,
+            clip_elided: &clip_elided,
             field_indices: &fields.indices,
             field_shaders: &fields.shaders,
             texture_batch: &texture_batch,
@@ -290,7 +292,7 @@ impl RenderBackend for WgpuBackend {
         split.finish();
         // What this frame gathered and drew, for the commands the next copies.
         self.kept_fields
-            .keep(fields, copies.frame, scale_120, fonts);
+            .keep(fields, &list.commands, copies.frame, scale_120, fonts);
         if let Some(batch) = glyph_batch {
             self.kept_text.keep_quads(batch, glyph_target);
         }

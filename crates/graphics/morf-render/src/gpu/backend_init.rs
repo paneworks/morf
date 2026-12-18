@@ -6,13 +6,14 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::collections::HashMap;
 
 mod device;
+mod pipeline_cache;
 mod recover;
 mod settings;
 mod shared_pipelines;
 
 pub(crate) use device::ready;
 use device::{SharedDevice, device_for, shared_instance};
-pub use device::{lose_devices, opened_device_count};
+pub use device::{lose_devices, opened_device_count, prewarm_device};
 pub(crate) use shared_pipelines::SharedPipelines;
 
 /// How many buffers a surface presents through at most

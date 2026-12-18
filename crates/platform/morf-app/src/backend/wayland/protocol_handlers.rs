@@ -239,8 +239,11 @@ impl Dispatch<WpFractionalScaleV1, WindowId> for LayerState {
         let Some(entry) = state.aux_scales.get_mut(role) else {
             return;
         };
-        entry.scale_120 = scale.max(1);
-        let scale_120 = entry.scale_120;
+        let scale_120 = scale.max(1);
+        if entry.scale_120 == scale_120 {
+            return;
+        }
+        entry.scale_120 = scale_120;
         state.events.push_back(Event::AuxScale {
             role: *role,
             scale_120,

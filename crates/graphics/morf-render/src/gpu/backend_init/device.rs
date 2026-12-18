@@ -3,13 +3,115 @@
 
 use super::super::backend_types::GpuError;
 
+fn low_power_rank(device_type: wgpu::DeviceType) -> u8 {
+    match device_type {
+        wgpu::DeviceType::IntegratedGpu => 0,
+        wgpu::DeviceType::DiscreteGpu => 1,
+        wgpu::DeviceType::VirtualGpu => 2,
+        wgpu::DeviceType::Other => 3,
+        wgpu::DeviceType::Cpu => 4,
+    }
+}
+
+fn device_descriptor(
+    available: wgpu::Features,
+    limits: wgpu::Limits,
+) -> (bool, wgpu::DeviceDescriptor<'static>) {
+    let lcd_supported = !morf_value::env::debug("no_dual_source")
+        && available.contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+    let required_features = if lcd_supported {
+        wgpu::Features::DUAL_SOURCE_BLENDING
+    } else {
+        wgpu::Features::empty()
+    } | super::super::profile::features_for(available)
+        | (available & (wgpu::Features::SUBGROUP | wgpu::Features::PIPELINE_CACHE));
+    let descriptor = wgpu::DeviceDescriptor {
+        label: Some("morf device"),
+        required_features,
+        required_limits: limits,
+        ..Default::default()
+    };
+    (lcd_supported, descriptor)
+}
+
+type OpenedHal = (
+    wgpu::Adapter,
+    wgpu::Device,
+    wgpu::Queue,
+    Option<crate::gpu::dmabuf::DmabufSupport>,
+    bool,
+);
+
+/// Enumerates Vulkan adapters once through wgpu-hal and opens the preferred device.
+async fn open_vulkan_single_enum(instance: &wgpu::Instance) -> Option<OpenedHal> {
+    use crate::gpu::dmabuf;
+    use wgpu::hal::Instance as _;
+    use wgpu::hal::api::Vulkan;
+
+    let hal_instance = unsafe { instance.as_hal::<Vulkan>() }?;
+    let raw_instance = hal_instance.shared_instance().raw_instance();
+    let mut adapters = unsafe { hal_instance.enumerate_adapters(None) };
+    if adapters.is_empty() {
+        return None;
+    }
+    let best_idx = adapters
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, exposed)| low_power_rank(exposed.info.device_type))
+        .map(|(idx, _)| idx)?;
+    let exposed = adapters.swap_remove(best_idx);
+    warn_if_not_vulkan(&exposed.info);
+    let mut limits = exposed.capabilities.limits.clone();
+    limits.max_buffer_size = limits.max_buffer_size.min(u32::MAX as u64);
+    limits.max_uniform_buffer_binding_size =
+        limits.max_uniform_buffer_binding_size.min(u32::MAX as u64);
+    limits.max_storage_buffer_binding_size = limits
+        .max_storage_buffer_binding_size
+        .min(u32::MAX as u64 & !3);
+    let (lcd_supported, descriptor) = device_descriptor(exposed.features, limits);
+    let physical = exposed.adapter.raw_physical_device();
+    if let Some(extensions) = dmabuf::supported_extensions(raw_instance, physical) {
+        let render_node = dmabuf::render_node(raw_instance, physical);
+        let sync_file = extensions.contains(&ash::khr::external_semaphore_fd::NAME);
+        let open = unsafe {
+            exposed.adapter.open_with_callback(
+                descriptor.required_features,
+                &descriptor.required_limits,
+                &descriptor.memory_hints,
+                Some(Box::new(
+                    |args: wgpu::hal::vulkan::CreateDeviceCallbackArgs<'_, '_, '_>| {
+                        for extension in &extensions {
+                            if !args.extensions.contains(extension) {
+                                args.extensions.push(extension);
+                            }
+                        }
+                    },
+                )),
+            )
+        }
+        .ok()?;
+        let queue_family = open.device.queue_family_index();
+        let adapter = unsafe { instance.create_adapter_from_hal::<Vulkan>(exposed) };
+        let (device, queue) =
+            unsafe { adapter.create_device_from_hal::<Vulkan>(open, &descriptor) }.ok()?;
+        return Some((
+            adapter,
+            device,
+            queue,
+            Some(dmabuf::DmabufSupport {
+                render_node,
+                queue_family,
+                sync_file,
+            }),
+            lcd_supported,
+        ));
+    }
+    let adapter = unsafe { instance.create_adapter_from_hal::<Vulkan>(exposed) };
+    let (device, queue) = adapter.request_device(&descriptor).await.ok()?;
+    Some((adapter, device, queue, None, lcd_supported))
+}
+
 /// Opens the adapter's device with the dmabuf extensions enabled, when it can.
-///
-/// `None` is the ordinary case on anything that is not Vulkan, or is Vulkan
-/// without the extensions: the caller opens the device the usual way and
-/// captures go through shared memory. Enabling extensions is the one thing
-/// that has to happen at creation, which is why this reaches into wgpu-hal at
-/// all -- everything else dmabuf needs can be done on the device afterwards.
 fn open_with_dmabuf(
     instance: &wgpu::Instance,
     adapter: &wgpu::Adapter,
@@ -93,11 +195,18 @@ pub(super) fn shared_instance() -> wgpu::Instance {
                 wgpu::Instance::new(descriptor)
             };
             let vulkan = make(wgpu::Backends::VULKAN);
-            let found = ready(vulkan.enumerate_adapters(wgpu::Backends::VULKAN));
-            if found.is_empty() {
-                make(wgpu::Backends::VULKAN | wgpu::Backends::GL)
-            } else {
+            let has_vulkan = unsafe { vulkan.as_hal::<wgpu::hal::api::Vulkan>() }
+                .and_then(|hal| unsafe {
+                    hal.shared_instance()
+                        .raw_instance()
+                        .enumerate_physical_devices()
+                        .ok()
+                })
+                .is_some_and(|devices| !devices.is_empty());
+            if has_vulkan {
                 vulkan
+            } else {
+                make(wgpu::Backends::VULKAN | wgpu::Backends::GL)
             }
         })
         .clone()
@@ -167,12 +276,19 @@ pub fn opened_device_count() -> usize {
 
 static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+fn device_open_lock() -> &'static std::sync::Mutex<()> {
+    static OPENING: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    OPENING.get_or_init(|| std::sync::Mutex::new(()))
+}
+
+/// Initializes the shared GPU instance and default device ahead of first surface creation.
+pub fn prewarm_device() {
+    let instance = shared_instance();
+    let _ = ready(device_for(&instance, None));
+}
+
 /// The device to draw `surface` with (or offscreen, without one): an open
 /// one whose adapter can present to it, or a new one.
-///
-/// Two outputs coming up at once may both find nothing to share and open a
-/// device each; the second to finish takes the first's instead, and its own
-/// is dropped, so the process still ends up with one.
 pub(super) async fn device_for(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'static>>,
@@ -180,8 +296,6 @@ pub(super) async fn device_for(
     if !sharing_wanted() {
         return open_device(instance, surface).await;
     }
-    // A lost device leaves the list here rather than in its callback, which
-    // runs inside wgpu and must not wait on this lock.
     let reusable = |devices: &mut Vec<SharedDevice>| {
         devices.retain(|shared| !shared.is_lost());
         devices
@@ -196,11 +310,16 @@ pub(super) async fn device_for(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    let found = reusable(&mut lock());
-    if let Some(shared) = found {
+    if let Some(shared) = reusable(&mut lock()) {
         return Ok(shared);
     }
-    let opened = open_device(instance, surface).await?;
+    let _opening = device_open_lock()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(shared) = reusable(&mut lock()) {
+        return Ok(shared);
+    }
+    let opened = ready(open_device(instance, surface))?;
     let mut devices = lock();
     if let Some(shared) = reusable(&mut devices) {
         return Ok(shared);
@@ -243,55 +362,45 @@ pub(super) async fn open_device(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'static>>,
 ) -> Result<SharedDevice, GpuError> {
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            force_fallback_adapter: false,
-            compatible_surface: surface,
-            apply_limit_buckets: false,
-        })
-        .await
-        .map_err(|error| GpuError::Unsupported(format!("no compatible GPU adapter: {error}")))?;
-    warn_if_not_vulkan(&adapter.get_info());
-    let adapter_limits = adapter.limits();
-    // Subpixel text blends each channel by its own coverage, which takes
-    // a second fragment output to the blend unit. Asked for only where
-    // the adapter has it; without it text stays greyscale.
-    let lcd_supported = !morf_value::env::debug("no_dual_source")
-        && adapter
-            .features()
-            .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
-    let descriptor = wgpu::DeviceDescriptor {
-        label: Some("morf device"),
-        required_features: if lcd_supported {
-            wgpu::Features::DUAL_SOURCE_BLENDING
-        } else {
-            wgpu::Features::empty()
-        } | super::super::profile::features(&adapter)
-            | (adapter.features() & (wgpu::Features::SUBGROUP | wgpu::Features::PIPELINE_CACHE)),
-        required_limits: adapter_limits.clone(),
-        ..Default::default()
-    };
-    // Through wgpu-hal when the device can export dmabufs, so the
-    // extensions that need enabling at creation are enabled; through wgpu
-    // as usual otherwise, which is the same device without them.
-    let (device, queue, dmabuf) = match open_with_dmabuf(instance, &adapter, &descriptor) {
-        Some((device, queue, support)) => (device, queue, Some(support)),
-        None => {
-            let (device, queue) = adapter.request_device(&descriptor).await.map_err(|error| {
-                GpuError::Other(format!("could not create GPU device: {error}"))
+    let (adapter, device, queue, dmabuf, lcd_supported) = if surface.is_none()
+        && let Some(opened) = open_vulkan_single_enum(instance).await
+    {
+        opened
+    } else {
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                force_fallback_adapter: false,
+                compatible_surface: surface,
+                apply_limit_buckets: false,
+            })
+            .await
+            .map_err(|error| {
+                GpuError::Unsupported(format!("no compatible GPU adapter: {error}"))
             })?;
-            (device, queue, None)
-        }
+        warn_if_not_vulkan(&adapter.get_info());
+        let (lcd_supported, descriptor) = device_descriptor(adapter.features(), adapter.limits());
+        let (device, queue, dmabuf) = match open_with_dmabuf(instance, &adapter, &descriptor) {
+            Some((device, queue, support)) => (device, queue, Some(support)),
+            None => {
+                let (device, queue) =
+                    adapter.request_device(&descriptor).await.map_err(|error| {
+                        GpuError::Other(format!("could not create GPU device: {error}"))
+                    })?;
+                (device, queue, None)
+            }
+        };
+        (adapter, device, queue, dmabuf, lcd_supported)
     };
-    // A validation error -- a surface a nested compositor briefly will not
-    // configure, say -- is logged and the frame is skipped, rather than a
-    // panic that takes the output's thread with it.
     device.on_uncaptured_error(std::sync::Arc::new(|error: wgpu::Error| {
         eprintln!("morf: gpu: {error}");
     }));
     let lost = watch_lost(&device);
-    let pipelines = std::sync::Arc::new(super::shared_pipelines::SharedPipelines::new(&device));
+    let adapter_info = adapter.get_info();
+    let pipelines = std::sync::Arc::new(super::shared_pipelines::SharedPipelines::new(
+        &device,
+        &adapter_info,
+    ));
     let glyph_fields = morf_text::SharedFieldCache::default();
     OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     Ok(SharedDevice {

@@ -26,8 +26,11 @@ pub struct Window {
     pub renderer: Option<RenderEngine<WgpuBackend>>,
     pub layout: Option<CachedLayout>,
     pub popup_config: Option<PopupSurfaceConfig>,
+    pub popup_parent: Option<WindowId>,
+    pub inherited_blend: Option<String>,
     pub floating_config: Option<ToplevelSurfaceConfig>,
     pub layer_config: Option<LayerSurfaceConfig>,
+    pub configured: bool,
     /// Whether this surface has work pending for the next frame callback.
     ///
     /// A configured layer surface is permanent decoration, so repainting it on

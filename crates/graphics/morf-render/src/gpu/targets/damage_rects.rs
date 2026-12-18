@@ -119,3 +119,15 @@ pub(crate) fn intersect_damage(left: DamageRect, right: DamageRect) -> Option<Da
         height: bottom_edge - y,
     })
 }
+
+/// Returns whether `outer` fully encloses `inner`.
+pub(crate) fn damage_contains(outer: DamageRect, inner: DamageRect) -> bool {
+    let inner_right = inner.x.saturating_add(inner.width);
+    let inner_bottom = inner.y.saturating_add(inner.height);
+    let outer_right = outer.x.saturating_add(outer.width);
+    let outer_bottom = outer.y.saturating_add(outer.height);
+    outer.x <= inner.x
+        && outer.y <= inner.y
+        && outer_right >= inner_right
+        && outer_bottom >= inner_bottom
+}
