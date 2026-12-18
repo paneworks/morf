@@ -9,9 +9,11 @@ mod composite;
 mod damage_rects;
 mod surface;
 
+#[cfg(test)]
+pub(crate) use composite::create_composite_pipeline;
 pub(crate) use composite::{
-    CompositePipeline, composite_view, create_composite_bind_group, create_composite_pipeline,
-    plain_view,
+    CompositePipeline, build_composite_pipeline_with_module, composite_view,
+    create_composite_bind_group, create_composite_layout_sampler, plain_view,
 };
 pub(crate) use damage_rects::{
     clamp_scissor, grow_damage, intersect_damage, placed_scissor, quad_reach, union_damage,

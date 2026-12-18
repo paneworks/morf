@@ -1,7 +1,7 @@
 // Turning one shaped glyph into something the atlas can hold.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use cosmic_text::{PhysicalGlyph, SubpixelBin, SwashContent};
 
@@ -62,33 +62,42 @@ impl TextSystem {
         if !field {
             return self.mask_glyph(glyph);
         }
-        let (reference, key) = Self::field_key(glyph);
+        let (reference, key) = self.field_key(glyph);
         let spread = field_spread_for(f32::from_bits(reference.font_size_bits));
-        if !self.fields.contains_key(&key) {
-            // Straight from the font's own curves. A colour glyph has no
-            // outline to ask for and comes back `None`, which falls through to
-            // the rasterizer below — an emoji is a picture, and there is no
-            // edge in a picture to measure a distance from.
-            let measured = self
-                .glyphs
-                .get_outline_commands(&mut self.fonts, reference)
-                .and_then(|commands| glyph_field(commands, spread))
-                .map(Rc::new);
-            self.fields.insert(key, measured);
-        }
+        let cached = {
+            let mut cache = self
+                .fields
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            cache.fields.get(&key).cloned()
+        };
+        let field = match cached {
+            Some(found) => found,
+            None => {
+                let measured = self
+                    .glyphs
+                    .get_outline_commands(&mut self.fonts, reference)
+                    .and_then(|commands| glyph_field(commands, spread))
+                    .map(Arc::new);
+                let mut cache = self
+                    .fields
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                cache.fields.insert(key, measured.clone());
+                measured
+            }
+        };
 
-        if let Some(field) = self.fields.get(&key).and_then(Option::as_ref) {
+        if let Some(field) = field.as_ref() {
             return Some(field_raster(glyph, key, field));
         }
 
         self.mask_glyph(glyph)
     }
 
-    /// The reference cache key a glyph's field is measured under.
-    ///
-    /// Size and subpixel offset are stripped: a field records the shape, and
-    /// the shape does not change with either.
-    fn field_key(glyph: &PhysicalGlyph) -> (cosmic_text::CacheKey, u64) {
+    fn field_key(&self, glyph: &PhysicalGlyph) -> (cosmic_text::CacheKey, u64) {
         let mut reference = glyph.cache_key;
         let drawn = f32::from_bits(glyph.cache_key.font_size_bits);
         reference.font_size_bits = field_reference_for(drawn).to_bits();
@@ -96,35 +105,22 @@ impl TextSystem {
         reference.y_bin = SubpixelBin::Zero;
         let mut hasher = DefaultHasher::new();
         reference.hash(&mut hasher);
+        if self.has_custom_fonts
+            && let Some(face) = self.fonts.db().face(reference.font_id)
+        {
+            face.post_script_name.hash(&mut hasher);
+            face.index.hash(&mut hasher);
+        }
         (reference, hasher.finish())
     }
 
-    /// Two glyphs measured over one shared box, for interpolating between them.
-    ///
-    /// Separately measured fields cannot be interpolated: each is in units of
-    /// its own box, and the shader reads both through one set of texture
-    /// coordinates. Measuring both over the union of the two boxes is what
-    /// makes the two fields comparable — and it is only affordable because the
-    /// field is measured from the outline, where the box is a choice, rather
-    /// than inherited from whatever rectangle a rasterizer happened to return.
-    /// The reference key a partner glyph's frames are stored under.
-    pub(crate) fn pair_target_key(glyph: &PhysicalGlyph) -> u64 {
-        Self::field_key(glyph).1
+    pub(crate) fn pair_target_key(&self, glyph: &PhysicalGlyph) -> u64 {
+        self.field_key(glyph).1
     }
 
-    /// Two glyphs and the shapes between them, as a strip of measured frames.
-    ///
-    /// The morph is solved in the outline — contours matched, resampled and
-    /// rotated onto each other, then walked point by point — and each step is
-    /// measured into a field of its own. What the renderer interpolates is two
-    /// *neighbouring* steps, which differ by a fraction of the journey, so the
-    /// interpolation has almost nothing to do and none of the swelling that
-    /// averaging the two end letters produces.
-    ///
-    /// Every frame shares one box, so the strip is read through one quad.
     pub(crate) fn morph_frames(&mut self, from: &PhysicalGlyph, to: &PhysicalGlyph) -> Option<u64> {
-        let (from_reference, from_key) = Self::field_key(from);
-        let (to_reference, to_key) = Self::field_key(to);
+        let (from_reference, from_key) = self.field_key(from);
+        let (to_reference, to_key) = self.field_key(to);
         let pair = (from_key, to_key);
         if !self.field_pairs.contains_key(&pair) {
             let measured = self.measure_frames(from_reference, to_reference);
@@ -199,8 +195,8 @@ impl TextSystem {
                                 let segments = between(paired, *frame as f32 / last);
                                 let parts =
                                     field_from_segments(&segments, *area, *spread).map(|image| {
-                                        let texels = Rc::try_unwrap(image.data)
-                                            .unwrap_or_else(|rc| (*rc).clone());
+                                        let texels = Arc::try_unwrap(image.data)
+                                            .unwrap_or_else(|arc| (*arc).clone());
                                         (image.left, image.top, image.width, image.height, texels)
                                     });
                                 (*key, *frame, parts)
@@ -218,19 +214,17 @@ impl TextSystem {
             if let (Some(Some(pair)), Some((left, top, width, height, texels))) =
                 (self.field_pairs.get_mut(&key), parts)
             {
-                pair.frames[frame] = Some(Rc::new(FieldImage {
+                pair.frames[frame] = Some(Arc::new(FieldImage {
                     left,
                     top,
                     width,
                     height,
-                    data: Rc::new(texels),
+                    data: Arc::new(texels),
                 }));
             }
         }
     }
 
-    /// The two frames either side of `travel`, and how far between them it is.
-    /// A frame not yet measured is measured now, and kept.
     pub(crate) fn morph_step(
         &mut self,
         from_key: u64,
@@ -246,13 +240,13 @@ impl TextSystem {
             if pair.frames[frame].is_none() {
                 let segments = between(&pair.paired, frame as f32 / last as f32);
                 let image = field_from_segments(&segments, pair.area, pair.spread)?;
-                pair.frames[frame] = Some(Rc::new(image));
+                pair.frames[frame] = Some(Arc::new(image));
             }
         }
         Some((
-            Rc::clone(pair.frames[index].as_ref()?),
+            Arc::clone(pair.frames[index].as_ref()?),
             Self::frame_key(from_key, to_key, index),
-            Rc::clone(pair.frames[next].as_ref()?),
+            Arc::clone(pair.frames[next].as_ref()?),
             Self::frame_key(from_key, to_key, next),
             along - index as f32,
         ))
@@ -306,29 +300,42 @@ impl TextSystem {
         coords: &[i16],
     ) -> Option<RasterGlyph> {
         if field {
-            let (reference, _) = Self::field_key(glyph);
+            let (reference, _) = self.field_key(glyph);
             let key = crate::variations::varied_key(&reference, coords);
-            if !self.fields.contains_key(&key) {
-                let spread = field_spread_for(f32::from_bits(reference.font_size_bits));
-                let measured = self
-                    .variations
-                    .outline(&mut self.fonts, &reference, coords)
-                    .and_then(|commands| glyph_field(&commands, spread))
-                    .map(Rc::new);
-                // Kept apart from the plain fields' count: those are one per
-                // glyph for the life of the process, these one per step of
-                // an animation, and they are let go of when there are many.
-                self.varied_fields += 1;
-                if self.varied_fields > crate::variations::FIELD_CAPACITY {
-                    self.fields
-                        .retain(|key, _| !self.varied_field_keys.contains(key));
-                    self.varied_field_keys.clear();
-                    self.varied_fields = 1;
+            let cached = {
+                let mut cache = self
+                    .fields
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                cache.fields.get(&key).cloned()
+            };
+            let measured = match cached {
+                Some(found) => found,
+                None => {
+                    let spread = field_spread_for(f32::from_bits(reference.font_size_bits));
+                    let computed = self
+                        .variations
+                        .outline(&mut self.fonts, &reference, coords)
+                        .and_then(|commands| glyph_field(&commands, spread))
+                        .map(Arc::new);
+                    let mut cache = self
+                        .fields
+                        .0
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    cache.varied_fields += 1;
+                    if cache.varied_fields > crate::variations::FIELD_CAPACITY {
+                        let varied = std::mem::take(&mut cache.varied_field_keys);
+                        cache.fields.retain(|key, _| !varied.contains(key));
+                        cache.varied_fields = 1;
+                    }
+                    cache.varied_field_keys.insert(key);
+                    cache.fields.insert(key, computed.clone());
+                    computed
                 }
-                self.varied_field_keys.insert(key);
-                self.fields.insert(key, measured);
-            }
-            if let Some(field) = self.fields.get(&key).and_then(Option::as_ref) {
+            };
+            if let Some(field) = measured.as_ref() {
                 return Some(field_raster(glyph, key, field));
             }
         }
@@ -351,15 +358,10 @@ impl TextSystem {
             content,
             tint: None,
             font_size: 0.0,
-            data: Rc::new(image.data.clone()),
+            data: Arc::new(image.data.clone()),
         })
     }
 
-    /// A glyph rasterized at the size it is drawn.
-    ///
-    /// Hinted, crisp, and one cache entry per size — which is the right trade
-    /// for body text, and the wrong one for a glyph being animated through a
-    /// range of sizes.
     fn mask_glyph(&mut self, glyph: &PhysicalGlyph) -> Option<RasterGlyph> {
         let mut hasher = DefaultHasher::new();
         glyph.cache_key.hash(&mut hasher);
@@ -383,20 +385,19 @@ impl TextSystem {
             content,
             tint: None,
             font_size: 0.0,
-            data: Rc::new(image.data),
+            data: Arc::new(image.data),
         })
     }
 }
 
 /// One measured field, placed against a pen position and a drawn size.
-pub(crate) fn field_raster(glyph: &PhysicalGlyph, key: u64, field: &Rc<FieldImage>) -> RasterGlyph {
-    // How much bigger than the reference this glyph is being drawn.
+pub(crate) fn field_raster(
+    glyph: &PhysicalGlyph,
+    key: u64,
+    field: &Arc<FieldImage>,
+) -> RasterGlyph {
     let drawn = f32::from_bits(glyph.cache_key.font_size_bits);
     let scale = drawn / field_reference_for(drawn);
-    // Where shaping actually put this glyph, fraction and all. A rasterizer
-    // threw the fraction into a subpixel bin and rendered a variant for it; a
-    // field is one shape drawn wherever it is told, so the fraction is simply
-    // kept. Dropping it is what leaves letters standing unevenly apart.
     let pen_x = glyph.x as f32 + glyph.cache_key.x_bin.as_float();
     let pen_y = glyph.y as f32 + glyph.cache_key.y_bin.as_float();
     RasterGlyph {
@@ -410,6 +411,6 @@ pub(crate) fn field_raster(glyph: &PhysicalGlyph, key: u64, field: &Rc<FieldImag
         content: RasterContent::Field,
         tint: None,
         font_size: 0.0,
-        data: Rc::clone(&field.data),
+        data: Arc::clone(&field.data),
     }
 }

@@ -52,57 +52,53 @@ pub(crate) struct Attached {
 }
 
 impl Attached {
-    /// Reads a node's map. A key that no container reads is an error that
-    /// names it, so a word from another vocabulary is never quietly ignored.
+    /// Parses a node's attached `layout` map, rejecting unknown keys.
     pub(crate) fn read(map: &BTreeMap<String, Value>) -> Result<Self, LayoutError> {
-        const KNOWN: [&str; 15] = [
-            "grow",
-            "shrink",
-            "basis",
-            "align_self",
-            "margin",
-            "width",
-            "height",
-            "minimum_width",
-            "minimum_height",
-            "maximum_width",
-            "maximum_height",
-            "column",
-            "row",
-            "column_span",
-            "row_span",
-        ];
-        if let Some(unknown) = map.keys().find(|key| !KNOWN.contains(&key.as_str())) {
-            return Err(LayoutError::Scene(format!(
-                "unknown layout key `{unknown}`: the keys are {}",
-                KNOWN.join(", ")
-            )));
-        }
-        let number = |key: &str| match map.get(key) {
-            Some(Value::Number(value)) if value.is_finite() => Some(value.max(0.0)),
-            _ => None,
-        };
         let mut attached = Self {
-            grow: number("grow").unwrap_or(0.0),
-            shrink: number("shrink").unwrap_or(1.0),
-            align_self: None,
+            shrink: 1.0,
             ..Self::default()
         };
-        if let Some(Value::String(word)) = map.get("align_self") {
-            attached.align_self = Some(word.clone());
+        if map.is_empty() {
+            return Ok(attached);
         }
-        let read = |key: &str| -> Result<Option<Bound>, LayoutError> {
-            match map.get(key) {
-                Some(value) => bound(value, key),
-                None => Ok(None),
+        const KNOWN: &str = "grow, shrink, basis, align_self, margin, width, height, \
+            minimum_width, minimum_height, maximum_width, maximum_height, \
+            column, row, column_span, row_span";
+        for (key, value) in map {
+            match key.as_str() {
+                "grow" => {
+                    if let Value::Number(v) = value
+                        && v.is_finite()
+                    {
+                        attached.grow = v.max(0.0);
+                    }
+                }
+                "shrink" => {
+                    if let Value::Number(v) = value
+                        && v.is_finite()
+                    {
+                        attached.shrink = v.max(0.0);
+                    }
+                }
+                "align_self" => {
+                    if let Value::String(word) = value {
+                        attached.align_self = Some(word.clone());
+                    }
+                }
+                "width" => attached.preferred_width = bound(value, "width")?,
+                "height" => attached.preferred_height = bound(value, "height")?,
+                "minimum_width" => attached.minimum_width = bound(value, "minimum_width")?,
+                "minimum_height" => attached.minimum_height = bound(value, "minimum_height")?,
+                "maximum_width" => attached.maximum_width = bound(value, "maximum_width")?,
+                "maximum_height" => attached.maximum_height = bound(value, "maximum_height")?,
+                "basis" | "margin" | "column" | "row" | "column_span" | "row_span" => {}
+                unknown => {
+                    return Err(LayoutError::Scene(format!(
+                        "unknown layout key `{unknown}`: the keys are {KNOWN}"
+                    )));
+                }
             }
-        };
-        attached.preferred_width = read("width")?;
-        attached.preferred_height = read("height")?;
-        attached.minimum_width = read("minimum_width")?;
-        attached.minimum_height = read("minimum_height")?;
-        attached.maximum_width = read("maximum_width")?;
-        attached.maximum_height = read("maximum_height")?;
+        }
         Ok(attached)
     }
 }

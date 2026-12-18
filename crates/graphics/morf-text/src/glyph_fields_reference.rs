@@ -5,7 +5,7 @@
 //! agree byte for byte. It lives apart from the generator it checks so that
 //! neither is read as the other by accident.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use morf_vector::Segment;
 
@@ -48,6 +48,6 @@ pub(crate) fn field_by_brute_force(
         top,
         width,
         height,
-        data: Rc::new(data),
+        data: Arc::new(data),
     })
 }

@@ -88,6 +88,10 @@ pub(crate) fn paint_node(
         return Ok(());
     }
     let node_opacity = scene.number(node, "opacity")?.clamp(0.0, 1.0);
+    let effect = shader_binding(scene, node)?.filter(|shader| shader.samples_behind);
+    if node_opacity <= 0.0 && effect.is_none() {
+        return Ok(());
+    }
     let rotation = scene.number(node, "rotation")?;
     let layer_config = layer_config(scene, node)?;
     let element = scene.element(node)?;
@@ -97,8 +101,6 @@ pub(crate) fn paint_node(
         0.0
     };
     let layer_blur = layer_config.blur.max(rect_blur);
-    // Both are asked for more than once further down, and each `rect_radii` is
-    // five property reads of its own.
     let radii = if matches!(element, Element::Rect | Element::ClipRect) {
         rect_radii(scene, node)?
     } else {
@@ -107,31 +109,12 @@ pub(crate) fn paint_node(
     let rounded_clip = clips
         && matches!(element, Element::Rect | Element::ClipRect)
         && radii.iter().any(|radius| *radius > 0.0);
-    // An effect shader composites the subtree rather than colouring one node,
-    // so it is taken off the node here and given to the layer below.
-    let effect = shader_binding(scene, node)?.filter(|shader| shader.samples_behind);
-    // A shape an enclosing field composes is not drawn as a node at all — its
-    // rotation is one of the numbers the field is given, and the field turns
-    // the sample point by it. Making a layer to rotate it into would be an
-    // offscreen target for a subtree that paints nothing.
-    //
-    // It was also wrong, not merely wasteful. The layer came out empty, an
-    // empty layer claims the index of the command that would have followed it,
-    // and the frame loop then stepped over that command: a rotated shape inside
-    // a field silently ate whatever was drawn next.
     let absorbed = inherited.in_field && absorbed_by_field(element);
-    // An alpha mask composites the subtree through another picture, so it
-    // needs the subtree in a layer of its own. A shape a field absorbed has
-    // no subtree of its own to mask.
     let alpha_mask = if absorbed {
         None
     } else {
         mask_source(scene, node)?
     };
-    // A shadow is taken from the layer's alpha and an effect shader owns the
-    // composite, so a node with either and a mask gets a second layer around
-    // its own for the mask: masked last, the mask cuts the shadow and the
-    // effect's output as it cuts everything else.
     let mask_wraps =
         alpha_mask.is_some() && (effect.is_some() || layer_config.shadow_color.alpha > 0.0);
     let outer_mask_layer = mask_wraps.then(|| {
@@ -148,27 +131,29 @@ pub(crate) fn paint_node(
         layer: outer_mask_layer.or(inherited.layer),
         ..inherited
     };
-    // A shape a field absorbed and that holds nothing else is faded by the
-    // field, as a layer of it: an offscreen target for it would be empty.
-    let faded_by_field =
-        absorbed && element == Element::SdfShape && scene.children(node)?.is_empty();
-    let creates_layer = alpha_mask.is_some()
+    let has_children = !scene.children(node)?.is_empty();
+    let faded_by_field = absorbed && element == Element::SdfShape && !has_children;
+    let must_layer = alpha_mask.is_some()
         || layer_config.enabled
-        || (node_opacity < 1.0 && !faded_by_field)
-        || (rotation != 0.0 && !absorbed)
+        || (rotation != 0.0 && clips && !absorbed)
         || rounded_clip
         || layer_blur > 0.0
         || layer_config.shadow_color.alpha > 0.0
-        // An effect shader has nothing to read until its subtree has been
-        // rendered somewhere, so a node carrying one becomes a layer whether or
-        // not anything else would have made it into one.
         || effect.is_some();
-    let layer = creates_layer.then(|| {
+    let defer_leaf_opacity = !must_layer
+        && !has_children
+        && element != Element::ClipRect
+        && node_opacity < 1.0
+        && !faded_by_field;
+    let creates_layer =
+        must_layer || (!defer_leaf_opacity && node_opacity < 1.0 && !faded_by_field);
+    let command_start = list.commands.len();
+    let mut layer = creates_layer.then(|| {
         let index = list.layers.len();
         list.layers.push(Layer {
             node,
             shader: effect.clone(),
-            commands: list.commands.len()..list.commands.len(),
+            commands: command_start..command_start,
             parent: inherited.layer,
             opacity: node_opacity as f32,
             blur: layer_blur as f32,
@@ -416,6 +401,30 @@ pub(crate) fn paint_node(
             radii,
             color_overlay,
         )?);
+    }
+    if defer_leaf_opacity {
+        let emitted = &mut list.commands[command_start..];
+        let applied = emitted.is_empty()
+            || (emitted.len() == 1 && try_apply_leaf_opacity(&mut emitted[0], node_opacity as f32));
+        if !applied {
+            let index = list.layers.len();
+            list.layers.push(Layer {
+                node,
+                shader: None,
+                commands: command_start..list.commands.len(),
+                parent: inherited.layer,
+                opacity: node_opacity as f32,
+                blur: 0.0,
+                shadow_color: Color::rgba8(0, 0, 0, 0),
+                shadow_blur: 0.0,
+                shadow_offset: [0.0, 0.0],
+                mask: None,
+                bounds: Geometry::default(),
+                alpha_mask: None,
+                mask_for: None,
+            });
+            layer = Some(index);
+        }
     }
     if let Some(layer) = layer {
         let start = list.layers[layer].commands.start;

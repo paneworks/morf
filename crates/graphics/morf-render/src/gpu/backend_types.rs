@@ -3,6 +3,7 @@ use morf_text::TextSystem;
 use std::collections::HashMap;
 use std::error::Error as StdError;
 use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 use super::{glyphs::*, targets::*, textures::*};
 
@@ -143,64 +144,39 @@ pub(crate) struct ShaderInstanceKey {
 pub struct WgpuBackend {
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
-    /// The space this surface blends in and how deep its targets are; every
-    /// target and pipeline follows it.
+    pub(crate) shared: Arc<super::backend_init::SharedPipelines>,
     pub(crate) space: super::Space,
-    /// The depth asked for, which `space` follows when it can be presented.
     pub(crate) depth: super::depth::OutputDepth,
-    /// What the frames are presented as: the swapchain's or the ring's
-    /// buffers' format.
     pub(crate) present: super::depth::PresentFormat,
-    /// Whether HDR is asked for (`hdr`), and how the frames are encoded
-    /// for it now: sRGB wherever it could not be had.
     pub(crate) hdr: super::hdr::HdrRequest,
     pub(crate) encoding: morf_value::present::Encoding,
-    /// Every shader registered, kept to build its pipeline again when the
-    /// space changes.
     pub(crate) registered: Vec<super::shader_registry::KeptShader>,
-    pub(crate) clear_pipeline: wgpu::RenderPipeline,
-    /// What the clear pipeline is built from, kept to rebuild it when the
-    /// blend space changes.
-    pub(crate) clear_layout: wgpu::PipelineLayout,
-    pub(crate) clear_shader: wgpu::ShaderModule,
+    pub(crate) clear_pipeline: OnceLock<wgpu::RenderPipeline>,
     pub(crate) viewport_buffer: wgpu::Buffer,
     pub(crate) viewport_bind_group: wgpu::BindGroup,
-    pub(crate) glyph_pipeline: wgpu::RenderPipeline,
-    /// The layer composite through an alpha mask, built the first time a
-    /// frame has a mask: most shells never do.
+    pub(crate) glyph_pipeline: OnceLock<wgpu::RenderPipeline>,
     pub(crate) mask_pipeline: Option<wgpu::RenderPipeline>,
-    /// Whether the device was opened with dual-source blending, which
-    /// subpixel text needs.
     pub(crate) lcd_supported: bool,
-    /// Subpixel text as asked for, and the pipeline that draws it: both
-    /// `None` while it is off or the device cannot.
     pub(crate) subpixel: Option<crate::SubpixelText>,
     pub(crate) lcd_pipeline: Option<wgpu::RenderPipeline>,
-    /// The surface is declared opaque as a whole, so every pixel of it
-    /// counts as opaque ground for subpixel text.
     pub(crate) opaque_surface: bool,
     pub(crate) glyph_layout: wgpu::BindGroupLayout,
     pub(crate) glyph_sampler: wgpu::Sampler,
-    /// Nearest-texel sampling for images drawn with `smooth = false`.
     pub(crate) nearest_sampler: wgpu::Sampler,
     pub(crate) glyph_mask_atlas: GlyphAtlas,
     pub(crate) glyph_color_atlas: GlyphAtlas,
-    /// The last frame's laid-out text, for the commands the next copies.
     pub(crate) kept_text: super::glyph_batch::KeptText,
-    /// The last frame's fields, for the commands the next copies.
     pub(crate) kept_fields: super::batches::KeptFields,
-    /// Hidden text already warmed, by what it looked like then: a node is
-    /// warmed again only when its text or style moved (`warm_hidden_text`).
     pub(crate) warmed_text: std::collections::HashMap<morf_scene::NodeHandle, u64>,
     pub(crate) text_warmup: super::warm::TextWarmup,
-    pub(crate) blur_pipeline: wgpu::RenderPipeline,
+    pub(crate) blur_pipeline: OnceLock<wgpu::RenderPipeline>,
     pub(crate) blur_layout: wgpu::BindGroupLayout,
     pub(crate) blur_sampler: wgpu::Sampler,
     pub(crate) glyph_buffer: wgpu::Buffer,
     pub(crate) glyph_capacity: usize,
     pub(crate) texture_buffer: wgpu::Buffer,
     pub(crate) texture_capacity: usize,
-    pub(crate) field_pipeline: wgpu::RenderPipeline,
+    pub(crate) field_pipeline: OnceLock<wgpu::RenderPipeline>,
     pub(crate) field_variants: super::field_variants::FieldVariants,
     pub(crate) field_layout: wgpu::BindGroupLayout,
     pub(crate) field_buffer: wgpu::Buffer,

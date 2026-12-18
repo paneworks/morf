@@ -5,6 +5,8 @@ mod children;
 mod exit;
 mod measure;
 
+use std::rc::Rc;
+
 use morf_scene::{FastMap, FastSet, NodeHandle, Scene};
 
 use crate::incremental::{Basis, Dirty, Local};
@@ -44,7 +46,7 @@ pub struct Layout {
     pub(crate) basis: Option<Basis>,
     /// The first of the two passes, when a second one ran: an incremental
     /// update redoes both, each from its own last state.
-    pub(crate) first: Option<Box<Layout>>,
+    pub(crate) first: Option<Rc<Layout>>,
     /// During a pass, which nodes it has to look at again; `None` for all.
     pub(crate) dirty: Option<Dirty>,
     /// How each node's position was worked out from its parent's, so a
@@ -96,14 +98,15 @@ impl Layout {
         layout.pass(scene, root, available, text, host)?;
         let constrained = layout.texts_to_remeasure();
         if !constrained.is_empty() {
-            let first = layout.clone();
-            layout.text_widths = constrained;
-            layout.geometry.clear();
-            layout.implicit.clear();
-            layout.requested.clear();
-            layout.local.clear();
-            layout.pass(scene, root, available, text, host)?;
-            layout.first = Some(Box::new(first));
+            let mut second = Self {
+                text_widths: constrained,
+                reflow_text: layout.reflow_text.clone(),
+                flex: layout.flex.clone(),
+                ..Self::default()
+            };
+            second.pass(scene, root, available, text, host)?;
+            second.first = Some(Rc::new(layout));
+            layout = second;
         }
         layout.basis = Some(Basis {
             root,
@@ -166,7 +169,7 @@ impl Layout {
         self.reflow_text.retain(|node| in_tree(node));
         self.flex.retain(scene);
         if let Some(first) = self.first.as_mut() {
-            first.prune(scene, root);
+            Rc::make_mut(first).prune(scene, root);
         }
     }
 

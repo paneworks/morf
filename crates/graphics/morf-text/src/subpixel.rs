@@ -93,8 +93,8 @@ static FONTCONFIG_SUBPIXEL: OnceLock<FontSubpixel> = OnceLock::new();
 /// fontconfig's `rgba` and `lcdfilter` for the default face, asked once.
 pub fn font_subpixel() -> FontSubpixel {
     *FONTCONFIG_SUBPIXEL.get_or_init(|| {
-        crate::fc_match(&["-f", "%{rgba} %{lcdfilter}", "sans-serif"])
-            .map(|answer| FontSubpixel::parse(&answer))
+        crate::font_family::cached_subpixel_answer()
+            .map(FontSubpixel::parse)
             .unwrap_or_default()
     })
 }

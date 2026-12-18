@@ -99,6 +99,7 @@ fn a_frame_goes_out_through_an_exported_dmabuf() {
         .expect("the device and the sink agree on a modifier");
     backend.buffers = Some(BufferRing::new(
         &backend.device,
+        &backend.shared,
         &backend.texture,
         3,
         Some(link),

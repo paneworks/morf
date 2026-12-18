@@ -1,8 +1,7 @@
 use crate::LayerMask;
 use morf_layout::{Geometry, Transform2D};
-use morf_scene::Color;
+use morf_scene::{Color, FastMap, FastSet};
 use morf_text::{RasterContent, RasterGlyph};
-use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::backend_types::*;
@@ -29,21 +28,8 @@ pub(crate) struct GlyphInstance {
     /// Outline colour composited beneath a distance-field fill.
     pub(crate) outline_color: [f32; 4],
     /// Atlas rect of the glyph being morphed towards.
-    ///
-    /// Last, and it has to stay last: the vertex attributes are laid out by
-    /// offset, so a field inserted higher up would be read as whichever
-    /// attribute used to sit at that offset.
-    ///
-    /// A zero size means there is nothing opposite this glyph — the text it is
-    /// turning into is shorter — and the shader reads "outside" there instead,
-    /// so an unpaired letter dissolves rather than snapping away.
     pub(crate) morph_uv: [f32; 4],
-    /// How much the field changes across one device pixel.
-    ///
-    /// Known exactly from the size the glyph is drawn at, so the edge does not
-    /// have to guess it from the gradient of a sampled texture — which is a
-    /// noisy thing to measure once the field is minified, and reads as an edge
-    /// that will not settle.
+    /// Field change per device pixel.
     pub(crate) ramp: f32,
 }
 
@@ -160,14 +146,7 @@ pub(crate) struct GlyphAtlasEntry {
     pub(crate) height: u32,
     pub(crate) last_used: u64,
     pub(crate) pixels: Vec<u8>,
-    /// The byte the one-pixel gutter around this entry is filled with.
-    ///
-    /// Not always zero, because the atlas holds two kinds of thing that
-    /// disagree about what an empty byte means. For coverage, zero is "no
-    /// ink" and the gutter is simply blank. For a distance field, zero is the
-    /// *inside* of the glyph — so a zeroed gutter reads as solid ink, and
-    /// linear filtering at the quad's edge drags it into frame as a bright
-    /// rectangle around every glyph drawn from a field.
+    /// Fill byte for the one-pixel gutter around this entry.
     pub(crate) outside: u8,
 }
 
@@ -185,11 +164,7 @@ pub(crate) struct PreparedGlyph {
     pub(crate) glyph: RasterGlyph,
     /// The glyph this one is turning into, when it has a partner.
     pub(crate) morph: Option<RasterGlyph>,
-    /// How far between the two, zero at `glyph` and one at `morph`.
-    ///
-    /// A glyph with no partner still carries a progress: it interpolates
-    /// towards the far-outside value instead, which is how a letter with
-    /// nothing opposite it dissolves.
+    /// Morph progress from `glyph` (0.0) to `morph` (1.0).
     pub(crate) morph_progress: f32,
     /// The field's change across one device pixel.
     pub(crate) ramp: f32,
@@ -235,18 +210,19 @@ impl ShelfAllocator {
     }
 }
 
+struct AtlasStorage {
+    texture: wgpu::Texture,
+    bind_group: wgpu::BindGroup,
+}
+
 pub(crate) struct GlyphAtlas {
-    pub(crate) texture: wgpu::Texture,
-    pub(crate) bind_group: wgpu::BindGroup,
+    storage: Option<AtlasStorage>,
     pub(crate) content: RasterContent,
     pub(crate) bytes_per_pixel: u32,
-    pub(crate) entries: HashMap<GlyphKey, GlyphAtlasEntry>,
+    pub(crate) entries: FastMap<GlyphKey, GlyphAtlasEntry>,
     pub(crate) allocator: ShelfAllocator,
     pub(crate) clock: u64,
-    /// How many pages tall the texture is: one, or two once the first filled.
     pub(crate) pages: u32,
-    /// Changes whenever entries move or the texture changes height: a quad
-    /// made at another generation may read the wrong place.
     pub(crate) generation: u64,
     device: wgpu::Device,
     layout: wgpu::BindGroupLayout,
@@ -263,11 +239,7 @@ fn next_generation() -> u64 {
 const GLYPH_ATLAS_PAGES: u32 = 2;
 
 impl GlyphAtlas {
-    /// Whether this atlas is the one a glyph of that kind belongs in.
-    ///
-    /// Coverage and distance are both one byte a pixel, so they share the
-    /// single-channel atlas and differ only in how the shader reads them;
-    /// colour glyphs need four and have their own.
+    /// Whether this atlas stores glyphs of `content`.
     pub(crate) fn accepts(&self, content: RasterContent) -> bool {
         match self.content {
             RasterContent::Mask | RasterContent::Field => {
@@ -283,13 +255,18 @@ impl GlyphAtlas {
         sampler: &wgpu::Sampler,
         content: RasterContent,
     ) -> Self {
-        let (texture, bind_group) = atlas_texture(device, layout, sampler, content, 1);
+        let storage = (content != RasterContent::Color).then(|| {
+            let (texture, bind_group) = atlas_texture(device, layout, sampler, content, 1);
+            AtlasStorage {
+                texture,
+                bind_group,
+            }
+        });
         Self {
-            texture,
-            bind_group,
+            storage,
             content,
             bytes_per_pixel: atlas_format(content).1,
-            entries: HashMap::new(),
+            entries: FastMap::default(),
             allocator: ShelfAllocator::default(),
             clock: 0,
             pages: 1,
@@ -298,6 +275,27 @@ impl GlyphAtlas {
             layout: layout.clone(),
             sampler: sampler.clone(),
         }
+    }
+
+    pub(crate) fn bind_group(&self) -> Option<&wgpu::BindGroup> {
+        self.storage.as_ref().map(|storage| &storage.bind_group)
+    }
+
+    pub(crate) fn ensure_texture(&mut self) -> &wgpu::Texture {
+        let storage = self.storage.get_or_insert_with(|| {
+            let (texture, bind_group) = atlas_texture(
+                &self.device,
+                &self.layout,
+                &self.sampler,
+                self.content,
+                self.pages,
+            );
+            AtlasStorage {
+                texture,
+                bind_group,
+            }
+        });
+        &storage.texture
     }
 
     /// The texture's height in texels, which atlas coordinates are read over.
@@ -313,11 +311,7 @@ impl GlyphAtlas {
         }
     }
 
-    /// Adds a second page below the first, keeping every entry where it is.
-    ///
-    /// CJK or emoji text can want more glyphs at once than one page holds;
-    /// rebuilding then evicts and re-uploads on every frame. Growing once is
-    /// cheaper, and every entry keeps its pixels to upload again.
+    /// Adds a second page below the first, preserving existing entries.
     fn grow(&mut self, queue: &wgpu::Queue) -> bool {
         let pages = self.pages + 1;
         if pages > GLYPH_ATLAS_PAGES
@@ -335,8 +329,10 @@ impl GlyphAtlas {
         for entry in self.entries.values() {
             upload_glyph(queue, &texture, entry, self.bytes_per_pixel);
         }
-        self.texture = texture;
-        self.bind_group = bind_group;
+        self.storage = Some(AtlasStorage {
+            texture,
+            bind_group,
+        });
         self.pages = pages;
         self.generation = next_generation();
         self.allocator.pages = pages;
@@ -361,8 +357,15 @@ impl GlyphAtlas {
         queue: &wgpu::Queue,
         glyphs: &[PreparedGlyph],
     ) -> Result<(), GpuError> {
+        if !glyphs
+            .iter()
+            .flat_map(PreparedGlyph::sources)
+            .any(|glyph| self.accepts(glyph.content))
+        {
+            return Ok(());
+        }
         self.clock = self.clock.wrapping_add(1);
-        let mut requested = HashSet::new();
+        let mut requested = FastSet::default();
         let mut missing = Vec::new();
         for glyph in glyphs.iter().flat_map(PreparedGlyph::sources) {
             if !self.accepts(glyph.content) {
@@ -378,6 +381,9 @@ impl GlyphAtlas {
                 missing.push((key, glyph_pixels(glyph), outside_byte(glyph.content)));
             }
         }
+        if missing.is_empty() {
+            return Ok(());
+        }
         let placements = match self.place(&missing) {
             Some(placements) => placements,
             None => match self.grow(queue).then(|| self.place(&missing)).flatten() {
@@ -385,17 +391,21 @@ impl GlyphAtlas {
                 None => return self.rebuild(queue, glyphs, &requested),
             },
         };
+        let bytes_per_pixel = self.bytes_per_pixel;
+        let clock = self.clock;
+        let _ = self.ensure_texture();
+        let texture = &self.storage.as_ref().expect("atlas allocated").texture;
         for ((key, pixels, outside), (x, y)) in missing.into_iter().zip(placements) {
             let entry = GlyphAtlasEntry {
                 x,
                 y,
                 width: key.width,
                 height: key.height,
-                last_used: self.clock,
+                last_used: clock,
                 pixels,
                 outside,
             };
-            upload_glyph(queue, &self.texture, &entry, self.bytes_per_pixel);
+            upload_glyph(queue, texture, &entry, bytes_per_pixel);
             self.entries.insert(key, entry);
         }
         Ok(())
@@ -405,12 +415,12 @@ impl GlyphAtlas {
         &mut self,
         queue: &wgpu::Queue,
         glyphs: &[PreparedGlyph],
-        requested: &HashSet<GlyphKey>,
+        requested: &FastSet<GlyphKey>,
     ) -> Result<(), GpuError> {
         self.generation = next_generation();
         let old = std::mem::take(&mut self.entries);
         let mut requested_entries = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = FastSet::default();
         for glyph in glyphs.iter().flat_map(PreparedGlyph::sources) {
             if !self.accepts(glyph.content) {
                 continue;
@@ -433,6 +443,9 @@ impl GlyphAtlas {
             pages: self.pages,
             ..ShelfAllocator::default()
         };
+        let bytes_per_pixel = self.bytes_per_pixel;
+        let clock = self.clock;
+        let _ = self.ensure_texture();
         for (key, pixels, outside) in requested_entries {
             let Some((x, y)) = self.allocator.allocate(key.width, key.height) else {
                 return Err(GpuError::Other(
@@ -444,11 +457,12 @@ impl GlyphAtlas {
                 y,
                 width: key.width,
                 height: key.height,
-                last_used: self.clock,
+                last_used: clock,
                 pixels,
                 outside,
             };
-            upload_glyph(queue, &self.texture, &entry, self.bytes_per_pixel);
+            let texture = &self.storage.as_ref().expect("atlas allocated").texture;
+            upload_glyph(queue, texture, &entry, bytes_per_pixel);
             self.entries.insert(key, entry);
         }
         for (key, mut entry) in retained {
@@ -457,7 +471,8 @@ impl GlyphAtlas {
             };
             entry.x = x;
             entry.y = y;
-            upload_glyph(queue, &self.texture, &entry, self.bytes_per_pixel);
+            let texture = &self.storage.as_ref().expect("atlas allocated").texture;
+            upload_glyph(queue, texture, &entry, bytes_per_pixel);
             self.entries.insert(key, entry);
         }
         Ok(())

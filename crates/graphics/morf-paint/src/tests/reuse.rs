@@ -144,3 +144,88 @@ fn an_unchanged_frame_copies_every_command() {
     assert!(damage.is_empty());
     assert!(*engine.last_list() == first);
 }
+
+#[test]
+fn zero_opacity_leaf_opacity_and_unclipped_rotation_avoid_layers() {
+    let mut scene = Scene::new();
+    let root = scene.create(morf_scene::Element::Item);
+    let invisible = scene.create(morf_scene::Element::Rect);
+    let leaf = scene.create(morf_scene::Element::Rect);
+    let bordered = scene.create(morf_scene::Element::Rect);
+    let rotated = scene.create(morf_scene::Element::Rect);
+    for node in [root, invisible, leaf, bordered, rotated] {
+        scene.assign(node, "width", 40.0).unwrap();
+        scene.assign(node, "height", 20.0).unwrap();
+    }
+    scene.assign(invisible, "opacity", 0.0).unwrap();
+    scene.assign(leaf, "color", "#ff0000ff").unwrap();
+    scene.assign(leaf, "opacity", 0.5).unwrap();
+    scene.assign(bordered, "color", "#ff0000ff").unwrap();
+    scene.assign(bordered, "border_width", 2.0).unwrap();
+    scene.assign(bordered, "border_color", "#00ff00ff").unwrap();
+    scene.assign(bordered, "opacity", 0.5).unwrap();
+    scene.assign(rotated, "rotation", 30.0).unwrap();
+    for node in [invisible, leaf, bordered, rotated] {
+        scene.reparent(node, Some(root)).unwrap();
+    }
+    let layout = Layout::compute(
+        &scene,
+        root,
+        Size {
+            width: 100.0,
+            height: 100.0,
+        },
+        &mut NoText,
+    )
+    .unwrap();
+    let list = DrawList::from_scene(&scene, &layout).unwrap();
+    assert!(!list.commands.iter().any(|c| c.node() == invisible));
+    assert_eq!(list.layers.len(), 1);
+    assert_eq!(list.layers[0].node, bordered);
+    let crate::DrawCommand::Quad { color, .. } = list
+        .commands
+        .iter()
+        .find(|c| c.node() == leaf)
+        .expect("leaf rect emitted")
+    else {
+        panic!("expected quad");
+    };
+    assert!((color.alpha - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn resize_preserves_paint_cache_while_damaging_full_surface() {
+    let mut scene = Scene::new();
+    let root = scene.create(morf_scene::Element::Item);
+    let fixed = scene.create(morf_scene::Element::Rect);
+    scene.assign(fixed, "width", 30.0).unwrap();
+    scene.assign(fixed, "height", 20.0).unwrap();
+    scene.assign(fixed, "color", "#ffffff").unwrap();
+    scene.reparent(fixed, Some(root)).unwrap();
+    let mut engine = RenderEngine::new(RecordingBackend::default());
+    let l1 = Layout::compute(
+        &scene,
+        root,
+        Size {
+            width: 100.0,
+            height: 100.0,
+        },
+        &mut NoText,
+    )
+    .unwrap();
+    engine.render(&scene, &l1, 120, |_| {}).unwrap();
+    engine.resize(200, 150);
+    let l2 = Layout::compute(
+        &scene,
+        root,
+        Size {
+            width: 200.0,
+            height: 150.0,
+        },
+        &mut NoText,
+    )
+    .unwrap();
+    let damage = engine.render(&scene, &l2, 120, |_| {}).unwrap();
+    assert!(!damage.is_empty());
+    assert!(!engine.copies().runs.is_empty());
+}

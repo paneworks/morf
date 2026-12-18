@@ -1,6 +1,7 @@
 //! The composite pass: the persistent target copied onto what is presented,
 //! and the views of the target it reads.
 
+#[cfg(test)]
 use super::super::shaders::fullscreen_source;
 
 /// The pass that copies the persistent target onto what is presented, and
@@ -11,13 +12,9 @@ pub(crate) struct CompositePipeline {
     pub(crate) sampler: wgpu::Sampler,
 }
 
-/// A composite pass writing `format`, converting as `transfer` says (see
-/// `depth::transfer`).
-pub(crate) fn create_composite_pipeline(
+pub(crate) fn create_composite_layout_sampler(
     device: &wgpu::Device,
-    format: wgpu::TextureFormat,
-    transfer: super::super::depth::Transfer,
-) -> CompositePipeline {
+) -> (wgpu::BindGroupLayout, wgpu::PipelineLayout, wgpu::Sampler) {
     let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("morf composite texture layout"),
         entries: &[
@@ -50,17 +47,22 @@ pub(crate) fn create_composite_pipeline(
         bind_group_layouts: &[Some(&texture_layout)],
         immediate_size: 0,
     });
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("morf composite shader"),
-        source: wgpu::ShaderSource::Wgsl(
-            fullscreen_source(include_str!("../../composite.wgsl")).into(),
-        ),
-    });
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    (texture_layout, layout, sampler)
+}
+
+pub(crate) fn build_composite_pipeline_with_module(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    transfer: super::super::depth::Transfer,
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("morf composite pipeline"),
-        layout: Some(&layout),
+        layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs_main"),
             buffers: &[],
             compilation_options: Default::default(),
@@ -69,7 +71,7 @@ pub(crate) fn create_composite_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -82,8 +84,25 @@ pub(crate) fn create_composite_pipeline(
             },
         }),
         multiview_mask: None,
-        cache: None,
+        cache,
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn create_composite_pipeline(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    transfer: super::super::depth::Transfer,
+) -> CompositePipeline {
+    let (texture_layout, layout, sampler) = create_composite_layout_sampler(device);
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("morf composite shader"),
+        source: wgpu::ShaderSource::Wgsl(
+            fullscreen_source(include_str!("../../composite.wgsl")).into(),
+        ),
     });
+    let pipeline =
+        build_composite_pipeline_with_module(device, &layout, &shader, format, transfer, None);
     CompositePipeline {
         pipeline,
         layout: texture_layout,

@@ -27,10 +27,8 @@ mod history;
 
 use history::{DamageHistory, repaint};
 
-use super::targets::{
-    CompositePipeline, clamp_scissor, create_composite_bind_group, create_composite_pipeline,
-    plain_view,
-};
+use super::backend_init::SharedPipelines;
+use super::targets::{CompositePipeline, clamp_scissor, create_composite_bind_group, plain_view};
 
 use super::depth::PresentFormat;
 
@@ -85,12 +83,13 @@ pub(crate) struct BufferRing {
 impl BufferRing {
     pub(crate) fn new(
         device: &wgpu::Device,
+        shared: &SharedPipelines,
         target: &wgpu::Texture,
         limit: usize,
         link: Option<super::present_link::BufferLink>,
         (format, transfer): (PresentFormat, super::depth::Transfer),
     ) -> Self {
-        let composite = create_composite_pipeline(device, format.texture_format(), transfer);
+        let composite = shared.composite_pipeline(format.texture_format(), transfer);
         let bind_group = create_composite_bind_group(
             device,
             &composite.layout,
@@ -140,12 +139,10 @@ impl BufferRing {
         self.link.as_ref().is_none_or(|link| link.takes(format))
     }
 
-    /// Presents as `format` from now on, through a composite converting as
-    /// `transfer` says. Buffers of another format are retired and every
-    /// buffer is repainted whole.
     pub(crate) fn set_format(
         &mut self,
         device: &wgpu::Device,
+        shared: &SharedPipelines,
         target: &wgpu::Texture,
         format: PresentFormat,
         transfer: super::depth::Transfer,
@@ -158,7 +155,7 @@ impl BufferRing {
             }
             self.presented = None;
         }
-        self.composite = create_composite_pipeline(device, format.texture_format(), transfer);
+        self.composite = shared.composite_pipeline(format.texture_format(), transfer);
         self.retarget(device, target);
     }
 

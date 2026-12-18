@@ -147,9 +147,12 @@ impl RenderBackend for WgpuBackend {
         // over opaque ground of the same target -- the surface, or a layer
         // whose composite keeps its pixels.
         if let Some(batch) = &mut glyph_batch
-            && self.lcd_pipeline.is_some()
+            && let Some(subpixel) = self.subpixel
             && scale_120.is_multiple_of(120)
         {
+            if self.lcd_pipeline.is_none() {
+                self.lcd_pipeline = Some(self.shared.lcd_pipeline(self.space, subpixel));
+            }
             super::lcd_spans::mark_subpixel_glyphs(
                 batch,
                 list,
@@ -212,11 +215,7 @@ impl RenderBackend for WgpuBackend {
         if self.mask_pipeline.is_none()
             && list.layers.iter().any(|layer| layer.alpha_mask.is_some())
         {
-            self.mask_pipeline = Some(super::pipelines::build_mask_pipeline(
-                &self.device,
-                &self.glyph_layout,
-                self.space,
-            ));
+            self.mask_pipeline = Some(self.shared.mask_pipeline(self.space));
         }
         self.layer_pool.begin_frame();
         let layer_targets =

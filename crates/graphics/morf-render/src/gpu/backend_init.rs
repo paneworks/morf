@@ -8,10 +8,12 @@ use std::collections::HashMap;
 mod device;
 mod recover;
 mod settings;
+mod shared_pipelines;
 
 pub(crate) use device::ready;
 use device::{SharedDevice, device_for, shared_instance};
 pub use device::{lose_devices, opened_device_count};
+pub(crate) use shared_pipelines::SharedPipelines;
 
 /// How many buffers a surface presents through at most
 /// (`MORF_PRESENT=buffers` overrides it). A compositor holds the buffer it
@@ -27,10 +29,7 @@ fn ring_buffers() -> usize {
 
 use wgpu::util::DeviceExt;
 
-use super::{
-    backend_types::*, clear_pipeline::*, field_pass::*, glyphs::*, pipelines::*, shaders::*,
-    targets::*,
-};
+use super::{backend_types::*, field_pass::*, glyphs::*, pipelines::*, targets::*};
 
 impl WgpuBackend {
     /// Selects a Vulkan or GLES adapter and creates an offscreen render target.
@@ -56,19 +55,27 @@ impl WgpuBackend {
     {
         let instance = shared_instance();
         let wanted = !morf_value::env::flags("MORF_PRESENT").has("swapchain");
+        let mut reusable: Option<SharedDevice> = None;
         let linked: Result<(), String> = match sink {
             Ok(sink) if wanted => {
-                let mut backend = Self::initialize(instance.clone(), None, width, height).await?;
-                backend.hdr = super::hdr::HdrRequest::from_env();
-                match backend.attach_sink(sink) {
-                    Ok(()) => {
-                        // The sink holds the window's connection and
-                        // surface: the handles are not needed again.
+                let shared = device_for(&instance, None).await?;
+                match super::present_link::BufferLink::connect(
+                    &shared.device,
+                    shared.dmabuf.as_ref(),
+                    sink,
+                ) {
+                    Ok(link) => {
                         drop(window);
+                        let mut backend = Self::build(shared, None, width, height)?;
+                        backend.hdr = super::hdr::HdrRequest::from_env();
+                        backend.attach_link(link);
                         backend.set_output_depth(super::depth::OutputDepth::from_env());
                         return Ok(backend);
                     }
-                    Err(error) => Err(error),
+                    Err(error) => {
+                        reusable = Some(shared);
+                        Err(error)
+                    }
                 }
             }
             Ok(_) => Err("MORF_PRESENT=swapchain".to_owned()),
@@ -82,25 +89,33 @@ impl WgpuBackend {
         let surface = instance
             .create_surface(window)
             .map_err(|error| GpuError::Surface(format!("could not create GPU surface: {error}")))?;
-        let mut backend = Self::initialize(instance, Some(surface), width, height).await?;
+        let shared = match reusable {
+            Some(shared) if shared.adapter.is_surface_supported(&surface) => shared,
+            _ => device_for(&instance, Some(&surface)).await?,
+        };
+        let mut backend = Self::build(shared, Some(surface), width, height)?;
         backend.hdr = super::hdr::HdrRequest::from_env();
         backend.set_output_depth(super::depth::OutputDepth::from_env());
         Ok(backend)
     }
 
-    /// Presents through `sink` from now on, or says why it cannot.
     pub(crate) fn attach_sink(&mut self, sink: Box<dyn BufferSink>) -> Result<(), String> {
         let link =
             super::present_link::BufferLink::connect(&self.device, self.dmabuf.as_ref(), sink)?;
+        self.attach_link(link);
+        Ok(())
+    }
+
+    fn attach_link(&mut self, link: super::present_link::BufferLink) {
         self.buffers = Some(super::present::BufferRing::new(
             &self.device,
+            &self.shared,
             &self.texture,
             ring_buffers(),
             Some(link),
             (self.present, self.transfer()),
         ));
         self.select_depth();
-        Ok(())
     }
 
     pub(crate) async fn initialize(
@@ -147,21 +162,10 @@ impl WgpuBackend {
             dmabuf,
             lcd_supported,
             lost,
+            pipelines,
+            glyph_fields,
         } = shared;
         let adapter_info = adapter.get_info();
-        let viewport_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("morf viewport layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
         let viewport = [width.max(1) as f32, height.max(1) as f32, 0.0, 0.0];
         let viewport_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("morf viewport"),
@@ -170,39 +174,23 @@ impl WgpuBackend {
         });
         let viewport_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("morf viewport bind group"),
-            layout: &viewport_layout,
+            layout: &pipelines.viewport_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: viewport_buffer.as_entire_binding(),
             }],
         });
-        let clear_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("morf damage clear shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                fullscreen_source(include_str!("../clear.wgsl")).into(),
-            ),
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("morf clear pipeline layout"),
-            bind_group_layouts: &[Some(&viewport_layout)],
-            immediate_size: 0,
-        });
         let space = super::Space::default();
         let format = super::target_format(space);
-        let clear_pipeline =
-            create_clear_pipeline(&device, &pipeline_layout, &clear_shader, format);
-        let (glyph_pipeline, glyph_layout, glyph_sampler) = create_glyph_pipeline(&device, space);
-        let nearest_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("morf nearest sampler"),
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
+        let glyph_layout = pipelines.glyph_layout.clone();
+        let glyph_sampler = pipelines.glyph_sampler.clone();
+        let nearest_sampler = pipelines.nearest_sampler.clone();
         let glyph_mask_atlas =
             GlyphAtlas::new(&device, &glyph_layout, &glyph_sampler, RasterContent::Mask);
         let glyph_color_atlas =
             GlyphAtlas::new(&device, &glyph_layout, &glyph_sampler, RasterContent::Color);
-        let (blur_pipeline, blur_layout, blur_sampler) = create_blur_pipeline(&device, space);
+        let blur_layout = pipelines.blur_layout.clone();
+        let blur_sampler = pipelines.blur_sampler.clone();
         let glyph_capacity = 1;
         let glyph_buffer = create_glyph_buffer(&device, glyph_capacity);
         let texture_capacity = 1;
@@ -211,22 +199,8 @@ impl WgpuBackend {
             texture_capacity,
             "morf texture instances",
         );
-        let (field_layout, field_shader_layout) = create_field_layouts(&device);
-        let field_pipeline = build_field_pipeline(
-            &device,
-            FieldPipeline {
-                variant: FieldVariant::General,
-                layout: &field_layout,
-                shader_layout: &field_shader_layout,
-                user: None,
-                owns_coverage: false,
-                vertex: None,
-                textures: None,
-                data: None,
-                space,
-            },
-        )
-        .expect("the field shader carries its own hook");
+        let field_layout = pipelines.field_layout.clone();
+        let field_shader_layout = pipelines.field_shader_layout.clone();
         let field_shader_default = create_shader_bind_group(
             &device,
             &field_shader_layout,
@@ -257,6 +231,7 @@ impl WgpuBackend {
             .map(|surface| {
                 create_surface_state(
                     &device,
+                    &pipelines,
                     &adapter,
                     surface,
                     &composite_view(&texture),
@@ -269,18 +244,17 @@ impl WgpuBackend {
         Ok(Self {
             device,
             queue,
+            shared: pipelines,
             space,
             depth: super::depth::OutputDepth::Eight,
             present: super::depth::PresentFormat::Eight,
             hdr: super::hdr::HdrRequest::default(),
             encoding: morf_value::present::Encoding::Srgb,
             registered: Vec::new(),
-            clear_pipeline,
-            clear_layout: pipeline_layout,
-            clear_shader,
+            clear_pipeline: std::sync::OnceLock::new(),
             viewport_buffer,
             viewport_bind_group,
-            glyph_pipeline,
+            glyph_pipeline: std::sync::OnceLock::new(),
             mask_pipeline: None,
             lcd_supported,
             subpixel: None,
@@ -295,14 +269,14 @@ impl WgpuBackend {
             kept_fields: Default::default(),
             warmed_text: std::collections::HashMap::new(),
             text_warmup: super::warm::TextWarmup::default(),
-            blur_pipeline,
+            blur_pipeline: std::sync::OnceLock::new(),
             blur_layout,
             blur_sampler,
             glyph_buffer,
             glyph_capacity,
             texture_buffer,
             texture_capacity,
-            field_pipeline,
+            field_pipeline: std::sync::OnceLock::new(),
             field_variants: Default::default(),
             field_layout,
             field_buffer,
@@ -327,7 +301,7 @@ impl WgpuBackend {
             path_outlines: Default::default(),
             layer_pool: Default::default(),
             backdrops: Default::default(),
-            text: TextSystem::new(),
+            text: TextSystem::with_field_cache(glyph_fields),
             drawings: morf_vector::svg::SvgOutlines::new(),
             texture,
             view,

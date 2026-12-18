@@ -181,6 +181,7 @@ fn tracks(value: &Value) -> Result<Vec<GridTemplateComponent<String>>, LayoutErr
 fn placement(
     attached: &BTreeMap<String, Value>,
     axis: &str,
+    span_key: &str,
 ) -> Result<Line<GridPlacement<String>>, LayoutError> {
     let mut line = Line {
         start: GridPlacement::Auto,
@@ -201,7 +202,7 @@ fn placement(
         }
         Some(other) => return Err(bad(axis, &format!("{other:?}"))),
     }
-    if let Some(Value::Number(span)) = attached.get(&format!("{axis}_span"))
+    if let Some(Value::Number(span)) = attached.get(span_key)
         && *span >= 1.0
     {
         line.end = GridPlacement::from_span(*span as u16);
@@ -282,8 +283,18 @@ pub(crate) fn container_style(
 /// else auto -- a leaf is then measured. The rest is the attached map.
 pub(crate) fn item_style(scene: &Scene, node: NodeHandle) -> Result<Style<String>, LayoutError> {
     let attached = attached_layout(scene.current(node, "layout")?)?;
-    let read = Attached::read(attached)?;
     let mut style = Style::<String>::default();
+    if attached.is_empty() {
+        style.size = Size {
+            width: positive(scene.number(node, "width")?)
+                .map_or_else(Dimension::auto, |pixels| Dimension::length(pixels as f32)),
+            height: positive(scene.number(node, "height")?)
+                .map_or_else(Dimension::auto, |pixels| Dimension::length(pixels as f32)),
+        };
+        container_style(scene, node, &mut style)?;
+        return Ok(style);
+    }
+    let read = Attached::read(attached)?;
     let as_dimension = |bound: Option<Bound>| match bound {
         Some(Bound::Length(value)) => Dimension::length(value as f32),
         Some(Bound::Percent(fraction)) => Dimension::percent(fraction as f32),
@@ -334,8 +345,8 @@ pub(crate) fn item_style(scene: &Scene, node: NodeHandle) -> Result<Style<String
             bottom: margin,
         };
     }
-    style.grid_column = placement(attached, "column")?;
-    style.grid_row = placement(attached, "row")?;
+    style.grid_column = placement(attached, "column", "column_span")?;
+    style.grid_row = placement(attached, "row", "row_span")?;
     container_style(scene, node, &mut style)?;
     Ok(style)
 }

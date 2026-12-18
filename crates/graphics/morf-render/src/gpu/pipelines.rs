@@ -3,10 +3,9 @@ use std::mem;
 
 use super::{Space, glyphs::*, shaders::*};
 
-pub(crate) fn create_blur_pipeline(
+pub(crate) fn create_blur_layout_sampler(
     device: &wgpu::Device,
-    space: Space,
-) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler) {
+) -> (wgpu::BindGroupLayout, wgpu::PipelineLayout, wgpu::Sampler) {
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("morf blur layout"),
         entries: &[
@@ -38,37 +37,32 @@ pub(crate) fn create_blur_pipeline(
             },
         ],
     });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("morf blur pipeline layout"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("morf blur sampler"),
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         ..Default::default()
     });
-    let pipeline = build_blur_pipeline(device, &layout, space);
-    (pipeline, layout, sampler)
+    (layout, pipeline_layout, sampler)
 }
 
-/// The blur pipeline for one blend space. The blur averages whatever the
-/// target holds, so only the format it writes changes with the space.
-pub(crate) fn build_blur_pipeline(
+pub(crate) fn build_blur_pipeline_with_module(
     device: &wgpu::Device,
-    layout: &wgpu::BindGroupLayout,
-    space: Space,
+    pipeline_layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("morf blur pipeline layout"),
-        bind_group_layouts: &[Some(layout)],
-        immediate_size: 0,
-    });
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("morf dual-kawase shader"),
-        source: wgpu::ShaderSource::Wgsl(fullscreen_source(include_str!("../blur.wgsl")).into()),
-    });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("morf dual-kawase pipeline"),
-        layout: Some(&pipeline_layout),
+        layout: Some(pipeline_layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs_main"),
             buffers: &[],
             compilation_options: Default::default(),
@@ -77,24 +71,23 @@ pub(crate) fn build_blur_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
-                format: super::target_format(space),
+                format,
                 blend: None,
                 write_mask: wgpu::ColorWrites::ALL,
             })],
             compilation_options: Default::default(),
         }),
         multiview_mask: None,
-        cache: None,
+        cache,
     })
 }
 
-pub(crate) fn create_glyph_pipeline(
+pub(crate) fn create_glyph_layout_sampler(
     device: &wgpu::Device,
-    space: Space,
-) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler) {
+) -> (wgpu::BindGroupLayout, wgpu::PipelineLayout, wgpu::Sampler) {
     let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("morf glyph texture layout"),
         entries: &[
@@ -116,15 +109,61 @@ pub(crate) fn create_glyph_pipeline(
             },
         ],
     });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("morf glyph pipeline layout"),
+        bind_group_layouts: &[Some(&texture_layout)],
+        immediate_size: 0,
+    });
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("morf glyph sampler"),
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         ..Default::default()
     });
-    let pipeline = build_glyph_pipeline(device, &texture_layout, None, None, None, None, space)
-        .expect("the glyph shader carries its own hook");
-    (pipeline, texture_layout, sampler)
+    (texture_layout, pipeline_layout, sampler)
+}
+
+pub(crate) fn build_glyph_pipeline_with_module(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    space: Space,
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::RenderPipeline {
+    let attributes = glyph_attributes();
+    let buffers = [Some(wgpu::VertexBufferLayout {
+        array_stride: mem::size_of::<GlyphInstance>() as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &attributes,
+    })];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("morf glyph pipeline"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_main"),
+            buffers: &buffers,
+            compilation_options: Default::default(),
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_main"),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: super::target_format(space),
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: super::blend_constants(space),
+                ..Default::default()
+            },
+        }),
+        multiview_mask: None,
+        cache,
+    })
 }
 
 /// Builds one glyph-shaped pipeline, optionally with an effect shader in it.
@@ -133,20 +172,29 @@ pub(crate) fn create_glyph_pipeline(
 /// reads what is already rendered — is spliced in here rather than into the
 /// field shader: by the time a layer is composited its subtree is a texture,
 /// which is the only thing there is to sample.
+pub(crate) struct GlyphPipeline<'a> {
+    pub(crate) texture_layout: &'a wgpu::BindGroupLayout,
+    pub(crate) shader_layout: Option<&'a wgpu::BindGroupLayout>,
+    pub(crate) user: Option<&'a str>,
+    pub(crate) textures: Option<&'a wgpu::BindGroupLayout>,
+    pub(crate) data: Option<&'a wgpu::BindGroupLayout>,
+    pub(crate) space: Space,
+    pub(crate) cache: Option<&'a wgpu::PipelineCache>,
+}
+
 pub(crate) fn build_glyph_pipeline(
     device: &wgpu::Device,
-    texture_layout: &wgpu::BindGroupLayout,
-    shader_layout: Option<&wgpu::BindGroupLayout>,
-    user: Option<&str>,
-    textures: Option<&wgpu::BindGroupLayout>,
-    data: Option<&wgpu::BindGroupLayout>,
-    space: Space,
+    built: GlyphPipeline<'_>,
 ) -> Option<wgpu::RenderPipeline> {
-    // The same group numbers the field pipeline uses, because the compiler
-    // emits the same numbers whatever mode a shader is in: one for its
-    // uniforms, two for its textures, three for its data blocks. An effect
-    // declaring a data block was generating WGSL that named group three and a
-    // pipeline layout that stopped at one, and wgpu rejected the pair.
+    let GlyphPipeline {
+        texture_layout,
+        shader_layout,
+        user,
+        textures,
+        data,
+        space,
+        cache,
+    } = built;
     let mut groups = vec![Some(texture_layout)];
     if let Some(shader_layout) = shader_layout {
         groups.push(Some(shader_layout));
@@ -163,60 +211,18 @@ pub(crate) fn build_glyph_pipeline(
         label: Some("morf glyph shader"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     });
-    let attributes = glyph_attributes();
-    let buffers = [Some(wgpu::VertexBufferLayout {
-        array_stride: mem::size_of::<GlyphInstance>() as u64,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &attributes,
-    })];
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("morf glyph pipeline"),
-        layout: Some(&layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_main"),
-            buffers: &buffers,
-            compilation_options: Default::default(),
-        },
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_main"),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: super::target_format(space),
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: super::blend_constants(space),
-                ..Default::default()
-            },
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
-    Some(pipeline)
+    Some(build_glyph_pipeline_with_module(
+        device, &layout, &shader, space, cache,
+    ))
 }
 
-/// The layer composite through an alpha mask (mask.wgsl): the glyph pass's
-/// vertex layout, the layer's texture at group zero and the mask's at group
-/// one, both in the glyph texture layout.
-pub(crate) fn build_mask_pipeline(
+pub(crate) fn build_mask_pipeline_with_module(
     device: &wgpu::Device,
-    texture_layout: &wgpu::BindGroupLayout,
-    space: Space,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("morf mask composite pipeline layout"),
-        bind_group_layouts: &[Some(texture_layout), Some(texture_layout)],
-        immediate_size: 0,
-    });
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("morf mask composite shader"),
-        source: wgpu::ShaderSource::Wgsl(shader_source(include_str!("../mask.wgsl")).into()),
-    });
     let attributes = glyph_attributes();
     let buffers = [Some(wgpu::VertexBufferLayout {
         array_stride: mem::size_of::<GlyphInstance>() as u64,
@@ -225,9 +231,9 @@ pub(crate) fn build_mask_pipeline(
     })];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("morf mask composite pipeline"),
-        layout: Some(&layout),
+        layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs_main"),
             buffers: &buffers,
             compilation_options: Default::default(),
@@ -236,47 +242,28 @@ pub(crate) fn build_mask_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
-                format: super::target_format(space),
+                format,
                 blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
             compilation_options: Default::default(),
         }),
         multiview_mask: None,
-        cache: None,
+        cache,
     })
 }
 
-/// The subpixel glyph pipeline (glyph_lcd.wgsl): the glyph pass's vertex
-/// layout and bindings, a fragment that writes a second colour, and a blend
-/// that mixes each channel by that colour's matching channel.
-///
-/// Only on a device opened with `DUAL_SOURCE_BLENDING`; one per blend space,
-/// stripe order and filter, which are pipeline constants.
-pub(crate) fn build_lcd_pipeline(
+pub(crate) fn build_lcd_pipeline_with_module(
     device: &wgpu::Device,
-    texture_layout: &wgpu::BindGroupLayout,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
     space: Space,
     text: crate::SubpixelText,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("morf lcd glyph pipeline layout"),
-        bind_group_layouts: &[Some(texture_layout)],
-        immediate_size: 0,
-    });
-    // `enable` has to come before anything else in the module, the shared
-    // shapes included.
-    let source = format!(
-        "enable dual_source_blending;\n{}",
-        shader_source(include_str!("../glyph_lcd.wgsl"))
-    );
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("morf lcd glyph shader"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
     let attributes = glyph_attributes();
     let buffers = [Some(wgpu::VertexBufferLayout {
         array_stride: mem::size_of::<GlyphInstance>() as u64,
@@ -294,9 +281,9 @@ pub(crate) fn build_lcd_pipeline(
     ];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("morf lcd glyph pipeline"),
-        layout: Some(&layout),
+        layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs_main"),
             buffers: &buffers,
             compilation_options: Default::default(),
@@ -305,7 +292,7 @@ pub(crate) fn build_lcd_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
                 format: super::target_format(space),
@@ -329,7 +316,7 @@ pub(crate) fn build_lcd_pipeline(
             },
         }),
         multiview_mask: None,
-        cache: None,
+        cache,
     })
 }
 

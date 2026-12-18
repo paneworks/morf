@@ -329,6 +329,7 @@ impl WgpuBackend {
             let output = self.present.texture_format();
             ring.set_format(
                 &self.device,
+                &self.shared,
                 &self.texture,
                 self.present,
                 transfer(space, output, self.encoding),
@@ -338,7 +339,13 @@ impl WgpuBackend {
             let format = surface.format_for(self.present);
             let transfer = transfer(space, format, self.encoding);
             let color_space = super::swapchain_hdr::color_space(self.encoding);
-            surface.reformat(&self.device, &self.texture, (format, color_space), transfer);
+            surface.reformat(
+                &self.device,
+                &self.shared,
+                &self.texture,
+                (format, color_space),
+                transfer,
+            );
         }
     }
 }

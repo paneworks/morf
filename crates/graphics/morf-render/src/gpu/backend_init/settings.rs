@@ -3,9 +3,7 @@
 
 use crate::SdfFieldInstance;
 
-use super::super::{
-    backend_types::*, clear_pipeline::*, field_pass::*, glyphs::*, pipelines::*, targets::*,
-};
+use super::super::{backend_types::*, field_pass::*, glyphs::*, pipelines::*, targets::*};
 
 impl WgpuBackend {
     /// Whether this backend commits its surface itself, declaring each
@@ -30,19 +28,16 @@ impl WgpuBackend {
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
-    /// Recreates the physical target and updates shader viewport dimensions.
     pub(crate) fn resize_target(&mut self, width: u32, height: u32) {
-        self.width = width.max(1);
-        self.height = height.max(1);
-        (self.texture, self.view) = create_target(
-            &self.device,
-            self.width,
-            self.height,
-            super::super::target_format(self.space),
-        );
-        // The pooled layer targets are surface-sized, so a resize retires them.
-        self.layer_pool.clear();
-        // So is the backdrops' scratch, and every region they were cut from.
+        let width = width.max(1);
+        let height = height.max(1);
+        let format = super::super::target_format(self.space);
+        if (self.width, self.height) == (width, height) && self.texture.format() == format {
+            return;
+        }
+        self.width = width;
+        self.height = height;
+        (self.texture, self.view) = create_target(&self.device, self.width, self.height, format);
         self.backdrops.entries.clear();
         self.backdrops.scratch = None;
         let viewport = [self.width as f32, self.height as f32, self.elapsed, 0.0];
@@ -54,7 +49,7 @@ impl WgpuBackend {
         if let Some(surface) = &mut self.surface {
             surface.config.width = self.width;
             surface.config.height = self.height;
-            surface.surface.configure(&self.device, &surface.config);
+            surface.stale = true;
             surface.bind_group = create_composite_bind_group(
                 &self.device,
                 &surface.texture_layout,
@@ -81,45 +76,17 @@ impl WgpuBackend {
         })
     }
 
-    /// Rebuilds every target and pipeline for `space`, when it changed.
     pub(crate) fn set_space(&mut self, space: super::super::Space) -> bool {
         if space == self.space {
             return false;
         }
         self.space = space;
-        let format = super::super::target_format(space);
-        self.clear_pipeline =
-            create_clear_pipeline(&self.device, &self.clear_layout, &self.clear_shader, format);
-        self.glyph_pipeline = build_glyph_pipeline(
-            &self.device,
-            &self.glyph_layout,
-            None,
-            None,
-            None,
-            None,
-            space,
-        )
-        .expect("the glyph shader carries its own hook");
-        self.lcd_pipeline = self
-            .subpixel
-            .map(|text| build_lcd_pipeline(&self.device, &self.glyph_layout, space, text));
+        self.clear_pipeline = std::sync::OnceLock::new();
+        self.glyph_pipeline = std::sync::OnceLock::new();
+        self.lcd_pipeline = None;
         self.mask_pipeline = None;
-        self.blur_pipeline = build_blur_pipeline(&self.device, &self.blur_layout, space);
-        self.field_pipeline = build_field_pipeline(
-            &self.device,
-            FieldPipeline {
-                variant: FieldVariant::General,
-                layout: &self.field_layout,
-                shader_layout: &self.field_shader_layout,
-                user: None,
-                owns_coverage: false,
-                vertex: None,
-                textures: None,
-                data: None,
-                space,
-            },
-        )
-        .expect("the field shader carries its own hook");
+        self.blur_pipeline = std::sync::OnceLock::new();
+        self.field_pipeline = std::sync::OnceLock::new();
         self.field_variants.clear();
         self.resize_target(self.width, self.height);
         self.rebuild_presentation();
@@ -144,8 +111,7 @@ impl WgpuBackend {
             return false;
         }
         self.subpixel = text;
-        self.lcd_pipeline =
-            text.map(|text| build_lcd_pipeline(&self.device, &self.glyph_layout, self.space, text));
+        self.lcd_pipeline = None;
         true
     }
 

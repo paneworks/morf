@@ -20,6 +20,7 @@ impl WgpuBackend {
         let format = (self.present, self.transfer());
         self.buffers = Some(BufferRing::new(
             &self.device,
+            &self.shared,
             &self.texture,
             limit,
             None,

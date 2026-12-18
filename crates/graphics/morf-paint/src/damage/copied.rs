@@ -8,8 +8,7 @@
 //! not all keep their old order, this gives up and the whole lists are
 //! compared.
 
-use morf_scene::NodeHandle;
-use std::collections::{HashMap, HashSet};
+use morf_scene::{FastMap, FastSet, NodeHandle};
 
 use super::keys::{Changes, Key, Keyed, command_changes, layer_changes, next_key, shown};
 use crate::{CopiedRun, DrawList};
@@ -44,7 +43,7 @@ pub(super) fn copied_changes(
         return None;
     }
     // The last list's commands no run copied.
-    let mut previous_loose: Keyed<'_> = HashMap::new();
+    let mut previous_loose: Keyed<'_> = FastMap::default();
     let mut at = 0;
     for &(start, end) in sources
         .iter()
@@ -59,8 +58,8 @@ pub(super) fn copied_changes(
     // This list's keys, copied along each run and counted between them, and
     // whether everything in both lists kept its old order.
     let mut keys: Vec<Key> = Vec::with_capacity(next.commands.len());
-    let mut current_loose: Keyed<'_> = HashMap::new();
-    let mut emitted: HashMap<NodeHandle, u32> = HashMap::new();
+    let mut current_loose: Keyed<'_> = FastMap::default();
+    let mut emitted: FastMap<NodeHandle, u32> = FastMap::default();
     let mut last_place: Option<usize> = None;
     let mut ordered = |place: usize, last: usize| {
         let kept = last_place.is_none_or(|before| before < place);
@@ -97,7 +96,7 @@ pub(super) fn copied_changes(
     command_changes(
         &current_loose,
         &previous_loose,
-        &HashSet::new(),
+        &FastSet::default(),
         &mut changed,
     );
     Some((keys, changed))

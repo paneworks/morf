@@ -390,6 +390,7 @@ impl LayerPool {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
     }

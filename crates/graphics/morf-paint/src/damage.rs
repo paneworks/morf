@@ -32,10 +32,9 @@ pub struct DamageRect {
 pub struct DamageTracker {
     previous: DrawList,
     scale_120: u32,
-    /// The key of every command of `previous`, while they are known.
     keys: Vec<Key>,
-    /// The keys of the list diffed last, for when it is retained.
     pending: Vec<Key>,
+    full: bool,
 }
 
 impl DamageTracker {
@@ -55,18 +54,20 @@ impl DamageTracker {
             self.keys.clear();
         }
         self.pending.clear();
+        self.full = false;
+    }
+
+    pub(crate) fn invalidate_target(&mut self) {
+        self.full = true;
     }
 
     /// Forgets what is on screen, so the next frame is damaged in full.
-    ///
-    /// For when the surface stops being what the last frame was painted into —
-    /// a resize hands back a blank target, and every pixel the tracker believes
-    /// is still there is gone with the old one.
     pub fn forget(&mut self) {
         self.previous = DrawList::default();
         self.scale_120 = 0;
         self.keys.clear();
         self.pending.clear();
+        self.full = false;
     }
 
     /// Diffs commands and converts changed logical bounds at protocol scale in 120ths.
@@ -83,8 +84,8 @@ impl DamageTracker {
         runs: &[CopiedRun],
         scale_120: u32,
     ) -> Vec<DamageRect> {
-        if self.scale_120 != 0 && self.scale_120 != scale_120 {
-            if damage_log_wanted() {
+        if self.full || (self.scale_120 != 0 && self.scale_120 != scale_120) {
+            if !self.full && damage_log_wanted() {
                 eprintln!(
                     "damage: whole surface: scale {} -> {scale_120}",
                     self.scale_120
@@ -92,10 +93,23 @@ impl DamageTracker {
             }
             self.scale_120 = scale_120;
             self.pending = command_keys(&next.commands);
+            let mut logical: Vec<Geometry> =
+                Vec::with_capacity(next.commands.len() + next.layers.len());
+            for command in &next.commands {
+                if !command.draws_nothing() {
+                    logical.push(command.bounds());
+                }
+                if command.backdrop_reach().is_some() {
+                    logical.push(expand_geometry(command.bounds(), 1.0));
+                }
+            }
+            for layer in &next.layers {
+                logical.push(layer.bounds);
+            }
             return merge_damage(
-                next.commands
-                    .iter()
-                    .filter_map(|command| physical_damage(command.bounds(), scale_120))
+                logical
+                    .into_iter()
+                    .filter_map(|geometry| physical_damage(geometry, scale_120))
                     .collect(),
             );
         }

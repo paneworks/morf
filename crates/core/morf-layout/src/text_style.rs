@@ -314,6 +314,32 @@ impl TextStyle {
             optical_sizing: self.optical_sizing,
         }
     }
+
+    /// Compares this style against an existing `TextStyleKey` without heap allocation.
+    pub fn matches_key(&self, key: &TextStyleKey) -> bool {
+        let (line_kind, line_value) = match self.line_height {
+            LineHeight::Multiple(value) => (0, value.to_bits()),
+            LineHeight::Pixels(value) => (1, value.to_bits()),
+        };
+        line_kind == key.line_kind
+            && line_value == key.line_value
+            && self.letter_spacing.to_bits() == key.letter_spacing
+            && self.word_spacing.to_bits() == key.word_spacing
+            && self.font_style == key.font_style
+            && self.font_stretch == key.font_stretch
+            && self.rich.as_ref().map_or(0, |rich| rich.key) == key.rich
+            && self.optical_sizing == key.optical_sizing
+            && self
+                .link_color
+                .map(|color| [color.red, color.green, color.blue, color.alpha].map(f32::to_bits))
+                == key.link_color
+            && self.axes.len() == key.axes.len()
+            && self
+                .axes
+                .iter()
+                .zip(&key.axes)
+                .all(|(axis, &(tag, bits))| axis.tag == tag && axis.value.to_bits() == bits)
+    }
 }
 
 /// A text style as a hashable key.

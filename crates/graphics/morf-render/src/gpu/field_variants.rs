@@ -8,11 +8,10 @@
 
 use std::sync::OnceLock;
 
-use super::field_pass::{FieldPipeline, FieldVariant, build_field_pipeline};
-use super::{Space, WgpuBackend};
+use super::WgpuBackend;
+use super::field_pass::FieldVariant;
 
-/// One cell per specialised variant; `General` is the backend's own field
-/// pipeline and is never kept here.
+/// One cell per specialised variant; `General` is stored on `WgpuBackend::field_pipeline`.
 #[derive(Default)]
 pub(crate) struct FieldVariants {
     cells: [OnceLock<wgpu::RenderPipeline>; 7],
@@ -32,12 +31,10 @@ impl FieldVariants {
         }
     }
 
-    /// Forgets every built variant: the next frame builds for the new space.
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
     }
 
-    /// How many variants have been built.
     #[cfg(test)]
     pub(crate) fn built(&self) -> usize {
         self.cells
@@ -48,34 +45,29 @@ impl FieldVariants {
 }
 
 impl WgpuBackend {
-    /// The pipeline for `variant`, built now if no frame has used it yet.
     pub(crate) fn field_variant(&self, variant: FieldVariant) -> &wgpu::RenderPipeline {
         if variant == FieldVariant::General {
-            return &self.field_pipeline;
+            return self.field_pipeline.get_or_init(|| {
+                self.shared
+                    .field_pipeline(self.space, FieldVariant::General)
+            });
         }
         self.field_variants.cells[FieldVariants::slot(variant)]
-            .get_or_init(|| build_variant(self, variant, self.space))
+            .get_or_init(|| self.shared.field_pipeline(self.space, variant))
     }
-}
 
-fn build_variant(
-    backend: &WgpuBackend,
-    variant: FieldVariant,
-    space: Space,
-) -> wgpu::RenderPipeline {
-    build_field_pipeline(
-        &backend.device,
-        FieldPipeline {
-            layout: &backend.field_layout,
-            shader_layout: &backend.field_shader_layout,
-            variant,
-            user: None,
-            owns_coverage: false,
-            vertex: None,
-            textures: None,
-            data: None,
-            space,
-        },
-    )
-    .expect("the field shader carries its own hook")
+    pub(crate) fn clear_pipeline(&self) -> &wgpu::RenderPipeline {
+        self.clear_pipeline
+            .get_or_init(|| self.shared.clear_pipeline(self.space))
+    }
+
+    pub(crate) fn glyph_pipeline(&self) -> &wgpu::RenderPipeline {
+        self.glyph_pipeline
+            .get_or_init(|| self.shared.glyph_pipeline(self.space))
+    }
+
+    pub(crate) fn blur_pipeline(&self) -> &wgpu::RenderPipeline {
+        self.blur_pipeline
+            .get_or_init(|| self.shared.blur_pipeline(self.space))
+    }
 }

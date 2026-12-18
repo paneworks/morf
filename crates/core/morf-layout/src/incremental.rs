@@ -31,6 +31,8 @@
 //! provably unchanged is skipped. The randomized tests in
 //! `tests/incremental.rs` hold it to that.
 
+use std::rc::Rc;
+
 use morf_scene::{FastMap, FastSet, NodeHandle, Scene};
 
 use crate::custom::{CustomLayout, NoCustom};
@@ -353,7 +355,7 @@ impl Layout {
         // Without a second pass last time, this layout is the first's.
         let had_second = self.first.is_some();
         let mut first = match self.first.take() {
-            Some(first) => *first,
+            Some(first) => Rc::unwrap_or_clone(first),
             None => std::mem::take(self),
         };
         first.incremental_pass(
@@ -402,7 +404,7 @@ impl Layout {
         };
         second.text_widths = constrained;
         second.incremental_pass(scene, root, available, dirty, text, host)?;
-        second.first = Some(Box::new(first));
+        second.first = Some(Rc::new(first));
         *self = second;
         Ok(())
     }

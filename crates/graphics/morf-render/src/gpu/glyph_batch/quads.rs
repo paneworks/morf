@@ -7,8 +7,8 @@
 //! nothing (`GlyphAtlas::generation`) and the target kept its size.
 
 use morf_layout::Geometry;
+use morf_scene::FastMap;
 use morf_text::RasterContent;
-use std::collections::HashMap;
 
 use super::PreparedBand;
 use super::bands::band_instance;
@@ -27,7 +27,7 @@ pub(crate) const OVER: usize = 2;
 /// tall.
 #[derive(Clone, Copy)]
 pub(crate) struct AtlasView<'a> {
-    pub(crate) entries: &'a HashMap<GlyphKey, GlyphAtlasEntry>,
+    pub(crate) entries: &'a FastMap<GlyphKey, GlyphAtlasEntry>,
     pub(crate) height: u32,
 }
 

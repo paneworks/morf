@@ -1,6 +1,6 @@
 //! The glyph atlas growing a second page before it rebuilds.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use morf_layout::Transform2D;
 use morf_scene::Color;
@@ -22,7 +22,7 @@ fn glyph(cache_key: u64, side: u32) -> PreparedGlyph {
             content: RasterContent::Mask,
             tint: None,
             font_size: side as f32,
-            data: Rc::new(vec![cache_key as u8; (side * side) as usize]),
+            data: Arc::new(vec![cache_key as u8; (side * side) as usize]),
         },
         morph: None,
         morph_progress: 0.0,

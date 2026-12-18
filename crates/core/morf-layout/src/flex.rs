@@ -1,19 +1,9 @@
-//! Flex and grid containers, laid out by Taffy.
+//! Flex and grid containers laid out by Taffy.
 //!
-//! A `Flex`, or a `Grid` given track lists, is a root that Taffy lays out
-//! whole: every descendant that is itself such a container is a Taffy node
-//! too, and everything else under it is a Taffy leaf whose size is what the
-//! engine already measured -- text through the text measurer, at the width
-//! Taffy offers, since wrapping is the whole reason to ask. The leaf's own
-//! children are then laid out by the engine's ordinary rules, so a card
-//! placed by a grid still anchors its label in its corner.
-//!
-//! The tree is kept between passes, one for measuring a root and one for
-//! placing it, and brought into step with the scene before each use: the
-//! children of every container are read again, a node's style is read
-//! again only when the scene stamped it as changed, and a leaf is marked
-//! dirty when it was stamped or asks for another size. Taffy then reuses
-//! what it worked out last time for every subtree nothing touched.
+//! Each `Flex` or track-bearing `Grid` keeps cached measure/place Taffy trees
+//! synced incrementally against scene layout stamps and requested leaf sizes.
+
+use std::rc::Rc;
 
 use morf_scene::{Element, FastMap, FastSet, NodeHandle, Scene};
 use taffy::prelude::*;
@@ -39,9 +29,9 @@ pub(crate) enum Purpose {
     Place,
 }
 
-/// The Taffy trees a layout keeps, by flex root and purpose.
+/// Copy-on-write Taffy trees keyed by flex root and purpose.
 #[derive(Clone, Default)]
-pub(crate) struct FlexTrees(FastMap<(NodeHandle, Purpose), FlexTree>);
+pub(crate) struct FlexTrees(Rc<FastMap<(NodeHandle, Purpose), Rc<FlexTree>>>);
 
 impl std::fmt::Debug for FlexTrees {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -50,7 +40,6 @@ impl std::fmt::Debug for FlexTrees {
 }
 
 impl FlexTrees {
-    /// The tree for `root`, in step with the scene and with `requested`.
     pub(crate) fn get(
         &mut self,
         scene: &Scene,
@@ -58,17 +47,19 @@ impl FlexTrees {
         purpose: Purpose,
         requested: &FastMap<NodeHandle, EngineSize>,
     ) -> Result<&mut FlexTree, LayoutError> {
-        let tree = self
-            .0
+        let map = Rc::make_mut(&mut self.0);
+        let entry = map
             .entry((root, purpose))
-            .or_insert_with(|| FlexTree::new(root));
+            .or_insert_with(|| Rc::new(FlexTree::new(root)));
+        let tree = Rc::make_mut(entry);
         tree.sync(scene, requested)?;
         Ok(tree)
     }
 
-    /// Drops the trees of roots no longer in the scene.
     pub(crate) fn retain(&mut self, scene: &Scene) {
-        self.0.retain(|(root, _), _| scene.contains(*root));
+        if self.0.keys().any(|(root, _)| !scene.contains(*root)) {
+            Rc::make_mut(&mut self.0).retain(|(root, _), _| scene.contains(*root));
+        }
     }
 }
 

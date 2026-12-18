@@ -101,7 +101,7 @@ fn fontconfig_family(fonts: &FontSystem, generic: &str) -> Option<String> {
     // Asked once per process: every font system (a test runner makes one per
     // test) would otherwise start fontconfig again, and one started with a
     // fresh cache directory rescans every installed font before it answers.
-    let answers = fontconfig_answers();
+    let answers = &fontconfig_answers().families;
     let index = match generic {
         "sans-serif" => 0,
         "serif" => 1,
@@ -110,58 +110,99 @@ fn fontconfig_family(fonts: &FontSystem, generic: &str) -> Option<String> {
     installed_family(fonts, answers[index].as_deref()?.trim())
 }
 
-static FONTCONFIG_ANSWERS: std::sync::OnceLock<[Option<String>; 3]> = std::sync::OnceLock::new();
-
-fn fontconfig_answers() -> &'static [Option<String>; 3] {
-    FONTCONFIG_ANSWERS.get_or_init(|| ["sans-serif", "serif", "monospace"].map(ask_fontconfig))
+struct FontconfigResult {
+    families: [Option<String>; 3],
+    subpixel: Option<String>,
 }
 
-/// Asks fontconfig for the generic families now, under the environment as it
-/// is. A process about to point `XDG_CACHE_HOME` somewhere empty (a test
-/// runner isolating a configuration) calls this first, so fontconfig answers
-/// from the person's cache instead of rescanning every font into the new one.
+static FONTCONFIG_ANSWERS: std::sync::OnceLock<FontconfigResult> = std::sync::OnceLock::new();
+
+fn fontconfig_answers() -> &'static FontconfigResult {
+    FONTCONFIG_ANSWERS.get_or_init(|| {
+        let queries: [&[&str]; 3] = [
+            &["-f", "%{family[0]}\n%{rgba} %{lcdfilter}", "sans-serif"],
+            &["-f", "%{family[0]}", "serif"],
+            &["-f", "%{family[0]}", "monospace"],
+        ];
+        let [sans_raw, serif, mono] = fc_match_batch(&queries);
+        let (sans, subpixel) = match sans_raw {
+            Some(raw) => {
+                let mut lines = raw.lines();
+                let family = lines
+                    .next()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned);
+                let sub = lines
+                    .next()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned);
+                (family, sub)
+            }
+            None => (None, None),
+        };
+        FontconfigResult {
+            families: [sans, serif, mono],
+            subpixel,
+        }
+    })
+}
+
+pub(crate) fn cached_subpixel_answer() -> Option<&'static str> {
+    fontconfig_answers().subpixel.as_deref()
+}
+
 pub fn warm_font_preferences() {
     let _ = fontconfig_answers();
     let _ = crate::subpixel::font_subpixel();
 }
 
-/// What `fc-match` names for one generic family, or nothing when it is
-/// missing or slow.
-fn ask_fontconfig(generic: &str) -> Option<String> {
-    fc_match(&["-f", "%{family[0]}", generic])
-}
-
-/// `fc-match` with `args`, its answer trimmed, or nothing when it is
-/// missing, slow or says nothing.
-pub(crate) fn fc_match(args: &[&str]) -> Option<String> {
+/// Spawns `fc-match` queries in parallel and collects their stdout without polling sleep.
+fn fc_match_batch<const N: usize>(queries: &[&[&str]; N]) -> [Option<String>; N] {
+    use std::io::Read;
     use std::process::{Command, Stdio};
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
-    let mut child = Command::new("fc-match")
-        .args(args)
-        .env_remove("LD_LIBRARY_PATH")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    // A few seconds at most, once: a large font collection behind an
-    // unwarmed cache takes fc-match past a second, and giving up then drew
-    // the shell in the wrong face and without subpixel text.
+
     let deadline = Instant::now() + Duration::from_secs(3);
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-            _ => {
+    let mut children: [Option<(std::process::Child, mpsc::Receiver<String>)>; N] =
+        queries.map(|args| {
+            let mut child = Command::new("fc-match")
+                .args(args)
+                .env_remove("LD_LIBRARY_PATH")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            let mut stdout = child.stdout.take()?;
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut out = String::new();
+                if stdout.read_to_string(&mut out).is_ok() {
+                    let _ = tx.send(out);
+                }
+            });
+            Some((child, rx))
+        });
+
+    std::array::from_fn(|index| {
+        let (mut child, rx) = children[index].take()?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining) {
+            Ok(out) => {
+                let _ = child.wait();
+                let trimmed = out.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            }
+            Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                None
             }
         }
-    }
-    let mut name = String::new();
-    std::io::Read::read_to_string(child.stdout.as_mut()?, &mut name).ok()?;
-    Some(name.trim().to_owned()).filter(|name| !name.is_empty())
+    })
 }
 
 pub(crate) fn configure_generic_families(fonts: &mut FontSystem) {

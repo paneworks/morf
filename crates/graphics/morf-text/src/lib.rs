@@ -3,29 +3,22 @@
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use cosmic_text::{Buffer, FontSystem, SwashCache};
 use morf_layout::{TextAlignment, TextElide};
-use morf_scene::{FastMap, NodeHandle};
+use morf_scene::{FastMap, FastSet, NodeHandle};
 
 use crate::glyph_fields::FieldImage;
 
 pub(crate) struct CachedBuffer {
     pub(crate) buffer: Buffer,
     input: Option<TextInput>,
-    /// What shaping could not be told, applied to every glyph after it.
+    pub(crate) measured: morf_layout::Size,
     pub(crate) word_spacing: f32,
     pub(crate) alignment: TextAlignment,
-    /// The runs it was set in, when it was: glyph metadata is an index into
-    /// these, plus one.
     pub(crate) rich: Option<std::sync::Arc<morf_scene::RichText>>,
-    /// The variable-font axes it was shaped at and its glyphs are drawn at,
-    /// besides `wght` (the weight): its own, and `opsz` at its size when
-    /// optical sizing is automatic.
     pub(crate) axes: Vec<morf_layout::FontAxis>,
-    /// Whether `opsz` among `axes` is the size's rather than the style's, so a
-    /// run set at a size of its own is drawn at that size's.
     pub(crate) optical: bool,
 }
 
@@ -52,12 +45,12 @@ pub(crate) struct MeasuredPair {
     pub(crate) paired: Vec<morf_vector::Paired>,
     pub(crate) area: glyph_fields::FieldBox,
     pub(crate) spread: f32,
-    pub(crate) frames: Vec<Option<Rc<FieldImage>>>,
+    pub(crate) frames: Vec<Option<Arc<FieldImage>>>,
 }
 
 /// Two neighbouring frames of a morph, their atlas keys, and where between
 /// them the glyph currently is.
-pub(crate) type MorphStep = (Rc<FieldImage>, u64, Rc<FieldImage>, u64, f32);
+pub(crate) type MorphStep = (Arc<FieldImage>, u64, Arc<FieldImage>, u64, f32);
 
 /// How many shapes are measured along the way from one letter to the next.
 ///
@@ -99,39 +92,44 @@ const FIELD_CAPACITY: usize = 4096;
 /// How many measured morphs between two glyphs are kept.
 const FIELD_PAIR_CAPACITY: usize = 512;
 
+pub(crate) struct FieldCache {
+    pub(crate) fields: lru::Lru<u64, Option<Arc<FieldImage>>>,
+    pub(crate) varied_field_keys: FastSet<u64>,
+    pub(crate) varied_fields: usize,
+}
+
+impl FieldCache {
+    fn new() -> Self {
+        Self {
+            fields: lru::Lru::new(FIELD_CAPACITY),
+            varied_field_keys: FastSet::default(),
+            varied_fields: 0,
+        }
+    }
+}
+
+/// Thread-safe LRU cache of rasterized glyph distance fields shared across renderers.
+#[derive(Clone)]
+pub struct SharedFieldCache(pub(crate) Arc<Mutex<FieldCache>>);
+
+impl Default for SharedFieldCache {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(FieldCache::new())))
+    }
+}
+
 /// Shared font database, per-node shaped buffers, and glyph image cache.
 pub struct TextSystem {
     fonts: FontSystem,
     glyphs: SwashCache,
     buffers: FastMap<BufferKey, CachedBuffer>,
-    /// Fields measured for a *pair* of glyphs over their shared box.
-    ///
-    /// Separate from `fields` because the box depends on both glyphs, so the
-    /// same letter measured against two different partners is two entries.
     field_pairs: lru::Lru<(u64, u64), Option<MeasuredPair>>,
-    /// Shaped keys for characters used as shapes rather than as text, by face.
-    ///
-    /// Nested rather than keyed by a `(face, character)` pair, because the pair
-    /// cannot be looked up without owning the face name — and this is asked
-    /// once per glyph layer per frame.
     outline_keys: FastMap<Box<str>, FastMap<char, Option<cosmic_text::CacheKey>>>,
     font_sources: HashSet<String>,
-    /// Fields already measured, by the glyph they belong to.
-    ///
-    /// The distance transform is far too slow to run per frame, and it does not
-    /// have to be: a glyph's shape does not change, so this is filled once the
-    /// first time a letter is drawn and read from thereafter however many sizes
-    /// it is later drawn at. Capped, least recently used first, so a session
-    /// that has drawn every glyph of a CJK font does not keep them all.
-    fields: lru::Lru<u64, Option<Rc<FieldImage>>>,
-    /// Cell metrics, shaped characters and drawn cells for terminals.
+    has_custom_fonts: bool,
+    fields: SharedFieldCache,
     terminal: terminal::TerminalCache,
-    /// Glyphs at a point in a variable font's design space.
     variations: variations::Variations,
-    /// Which of `fields` are at such a point, and how many were measured
-    /// since they were last let go of.
-    varied_field_keys: HashSet<u64>,
-    varied_fields: usize,
 }
 
 /// Pixel format of one rasterized glyph image.
@@ -192,7 +190,7 @@ pub struct RasterGlyph {
     /// but the bytes were copied out of the cache on every frame regardless,
     /// which for distance fields is a several-kilobyte memcpy per visible glyph
     /// per frame to hand over something nobody reads.
-    pub data: Rc<Vec<u8>>,
+    pub data: Arc<Vec<u8>>,
 }
 
 /// A font system over the machine's fonts, scanned once per process.
@@ -222,6 +220,11 @@ impl Default for TextSystem {
 impl TextSystem {
     /// Loads the system font database and initializes empty caches.
     pub fn new() -> Self {
+        Self::with_field_cache(SharedFieldCache::default())
+    }
+
+    /// Loads the system font database using a shared glyph distance-field cache.
+    pub fn with_field_cache(fields: SharedFieldCache) -> Self {
         let mut fonts = system_fonts();
         configure_generic_families(&mut fonts);
         let mut system = Self {
@@ -231,15 +234,15 @@ impl TextSystem {
             field_pairs: lru::Lru::new(FIELD_PAIR_CAPACITY),
             outline_keys: FastMap::default(),
             font_sources: HashSet::new(),
-            fields: lru::Lru::new(FIELD_CAPACITY),
+            has_custom_fonts: false,
+            fields,
             terminal: terminal::TerminalCache::default(),
             variations: variations::Variations::default(),
-            varied_field_keys: HashSet::new(),
-            varied_fields: 0,
         };
         for path in morf_value::env::paths("MORF_FONT_PATH") {
             let _ = system.load_font_path(path);
         }
+        system.has_custom_fonts = false;
         system
     }
 
@@ -254,6 +257,7 @@ impl TextSystem {
         }
         let loaded = self.fonts.db().len().saturating_sub(before);
         if loaded > 0 {
+            self.has_custom_fonts = true;
             configure_generic_families(&mut self.fonts);
             self.buffers.clear();
             self.terminal = terminal::TerminalCache::default();
@@ -315,7 +319,7 @@ mod families;
 mod font_family;
 pub use font_family::warm_font_preferences;
 pub(crate) use font_family::{
-    ResolvedFamily, configure_generic_families, fc_match, installed_family, resolve_family,
+    ResolvedFamily, configure_generic_families, installed_family, resolve_family,
 };
 mod glyph_fields;
 #[cfg(test)]

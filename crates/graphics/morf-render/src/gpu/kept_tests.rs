@@ -4,10 +4,9 @@
 //! GPU, the same pixels.
 
 use morf_layout::{Layout, Size};
-use morf_scene::{Element, NodeHandle, Scene, Value};
+use morf_scene::{Element, FastMap, NodeHandle, Scene, Value};
 use morf_text::{RasterContent, TextSystem};
 use morf_vector::svg::SvgOutlines;
-use std::collections::HashMap;
 
 use super::batches::{FieldBatch, KeptFields, collect_field_instances};
 use super::glyph_batch::{AtlasView, KeptText, font_count, glyph_quads, lay_out_text};
@@ -102,7 +101,7 @@ fn fields_kept_from_the_last_frame_match_fields_gathered_afresh() {
 /// which a rebuild shuffles and a growth makes taller, each a new
 /// generation.
 struct FakeAtlas {
-    entries: HashMap<GlyphKey, GlyphAtlasEntry>,
+    entries: FastMap<GlyphKey, GlyphAtlasEntry>,
     pages: u32,
     next: (u32, u32),
     generation: u64,
@@ -111,7 +110,7 @@ struct FakeAtlas {
 impl FakeAtlas {
     fn new(generation: u64) -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: FastMap::default(),
             pages: 1,
             next: (0, 0),
             generation,

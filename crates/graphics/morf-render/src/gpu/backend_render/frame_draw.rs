@@ -27,12 +27,74 @@ pub(super) struct FrameDraw<'a> {
     pub(super) layer_targets: &'a [Option<LayerTarget>],
 }
 
+/// Tracks active render-pass bindings to skip redundant state changes.
+#[derive(Default)]
+pub(super) struct PassState {
+    scissor: Option<(u32, u32, u32, u32)>,
+    pipeline: Option<usize>,
+    bind_groups: [Option<usize>; 4],
+    vertex_buffer: Option<usize>,
+}
+
+impl PassState {
+    pub(super) fn set_scissor(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        rect: (u32, u32, u32, u32),
+    ) {
+        if self.scissor != Some(rect) {
+            pass.set_scissor_rect(rect.0, rect.1, rect.2, rect.3);
+            self.scissor = Some(rect);
+        }
+    }
+
+    pub(super) fn set_pipeline(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        pipeline: &wgpu::RenderPipeline,
+    ) {
+        let id = std::ptr::from_ref(pipeline) as usize;
+        if self.pipeline != Some(id) {
+            pass.set_pipeline(pipeline);
+            self.pipeline = Some(id);
+            self.bind_groups = [None; 4];
+        }
+    }
+
+    pub(super) fn set_bind_group(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        index: u32,
+        group: &wgpu::BindGroup,
+    ) {
+        let slot = index as usize;
+        let id = std::ptr::from_ref(group) as usize;
+        if self.bind_groups[slot] != Some(id) {
+            pass.set_bind_group(index, group, &[]);
+            self.bind_groups[slot] = Some(id);
+        }
+    }
+
+    pub(super) fn set_vertex_buffer(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        buffer: &wgpu::Buffer,
+    ) {
+        let id = std::ptr::from_ref(buffer) as usize;
+        if self.vertex_buffer != Some(id) {
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            self.vertex_buffer = Some(id);
+        }
+    }
+}
+
 impl FrameDraw<'_> {
     /// Draws command `command_index` where `base_damage` reaches it, into a
     /// target holding `frame`; `lcd` lets its glyphs be drawn in subpixels.
     pub(super) fn command(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
+        state: &mut PassState,
         command_index: usize,
         base_damage: DamageRect,
         frame: (DamageRect, (u32, u32)),
@@ -49,21 +111,15 @@ impl FrameDraw<'_> {
                 .is_some_and(|reach| intersect_damage(*damage, reach).is_some())
         });
         if let Some(command_damage) = command_damage
-            && let Some((x, y, width, height)) = placed_scissor(command_damage, frame)
+            && let Some(scissor) = placed_scissor(command_damage, frame)
         {
-            pass.set_scissor_rect(x, y, width, height);
+            state.set_scissor(pass, scissor);
             let measured = self
                 .backend
                 .profile
                 .as_ref()
                 .and_then(|profile| profile.begin_draw(pass, command_index));
             if let Some(instances) = self.field_indices[command_index].clone() {
-                // A shader replaces the pipeline rather than switching
-                // inside it: WGSL cannot swap a function at run time,
-                // and a uniform branch would make every node without a
-                // shader pay for the ones that have one.
-                // The pipeline is the program's; the block and the
-                // data it reads are this node's own.
                 let program = self.backend.shader_instance(
                     self.list.commands[command_index].node(),
                     self.field_shaders[instances.start as usize].as_ref(),
@@ -71,66 +127,60 @@ impl FrameDraw<'_> {
                 );
                 match program {
                     Some((program, instance)) => {
-                        pass.set_pipeline(&program.pipeline);
-                        pass.set_bind_group(1, &instance.bind_group, &[]);
-                        // Groups two and three exist only when the
-                        // shader declared textures or data blocks, and
-                        // the pipeline layout matches — so binding them
-                        // is conditional on the same thing the layout
-                        // was built from.
+                        state.set_pipeline(pass, &program.pipeline);
+                        state.set_bind_group(pass, 1, &instance.bind_group);
                         if let Some(textures) = &program.textures {
-                            pass.set_bind_group(2, textures, &[]);
+                            state.set_bind_group(pass, 2, textures);
                         }
                         if let Some((_, data)) = &instance.data {
-                            pass.set_bind_group(3, data, &[]);
+                            state.set_bind_group(pass, 3, data);
                         }
                     }
                     None => {
                         use super::super::field_pass::FieldVariant;
-                        pass.set_pipeline(self.backend.field_variant(FieldVariant::for_command(
+                        let pipeline = self.backend.field_variant(FieldVariant::for_command(
                             &self.list.commands[command_index],
-                        )));
-                        pass.set_bind_group(1, &self.backend.field_shader_default, &[]);
+                        ));
+                        state.set_pipeline(pass, pipeline);
+                        state.set_bind_group(pass, 1, &self.backend.field_shader_default);
                     }
                 }
-                pass.set_bind_group(0, &self.backend.field_bind_group, &[]);
-                pass.set_vertex_buffer(0, self.backend.field_buffer.slice(..));
-                // Four vertices as a strip: the shader expands the quad
-                // by the outline and the softened edge itself.
+                state.set_bind_group(pass, 0, &self.backend.field_bind_group);
+                state.set_vertex_buffer(pass, &self.backend.field_buffer);
                 pass.draw(0..4, instances);
             }
             if let Some(instance) = self.texture_batch.command_instances[command_index] {
                 let image = &self.texture_batch.images[instance as usize];
-                pass.set_pipeline(&self.backend.glyph_pipeline);
-                pass.set_bind_group(0, &image.bind_group, &[]);
-                pass.set_vertex_buffer(0, self.backend.texture_buffer.slice(..));
+                state.set_pipeline(pass, self.backend.glyph_pipeline());
+                state.set_bind_group(pass, 0, &image.bind_group);
+                state.set_vertex_buffer(pass, &self.backend.texture_buffer);
                 pass.draw(0..6, instance..instance + 1);
             }
             if let Some(draw) = &self.backdrop_draws[command_index]
                 && let Some(entry) = self.backend.backdrops.entries.get(&draw.node)
             {
-                pass.set_pipeline(&self.backend.glyph_pipeline);
-                pass.set_bind_group(0, &entry.bind_group, &[]);
-                pass.set_vertex_buffer(0, self.backend.texture_buffer.slice(..));
+                state.set_pipeline(pass, self.backend.glyph_pipeline());
+                state.set_bind_group(pass, 0, &entry.bind_group);
+                state.set_vertex_buffer(pass, &self.backend.texture_buffer);
                 pass.draw(0..6, draw.instance..draw.instance + 1);
             }
             if let Some(batch) = self.glyph_batch {
                 for span in &batch.command_spans[command_index] {
-                    // Subpixel only into the target the glyph was
-                    // judged for (its layer, or the surface): the same
-                    // command drawn again beneath a backdrop goes to
-                    // a scratch texture cleared transparent.
-                    match (&self.backend.lcd_pipeline, span.lcd && lcd) {
-                        (Some(lcd), true) => pass.set_pipeline(lcd),
-                        _ => pass.set_pipeline(&self.backend.glyph_pipeline),
-                    }
+                    let pipeline = match (&self.backend.lcd_pipeline, span.lcd && lcd) {
+                        (Some(lcd), true) => lcd,
+                        _ => self.backend.glyph_pipeline(),
+                    };
                     let atlas = if span.color {
                         &self.backend.glyph_color_atlas
                     } else {
                         &self.backend.glyph_mask_atlas
                     };
-                    pass.set_bind_group(0, &atlas.bind_group, &[]);
-                    pass.set_vertex_buffer(0, self.backend.glyph_buffer.slice(..));
+                    let Some(bind_group) = atlas.bind_group() else {
+                        continue;
+                    };
+                    state.set_pipeline(pass, pipeline);
+                    state.set_bind_group(pass, 0, bind_group);
+                    state.set_vertex_buffer(pass, &self.backend.glyph_buffer);
                     pass.draw(0..6, span.range.clone());
                 }
             }
@@ -145,24 +195,19 @@ impl FrameDraw<'_> {
     pub(super) fn layer(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
+        state: &mut PassState,
         layer_index: usize,
         base_damage: DamageRect,
         frame: (DamageRect, (u32, u32)),
     ) {
-        // A mask is read by the layer it masks, never drawn itself.
-        // A layer nothing reads this frame was not rendered, and the
-        // damage here does not reach it either.
         if self.list.layers[layer_index].mask_for.is_none()
             && let Some(target) = &self.layer_targets[layer_index]
             && let Some(layer_damage) =
                 physical_damage(self.list.layers[layer_index].bounds, self.scale_120)
                     .and_then(|bounds| intersect_damage(base_damage, bounds))
-            && let Some((x, y, width, height)) = placed_scissor(layer_damage, frame)
+            && let Some(scissor) = placed_scissor(layer_damage, frame)
         {
-            pass.set_scissor_rect(x, y, width, height);
-            // An effect shader composites the layer instead of the
-            // plain texture pass: by now the subtree is a texture, so
-            // there is finally something for it to sample.
+            state.set_scissor(pass, scissor);
             let effect = self.backend.shader_instance(
                 self.list.layers[layer_index].node,
                 self.list.layers[layer_index].shader.as_ref(),
@@ -170,45 +215,39 @@ impl FrameDraw<'_> {
             );
             match effect {
                 Some((program, instance)) => {
-                    pass.set_pipeline(&program.pipeline);
-                    pass.set_bind_group(1, &instance.bind_group, &[]);
-                    // As in the field pass: groups two and three exist
-                    // only when the shader declared textures or data
-                    // blocks, and the layout was built from the same
-                    // condition.
+                    state.set_pipeline(pass, &program.pipeline);
+                    state.set_bind_group(pass, 1, &instance.bind_group);
                     if let Some(textures) = &program.textures {
-                        pass.set_bind_group(2, textures, &[]);
+                        state.set_bind_group(pass, 2, textures);
                     }
                     if let Some((_, data)) = &instance.data {
-                        pass.set_bind_group(3, data, &[]);
+                        state.set_bind_group(pass, 3, data);
                     }
                 }
-                None => pass.set_pipeline(&self.backend.glyph_pipeline),
+                None => state.set_pipeline(pass, self.backend.glyph_pipeline()),
             }
             if let (Some(bind_group), Some(instance)) =
                 (&target.shadow_bind_group, target.shadow_instance)
             {
-                pass.set_bind_group(0, bind_group, &[]);
-                pass.set_vertex_buffer(0, self.backend.texture_buffer.slice(..));
+                state.set_bind_group(pass, 0, bind_group);
+                state.set_vertex_buffer(pass, &self.backend.texture_buffer);
                 pass.draw(0..6, instance..instance + 1);
             }
             let masked = match (&target.alpha_mask, &self.backend.mask_pipeline) {
                 (Some(mask), Some(pipeline)) => {
-                    pass.set_pipeline(pipeline);
-                    pass.set_bind_group(1, mask, &[]);
+                    state.set_pipeline(pass, pipeline);
+                    state.set_bind_group(pass, 1, mask);
                     true
                 }
                 _ => false,
             };
-            // A mask whose target is missing covers nothing: the
-            // layer shows only where the mask is inverted.
             let hidden = !masked
                 && self.list.layers[layer_index]
                     .alpha_mask
                     .is_some_and(|mask| !mask.invert);
             if !hidden {
-                pass.set_bind_group(0, &target.bind_group, &[]);
-                pass.set_vertex_buffer(0, self.backend.texture_buffer.slice(..));
+                state.set_bind_group(pass, 0, &target.bind_group);
+                state.set_vertex_buffer(pass, &self.backend.texture_buffer);
                 pass.draw(0..6, target.instance..target.instance + 1);
             }
         }

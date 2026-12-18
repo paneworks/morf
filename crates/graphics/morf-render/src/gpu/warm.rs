@@ -8,10 +8,8 @@
 //! a preloaded item, say) is already shaped; this does the rest of the work
 //! for it while the shell is idle, so that frame finds its glyphs waiting.
 
-use std::collections::HashSet;
-
 use morf_layout::Layout;
-use morf_scene::{Element, NodeHandle, Scene};
+use morf_scene::{Element, FastSet, NodeHandle, Scene};
 use morf_text::RasterGlyph;
 
 use super::backend_types::*;
@@ -33,7 +31,13 @@ impl GlyphAtlas {
     /// the rest wait for the frame that draws them. Returns how many were
     /// added.
     pub(crate) fn warm(&mut self, queue: &wgpu::Queue, glyphs: &[RasterGlyph]) -> usize {
-        let mut seen = HashSet::new();
+        if !glyphs
+            .iter()
+            .any(|glyph| self.accepts(glyph.content) && glyph.width > 0 && glyph.height > 0)
+        {
+            return 0;
+        }
+        let mut seen = FastSet::default();
         let mut added = 0;
         for glyph in glyphs {
             if !self.accepts(glyph.content) || glyph.width == 0 || glyph.height == 0 {
@@ -51,13 +55,13 @@ impl GlyphAtlas {
                 y,
                 width: key.width,
                 height: key.height,
-                // As old as anything in the atlas: a glyph nobody has drawn
-                // yet is the first to make room for one somebody has.
                 last_used: 0,
                 pixels: glyph_pixels(glyph),
                 outside: outside_byte(glyph.content),
             };
-            upload_glyph(queue, &self.texture, &entry, self.bytes_per_pixel);
+            let bytes_per_pixel = self.bytes_per_pixel;
+            let texture = self.ensure_texture();
+            upload_glyph(queue, texture, &entry, bytes_per_pixel);
             self.entries.insert(key, entry);
             added += 1;
         }

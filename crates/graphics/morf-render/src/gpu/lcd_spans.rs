@@ -178,7 +178,7 @@ fn contains(outer: DamageRect, inner: DamageRect) -> bool {
 
 /// Splits a command's spans where the glyphs change between greyscale and
 /// subpixel, keeping their order.
-pub(crate) fn split_spans(spans: &mut Vec<GlyphSpan>, lcd: impl Fn(u32) -> bool) {
+pub(crate) fn split_spans(spans: &mut Vec<GlyphSpan>, mut lcd: impl FnMut(u32) -> bool) {
     let mut split = Vec::with_capacity(spans.len());
     for span in spans.drain(..) {
         if span.color {
@@ -203,12 +203,61 @@ pub(crate) fn split_spans(spans: &mut Vec<GlyphSpan>, lcd: impl Fn(u32) -> bool)
     *spans = split;
 }
 
-/// Marks the glyphs of this frame that are drawn in subpixels: plain ones
-/// (`GlyphBatch::plain`), each over an opaque rectangle drawn before it into
-/// the same target. That target is the surface, or the innermost offscreen
-/// layer holding the glyph (`layer_of`) where that layer's composite keeps
-/// its pixels ([`layers_keeping_pixels`]). A surface declared opaque is
-/// ground everywhere; a layer's target starts out transparent, so never.
+const BAND_SHIFT: u32 = 6;
+
+#[derive(Clone, Default)]
+struct GroundIndex {
+    rects: Vec<DamageRect>,
+    bands: Vec<Vec<u32>>,
+}
+
+impl GroundIndex {
+    fn is_empty(&self) -> bool {
+        self.rects.is_empty()
+    }
+
+    fn insert(&mut self, rect: DamageRect) {
+        if rect.width == 0 || rect.height == 0 {
+            return;
+        }
+        let first_band = (rect.y >> BAND_SHIFT) as usize;
+        if let Some(band) = self.bands.get(first_band)
+            && band
+                .iter()
+                .any(|&index| contains(self.rects[index as usize], rect))
+        {
+            return;
+        }
+        let last_band = ((rect.y + rect.height - 1) >> BAND_SHIFT) as usize;
+        if self.bands.len() <= last_band {
+            self.bands.resize_with(last_band + 1, Vec::new);
+        }
+        let index = self.rects.len() as u32;
+        self.rects.push(rect);
+        for band in &mut self.bands[first_band..=last_band] {
+            band.push(index);
+        }
+    }
+
+    fn covers(&self, reach: DamageRect, last: &mut Option<DamageRect>) -> bool {
+        if last.is_some_and(|rect| contains(rect, reach)) {
+            return true;
+        }
+        let Some(band) = self.bands.get((reach.y >> BAND_SHIFT) as usize) else {
+            return false;
+        };
+        for &index in band {
+            let rect = self.rects[index as usize];
+            if contains(rect, reach) {
+                *last = Some(rect);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Marks the glyphs of this frame that are drawn in subpixels.
 pub(crate) fn mark_subpixel_glyphs(
     batch: &mut GlyphBatch,
     list: &DrawList,
@@ -218,40 +267,40 @@ pub(crate) fn mark_subpixel_glyphs(
     opaque_surface: bool,
 ) {
     let keeps = layers_keeping_pixels(&list.layers, scale_120, target);
-    // Ground per target: the surface's, then each layer's own.
-    let mut ground: Vec<Vec<DamageRect>> = vec![Vec::new(); list.layers.len() + 1];
+    let mut ground: Vec<GroundIndex> = vec![GroundIndex::default(); list.layers.len() + 1];
     for (index, command) in list.commands.iter().enumerate() {
         let layer = layer_of(index);
         let slot = layer.map_or(0, |layer| layer + 1);
-        // A command's glyphs are drawn after its own fill, but no command
-        // has both.
         if matches!(command, DrawCommand::Text { .. }) {
-            // Where the glyph must lie for its pixels to survive the
-            // composite: anywhere on the surface itself.
             let kept = match layer {
                 None => Some(None),
                 Some(layer) => keeps[layer].map(Some),
             };
-            let GlyphBatch {
-                instances,
-                command_spans,
-                plain,
-                ..
-            } = batch;
+            let surface_opaque = opaque_surface && layer.is_none();
             let beneath = &ground[slot];
-            split_spans(&mut command_spans[index], |instance| {
-                let at = instance as usize;
-                plain[at]
-                    && kept.is_some_and(|kept| {
-                        let reach = quad_reach(&instances[at], target);
-                        kept.is_none_or(|kept| contains(kept, reach))
-                            && ((opaque_surface && layer.is_none())
-                                || beneath.iter().any(|rect| contains(*rect, reach)))
-                    })
-            });
+            if let Some(kept) = kept
+                && (surface_opaque || !beneath.is_empty())
+            {
+                let GlyphBatch {
+                    instances,
+                    command_spans,
+                    plain,
+                    ..
+                } = batch;
+                let mut last_hit = None;
+                split_spans(&mut command_spans[index], |instance| {
+                    let at = instance as usize;
+                    if !plain[at] {
+                        return false;
+                    }
+                    let reach = quad_reach(&instances[at], target);
+                    kept.is_none_or(|kept| contains(kept, reach))
+                        && (surface_opaque || beneath.covers(reach, &mut last_hit))
+                });
+            }
         }
         if let Some(rect) = opaque_interior(command, scale_120) {
-            ground[slot].push(rect);
+            ground[slot].insert(rect);
         }
     }
 }

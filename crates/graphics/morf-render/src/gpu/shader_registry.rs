@@ -6,7 +6,7 @@
 
 use super::backend_types::*;
 use super::field_pass::*;
-use super::pipelines::build_glyph_pipeline;
+use super::pipelines::{GlyphPipeline, build_glyph_pipeline};
 
 impl WgpuBackend {
     pub fn register_shader(&mut self, shader: ShaderRegistration<'_>) -> Result<(), GpuError> {
@@ -29,12 +29,15 @@ impl WgpuBackend {
         let pipeline = if shader.effect {
             build_glyph_pipeline(
                 &self.device,
-                &self.glyph_layout,
-                Some(&self.field_shader_layout),
-                shader.wgsl,
-                textures.as_ref().map(|(_, layout)| layout),
-                data.as_ref(),
-                self.space,
+                GlyphPipeline {
+                    texture_layout: &self.glyph_layout,
+                    shader_layout: Some(&self.field_shader_layout),
+                    user: shader.wgsl,
+                    textures: textures.as_ref().map(|(_, layout)| layout),
+                    data: data.as_ref(),
+                    space: self.space,
+                    cache: self.shared.pipeline_cache(),
+                },
             )
             .ok_or_else(|| {
                 GpuError::Pipeline(
@@ -55,6 +58,7 @@ impl WgpuBackend {
                     data: data.as_ref(),
                     space: self.space,
                 },
+                self.shared.pipeline_cache(),
             )
             .ok_or_else(|| {
                 GpuError::Pipeline(

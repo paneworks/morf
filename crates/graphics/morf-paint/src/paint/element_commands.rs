@@ -180,3 +180,60 @@ pub(super) fn field_command(
         layers,
     }))
 }
+
+/// Folds `opacity` into a single non-overlapping leaf command, returning false if a layer is required.
+pub(super) fn try_apply_leaf_opacity(command: &mut DrawCommand, opacity: f32) -> bool {
+    match command {
+        DrawCommand::Quad {
+            color,
+            gradient,
+            border_width,
+            border_color,
+            blur,
+            shadow_color,
+            shader,
+            ..
+        } => {
+            if gradient.is_some() || shader.is_some() || *blur > 0.0 || shadow_color.alpha > 0.0 {
+                return false;
+            }
+            let has_fill = color.alpha > 0.0;
+            let has_border = *border_width > 0.0 && border_color.alpha > 0.0;
+            if has_fill && has_border {
+                return false;
+            }
+            color.alpha *= opacity;
+            border_color.alpha *= opacity;
+            true
+        }
+        DrawCommand::Text {
+            color,
+            field_style,
+            style,
+            decoration,
+            edit,
+            ..
+        } => {
+            if decoration.is_some()
+                || edit.is_some()
+                || style.rich.is_some()
+                || (field_style.outline_width > 0.0 && field_style.outline_color.alpha > 0.0)
+            {
+                return false;
+            }
+            color.alpha *= opacity;
+            true
+        }
+        DrawCommand::Path { paint, .. } => {
+            let has_fill = paint.fill_color.alpha > 0.0;
+            let has_stroke = paint.stroke_width > 0.0 && paint.stroke_color.alpha > 0.0;
+            if has_fill && has_stroke {
+                return false;
+            }
+            paint.fill_color.alpha *= opacity;
+            paint.stroke_color.alpha *= opacity;
+            true
+        }
+        _ => false,
+    }
+}

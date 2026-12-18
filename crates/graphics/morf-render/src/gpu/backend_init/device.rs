@@ -131,8 +131,9 @@ pub(crate) struct SharedDevice {
     pub(super) queue: wgpu::Queue,
     pub(super) dmabuf: Option<crate::gpu::dmabuf::DmabufSupport>,
     pub(super) lcd_supported: bool,
-    /// Set by the driver when the device is lost.
     pub(super) lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) pipelines: std::sync::Arc<super::shared_pipelines::SharedPipelines>,
+    pub(super) glyph_fields: morf_text::SharedFieldCache,
 }
 
 impl SharedDevice {
@@ -267,7 +268,7 @@ pub(super) async fn open_device(
         } else {
             wgpu::Features::empty()
         } | super::super::profile::features(&adapter)
-            | (adapter.features() & wgpu::Features::SUBGROUP),
+            | (adapter.features() & (wgpu::Features::SUBGROUP | wgpu::Features::PIPELINE_CACHE)),
         required_limits: adapter_limits.clone(),
         ..Default::default()
     };
@@ -290,6 +291,8 @@ pub(super) async fn open_device(
         eprintln!("morf: gpu: {error}");
     }));
     let lost = watch_lost(&device);
+    let pipelines = std::sync::Arc::new(super::shared_pipelines::SharedPipelines::new(&device));
+    let glyph_fields = morf_text::SharedFieldCache::default();
     OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     Ok(SharedDevice {
         adapter,
@@ -298,6 +301,8 @@ pub(super) async fn open_device(
         dmabuf,
         lcd_supported,
         lost,
+        pipelines,
+        glyph_fields,
     })
 }
 

@@ -149,21 +149,13 @@ impl<B: RenderBackend> RenderEngine<B> {
         result
     }
 
-    /// Resizes the target, and forgets what was on it.
-    ///
-    /// The two belong together. A resize hands back a blank target, so a frame
-    /// diffed against the one before it repaints only what changed and leaves
-    /// the rest of the screen as the cleared colour — black, with whatever
-    /// happens to animate afterwards appearing on it one piece at a time. That
-    /// is what this is: the resize goes through the engine so the baseline
-    /// cannot be left behind.
+    /// Resizes the target and marks the next frame for full repaint while keeping caches.
     pub fn resize(&mut self, width: u32, height: u32) {
         if damage_log_wanted() {
             eprintln!("damage: whole surface: resized to {width}x{height}");
         }
         self.backend.resize(width, height);
-        self.damage.forget();
-        self.paint.forget();
+        self.damage.invalidate_target();
     }
 
     /// Forgets what is on screen, so the next frame is drawn in full.

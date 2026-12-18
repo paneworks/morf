@@ -1,10 +1,9 @@
 //! The window's swapchain: configuring it, and acquiring its next image.
 
+use super::super::backend_init::SharedPipelines;
 use super::super::backend_types::GpuError;
 use super::super::depth::{PresentFormat, Transfer};
-use super::composite::{
-    CompositePipeline, composite_view, create_composite_bind_group, create_composite_pipeline,
-};
+use super::composite::{CompositePipeline, composite_view, create_composite_bind_group};
 
 pub(crate) struct SurfaceState {
     pub(crate) surface: wgpu::Surface<'static>,
@@ -43,10 +42,10 @@ impl SurfaceState {
         }
     }
 
-    /// Configures the swapchain as `format`, and the composite into it.
     pub(crate) fn reformat(
         &mut self,
         device: &wgpu::Device,
+        shared: &SharedPipelines,
         target: &wgpu::Texture,
         (format, color_space): (wgpu::TextureFormat, wgpu::SurfaceColorSpace),
         transfer: Transfer,
@@ -60,7 +59,7 @@ impl SurfaceState {
             pipeline,
             layout,
             sampler,
-        } = create_composite_pipeline(device, format, transfer);
+        } = shared.composite_pipeline(format, transfer);
         self.bind_group =
             create_composite_bind_group(device, &layout, &composite_view(target), &sampler);
         self.pipeline = pipeline;
@@ -71,6 +70,7 @@ impl SurfaceState {
 
 pub(crate) fn create_surface_state(
     device: &wgpu::Device,
+    shared: &SharedPipelines,
     adapter: &wgpu::Adapter,
     surface: wgpu::Surface<'static>,
     target_view: &wgpu::TextureView,
@@ -135,7 +135,7 @@ pub(crate) fn create_surface_state(
         pipeline,
         layout: texture_layout,
         sampler,
-    } = create_composite_pipeline(device, format, Transfer::COPY);
+    } = shared.composite_pipeline(format, Transfer::COPY);
     let bind_group = create_composite_bind_group(device, &texture_layout, target_view, &sampler);
     Ok(SurfaceState {
         stale: false,

@@ -17,6 +17,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use cosmic_text::{
     Attrs, Buffer, CacheKey, LayoutGlyph, Metrics, Shaping, Style, SwashContent, Weight,
@@ -49,14 +50,14 @@ pub(crate) struct CellImage {
     width: u32,
     height: u32,
     content: RasterContent,
-    data: Rc<Vec<u8>>,
+    data: Arc<Vec<u8>>,
 }
 
 /// A lone character in one size and style: its size's bits, bold, italic.
 type CharKey = (char, u32, bool, bool);
 
 /// A drawn cell's coverage, a byte a pixel.
-type Coverage = Rc<Vec<u8>>;
+type Coverage = Arc<Vec<u8>>;
 
 /// What a terminal's type caches.
 #[derive(Default)]
@@ -310,7 +311,7 @@ impl TextSystem {
                         SwashContent::Color => RasterContent::Color,
                         SwashContent::Mask | SwashContent::SubpixelMask => RasterContent::Mask,
                     },
-                    data: Rc::new(image.data.clone()),
+                    data: Arc::new(image.data.clone()),
                 }
             });
         if self.terminal.images.len() > 8192 {
@@ -326,7 +327,7 @@ impl TextSystem {
         width: u32,
         height: u32,
         scale: f32,
-    ) -> Option<Rc<Vec<u8>>> {
+    ) -> Option<Arc<Vec<u8>>> {
         if !drawn_here(character) {
             return None;
         }
@@ -334,7 +335,7 @@ impl TextSystem {
         if let Some(image) = self.terminal.drawn.get(&key) {
             return image.clone();
         }
-        let image = draw_cell(character, width, height, scale).map(Rc::new);
+        let image = draw_cell(character, width, height, scale).map(Arc::new);
         if self.terminal.drawn.len() > 4096 {
             self.terminal.drawn.clear();
         }

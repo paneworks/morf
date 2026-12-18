@@ -82,7 +82,7 @@ pub(crate) fn create_field_layouts(
 
 /// Compile-time feature sets: ordinary rectangles do not reserve GPU
 /// registers for polygon outlines or independently fading CSG layers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum FieldVariant {
     #[default]
     General,
@@ -177,6 +177,7 @@ pub(crate) struct FieldPipeline<'a> {
 pub(crate) fn build_field_pipeline(
     device: &wgpu::Device,
     built: FieldPipeline<'_>,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> Option<wgpu::RenderPipeline> {
     let FieldPipeline {
         layout,
@@ -189,9 +190,41 @@ pub(crate) fn build_field_pipeline(
         space,
         variant,
     } = built;
-    // Group two is a shader's own textures and three its data blocks, both
-    // present only when it declared any — an empty group is still a group wgpu
-    // would want filled.
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("morf field pipeline layout"),
+        bind_group_layouts: &[Some(layout), Some(shader_layout), textures, data],
+        immediate_size: 0,
+    });
+    let mut source = field_shader_source(morf_paint::FIELD_WGSL, user, owns_coverage, vertex)?;
+    if variant == FieldVariant::BoxesUniform && device.features().contains(wgpu::Features::SUBGROUP)
+    {
+        source = source.replace(
+            "fn isolated_group(value: bool) -> bool { return false; }",
+            "fn isolated_group(value: bool) -> bool { return subgroupAll(value); }",
+        );
+    }
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("morf field shader"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    Some(build_field_pipeline_with_module(
+        device,
+        &pipeline_layout,
+        &shader,
+        variant,
+        space,
+        cache,
+    ))
+}
+
+pub(crate) fn build_field_pipeline_with_module(
+    device: &wgpu::Device,
+    pipeline_layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    variant: FieldVariant,
+    space: super::Space,
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::RenderPipeline {
     let mut constants = super::blend_constants(space).to_vec();
     constants.push((
         "MORF_ANALYTIC",
@@ -254,23 +287,6 @@ pub(crate) fn build_field_pipeline(
             0.0
         },
     ));
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("morf field pipeline layout"),
-        bind_group_layouts: &[Some(layout), Some(shader_layout), textures, data],
-        immediate_size: 0,
-    });
-    let mut source = field_shader_source(morf_paint::FIELD_WGSL, user, owns_coverage, vertex)?;
-    if variant == FieldVariant::BoxesUniform && device.features().contains(wgpu::Features::SUBGROUP)
-    {
-        source = source.replace(
-            "fn isolated_group(value: bool) -> bool { return false; }",
-            "fn isolated_group(value: bool) -> bool { return subgroupAll(value); }",
-        );
-    }
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("morf field shader"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
     let attributes = wgpu::vertex_attr_array![
         0 => Float32x4,
         1 => Float32x4,
@@ -285,11 +301,11 @@ pub(crate) fn build_field_pipeline(
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &attributes,
     })];
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("morf field pipeline"),
-        layout: Some(&pipeline_layout),
+        layout: Some(pipeline_layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs_main"),
             buffers: &buffers,
             compilation_options: Default::default(),
@@ -301,7 +317,7 @@ pub(crate) fn build_field_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
                 format: super::target_format(space),
@@ -314,9 +330,8 @@ pub(crate) fn build_field_pipeline(
             },
         }),
         multiview_mask: None,
-        cache: None,
-    });
-    Some(pipeline)
+        cache,
+    })
 }
 
 pub(crate) fn create_field_layer_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {

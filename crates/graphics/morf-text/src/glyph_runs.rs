@@ -64,7 +64,7 @@ impl TextSystem {
         let mut wanted = Vec::with_capacity(own.len());
         for (glyph, partner) in own.iter().zip(target.iter()) {
             if let Some(from_key) = self.morph_frames(glyph, partner) {
-                wanted.push((from_key, Self::pair_target_key(partner)));
+                wanted.push((from_key, self.pair_target_key(partner)));
             }
         }
         self.prepare_morph_frames(&wanted, travel);
@@ -77,7 +77,7 @@ impl TextSystem {
                 let Some(from_key) = self.morph_frames(&glyph, &partner) else {
                     return (self.raster_glyph(&glyph, true), None, 0.0);
                 };
-                let to_key = Self::pair_target_key(&partner);
+                let to_key = self.pair_target_key(&partner);
                 match self.morph_step(from_key, to_key, travel) {
                     Some((first, first_key, second, second_key, local)) => (
                         Some(field_raster(&glyph, first_key, &first)),

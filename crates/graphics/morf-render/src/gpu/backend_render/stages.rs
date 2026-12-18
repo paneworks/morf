@@ -4,7 +4,7 @@
 use crate::DamageRect;
 
 use super::super::{backdrops::ChildLayers, layer_pool::Stage, targets::*};
-use super::frame_draw::FrameDraw;
+use super::frame_draw::{FrameDraw, PassState};
 
 impl FrameDraw<'_> {
     /// The whole surface, at the origin of its own target.
@@ -79,17 +79,23 @@ impl FrameDraw<'_> {
                 })],
                 ..Default::default()
             });
-            pass.set_scissor_rect(region.x, region.y, region.width, region.height);
-            pass.set_pipeline(&self.backend.clear_pipeline);
-            pass.set_bind_group(0, &self.backend.viewport_bind_group, &[]);
+            let mut state = PassState::default();
+            state.set_scissor(&mut pass, (region.x, region.y, region.width, region.height));
+            state.set_pipeline(&mut pass, self.backend.clear_pipeline());
+            state.set_bind_group(&mut pass, 0, &self.backend.viewport_bind_group);
             pass.draw(0..3, 0..1);
             for op in ops {
                 match *op {
-                    super::super::backdrops::BeneathOp::Command(index) => {
-                        self.command(&mut pass, index, region, self.surface_frame(), false)
-                    }
+                    super::super::backdrops::BeneathOp::Command(index) => self.command(
+                        &mut pass,
+                        &mut state,
+                        index,
+                        region,
+                        self.surface_frame(),
+                        false,
+                    ),
                     super::super::backdrops::BeneathOp::Layer(layer) => {
-                        self.layer(&mut pass, layer, region, self.surface_frame())
+                        self.layer(&mut pass, &mut state, layer, region, self.surface_frame())
                     }
                 }
             }
@@ -131,7 +137,7 @@ impl FrameDraw<'_> {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.backend.blur_pipeline);
+            pass.set_pipeline(self.backend.blur_pipeline());
             pass.set_bind_group(0, &blur_pass.bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
@@ -182,15 +188,12 @@ impl FrameDraw<'_> {
                     })],
                     ..Default::default()
                 });
+                let mut state = PassState::default();
                 for &layer_index in &batch {
                     let layer = &self.list.layers[layer_index];
                     let target = self.layer_targets[layer_index]
                         .as_ref()
                         .expect("filtered above");
-                    // The target holds `region` of the surface at `origin`:
-                    // the viewport shifts the surface's coordinates onto
-                    // it, so every instance is drawn exactly as it would be
-                    // into the surface.
                     let (region, origin) = (target.region, target.origin);
                     let frame = (region, origin);
                     pass.set_viewport(
@@ -208,12 +211,19 @@ impl FrameDraw<'_> {
                                 .get(&(Some(layer_index), command_index))
                                 .copied()
                             {
-                                self.layer(&mut pass, child, read, frame);
+                                self.layer(&mut pass, &mut state, child, read, frame);
                                 command_index =
                                     self.list.layers[child].commands.end.max(command_index + 1);
                             } else {
                                 if command_layers[command_index] == Some(layer_index) {
-                                    self.command(&mut pass, command_index, read, frame, true);
+                                    self.command(
+                                        &mut pass,
+                                        &mut state,
+                                        command_index,
+                                        read,
+                                        frame,
+                                        true,
+                                    );
                                 }
                                 command_index += 1;
                             }
@@ -243,7 +253,7 @@ impl FrameDraw<'_> {
                             })],
                             ..Default::default()
                         });
-                        pass.set_pipeline(&self.backend.blur_pipeline);
+                        pass.set_pipeline(self.backend.blur_pipeline());
                         pass.set_bind_group(0, &blur_pass.bind_group, &[]);
                         pass.draw(0..3, 0..1);
                     }
@@ -274,25 +284,26 @@ impl FrameDraw<'_> {
                 })],
                 ..Default::default()
             });
+            let mut state = PassState::default();
             for damage in damage {
-                let Some((x, y, width, height)) =
-                    clamp_scissor(*damage, self.backend.width, self.backend.height)
+                let Some(scissor) = clamp_scissor(*damage, self.backend.width, self.backend.height)
                 else {
                     continue;
                 };
-                pass.set_scissor_rect(x, y, width, height);
-                pass.set_pipeline(&self.backend.clear_pipeline);
-                pass.set_bind_group(0, &self.backend.viewport_bind_group, &[]);
+                state.set_scissor(&mut pass, scissor);
+                state.set_pipeline(&mut pass, self.backend.clear_pipeline());
+                state.set_bind_group(&mut pass, 0, &self.backend.viewport_bind_group);
                 pass.draw(0..3, 0..1);
                 let mut command_index = 0;
                 while command_index < self.list.commands.len() {
                     if let Some(layer) = child_layers.get(&(None, command_index)).copied() {
-                        self.layer(&mut pass, layer, *damage, self.surface_frame());
+                        self.layer(&mut pass, &mut state, layer, *damage, self.surface_frame());
                         command_index = self.list.layers[layer].commands.end.max(command_index + 1);
                     } else {
                         if command_layers[command_index].is_none() {
                             self.command(
                                 &mut pass,
+                                &mut state,
                                 command_index,
                                 *damage,
                                 self.surface_frame(),

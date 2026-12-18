@@ -2,8 +2,7 @@
 //! and what changed between the two.
 
 use morf_layout::Geometry;
-use morf_scene::NodeHandle;
-use std::collections::{HashMap, HashSet};
+use morf_scene::{FastMap, FastSet, NodeHandle};
 
 use super::explain::{command_change, explain, kind, layer_change};
 use crate::commands::*;
@@ -16,7 +15,7 @@ pub(super) type Key = (NodeHandle, u32);
 pub(crate) type Changes = (Vec<Key>, Vec<(Geometry, usize)>);
 
 /// A command by its key, with where it is in paint order.
-pub(super) type Keyed<'a> = HashMap<Key, (usize, &'a DrawCommand)>;
+pub(super) type Keyed<'a> = FastMap<Key, (usize, &'a DrawCommand)>;
 
 /// Indexes a frame's commands so that two commands can be compared against the
 /// two they correspond to in the previous frame.
@@ -41,7 +40,7 @@ pub(super) fn keyed_commands<'a>(commands: &'a [DrawCommand], keys: &[Key]) -> K
 /// others: everything outside the longest run of them that kept its order.
 /// A command added or removed is damaged as such; the ones it pushed along
 /// are not moved by it.
-pub(super) fn moved_commands(current_keys: &[Key], previous: &Keyed<'_>) -> HashSet<Key> {
+pub(super) fn moved_commands(current_keys: &[Key], previous: &Keyed<'_>) -> FastSet<Key> {
     // The old place of each command that is in both, in the new paint order.
     let common: Vec<(Key, usize)> = current_keys
         .iter()
@@ -77,7 +76,7 @@ pub(super) fn moved_commands(current_keys: &[Key], previous: &Keyed<'_>) -> Hash
 /// Each command's key, in paint order: its node and which of that node's
 /// commands it is.
 pub(super) fn command_keys(commands: &[DrawCommand]) -> Vec<Key> {
-    let mut emitted: HashMap<NodeHandle, u32> = HashMap::new();
+    let mut emitted: FastMap<NodeHandle, u32> = FastMap::default();
     commands
         .iter()
         .map(|command| next_key(&mut emitted, command.node()))
@@ -85,7 +84,7 @@ pub(super) fn command_keys(commands: &[DrawCommand]) -> Vec<Key> {
 }
 
 /// The key of `node`'s next command, counting in `emitted`.
-pub(super) fn next_key(emitted: &mut HashMap<NodeHandle, u32>, node: NodeHandle) -> Key {
+pub(super) fn next_key(emitted: &mut FastMap<NodeHandle, u32>, node: NodeHandle) -> Key {
     let occurrence = emitted.entry(node).or_default();
     let key = (node, *occurrence);
     *occurrence += 1;
@@ -98,7 +97,7 @@ pub(super) fn next_key(emitted: &mut HashMap<NodeHandle, u32>, node: NodeHandle)
 pub(super) fn command_changes(
     current: &Keyed<'_>,
     previous: &Keyed<'_>,
-    moved: &HashSet<Key>,
+    moved: &FastSet<Key>,
     changed: &mut Vec<(Geometry, usize)>,
 ) {
     for (key, (order, command)) in current {
@@ -220,9 +219,9 @@ impl PartialEq for LayerShape {
 
 /// Every layer by its node and which of that node's layers it is — a bordered
 /// `ClipRect` makes two — with how it composites.
-fn keyed_layers(list: &DrawList, command_keys: &[Key]) -> HashMap<Key, LayerShape> {
+fn keyed_layers(list: &DrawList, command_keys: &[Key]) -> FastMap<Key, LayerShape> {
     use std::hash::{Hash, Hasher};
-    let mut emitted: HashMap<NodeHandle, u32> = HashMap::new();
+    let mut emitted: FastMap<NodeHandle, u32> = FastMap::default();
     let keys: Vec<Key> = list
         .layers
         .iter()

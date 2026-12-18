@@ -20,7 +20,7 @@
 // cost used to grow with it — and removes the rasterizer from the path
 // entirely.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use cosmic_text::Command;
 use morf_vector::Segment;
@@ -100,16 +100,12 @@ pub(crate) fn flatten(commands: &[Command]) -> Vec<Segment> {
 /// the top down. Returns `None` for an outline with no ink — a space has no
 /// boundary to measure a distance from.
 pub(crate) fn glyph_field(commands: &[Command], spread: f32) -> Option<FieldImage> {
-    glyph_field_in(commands, outline_box(commands, spread)?, spread)
+    let segments = flatten(commands);
+    let area = segment_box(&segments, spread)?;
+    field_from_segments(&segments, area, spread)
 }
 
-/// The box a glyph's field is measured over: its ink, with the spread around
-/// it. In reference pixels relative to the pen, y counting up.
-pub(crate) fn outline_box(commands: &[Command], spread: f32) -> Option<FieldBox> {
-    segment_box(&flatten(commands), spread)
-}
-
-/// The box a set of straight pieces needs, with the spread around them.
+/// Computes the padded bounding box of flattened outline segments.
 pub(crate) fn segment_box(segments: &[Segment], spread: f32) -> Option<FieldBox> {
     if segments.is_empty() {
         return None;
@@ -163,20 +159,7 @@ impl FieldBox {
     }
 }
 
-/// Measures an outline over a box chosen by the caller.
-pub(crate) fn glyph_field_in(
-    commands: &[Command],
-    area: FieldBox,
-    spread: f32,
-) -> Option<FieldImage> {
-    field_from_segments(&flatten(commands), area, spread)
-}
-
-/// Measures an outline already broken into straight pieces.
-///
-/// The pieces need not have come from a font: an outline interpolated between
-/// two letters is measured exactly the same way, which is what lets a morph be
-/// a real shape rather than an average of two fields.
+/// Measures a distance field from pre-flattened segments.
 pub(crate) fn field_from_segments(
     segments: &[Segment],
     area: FieldBox,
@@ -294,7 +277,7 @@ pub(crate) fn field_from_segments(
         top,
         width,
         height,
-        data: Rc::new(data),
+        data: Arc::new(data),
     })
 }
 
@@ -311,5 +294,5 @@ pub(crate) struct FieldImage {
     pub(crate) top: f32,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pub(crate) data: Rc<Vec<u8>>,
+    pub(crate) data: Arc<Vec<u8>>,
 }
