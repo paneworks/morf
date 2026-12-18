@@ -69,8 +69,11 @@ local function field_of(spec)
   end
   local hi, lo = tokens.color("window_fg"), tokens.color("window_fg", 0.55)
   if spec.label_visible ~= false then
+    local label_w = type(W) == "function"
+      and function() return math.max(1, (get(W) or 220) - x - 34) end
+      or math.max(1, W - x - 34)
     children[#children + 1] = widgets.label { x = x, anchors = { vertical_center = true },
-      width = math.max(1, W - x - 34), elide = "right", text = spec.text,
+      width = label_w, elide = "right", text = spec.text,
       horizontal_alignment = spec.label_align == "end" and "right" or nil,
       color = function() return (spec.placeholder and spec.placeholder()) and lo() or hi() end }
   end
@@ -99,7 +102,7 @@ end
 -- The list of a plain combo: a Selection in a Scroll, kept in sight of its
 -- current entry.
 local function plain_list(spec, items, highlight, pick, item_id, selected)
-  local W = (spec.list_width or spec.width or 220) - 8
+  local W = (get(spec.list_width) or get(spec.width) or 220) - 8
   local ITEM_H = spec.item_height or 36
   local most = spec.visible_items or 8
   local delegate = spec.delegate

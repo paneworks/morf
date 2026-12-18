@@ -16,14 +16,19 @@ local DEFAULTS = {
   scrollbar = { wheel = false },
 }
 
---- A range of `widget` built from `spec`.
-function M.make(widget, spec)
+--- A range of `widget` built from `spec`; returns `node, t, ctl`.
+function M.make_control(widget, spec)
   local merged = {}
   for k, v in pairs(DEFAULTS[widget] or {}) do merged[k] = v end
   for k, v in pairs(spec or {}) do merged[k] = v end
   merged.widget = widget
   if merged.has_origin == nil then merged.has_origin = true end
-  return (control.make("Range", widget, merged))
+  return control.make("Range", widget, merged)
+end
+
+--- A range of `widget` built from `spec`.
+function M.make(widget, spec)
+  return (M.make_control(widget, spec))
 end
 
 return M

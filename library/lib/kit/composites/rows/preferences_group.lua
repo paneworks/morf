@@ -17,6 +17,8 @@ return function(spec)
   spec = props.settable(spec or {}, { "title", "description", "header_suffix", "separate_rows" }, api)
   local G = rows.get
   local W = spec.width or 360
+  local W_dyn = type(W) == "function"
+  local function Wn() return G(W) or 360 end
   local key = rows.key(spec, "prefs_group")
   -- The title (with its suffix or the skin's mark) and the description,
   -- made again when one is set.
@@ -45,9 +47,9 @@ return function(spec)
           if sw > 0 then tail = sw + 12 end
         elseif mark then
           local mw = mark.layout_width or (type(mark.width) == "number" and mark.width) or 0
-          if mw > 0 then tail = math.min(mw + 24, math.floor(W * 0.45)) end
+          if mw > 0 then tail = math.min(mw + 24, math.floor(Wn() * 0.45)) end
         end
-        return math.max(40, W - 8 - tail)
+        return math.max(40, Wn() - 8 - tail)
       end
       local head = ui.Item { width = W, height = head_h,
         widgets.label { text = tostring(title), x = 4, width = title_w, elide = "right", variant = "heading",
@@ -61,7 +63,8 @@ return function(spec)
       out[#out + 1] = head
     end
     if description then
-      out[#out + 1] = widgets.label { text = tostring(description), width = W - 8, x = 4, wrap = true, variant = "dim" }
+      local desc_w = W_dyn and function() return math.max(1, Wn() - 8) end or (W - 8)
+      out[#out + 1] = widgets.label { text = tostring(description), width = desc_w, x = 4, wrap = true, variant = "dim" }
     end
     return out
   end, { rescue = function() return { suffix } end })

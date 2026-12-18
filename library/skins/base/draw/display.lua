@@ -116,34 +116,76 @@ return function(S, theme, draw)
   --- name changes each letter morphs into its new one as they slide to
   --- where they sit, and a letter that comes or goes fades. Other
   --- scripts are written as text.
-  local function initials(size, shown, ink, first)
+  local function initials(size, shown, ink, first, static)
     local fs = math.floor(size * 0.4)
     local weight = (X.halo and X.halo.weight) or 700
-    if X.halo and X.halo.blocks then
+    if static or (X.halo and X.halo.blocks) then
       return draw.text { anchors = { center_in = true }, text = shown, font_size = fs, font_weight = weight,
         color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
     end
     local cap, room = fs * 0.73, fs * 1.4
     local key = tostring(shown) .. "." .. size
     local now_text = first or shown()
-    local target = morf.signal("kit.default.avatar.target." .. key, now_text)
-    local progress = morf.signal("kit.default.avatar.morph." .. key, 0)
     local glide = { duration = theme.reduced and 0 or 320, easing = "in_out_cubic" }
-    local probes, shapes, fresh = {}, {}, {}
-    for i = 1, 2 do
-      probes[i] = draw.text { text = function() return i == 1 and nth(target:get(), 1) or target:get() end,
-        font_size = fs, font_weight = weight, color = ink, anchors = { center_in = true },
-        horizontal_alignment = "center", vertical_alignment = "center",
-        opacity = function() return (i == 2 and not drawable(target:get())) and 1 or 0 end }
-      local first_ch = nth(now_text, i)
-      if first_ch == "" then first_ch = "A" end
-      shapes[i] = ui.SdfShape { shape = "glyph", glyph = first_ch, glyph_morph_to = first_ch, font_family = theme.font,
-        font_weight = weight, width = room, height = cap, anchors = { vertical_center = true },
-        opacity = function() return nth(target:get(), i) ~= "" and 1 or 0 end,
-        behavior = { opacity = { duration = theme.reduced and 0 or 160 } } }
-    end
+    local plain = draw.text { anchors = { center_in = true }, text = now_text, font_size = fs, font_weight = weight,
+      color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
+    local container = ui.Item { anchors = { fill = true }, plain }
+    local target, progress, probes, shapes, fresh, field
     local busy, pending, sliding, moving = false, nil, false, nil
-    local function start(text)
+    local start
+    local function build(initial)
+      target = morf.signal("kit.default.avatar.target." .. key, initial)
+      progress = morf.signal("kit.default.avatar.morph." .. key, 0)
+      probes, shapes, fresh = {}, {}, {}
+      for i = 1, 2 do
+        probes[i] = draw.text { text = function() return i == 1 and nth(target:get(), 1) or target:get() end,
+          font_size = fs, font_weight = weight, color = ink, anchors = { center_in = true },
+          horizontal_alignment = "center", vertical_alignment = "center",
+          opacity = function() return (i == 2 and not drawable(target:get())) and 1 or 0 end }
+        local first_ch = nth(initial, i)
+        if first_ch == "" then first_ch = "A" end
+        shapes[i] = ui.SdfShape { shape = "glyph", glyph = first_ch, glyph_morph_to = first_ch, font_family = theme.font,
+          font_weight = weight, width = room, height = cap, anchors = { vertical_center = true },
+          opacity = function() return nth(target:get(), i) ~= "" and 1 or 0 end,
+          behavior = { opacity = { duration = theme.reduced and 0 or 160 } } }
+      end
+      field = ui.Sdf { anchors = { fill = true }, fill_color = ink, shapes[1], shapes[2],
+        visible = function() return drawable(target:get()) end,
+        morph_progress = function() return progress:get() end,
+        behavior = { morph_progress = { duration = glide.duration, easing = glide.easing, on_finished = function()
+          if progress:get() < 1 then return end
+          for i = 1, 2 do shapes[i].glyph = shapes[i].glyph_morph_to end
+          progress:set(0)
+          busy = false
+          if pending then
+            local text = pending
+            pending = nil
+            morf.time.timer(16, function() if text ~= now_text and not busy then start(text) end end, false)
+          end
+        end } } }
+      morf.effect("kit.default.avatar.place." .. key, function()
+        local a1, pair = probes[1].layout_width, probes[2].layout_width
+        if a1 == nil or pair == nil then return end
+        local a2 = math.max(0, pair - a1)
+        local left = (size - a1 - a2) / 2
+        local at = { left + a1 / 2 - room / 2, left + a1 + a2 / 2 - room / 2 }
+        if moving then moving:stop() moving = nil end
+        local tracks = {}
+        for i = 1, 2 do
+          if sliding and not fresh[i] then
+            tracks[#tracks + 1] = { node = shapes[i], property = "x", to = at[i], duration = glide.duration,
+              easing = glide.easing }
+          else shapes[i].x = at[i] end
+        end
+        sliding, fresh = false, {}
+        if #tracks > 0 then moving = morf.animation.play { { parallel = tracks }, on_finished = function() moving = nil end } end
+      end, { owner = field })
+      plain.visible = false
+      ui.reparent(probes[1], container)
+      ui.reparent(probes[2], container)
+      ui.reparent(field, container)
+    end
+    start = function(text)
       local was = now_text
       now_text = text
       for i = 1, 2 do
@@ -159,47 +201,20 @@ return function(S, theme, draw)
       busy = true
       progress:set(1)
     end
-    local field = ui.Sdf { anchors = { fill = true }, fill_color = ink, shapes[1], shapes[2],
-      visible = function() return drawable(target:get()) end,
-      morph_progress = function() return progress:get() end,
-      behavior = { morph_progress = { duration = glide.duration, easing = glide.easing, on_finished = function()
-        if progress:get() < 1 then return end
-        for i = 1, 2 do shapes[i].glyph = shapes[i].glyph_morph_to end
-        progress:set(0)
-        busy = false
-        if pending then
-          local text = pending
-          pending = nil
-          morf.time.timer(16, function() if text ~= now_text and not busy then start(text) end end, false)
-        end
-      end } } }
-    -- Each letter centred on its advance (the first's, and the pair's less
-    -- it), the pair centred on the disc; after a change of name they slide
-    -- there, otherwise they are put.
-    morf.effect("kit.default.avatar.place." .. key, function()
-      local a1, pair = probes[1].layout_width, probes[2].layout_width
-      if a1 == nil or pair == nil then return end
-      local a2 = math.max(0, pair - a1)
-      local left = (size - a1 - a2) / 2
-      local at = { left + a1 / 2 - room / 2, left + a1 + a2 / 2 - room / 2 }
-      if moving then moving:stop() moving = nil end
-      local tracks = {}
-      for i = 1, 2 do
-        if sliding and not fresh[i] then
-          tracks[#tracks + 1] = { node = shapes[i], property = "x", to = at[i], duration = glide.duration,
-            easing = glide.easing }
-        else shapes[i].x = at[i] end
-      end
-      sliding, fresh = false, {}
-      if #tracks > 0 then moving = morf.animation.play { { parallel = tracks }, on_finished = function() moving = nil end } end
-    end, { owner = field })
     morf.effect("kit.default.avatar." .. key, function()
       local text = shown()
       if text == now_text then pending = nil return end
+      if not field then
+        require("lib.kit.props").untracked(function()
+          build(now_text)
+          start(text)
+        end)
+        return
+      end
       if busy then pending = text return end
       start(text)
-    end, { owner = field })
-    return ui.Item { anchors = { fill = true }, probes[1], probes[2], field }
+    end, { owner = container })
+    return container
   end
 
   --- AdwAvatar: `text` (the name: its initials, on the gradient AdwAvatar
@@ -217,9 +232,11 @@ return function(S, theme, draw)
       if get(spec.show_initials) == false then return "" end
       return draw.initials(name())
     end
-    -- The initials as last shown, so a new size starts from them.
-    local now = ""
-    morf.effect("kit.default.avatar.now." .. tostring(node), function() now = shown() end, { owner = node })
+    local static_text = type(spec.text) ~= "function"
+    local now = shown()
+    if not static_text or type(spec.show_initials) == "function" then
+      morf.effect("kit.default.avatar.now." .. tostring(node), function() now = shown() end, { owner = node })
+    end
     local function image() return get(spec.custom_image) or get(spec.source) end
     local function is_node(v) return type(v) == "userdata" or (type(v) == "table" and v.id ~= nil) end
     -- What a size or a picture given as a node changes, made again.
@@ -228,7 +245,7 @@ return function(S, theme, draw)
     end, function(v)
       local s, pic = v[1], v[2]
       local ink = function() return colors()[3] end
-      local letters = initials(s, shown, ink, now)
+      local letters = initials(s, static_text and now or shown, ink, now, static_text)
       letters.visible = function() return shown() ~= "" end
       local out = { letters, draw.icon(function() return get(spec.icon_name) or "person" end, math.floor(s / 2), ink,
         { anchors = { center_in = true }, visible = function() return shown() == "" end }) }

@@ -6,6 +6,7 @@
 -- magnifier, a text view the page-white well, an editable label only its
 -- words until it is reached. The input itself is the configuration's;
 -- what it accepts, the archetype's.
+local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -61,22 +62,32 @@ return function(S, theme, draw)
   local function ring(t, spec, radius)
     radius = radius or R.small
     local function H() return math.max(0, (t.height or 0) - foot(spec)) end
-    local disc = ui.SdfShape { shape = "circle", operation = "smooth_intersect", width = 0, height = 0 }
-    local node = ui.Sdf { anchors = { left = true, right = true, top = true }, z = 6, height = H, blend = 6,
-      fill_color = function()
-        local p = P()
-        if bad(t) then return p.error_bg end
-        return p.strong and p.accent_bg or fade(p.focus, 0.6)
-      end,
-      opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
-      behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
-      ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius },
-      ui.SdfShape { shape = "box", operation = "subtract", anchors = { fill = true, margins = 2 },
-        radius = function() return math.max(0, get(radius) - 2) end },
-      disc }
-    draw.motion.focus(node, disc, { on = function() return t.focused or bad(t) end,
-      x = function() return caret_x(spec) end, size = function() return t.width or 0, H() end })
-    return node
+    local holder = ui.Item { anchors = { left = true, right = true, top = true }, z = 6, height = H, visible = false }
+    local built = false
+    morf.effect("kit.default.text_field.ring." .. tostring(holder), function()
+      if built or not (t.focused or bad(t)) then return end
+      built = true
+      holder.visible = true
+      require("lib.kit.props").untracked(function()
+        local disc = ui.SdfShape { shape = "circle", operation = "smooth_intersect", width = 0, height = 0 }
+        local node = ui.Sdf { anchors = { fill = true }, blend = 6,
+          fill_color = function()
+            local p = P()
+            if bad(t) then return p.error_bg end
+            return p.strong and p.accent_bg or fade(p.focus, 0.6)
+          end,
+          opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
+          behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
+          ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius },
+          ui.SdfShape { shape = "box", operation = "subtract", anchors = { fill = true, margins = 2 },
+            radius = function() return math.max(0, get(radius) - 2) end },
+          disc }
+        draw.motion.focus(node, disc, { on = function() return t.focused or bad(t) end,
+          x = function() return caret_x(spec) end, size = function() return t.width or 0, H() end })
+        ui.reparent(node, holder)
+      end)
+    end, { owner = holder })
+    return holder
   end
 
   --- The title (`spec.label`): at the middle of the well while the field

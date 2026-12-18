@@ -64,7 +64,7 @@ return function(spec)
   end)
   starts.y = function() return (H - (starts.layout_height or 0)) / 2 end
   ends.y = function() return (H - (ends.layout_height or 0)) / 2 end
-  ends.x = function() return W - 44 - (ends.layout_width or 0) end
+  ends.x = function() return (rows.get(W) or 360) - 44 - (ends.layout_width or 0) end
   ui.reparent(starts, node)
   ui.reparent(ends, node)
   morf.effect(key .. ".room", function()

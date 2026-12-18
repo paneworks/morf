@@ -161,11 +161,17 @@ return function(S, theme, draw)
       }
     end
     local face = content
-    local sunk, sinking, tapping, lit = { face }, nil, nil, false
+    local sunk, sinking, tapping, lit, was_down = { face }, nil, nil, false, nil
     morf.effect("pixel.button.sink." .. tostring(face), function()
       local down = t.down == true
+      if down == was_down then return end
+      local initial = was_down == nil
+      was_down = down
       if sinking then sinking:stop() sinking = nil end
-      if theme.reduced then for _, n in ipairs(sunk) do n.translate_y = down and 2 or 0 end return end
+      if initial or theme.reduced then
+        for _, n in ipairs(sunk) do n.translate_y = down and 2 or 0 end
+        return
+      end
       local tracks = {}
       for _, n in ipairs(sunk) do
         tracks[#tracks + 1] = { node = n, property = "translate_y", to = down and 2 or 0, duration = 100,

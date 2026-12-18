@@ -13,6 +13,8 @@ local style_manager = require("lib.kit.style")
 
 local M = {}
 
+local function val(v) if type(v) == "function" then return v() end return v end
+
 local window_root, active_toasts
 --- Hands the pages the node their dialogs and toasts cover.
 function M.overlay(root) window_root = root end
@@ -45,7 +47,10 @@ end
 -- `wide` lets the column take the status page's 600 px.
 local function page(key, icon, title, description, groups, wide)
   return function(width, height)
-    local col = math.max(1, math.min(wide and 600 or 400, width - 24))
+    local cap = wide and 600 or 400
+    local col = type(width) == "function"
+      and function() return math.max(1, math.min(cap, width() - 24)) end
+      or math.max(1, math.min(cap, width - 24))
     local list = { gap = 24, width = col }
     for _, g in ipairs(groups(col)) do
       if type(g) == "table" and g.kind == nil and (g.rows or g.title) then
@@ -171,7 +176,7 @@ local split_views = page("split_views", "view_sidebar", "Split Views",
       content = centred(function() local it = overlay_items[picked:get()] return it and it.label or "Content" end) }
     return overlay_node, false
   end)
-  local btn_w = math.min(w, 264)
+  local btn_w = type(w) == "function" and function() return math.min(w(), 264) end or math.min(w, 264)
   return { ui.Column { gap = 18, align = "center", width = w,
     run("gallery-open-nav-split", "Navigation Split View", open_nav, btn_w),
     run("gallery-open-overlay-split", "Overlay Split View", open_overlay, btn_w) } }
@@ -212,7 +217,9 @@ local tab_view = page("tab_view", "tab", "Tab View", "A modern tab widget", func
 end)
 
 local toasts_page = function(width, height)
-  local col = math.max(1, math.min(400, width - 24))
+  local col = type(width) == "function"
+    and function() return math.max(1, math.min(400, width() - 24)) end
+    or math.max(1, math.min(400, width - 24))
   local toasts
   local deleted, undo_shown = 0, morf.signal("gallery.toast.undo", false)
   local function show(id, fn) return widgets.button { id = id, label = "Show", height = 34, on_clicked = fn } end
@@ -260,7 +267,9 @@ local banners = function(width, height)
     button_label = function() return st.with_button and st.button or nil end,
     button_style = function() return st.suggested and "suggested" or "default" end,
     revealed = function() return st.shown end }
-  local col = math.max(1, math.min(400, width - 24))
+  local col = type(width) == "function"
+    and function() return math.max(1, math.min(400, width() - 24)) end
+    or math.max(1, math.min(400, width - 24))
   local rows = composites.preferences_group { width = col, rows = {
     { kind = "switch_row", id = "gallery-banner-shown", title = "Show Banner",
       active = function() return st.shown end, on_toggled = function(on) st.shown = on end },
@@ -273,9 +282,10 @@ local banners = function(width, height)
       active = function() return st.suggested end,
       on_toggled = function(on) st.suggested = on end } } }
   local function top() return banner.layout_height or 0 end
+  local function body_h() return val(height) - top() end
   return ui.Item { id = "gallery-banners", width = width, height = height, banner,
-    ui.Item { y = top, width = width, height = function() return height - top() end,
-      widgets.status_page { width = width, height = function() return height - top() end, icon_name = "campaign",
+    ui.Item { y = top, width = width, height = body_h,
+      widgets.status_page { width = width, height = body_h, icon_name = "campaign",
         title = "Banner", description = "A bar with contextual information", rows } } }
 end
 
@@ -288,7 +298,9 @@ local function carousel(width, height)
   local function build()
     if car then at = car.current() end
     if shown then ui.destroy(shown, true) end
-    local col = math.max(1, math.min(400, width - 24))
+    local col = type(width) == "function"
+      and function() return math.max(1, math.min(400, width() - 24)) end
+      or math.max(1, math.min(400, width - 24))
     local settings = function(w, h)
       local group = composites.preferences_group { width = col, rows = {
           { kind = "combo_row", id = "gallery-carousel-orientation", title = "Orientation",
@@ -301,8 +313,9 @@ local function carousel(width, height)
           { kind = "switch_row", id = "gallery-carousel-long", title = "Long Swipes",
             active = function() return st.long end, on_toggled = function(on) st.long = on end } } }
       return ui.Item { width = w, height = h,
-        ui.Item { x = math.floor((w - col) / 2), width = col, height = function() return group.layout_height or 0 end,
-          y = function() return math.floor((h - (group.layout_height or 0)) / 2) end, group } }
+        ui.Item { x = function() return math.floor((val(w) - val(col)) / 2) end, width = col,
+          height = function() return group.layout_height or 0 end,
+          y = function() return math.floor((val(h) - (group.layout_height or 0)) / 2) end, group } }
     end
     local another = function(w, h)
       return ui.Item { width = w, height = h,
@@ -349,7 +362,7 @@ local lists = page("lists", "list", "Boxed Lists", "Rows for the boxed list patt
         suffix = widgets.button { label = "Action", height = 34 } },
       { kind = "action_row", title = "Rows Can Have a Body", subtitle = "Under the subtitle",
         body = widgets.label { text = "A body is any widget, laid out under the title and subtitle.", variant = "caption",
-          wrap = true, width = col - 28 } } } },
+          wrap = true, width = type(col) == "function" and function() return math.max(1, col() - 28) end or (col - 28) } } } },
     { rows = {
       { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(true) },
       { kind = "action_row", title = "Rows Can Have Prefix Widgets", prefix = radio(false) } } },
@@ -542,10 +555,11 @@ local function avatar(width, height)
   return page("avatar", { paintable = function() return holder end }, "Avatar",
     "A user avatar with generated fallback", function(w)
     local people = { variant = "boxed_list", width = w }
+    local name_w = type(w) == "function" and function() return math.max(1, w() - 76) end or (w - 76)
     for _, who in ipairs(CONTACTS) do
       people[#people + 1] = ui.Item { width = w, height = 68,
         widgets.avatar { x = 12, y = 14, size = 40, text = who },
-        widgets.label { x = 64, width = w - 76, text = who, elide = "right", anchors = { vertical_center = true } } }
+        widgets.label { x = 64, width = name_w, text = who, elide = "right", anchors = { vertical_center = true } } }
     end
     return {
       { rows = {
@@ -573,28 +587,19 @@ local function clamp(width, height)
   local st = morf.state { max = 400, threshold = 300, unit = 3 }
   local limits = { maximum_size = function() return st.max end,
     tightening_threshold = function() return st.threshold end, unit = function() return UNITS[st.unit] end }
-  local room = math.max(1, width - 24)
-  local function inner() return math.max(1, math.floor(adaptive.clamp_size(limits, room))) end
-  local shown, built
-  local holder = ui.Item { width = room, height = function() return shown and shown.layout_height or 0 end }
-  local function build(w)
-    if shown then ui.destroy(shown, true) end
-    built = w
-    local group = composites.preferences_group { width = w, rows = {
-      { kind = "spin_row", id = "gallery-clamp-max", title = "Maximum Width", value = st.max, from = 0, to = 10000,
-        step = 10, on_changed = function(v) st.max = v end },
-      { kind = "spin_row", id = "gallery-clamp-threshold", title = "Tightening Threshold", value = st.threshold,
-        from = 0, to = 10000, step = 10, on_changed = function(v) st.threshold = v end },
-      { kind = "combo_row", id = "gallery-clamp-unit", title = "Unit", items = UNITS, selected = st.unit,
-        on_changed = function(i) st.unit = i end } } }
-    shown = ui.Item { id = "gallery-clamp-box", x = math.floor((room - w) / 2), width = w,
-      height = function() return group.layout_height or 0 end, group }
-    ui.reparent(shown, holder)
-  end
-  build(inner())
-  morf.effect("gallery.clamp.width." .. tostring(holder), function()
-    if inner() ~= built then morf.time.timer(1, function() if inner() ~= built then build(inner()) end end, false) end
-  end, { owner = holder })
+  local function room() return math.max(1, val(width) - 24) end
+  local function inner() return math.max(1, math.floor(adaptive.clamp_size(limits, room()))) end
+  local group = composites.preferences_group { width = inner, rows = {
+    { kind = "spin_row", id = "gallery-clamp-max", title = "Maximum Width", value = st.max, from = 0, to = 10000,
+      step = 10, on_changed = function(v) st.max = v end },
+    { kind = "spin_row", id = "gallery-clamp-threshold", title = "Tightening Threshold", value = st.threshold,
+      from = 0, to = 10000, step = 10, on_changed = function(v) st.threshold = v end },
+    { kind = "combo_row", id = "gallery-clamp-unit", title = "Unit", items = UNITS, selected = st.unit,
+      on_changed = function(i) st.unit = i end } } }
+  local shown = ui.Item { id = "gallery-clamp-box",
+    x = function() return math.floor((room() - inner()) / 2) end, width = inner,
+    height = function() return group.layout_height or 0 end, group }
+  local holder = ui.Item { width = room, height = function() return shown.layout_height or 0 end, shown }
   return ui.Item { id = "gallery-clamp", width = width, height = height,
     widgets.status_page { width = width, height = height, icon_name = "fit_width", title = "Clamp",
       description = "This page is clamped to smoothly grow up to a maximum width", holder } }
@@ -635,20 +640,25 @@ local function wrap_box(width, height)
       accessible_name = "Add a tag", on_clicked = function() add(WORDS[(serial % #WORDS) + 1]) end }
     local holder = ui.Item { width = w, height = function() return box and box.layout_height or 0 end }
     local shown
-    morf.effect("gallery.wrap.tags." .. tostring(holder), function()
-      local _ = st.version
+    local function rebuild_tags()
       local items = {}
       for i = 1, #tags do items[i] = tags[i] end
-      morf.time.timer(1, function()
-        ui.reparent(plus, holder)
-        if shown then ui.destroy(shown, true) end
-        local spec = { id = "gallery-wrap", child_spacing = 6, line_spacing = 6, width = w, justify = "none" }
-        for _, item in ipairs(items) do spec[#spec + 1] = tag(item) end
-        spec[#spec + 1] = plus
-        shown = widgets.wrap_box(spec)
-        box = shown
-        ui.reparent(shown, holder)
-      end, false)
+      ui.reparent(plus, holder)
+      if shown then ui.destroy(shown, true) end
+      local spec = { id = "gallery-wrap", child_spacing = 6, line_spacing = 6, width = w, justify = "none" }
+      for _, item in ipairs(items) do spec[#spec + 1] = tag(item) end
+      spec[#spec + 1] = plus
+      shown = widgets.wrap_box(spec)
+      box = shown
+      ui.reparent(shown, holder)
+    end
+    rebuild_tags()
+    local seen = st.version
+    morf.effect("gallery.wrap.tags." .. tostring(holder), function()
+      local v = st.version
+      if v == seen then return end
+      seen = v
+      morf.time.timer(1, rebuild_tags, false)
     end, { owner = holder })
     return { holder }
   end, true)(width, height)
@@ -703,18 +713,30 @@ end
 -- A pill under a page's status page that opens what the page shows.
 
 local alert_dialog = page("alert_dialog", "chat_info", "Alert Dialog", "Adaptive alert dialog", function(w)
-  local alert = widgets.alert_dialog { id = "gallery-alert", root = window_root, heading = "Save Changes?",
-    body = "Open document contains unsaved changes. Changes which are not saved will be permanently lost.",
-    responses = { { id = "cancel", label = "_Cancel" }, { id = "discard", label = "_Discard", appearance = "destructive" },
-      { id = "save", label = "_Save", appearance = "suggested" } },
-    default_response = "save", close_response = "cancel" }
-  return { flow(w, { run("gallery-open-alert", "Alert Dialog", function() alert.open() end) }) }
+  local alert
+  local function open()
+    if not alert then
+      alert = widgets.alert_dialog { id = "gallery-alert", root = window_root, heading = "Save Changes?",
+        body = "Open document contains unsaved changes. Changes which are not saved will be permanently lost.",
+        responses = { { id = "cancel", label = "_Cancel" }, { id = "discard", label = "_Discard", appearance = "destructive" },
+          { id = "save", label = "_Save", appearance = "suggested" } },
+        default_response = "save", close_response = "cancel" }
+    end
+    alert.open()
+  end
+  return { flow(w, { run("gallery-open-alert", "Alert Dialog", open) }) }
 end)
 
 local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, preferences and shortcuts.", function(w)
-  local dialog = widgets.dialog { id = "gallery-dialog", root = window_root, title = "Dialog", width = 360,
-    body = "A dialog floats over the window, or rises from the bottom as a sheet when the window is narrow.",
-    buttons = { { label = "Close" } } }
+  local dialog, prefs, keys
+  local function open_dialog()
+    if not dialog then
+      dialog = widgets.dialog { id = "gallery-dialog", root = window_root, title = "Dialog", width = 360,
+        body = "A dialog floats over the window, or rises from the bottom as a sheet when the window is narrow.",
+        buttons = { { label = "Close" } } }
+    end
+    dialog.open()
+  end
   local named = morf.signal("gallery.renamed", "Untitled Document")
   local rename = demo_dialog("gallery-rename", "Rename", 360, 172, function(W, H, close)
     local entry, field = widgets.entry { id = "gallery-rename-entry", x = 12, y = 12, width = W - 24, height = 36,
@@ -726,54 +748,70 @@ local dialogs = page("dialogs", "chat", "More Dialogs", "Adaptive dialogs, prefe
           width = W - 24, x = 12, height = 44, on_clicked = apply }) } }
     return body, nil, { focus_widget = field, default_widget = apply }
   end)
-  local _, prefs = composites.preferences_dialog { id = "gallery-preferences", root = window_root,
-    title = "Preferences", search_enabled = true, pages = {
-      { name = "General", icon = "tune", description = "How the gallery looks and what it shows.",
-        description_centered = true, groups = { { title = "Look", rows = {
-        { kind = "switch_row", title = "Dark style" }, { kind = "combo_row", title = "Accent",
-          items = { "Blue", "Teal", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "Slate" }, selected = 1,
-          enable_search = true, search_match_mode = "prefix" } } },
-        { title = "About", rows = { { kind = "action_row", title = "Version", subtitle = "morf 0.6.6",
-          subtitle_selectable = true }, { kind = "action_row", title = "gallery@morf.dev", subtitle = "Contact",
-          title_selectable = true } } },
-        { title = "Fonts", description = "As the desktop sets them", rows = {
-          { kind = "action_row", title = "Document", subtitle = function() return style_manager.document_font_name() end },
-          { kind = "action_row", title = "Monospace", subtitle = function() return style_manager.monospace_font_name() end },
-          { kind = "action_row", title = "System accent", subtitle = function()
-            return style_manager.system_supports_accent_colors() and "Offered by the desktop" or "Not offered" end } } } } },
-      { name = "Sound", icon = "volume_up", groups = { { title = "Output", rows = {
-        { kind = "action_row", title = "Speakers" } } } } } } }
-  local _, keys = composites.shortcuts_dialog { id = "gallery-shortcuts", root = window_root,
-    title = "Keyboard Shortcuts", groups = {
-      { title = "General", shortcuts = { { keys = "Ctrl+Q", description = "Quit" },
-        { keys = "Ctrl+?", description = "Keyboard shortcuts" } } },
-      { title = "Tabs", shortcuts = { { keys = "Ctrl+T", description = "New tab" },
-        { keys = "Ctrl+W", description = "Close tab" } } } } }
+  local function open_prefs()
+    if not prefs then
+      _, prefs = composites.preferences_dialog { id = "gallery-preferences", root = window_root,
+        title = "Preferences", search_enabled = true, pages = {
+          { name = "General", icon = "tune", description = "How the gallery looks and what it shows.",
+            description_centered = true, groups = { { title = "Look", rows = {
+            { kind = "switch_row", title = "Dark style" }, { kind = "combo_row", title = "Accent",
+              items = { "Blue", "Teal", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "Slate" }, selected = 1,
+              enable_search = true, search_match_mode = "prefix" } } },
+            { title = "About", rows = { { kind = "action_row", title = "Version", subtitle = "morf 0.6.6",
+              subtitle_selectable = true }, { kind = "action_row", title = "gallery@morf.dev", subtitle = "Contact",
+              title_selectable = true } } },
+            { title = "Fonts", description = "As the desktop sets them", rows = {
+              { kind = "action_row", title = "Document", subtitle = function() return style_manager.document_font_name() end },
+              { kind = "action_row", title = "Monospace", subtitle = function() return style_manager.monospace_font_name() end },
+              { kind = "action_row", title = "System accent", subtitle = function()
+                return style_manager.system_supports_accent_colors() and "Offered by the desktop" or "Not offered" end } } } } },
+          { name = "Sound", icon = "volume_up", groups = { { title = "Output", rows = {
+            { kind = "action_row", title = "Speakers" } } } } } } }
+    end
+    prefs.open()
+  end
+  local function open_keys()
+    if not keys then
+      _, keys = composites.shortcuts_dialog { id = "gallery-shortcuts", root = window_root,
+        title = "Keyboard Shortcuts", groups = {
+          { title = "General", shortcuts = { { keys = "Ctrl+Q", description = "Quit" },
+            { keys = "Ctrl+?", description = "Keyboard shortcuts" } } },
+          { title = "Tabs", shortcuts = { { keys = "Ctrl+T", description = "New tab" },
+            { keys = "Ctrl+W", description = "Close tab" } } } } }
+    end
+    keys.open()
+  end
   return { ui.Column { gap = 12, align = "center", width = w,
-    run("gallery-open-dialog", "Dialog", function() dialog.open() end),
+    run("gallery-open-dialog", "Dialog", open_dialog),
     run("gallery-open-rename", "Rename Dialog", rename),
     (widgets.label { id = "gallery-renamed", text = function() return named:get() end, variant = "dim",
       horizontal_alignment = "center", width = w }),
-    run("gallery-open-preferences", "Preferences Dialog", function() prefs.open() end),
-    run("gallery-open-shortcuts", "Shortcuts Dialog", function() keys.open() end) } }
+    run("gallery-open-preferences", "Preferences Dialog", open_prefs),
+    run("gallery-open-shortcuts", "Shortcuts Dialog", open_keys) } }
 end)
 
 local about = page("about", "info", "About Dialog", "An about dialog",
   function(w)
-  local _, dialog = composites.about_dialog { id = "gallery-about", root = window_root,
-    app_name = "Adwaita Gallery", version = "1.0", icon = "palette", developer_name = "The morf authors",
-    comments = "A tour of the libadwaita widgets in morf's widget kit.",
-    developers = { "The morf authors" }, designers = { "GNOME Design Team" }, license_type = "mit_x11",
-    copyright = "© 2026 The morf authors",
-    other_apps = { { appid = "dev.morf.Notes", name = "Notes", summary = "Write things down" },
-      { appid = "dev.morf.Clock", name = "Clock", summary = "Alarms and timers" } } }
-  return { flow(w, { run("gallery-open-about", "Run Demo", function() dialog.open() end) }) }
+  local dialog
+  local function open()
+    if not dialog then
+      _, dialog = composites.about_dialog { id = "gallery-about", root = window_root,
+        app_name = "Adwaita Gallery", version = "1.0", icon = "palette", developer_name = "The morf authors",
+        comments = "A tour of the libadwaita widgets in morf's widget kit.",
+        developers = { "The morf authors" }, designers = { "GNOME Design Team" }, license_type = "mit_x11",
+        copyright = "© 2026 The morf authors",
+        other_apps = { { appid = "dev.morf.Notes", name = "Notes", summary = "Write things down" },
+          { appid = "dev.morf.Clock", name = "Clock", summary = "Alarms and timers" } } }
+    end
+    dialog.open()
+  end
+  return { flow(w, { run("gallery-open-about", "Run Demo", open) }) }
 end)
 
 -- AdwBottomSheet: the page is the sheet's content, the bar at its foot
 -- pulls the sheet up.
 local bottom_sheet = function(width, height)
-  local H = math.max(240, math.floor(height))
+  local function H() return math.max(240, math.floor(val(height))) end
   local bar = ui.Item { width = width, height = 46,
     ui.Rect { anchors = { fill = true }, color = tokens.color("headerbar_bg") },
     ui.Rect { width = width, height = 1, color = tokens.color("headerbar_shade") },
@@ -783,12 +821,13 @@ local bottom_sheet = function(width, height)
     widgets.image { icon = "expand_more", pixel_size = 192, color = tokens.color("window_fg", 0.55),
       anchors = { center_in = true } },
     widgets.button { id = "gallery-bottom-sheet-close", icon = "close", variant = "flat circular titlebutton",
-      x = width - 44, y = 8, width = 32, height = 32, accessible_name = "Close",
+      x = type(width) == "function" and function() return width() - 44 end or (width - 44),
+      y = 8, width = 32, height = 32, accessible_name = "Close",
       on_clicked = function() handle.close() end } }
   local node
   node, handle = widgets.bottom_sheet { id = "gallery-bottom-sheet", width = width, height = H, sheet = sheet,
     bottom_bar = bar, bottom_bar_height = 46,
-    content = widgets.status_page { width = width, height = H - 46, icon_name = "bottom_panel_open",
+    content = widgets.status_page { width = width, height = function() return H() - 46 end, icon_name = "bottom_panel_open",
       title = "Bottom Sheet", description = "A bottom sheet with an optional bottom bar" } }
   return ui.Item { id = "gallery-bottom_sheet", width = width, height = H, node }
 end
@@ -831,15 +870,19 @@ end)
 -- demo's page does.
 local animations = function(width, height)
   local animation = require("lib.kit.animation")
-  local col = math.max(1, math.min(400, width - 24))
+  local col = type(width) == "function"
+    and function() return math.max(1, math.min(400, width() - 24)) end
+    or math.max(1, math.min(400, width - 24))
   local cfg = morf.state { kind = "timed", easing = 7, duration = 500, repeats = 1, reverse = false,
     alternate = false, damping = 1, mass = 1, stiffness = 100, clamp = false }
   local p = morf.signal("gallery.anim.p", 0)
-  local track = ui.Rect { x = 4, y = 9, width = math.max(1, col - 8), height = 6,
+  local track = ui.Rect { x = 4, y = 9,
+    width = type(col) == "function" and function() return math.max(1, col() - 8) end or math.max(1, col - 8),
+    height = 6,
     radius = math.min(3, tokens.shape("button_radius") or 0),
     color = tokens.color("window_fg", 0.14), border_width = 1, border_color = tokens.color("border") }
   local ball = ui.Rect { width = 24, height = 24, radius = 12, color = tokens.color("success_bg"), y = 0,
-    x = function() return math.floor(p:get() * (col - 24)) end }
+    x = function() return math.floor(p:get() * (val(col) - 24)) end }
   local running
   local easings = animation.easings
   local function make()

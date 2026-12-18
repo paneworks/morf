@@ -95,29 +95,44 @@ function M.frame(spec, parts)
     if G(spec.use_underline) then return (raw_title():gsub("_(.)", "%1")) end
     return raw_title()
   end
-  local prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
-  local suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
   local lead = parts.lead
   if not lead and spec.icon then lead = widgets.image { icon = spec.icon, pixel_size = 20 } end
-  local before, after = { lead }, { parts.suffix }
+  local before, after = {}, {}
+  if lead then before[1] = lead end
   for _, n in ipairs(list_of(spec.prefix)) do before[#before + 1] = n end
+  if parts.suffix then after[1] = parts.suffix end
   for _, n in ipairs(list_of(spec.suffix)) do after[#after + 1] = n end
-  for i = 1, #before + 1 do if before[i] then ui.reparent(before[i], prefix) end end
-  for i = 1, #after + 1 do if after[i] then ui.reparent(after[i], suffix) end end
-  local function lead_w() local w = prefix.layout_width or 0 return w > 0 and (w + 12) or 0 end
-  local function tail_w() local w = suffix.layout_width or 0 return w > 0 and (w + 12) or 0 end
-  local function tw() return math.max(1, W - 2 * PAD - lead_w() - tail_w()) end
+  local prefix, suffix
+  if #before > 0 then
+    prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
+    for _, n in ipairs(before) do ui.reparent(n, prefix) end
+  end
+  if #after > 0 then
+    suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
+    for _, n in ipairs(after) do ui.reparent(n, suffix) end
+  end
+  local ends_rev = (not prefix or not suffix) and morf.signal(M.key(spec, "ends"), 0) or nil
+  local ends_n = 0
+  local function lead_w()
+    if not prefix then if ends_rev then ends_rev:get() end return 0 end
+    local w = prefix.layout_width or 0
+    return w > 0 and (w + 12) or 0
+  end
+  local function tail_w()
+    if not suffix then if ends_rev then ends_rev:get() end return 0 end
+    local w = suffix.layout_width or 0
+    return w > 0 and (w + 12) or 0
+  end
+  local function tw() return math.max(1, (G(W) or 360) - 2 * PAD - lead_w() - tail_w()) end
   local column
   local body = spec.body
   if not parts.no_titles then
     local property = has(spec, "property")
     column = ui.Column { x = function() return PAD + lead_w() end, width = tw, gap = 2,
       anchors = { vertical_center = true } }
-    -- The titles, made again when how they show is set; AdwActionRow's
-    -- body (1.11) under the subtitle.
     require("lib.kit.props").fill(column, M.key(spec, "titles"), function()
       return { G(spec.use_markup), G(spec.title_selectable), G(spec.subtitle_selectable), G(spec.title_lines),
-        G(spec.subtitle_lines) }
+        G(spec.subtitle_lines), sub() ~= "" }
     end, function(v)
       local key = v[1] and "markup" or "text"
       local top, under
@@ -133,29 +148,36 @@ function M.frame(spec, parts)
         top = widgets.label(lines({ [key] = title, width = tw,
           variant = property and "caption dim" or nil }, v[4]))
       end
-      if v[3] then
-        under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18,
-          font_family = cap_type.family or body_type.family, font_size = cap_type.size or 12,
-          vertical_alignment = "center",
-          color = tokens.color("window_fg", 0.55), visible = function() return sub() ~= "" end }
-      else
-        under = widgets.label(lines({ [key] = sub, width = tw, visible = function() return sub() ~= "" end,
-          variant = not property and "caption dim" or nil }, v[5]))
+      if v[6] then
+        if v[3] then
+          under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18,
+            font_family = cap_type.family or body_type.family, font_size = cap_type.size or 12,
+            vertical_alignment = "center",
+            color = tokens.color("window_fg", 0.55) }
+        else
+          under = widgets.label(lines({ [key] = sub, width = tw,
+            variant = not property and "caption dim" or nil }, v[5]))
+        end
       end
-      return { top, under, body }
+      local out = { top }
+      if under then out[#out + 1] = under end
+      if body then out[#out + 1] = body end
+      return out
     end, { keep = function(n) return n == body end })
   end
   local H = spec.height or function()
     local base = tokens.space("row_height") or 54
     if sub() ~= "" then base = math.max(base, 54) end
     local col_h = column and (column.layout_height or 0) + 16 or 0
-    local pre_h = (prefix.layout_height or 0) + 12
-    local suf_h = (suffix.layout_height or 0) + 12
+    if ends_rev and (not prefix or not suffix) then ends_rev:get() end
+    local pre_h = prefix and ((prefix.layout_height or 0) + 12) or 12
+    local suf_h = suffix and ((suffix.layout_height or 0) + 12) or 12
     return math.max(base, col_h, pre_h, suf_h)
   end
-  local children = { prefix }
+  local children = {}
+  if prefix then children[#children + 1] = prefix end
   if column then children[#children + 1] = column end
-  children[#children + 1] = suffix
+  if suffix then children[#children + 1] = suffix end
   for _, extra in ipairs(parts.extra or {}) do children[#children + 1] = extra end
   local node
   if parts.on_clicked then
@@ -181,8 +203,22 @@ function M.frame(spec, parts)
   function frame.activate()
     if parts.on_clicked then return control.activate(node) end
   end
-  function frame.add_prefix(n) ui.reparent(n, prefix) end
-  function frame.add_suffix(n) ui.reparent(n, suffix) end
+  function frame.add_prefix(n)
+    if not prefix then
+      prefix = ui.Row { x = PAD, gap = 12, align = "center", anchors = { vertical_center = true } }
+      ui.reparent(prefix, node)
+      if ends_rev then ends_n = ends_n + 1 ends_rev:set(ends_n) end
+    end
+    ui.reparent(n, prefix)
+  end
+  function frame.add_suffix(n)
+    if not suffix then
+      suffix = ui.Row { gap = 6, align = "center", anchors = { right = true, right_margin = PAD, vertical_center = true } }
+      ui.reparent(suffix, node)
+      if ends_rev then ends_n = ends_n + 1 ends_rev:set(ends_n) end
+    end
+    ui.reparent(n, suffix)
+  end
   function frame.remove(n) ui.destroy(n, true) end
   function frame.get_body() return body end
   function frame.set_body(n)

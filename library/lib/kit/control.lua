@@ -213,17 +213,17 @@ local function sides(v)
   return v or 0
 end
 
+local MIRRORED = { Range = true, Plane = true, Selection = true, Collection = true, Disclosure = true,
+  Navigation = true, Shell = true, Dock = true }
+
 --- Builds a control. See the head of this file.
 function M.make(archetype, widget, spec, extra)
   spec = spec or {}
   extra = extra or {}
-  -- The skin is told which widget it draws.
   if spec.widget == nil then spec.widget = widget end
-  -- Right to left where the node lays out so (`layout_direction`, the
-  -- locale's by default): the archetype mirrors its keys and its visual_*
-  -- state. Read once the node is placed, so it follows where it went.
   local root
-  if spec.mirrored == nil then
+  local needs_mirror = MIRRORED[archetype] or (archetype == "Press" and (spec.group ~= nil or widget == "switch"))
+  if spec.mirrored == nil and needs_mirror then
     spec.mirrored = function() return root ~= nil and root.effective_direction == "rtl" end
   end
   local slot_names = SLOT_NAMES[archetype] or native.slots(archetype)
@@ -236,14 +236,28 @@ function M.make(archetype, widget, spec, extra)
   end
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
-  state.width, state.height = 0, 0
-  -- Where a press went down on a press control, and where the pointer is
-  -- over it, for a skin that draws from there (-1 for a key's press, or
-  -- none).
+  state.width, state.height = nil, nil
   local pressable = archetype == "Press"
-  if pressable then state.press_x, state.press_y, state.pointer_x, state.pointer_y = -1, -1, -1, -1 end
+  local track_pointer = pressable and require("lib.kit.motion").needs_pointer()
+  if pressable then
+    state.press_x, state.press_y = -1, -1
+    if track_pointer then state.pointer_x, state.pointer_y = -1, -1 end
+  end
   for field, v in pairs(extra.state or {}) do state[field] = v end
-  local t = morf.state(state)
+  local has_field = {}
+  for field in pairs(state) do has_field[field] = true end
+  local raw_t = morf.state(state)
+  local t = setmetatable({}, {
+    __index = function(_, k)
+      if k == "width" then return root and root.layout_width or 0 end
+      if k == "height" then return root and root.layout_height or 0 end
+      if has_field[k] then return raw_t[k] end
+      return nil
+    end,
+    __newindex = function(_, k, v)
+      if k ~= "width" and k ~= "height" and has_field[k] then raw_t[k] = v end
+    end,
+  })
   local slots, waiting, builders
   local repeat_timer
   -- What the click being delivered said, for the configuration's handler.
@@ -328,11 +342,11 @@ function M.make(archetype, widget, spec, extra)
     drag_axis = axis or nil,
     on_entered = function(...) send("entered") also("on_entered", ...) end,
     on_exited = function(...)
-      if pressable then t.pointer_x, t.pointer_y = -1, -1 end
+      if track_pointer then t.pointer_x, t.pointer_y = -1, -1 end
       send("exited")
       also("on_exited", ...)
     end,
-    on_position_changed = pressable and function(sx, sy, dx, dy, x, y, ...)
+    on_position_changed = track_pointer and function(sx, sy, dx, dy, x, y, ...)
       t.pointer_x, t.pointer_y = x or -1, y or -1
       also("on_position_changed", sx, sy, dx, dy, x, y, ...)
     end or nil,
@@ -420,14 +434,11 @@ function M.make(archetype, widget, spec, extra)
     end
   end
   local padding, insets = sides(spec.padding), sides(spec.insets)
-  -- Bumped once the slots are built, so the size binding reads the new ones.
-  local generation, built_count = morf.signal("kit.control.slots." .. id, 0), 0
+  local needs_implicit = (props.width == nil and spec.width == nil) or (props.height == nil and spec.height == nil)
+  local generation, built_count = needs_implicit and morf.signal("kit.control.slots." .. id, 0) or nil, 0
   local function slot_size(name, axis)
     local node = slots and slots[name]
     if not node then return 0 end
-    -- A background stretched to this control follows its size; it must
-    -- not set that size again, or an intrinsic button can grow but never
-    -- shrink when its caption changes.
     if name=="background" then
       local anchors=node.anchors
       if type(anchors)=="table" and (anchors.fill
@@ -439,7 +450,7 @@ function M.make(archetype, widget, spec, extra)
     return node["layout_" .. axis] or 0
   end
   local function implicit(axis)
-    generation:get()
+    if generation then generation:get() end
     local w, h = native.implicit_size(slot_size("background", "width"), slot_size("background", "height"),
       slot_size("content", "width"), slot_size("content", "height"), padding, insets)
     return axis == "width" and w or h
@@ -493,12 +504,6 @@ function M.make(archetype, widget, spec, extra)
       return false
     end
   end
-  -- The live size, for skins that draw to it.
-  morf.effect("kit.control.size." .. id, function()
-    t.width, t.height = root.layout_width or 0, root.layout_height or 0
-  end, { owner = root })
-  -- The state it was made with first, so a setting given as a binding,
-  -- applied next, is not undone by it.
   apply(made)
   -- Settings given as bindings follow them.
   for _, field in ipairs(fields) do
@@ -535,7 +540,7 @@ function M.make(archetype, widget, spec, extra)
       end
     end
     built_count = built_count + 1
-    generation:set(built_count)
+    if generation then generation:set(built_count) end
     if extra.on_rebuild then extra.on_rebuild(builders, t, send) end
   end
   build()
@@ -543,7 +548,11 @@ function M.make(archetype, widget, spec, extra)
   by_node[root] = send
   if spec and type(spec.on_activate) == "function" then activated[root] = spec.on_activate end
   return root, t, { id = id, send = send, configure = function(field, v) apply(native.configure(id, field, value(v))) end,
-    slots = function() generation:get() return slots end, builders = function() return builders end }
+    slots = function()
+      if not generation then generation = morf.signal("kit.control.slots." .. id, built_count) end
+      generation:get()
+      return slots
+    end, builders = function() return builders end }
 end
 
 --- An archetype with no node: its state and keys for a view that draws its
@@ -586,6 +595,7 @@ function M.headless(archetype, spec)
     return handle.send("key", name or "", modifiers or "", text or "", clock:elapsed_ms()).handled
   end
   function handle.drop() native.drop(id) end
+  function handle.own(owner) if owner and native.own then native.own(id, owner) end end
   function handle.configure(field, v) apply(native.configure(id, field, v)) end
   return handle
 end

@@ -59,6 +59,8 @@ return function(spec)
   local count = 0
   local function changed() rebuild() count = count + 1 changes:set(count) end
   local W = spec.width or 360
+  local W_dyn = type(W) == "function"
+  local function Wn() return rows.get(W) or 360 end
   -- What the drop-down is made from: set again, it is made again, the
   -- choice kept.
   local opt = { use_subtitle = spec.use_subtitle == true, search = (spec.enable_search or spec.search) == true,
@@ -72,9 +74,12 @@ return function(spec)
     for _, l in ipairs(labels) do longest = math.max(longest, utf8.len(label_of(l)) or #label_of(l)) end
     local est = math.ceil(longest * 9.0) + 48
     local DW = spec.drop_width or (opt.use_subtitle and 44
-      or (factory and 30 or math.max(96, math.min(math.floor(W * 0.58), est))))
+      or (factory and 30 or (W_dyn
+        and function() return math.max(96, math.min(math.floor(Wn() * 0.58), est)) end
+        or math.max(96, math.min(math.floor(W * 0.58), est)))))
+    local dw_num = type(DW) == "function" and DW() or DW
     local LW = spec.list_width or ((opt.use_subtitle or opt.search or factory) and math.max(220, math.min(280, est + 16))
-      or math.max(DW, math.min(280, est + 16)))
+      or math.max(dw_num, math.min(280, est + 16)))
     local delegate
     if list_factory or header_factory then
       local lf, hf = list_factory, header_factory

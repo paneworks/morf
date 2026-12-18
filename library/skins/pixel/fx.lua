@@ -58,23 +58,31 @@ function M.form(node, o)
   local wave = o.wave or 96
   local h, running, band, mask, waiting, token = {}, nil, nil, nil, nil, 0
   local function clear()
-    if waiting then waiting:cancel() waiting = nil end
+    if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
     if band then ui.destroy(band, true) band = nil end
     if mask and node.mask == mask then node.mask = nil end
     mask = nil
   end
-  function h.play(open, done, tries)
+  function h.play(open, done)
     clear()
     token = token + 1
     local mine = token
     local W, H = node.layout_width or 0, node.layout_height or 0
+    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
+    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
     if W <= 0 or H <= 0 then
-      -- Not laid out yet: hidden until it is.
       if open then mask = ui.Item {} node.mask = mask end
-      if (tries or 0) < 8 then
-        waiting = morf.time.timer(16, function() waiting = nil h.play(open, done, (tries or 0) + 1) end, false)
-      elseif done then done("completed") end
+      local eff
+      eff = morf.effect("pixel.form.wait." .. tostring(node) .. "." .. mine, function()
+        local w, ht = node.layout_width or 0, node.layout_height or 0
+        if w > 0 and ht > 0 and mine == token then
+          if waiting == eff then waiting = nil end
+          if eff then eff:dispose() eff = nil end
+          require("lib.kit.props").untracked(function() h.play(open, done) end)
+        end
+      end, { owner = node })
+      waiting = eff
       return
     end
     local top, bottom = -(H + wave), 0

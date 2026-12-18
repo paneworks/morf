@@ -248,12 +248,29 @@ function M.make(widget, spec)
     -- the configuration's colour, else the kit's sidebar tone.
     local ground = spec.sidebar_color or require("lib.kit.tokens").color("sidebar_bg")
     ui.reparent(ui.Rect { anchors = { fill = true }, z = -1, color = ground }, side)
-    -- The scrim fades in and out; only an open drawer's takes the press.
     local function drawer() return live() ~= nil and not pages and t.collapsed and t.sidebar_open end
-    parts[#parts + 1] = ui.Rect { y = top, width = W, height = body_h, z = 19,
+    local scrim_open = drawer()
+    local scrim_shade = ui.Rect { y = top, width = W, height = body_h, z = 19,
       color = require("lib.kit.tokens").role("scrim"),
+      visible = scrim_open,
       opacity = function() return drawer() and 1 or 0 end,
       behavior = { opacity = { duration = 220, easing = "out_cubic" } } }
+    local scrim_hide
+    morf.effect("kit.shell.scrim." .. ctl.id, function()
+      local open = drawer()
+      if open == scrim_open then return end
+      scrim_open = open
+      if scrim_hide then scrim_hide:cancel() scrim_hide = nil end
+      if open then
+        scrim_shade.visible = true
+      else
+        scrim_hide = morf.time.timer(240, function()
+          scrim_hide = nil
+          if not drawer() then scrim_shade.visible = false end
+        end, false)
+      end
+    end, { owner = scrim_shade })
+    parts[#parts + 1] = scrim_shade
     scrim = ui.MouseArea { y = top, width = W, height = body_h, z = 19,
       visible = drawer,
       on_clicked = function() ctl.send("dismiss") end }

@@ -40,11 +40,17 @@ function M.make(spec)
   serial = serial + 1
   local key = "kit.carousel." .. serial
   local id = spec.id
-  local W, H = spec.width or 520, spec.height or 300
+  local W_raw, H_raw = spec.width or 520, spec.height or 300
+  local W_dyn, H_dyn = type(W_raw) == "function", type(H_raw) == "function"
+  local function W() return W_dyn and (W_raw() or 520) or W_raw end
+  local function H() return H_dyn and (H_raw() or 300) or H_raw end
   local indicator = spec.indicator
   if indicator == nil then indicator = "dots" end
   local BAR = indicator and 28 or 0
-  local SH = H - BAR
+  local function SH() return math.max(1, H() - BAR) end
+  local W_prop = W_dyn and W or W_raw
+  local H_prop = H_dyn and H or H_raw
+  local SH_prop = H_dyn and SH or (H_raw - BAR)
   local vertical = spec.orientation == "vertical"
   local spacing = spec.spacing or 0
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
@@ -57,11 +63,11 @@ function M.make(spec)
   for _, name in ipairs { "Left", "Right", "Up", "Down", "Home", "End" } do
     shortcuts[name] = function() return car.send("key", name, "").handled end
   end
-  local area = ui.MouseArea { id = sid("swipe"), width = W, height = SH, focus_policy = "none", cursor = "grab", strip }
-  local viewport = ui.Item { id = sid("slides"), width = W, height = SH, clip = true, focus_policy = "strong",
+  local area = ui.MouseArea { id = sid("swipe"), width = W_prop, height = SH_prop, focus_policy = "none", cursor = "grab", strip }
+  local viewport = ui.Item { id = sid("slides"), width = W_prop, height = SH_prop, clip = true, focus_policy = "strong",
     accessible_role = "list", accessible_name = spec.accessible_name or "Slides", shortcuts = shortcuts, area }
-  local root = ui.Item { id = id, width = W, height = H, viewport }
-  local stride = (vertical and SH or W) + spacing
+  local root = ui.Item { id = id, width = W_prop, height = H_prop, viewport }
+  local function stride() return (vertical and SH() or W()) + spacing end
 
   local settings = { owner = root }
   for _, k in ipairs { "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel", "reveal_duration",
@@ -98,12 +104,12 @@ function M.make(spec)
     revision:get()
     local at = 0
     for _, s in ipairs(slots) do
-      if s == slot then return at * stride end
+      if s == slot then return at * stride() end
       at = at + s.size:get()
     end
-    return at * stride
+    return at * stride()
   end
-  local function shown_at() return -(t.position or 0) * stride end
+  local function shown_at() return -(t.position or 0) * stride() end
   if vertical then strip.y = shown_at else
     strip.x = function()
       local x = shown_at()
@@ -122,7 +128,7 @@ function M.make(spec)
   local function make_slot(page, grow)
     serial = serial + 1
     local slot = { page = page, built = false, size = morf.signal(key .. ".size." .. serial, grow and 0 or 1) }
-    slot.holder = ui.Item { width = W, height = SH, clip = true }
+    slot.holder = ui.Item { width = W_prop, height = SH_prop, clip = true }
     ui.reparent(slot.holder, strip)
     place(slot)
     return slot
@@ -130,7 +136,7 @@ function M.make(spec)
   local function build(slot)
     if slot.built then return end
     slot.built = true
-    local node = type(slot.page) == "function" and slot.page(W, SH) or slot.page
+    local node = type(slot.page) == "function" and slot.page(W_prop, SH_prop) or slot.page
     if node then ui.reparent(node, slot.holder) end
     slot.node = node
   end
@@ -241,7 +247,8 @@ function M.make(spec)
     return press.make("button", { id = sid(dir < 0 and "previous" or "next"), variant = "circular osd",
       accessible_name = dir < 0 and "Previous page" or "Next page", width = 36, height = 36,
       icon = dir < 0 and "chevron_left" or "chevron_right", z = 2,
-      x = dir < 0 and 8 or W - 44, y = SH / 2 - 18,
+      x = dir < 0 and 8 or (W_dyn and function() return W() - 44 end or (W_raw - 44)),
+      y = H_dyn and function() return SH() / 2 - 18 end or ((H_raw - BAR) / 2 - 18),
       enabled = can, opacity = function() return can() and 1 or 0.35 end,
       on_clicked = function() if dir < 0 then handle.previous() else handle.next() end end })
   end
@@ -258,7 +265,8 @@ function M.make(spec)
     end
     ui.reparent(selection.make("carousel_indicator_" .. indicator, { id = sid("indicator"), accessible_name = "Page",
       items = items, item_width = size, item_height = 20,
-      x = function() return math.floor((W - (t.n_pages or 0) * size) / 2) end, y = SH + (BAR - 20) / 2,
+      x = function() return math.floor((W() - (t.n_pages or 0) * size) / 2) end,
+      y = H_dyn and function() return SH() + (BAR - 20) / 2 end or ((H_raw - BAR) + (BAR - 20) / 2),
       current = function() return t.current end,
       position = function() return t.position end,
       item_id = function(i) return sid("dot-" .. i) end,

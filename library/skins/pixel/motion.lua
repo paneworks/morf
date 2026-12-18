@@ -8,7 +8,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.pixel.fx")
 
-local M = {}
+local M = { needs_pointer = true, has_feedback = true }
 
 local steps, held = fx.steps, fx.held
 local function reduced() return require("lib.kit.appearance").reduced() end

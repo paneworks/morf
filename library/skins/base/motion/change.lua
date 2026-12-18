@@ -40,24 +40,72 @@ return function(theme, draw, verbs)
     local function value() return tostring(o.text() or "") end
     local key = tostring(o)
     local now_text = value()
-    local target = morf.signal("kit.digits.target." .. key, now_text)
-    local progress = morf.signal("kit.digits.morph." .. key, 0)
-    local glide = { duration = theme.reduced and 0 or 280, easing = "in_out_cubic" }
-    local probes, shapes, fresh = {}, {}, {}
     local function height() return (type(o.height) == "function" and o.height() or o.height) or math.ceil(fs * 1.3) end
-    for k = 1, N do
-      probes[k] = draw.text { text = function() local s = target:get() return k <= #s and s:sub(1, k) or "" end,
-        font_size = fs, font_weight = weight, opacity = 0, accessible_hidden = true }
-      local c = at(now_text, k)
-      if not ok(now_text) or c == "" then c = "0" end
-      shapes[k] = ui.SdfShape { shape = "glyph", glyph = c, glyph_morph_to = c, font_family = theme.font,
-        font_weight = weight, width = room, height = cap, y = function() return (height() - cap) / 2 end,
-        visible = function() return k <= #target:get() + 1 end,
-        opacity = function() local s = target:get() return (ok(s) and at(s, k) ~= "") and 1 or 0 end,
-        behavior = { opacity = { duration = theme.reduced and 0 or 140 } } }
-    end
+    local node = ui.Item { width = o.width, height = height }
+    local active = morf.signal("kit.digits.active." .. key, false)
+    local target, progress, probes, shapes, fresh, field
     local busy, pending, sliding, moving = false, nil, false, nil
-    local function start(text)
+    local glide = { duration = theme.reduced and 0 or 280, easing = "in_out_cubic" }
+    local start
+    local function build(initial)
+      target = morf.signal("kit.digits.target." .. key, initial)
+      progress = morf.signal("kit.digits.morph." .. key, 0)
+      probes, shapes, fresh = {}, {}, {}
+      for k = 1, N do
+        probes[k] = draw.text { text = function() local s = target:get() return k <= #s and s:sub(1, k) or "" end,
+          font_size = fs, font_weight = weight, opacity = 0, accessible_hidden = true }
+        local c = at(initial, k)
+        if not ok(initial) or c == "" then c = "0" end
+        shapes[k] = ui.SdfShape { shape = "glyph", glyph = c, glyph_morph_to = c, font_family = theme.font,
+          font_weight = weight, width = room, height = cap, y = function() return (height() - cap) / 2 end,
+          visible = function() return k <= #target:get() + 1 end,
+          opacity = function() local s = target:get() return (ok(s) and at(s, k) ~= "") and 1 or 0 end,
+          behavior = { opacity = { duration = theme.reduced and 0 or 140 } } }
+      end
+      local list = { anchors = { fill = true }, fill_color = o.color or function() return P().window_fg end,
+        visible = function() return ok(target:get()) end,
+        morph_progress = function() return progress:get() end,
+        behavior = { morph_progress = { duration = glide.duration, easing = glide.easing, on_finished = function()
+          if progress:get() < 1 then return end
+          for j = 1, N do shapes[j].glyph = shapes[j].glyph_morph_to end
+          progress:set(0)
+          busy = false
+          if pending then
+            local text = pending
+            pending = nil
+            morf.time.timer(16, function() if text ~= now_text and not busy then start(text) end end, false)
+          end
+        end } } }
+      for j = 1, N do list[j] = shapes[j] end
+      field = ui.Sdf(list)
+      morf.effect("kit.digits.place." .. key, function()
+        local n = #now_text
+        local widths = { [0] = 0 }
+        for k = 1, math.min(n, N) do
+          widths[k] = probes[k].layout_width
+          if widths[k] == nil then return end
+        end
+        if not ok(now_text) then return end
+        local W = (type(o.width) == "function" and o.width() or o.width) or 0
+        local off = 0
+        if o.align == "right" then off = W - widths[n] elseif o.align == "center" then off = (W - widths[n]) / 2 end
+        if moving then moving:stop() moving = nil end
+        local tracks = {}
+        for j = 1, n do
+          local k = n - j + 1
+          local x = off + (widths[k - 1] + widths[k]) / 2 - room / 2
+          if sliding and not fresh[j] then
+            tracks[#tracks + 1] = { node = shapes[j], property = "x", to = x, duration = glide.duration,
+              easing = glide.easing }
+          else shapes[j].x = x end
+        end
+        sliding, fresh = false, {}
+        if #tracks > 0 then moving = morf.animation.play { { parallel = tracks }, on_finished = function() moving = nil end } end
+      end, { owner = field })
+      for k = 1, N do ui.reparent(probes[k], node) end
+      ui.reparent(field, node)
+    end
+    start = function(text)
       local was = ok(now_text) and now_text or ""
       now_text = text
       local digits = ok(text)
@@ -74,59 +122,21 @@ return function(theme, draw, verbs)
       busy = true
       progress:set(1)
     end
-    local list = { anchors = { fill = true }, fill_color = o.color or function() return P().window_fg end,
-      visible = function() return ok(target:get()) end,
-      morph_progress = function() return progress:get() end,
-      behavior = { morph_progress = { duration = glide.duration, easing = glide.easing, on_finished = function()
-        if progress:get() < 1 then return end
-        for j = 1, N do shapes[j].glyph = shapes[j].glyph_morph_to end
-        progress:set(0)
-        busy = false
-        if pending then
-          local text = pending
-          pending = nil
-          morf.time.timer(16, function() if text ~= now_text and not busy then start(text) end end, false)
-        end
-      end } } }
-    for j = 1, N do list[j] = shapes[j] end
-    local field = ui.Sdf(list)
-    -- Each digit centred on its advance (the widths of the text up to it and
-    -- up to the one before), the run aligned in the box; after a change
-    -- they slide there, otherwise they are put.
-    morf.effect("kit.digits.place." .. key, function()
-      local n = #now_text
-      local widths = { [0] = 0 }
-      for k = 1, math.min(n, N) do
-        widths[k] = probes[k].layout_width
-        if widths[k] == nil then return end
-      end
-      if not ok(now_text) then return end
-      local W = (type(o.width) == "function" and o.width() or o.width) or 0
-      local off = 0
-      if o.align == "right" then off = W - widths[n] elseif o.align == "center" then off = (W - widths[n]) / 2 end
-      if moving then moving:stop() moving = nil end
-      local tracks = {}
-      for j = 1, n do
-        local k = n - j + 1
-        local x = off + (widths[k - 1] + widths[k]) / 2 - room / 2
-        if sliding and not fresh[j] then
-          tracks[#tracks + 1] = { node = shapes[j], property = "x", to = x, duration = glide.duration,
-            easing = glide.easing }
-        else shapes[j].x = x end
-      end
-      sliding, fresh = false, {}
-      if #tracks > 0 then moving = morf.animation.play { { parallel = tracks }, on_finished = function() moving = nil end } end
-    end, { owner = field })
     morf.effect("kit.digits." .. key, function()
       local text = value()
       if text == now_text then pending = nil return end
+      if not field then
+        require("lib.kit.props").untracked(function()
+          build(now_text)
+          active:set(true)
+          start(text)
+        end)
+        return
+      end
       if busy then pending = text return end
       start(text)
-    end, { owner = field })
-    local node = ui.Item { width = o.width, height = height }
-    for k = 1, N do ui.reparent(probes[k], node) end
-    ui.reparent(field, node)
-    return node, function() return ok(target:get()) end
+    end, { owner = node })
+    return node, function() return active:get() and target ~= nil and ok(target:get()) end
   end
 
   -- The spinner's liquid: one field of an arc of the ring (a ring cut by

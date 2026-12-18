@@ -25,18 +25,18 @@ local CORNER = { { left = true, top = true }, { right = true, top = true }, { le
 --- Four corner brackets of `leg()` px legs `weight` thick in `ink` (a
 --- binding), `glow` px of it round them, over a box: returns the node and
 --- `marks`, one node per corner to move outward along OUTWARD.
-function M.brackets(leg, weight, ink, glow)
+function M.brackets(leg, weight, ink)
   local node = ui.Item { anchors = { fill = true } }
   local marks = {}
+  local paths = {
+    ("M0 0H%gV%gH%gV%gH0Z"):format(leg, weight, weight, leg),
+    ("M0 0H%gV%gH%gV%gH0Z"):format(leg, leg, leg - weight, weight),
+    ("M0 0H%gV%gH%gV%gH0Z"):format(weight, leg - weight, leg, leg),
+    ("M%g 0H%gV%gH0V%gH%gZ"):format(leg - weight, leg, leg, leg - weight, leg - weight),
+  }
   for i, corner in ipairs(CORNER) do
-    local h = corner.left and "left" or "right"
-    local v = corner.top and "top" or "bottom"
-    local function legs(along)
-      return ui.Rect { anchors = { [h] = true, [v] = true }, color = ink,
-        width = along and leg or weight, height = along and weight or leg,
-        shadow_color = glow and function() return get(ink):alpha(0.7) end or nil, shadow_blur = glow }
-    end
-    marks[i] = ui.Item { anchors = corner, width = leg, height = leg, legs(true), legs(false) }
+    marks[i] = ui.Path { anchors = corner, width = leg, height = leg, view_box = { 0, 0, leg, leg },
+      d = paths[i], fill_color = ink }
     ui.reparent(marks[i], node)
   end
   return node, marks
@@ -150,7 +150,7 @@ end
 function M.cover(node, o)
   local h, running, shutter, mask, waiting, token = {}, nil, nil, nil, nil, 0
   local function clear()
-    if waiting then waiting:cancel() waiting = nil end
+    if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
     if shutter then ui.destroy(shutter, true) shutter = nil end
     if mask and node.mask == mask then node.mask = nil end
@@ -179,16 +179,25 @@ function M.cover(node, o)
     ui.reparent(ui.Rect { width = 4, height = H, color = o.bar }, box)
     return box
   end
-  function h.play(open, tries)
+  function h.play(open)
     clear()
     token = token + 1
     local mine = token
     local W, H = node.layout_width or 0, node.layout_height or 0
+    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
+    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
     if W <= 0 or H <= 0 then
       if open then mask = ui.Item {} node.mask = mask end
-      if (tries or 0) < 8 then
-        waiting = morf.time.timer(16, function() waiting = nil h.play(open, (tries or 0) + 1) end, false)
-      end
+      local eff
+      eff = morf.effect("tsugumori.cover.wait." .. tostring(node) .. "." .. mine, function()
+        local w, ht = node.layout_width or 0, node.layout_height or 0
+        if w > 0 and ht > 0 and mine == token then
+          if waiting == eff then waiting = nil end
+          if eff then eff:dispose() eff = nil end
+          require("lib.kit.props").untracked(function() h.play(open) end)
+        end
+      end, { owner = node })
+      waiting = eff
       return
     end
     local hold = o.hold or 140
@@ -231,21 +240,30 @@ function M.lock(node, o)
   o = o or {}
   local h, running, mask, waiting, token = {}, nil, nil, nil, 0
   local function clear()
-    if waiting then waiting:cancel() waiting = nil end
+    if waiting then waiting:dispose() waiting = nil end
     if running then local r = running running = nil r:stop() end
     if mask and node.mask == mask then node.mask = nil end
     mask = nil
   end
-  function h.play(open, tries)
+  function h.play(open)
     clear()
     token = token + 1
     local mine = token
     local W, H = node.layout_width or 0, node.layout_height or 0
+    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
+    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
     if W <= 0 or H <= 0 then
       if open then mask = ui.Item {} node.mask = mask end
-      if (tries or 0) < 8 then
-        waiting = morf.time.timer(16, function() waiting = nil h.play(open, (tries or 0) + 1) end, false)
-      end
+      local eff
+      eff = morf.effect("tsugumori.lock.wait." .. tostring(node) .. "." .. mine, function()
+        local w, ht = node.layout_width or 0, node.layout_height or 0
+        if w > 0 and ht > 0 and mine == token then
+          if waiting == eff then waiting = nil end
+          if eff then eff:dispose() eff = nil end
+          require("lib.kit.props").untracked(function() h.play(open) end)
+        end
+      end, { owner = node })
+      waiting = eff
       return
     end
     local band = ui.Rect { width = W, color = "#ffffff", y = open and H * 0.47 or 0, height = open and H * 0.06 or H }

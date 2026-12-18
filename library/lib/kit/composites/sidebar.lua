@@ -264,10 +264,12 @@ return function(spec)
           variant = "caption", color = tokens.color("window_fg", 0.55) }, item.subtitle_lines)), words)
       end
       ui.reparent(words, look)
-      local area
-      area = ui.MouseArea { anchors = { fill = true }, accepted_buttons = { "right" },
-        on_pressed = function() open_menu(item, area) end }
-      ui.reparent(area, look)
+      if (item.section and item.section.menu_model) or spec.menu_model then
+        local area
+        area = ui.MouseArea { anchors = { fill = true }, accepted_buttons = { "right" },
+          on_pressed = function() open_menu(item, area) end }
+        ui.reparent(area, look)
+      end
     end
     drop_target(item, look)
     if suffix then
@@ -409,19 +411,31 @@ return function(spec)
     behavior = { opacity = { duration = 160 } },
     scroller }
 
-  -- Collapsed: the icons only, one list.
-  local function all() local _ = st.shown return flat end
-  local rail = selection.make("sidebar_list", { id = sid("rail"), accessible_name = spec.accessible_name or "Sections",
-    y = TOP, items = all, item_width = RAIL, item_height = ROW, gap = 2, orientation = "vertical",
-    item_id = function(_, item) return sid("rail-" .. key_of(item)) end, plate = true,
-    current = function()
-      for i, item in ipairs(all()) do if key_of(item) == st.current then return i end end
-      return 0
-    end,
-    on_current_changed = function(i) local list = all() if list[i] then choose(key_of(list[i])) end end,
-    delegate = function(_, item, s) return entry(item, s, true) end })
+  -- Collapsed: the icons only, one list built lazily on first collapse.
   local rail_view = ui.Item { width = RAIL, height = H, clip = true,
-    visible = function() return st.collapsed end, rail }
+    visible = function() return st.collapsed end }
+  local rail_built = false
+  local function ensure_rail()
+    if rail_built then return end
+    rail_built = true
+    local function all() local _ = st.shown return flat end
+    local rail = selection.make("sidebar_list", { id = sid("rail"), accessible_name = spec.accessible_name or "Sections",
+      y = TOP, items = all, item_width = RAIL, item_height = ROW, gap = 2, orientation = "vertical",
+      item_id = function(_, item) return sid("rail-" .. key_of(item)) end, plate = true,
+      current = function()
+        for i, item in ipairs(all()) do if key_of(item) == st.current then return i end end
+        return 0
+      end,
+      on_current_changed = function(i) local list = all() if list[i] then choose(key_of(list[i])) end end,
+      delegate = function(_, item, s) return entry(item, s, true) end })
+    ui.reparent(rail, rail_view)
+  end
+  if st.collapsed then ensure_rail() end
+  morf.effect("kit.sidebar.rail." .. tostring(rail_view), function()
+    if st.collapsed and not rail_built then
+      require("lib.kit.props").untracked(ensure_rail)
+    end
+  end, { owner = rail_view })
 
   local toggle = spec.toggle ~= false and widgets.button { id = sid("toggle"), accessible_name = "Collapse sidebar", width = 34, height = 34,
     variant = "flat", icon = "side_navigation",
@@ -523,12 +537,24 @@ return function(spec)
     last_revealed = key
     require("lib.kit.props").untracked(reveal_current)
   end, { owner = root })
-  -- Shown again when an item's `visible` or `enabled`, or what the filter
-  -- reads, changes.
+  local last_rev, last_sig = revisions, nil
+  local first_shown_run = true
   morf.effect("kit.sidebar.shown." .. tostring(root), function()
-    revision:get()
+    local rev = revision:get()
     gather()
     local recs = records()
+    local sig_parts = {}
+    for i, item in ipairs(flat) do
+      sig_parts[i] = key_of(item) .. (recs[i].enabled and ":1:" or ":0:") .. recs[i].section
+    end
+    local sig = table.concat(sig_parts, "\0")
+    if first_shown_run then
+      first_shown_run = false
+      last_rev, last_sig = rev, sig
+      return
+    end
+    if rev == last_rev and sig == last_sig then return end
+    last_rev, last_sig = rev, sig
     side.configure("items", recs)
     st.count = #flat
     shown_count = shown_count + 1
@@ -591,7 +617,11 @@ return function(spec)
   end
   for _, k in ipairs { "menu_model", "drop_preload" } do
     handle["get_" .. k] = function() return spec[k] end
-    handle["set_" .. k] = function(v) spec[k] = v end
+    handle["set_" .. k] = function(v)
+      local had = spec[k] ~= nil
+      spec[k] = v
+      if k == "menu_model" and (v ~= nil) ~= had then restructure() end
+    end
   end
   for _, name in ipairs { "prefix", "suffix", "placeholder" } do
     handle["get_" .. name] = function() return held[name] end

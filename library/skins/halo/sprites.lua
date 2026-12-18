@@ -102,24 +102,72 @@ return function(_, theme, draw)
   end
 
   function draw.icon(name, size, color, props)
-    if type(name) ~= "function" and not sprite(name) then return icon(name, size, color, props) end
+    local dyn = type(name) == "function"
+    local static_d = not dyn and sprite(name) or nil
+    if not dyn and not static_d then return icon(name, size, color, props) end
     props = props or {}
     size = size or 16
     local cell = math.max(1, math.floor(size / 12))
-    local face = icon(name, size, "#ffffff", { anchors = { center_in = true }, fill = props.fill,
-      visible = function() return sprite(name) == nil end })
-    local mask = ui.Item { width = size, height = size, face,
-      ui.Path { anchors = { center_in = true }, width = 12 * cell, height = 12 * cell, view_box = { 0, 0, 12, 12 },
-        d = function() return sprite(name) or "" end, fill_rule = "evenodd", fill_color = "#ffffff",
-        visible = function() return sprite(name) ~= nil end } }
-    local rect = { width = props.width or size, height = props.height or size, mask = mask,
-      color = color or function() return P().window_fg end }
-    for _, key in ipairs(PLACE) do rect[key] = props[key] end
-    if rect.accessible_name == nil and rect.accessible_hidden == nil then rect.accessible_hidden = true end
-    if props.behavior then
-      rect.behavior = {}
-      for key, value in pairs(props.behavior) do if key ~= "axes" then rect.behavior[key] = value end end
+    local px = 12 * cell
+    local w, h = props.width or size, props.height or size
+    local fill = color or function() return P().window_fg end
+    if not dyn then
+      if w == px and h == px then
+        local p = { width = px, height = px, view_box = { 0, 0, 12, 12 }, d = static_d,
+          fill_rule = "evenodd", fill_color = fill }
+        for _, key in ipairs(PLACE) do p[key] = props[key] end
+        if p.accessible_name == nil and p.accessible_hidden == nil then p.accessible_hidden = true end
+        if props.behavior then
+          p.behavior = {}
+          for key, value in pairs(props.behavior) do
+            if key ~= "axes" then p.behavior[key == "color" and "fill_color" or key] = value end
+          end
+        end
+        local path = ui.Path(p)
+        if draw.reink_with then draw.reink_with(path, function(c) path.fill_color = c end) end
+        return path
+      end
+      local p = { anchors = { center_in = true }, width = px, height = px, view_box = { 0, 0, 12, 12 },
+        d = static_d, fill_rule = "evenodd", fill_color = fill }
+      if props.behavior and props.behavior.color then p.behavior = { fill_color = props.behavior.color } end
+      local path = ui.Path(p)
+      local box = { width = w, height = h, path }
+      for _, key in ipairs(PLACE) do box[key] = props[key] end
+      if box.accessible_name == nil and box.accessible_hidden == nil then box.accessible_hidden = true end
+      if props.behavior then
+        local beh = {}
+        for key, value in pairs(props.behavior) do
+          if key ~= "axes" and key ~= "color" then beh[key] = value end
+        end
+        if next(beh) ~= nil then box.behavior = beh end
+      end
+      local node = ui.Item(box)
+      if draw.reink_with then draw.reink_with(node, function(c) path.fill_color = c end) end
+      return node
     end
-    return ui.Rect(rect)
+    local face_props = { anchors = { center_in = true }, fill = props.fill,
+      visible = function() return sprite(name) == nil end }
+    if props.behavior and props.behavior.color then face_props.behavior = { color = props.behavior.color } end
+    local face = icon(name, size, fill, face_props)
+    local path_props = { anchors = { center_in = true }, width = px, height = px, view_box = { 0, 0, 12, 12 },
+      d = function() return sprite(name) or "" end, fill_rule = "evenodd", fill_color = fill,
+      visible = function() return sprite(name) ~= nil end }
+    if props.behavior and props.behavior.color then path_props.behavior = { fill_color = props.behavior.color } end
+    local path = ui.Path(path_props)
+    local box = { width = w, height = h, face, path }
+    for _, key in ipairs(PLACE) do box[key] = props[key] end
+    if box.accessible_name == nil and box.accessible_hidden == nil then box.accessible_hidden = true end
+    if props.behavior then
+      local beh = {}
+      for key, value in pairs(props.behavior) do
+        if key ~= "axes" and key ~= "color" then beh[key] = value end
+      end
+      if next(beh) ~= nil then box.behavior = beh end
+    end
+    local node = ui.Item(box)
+    if draw.reink_with then
+      draw.reink_with(node, function(c) path.fill_color = c face.color = c end)
+    end
+    return node
   end
 end

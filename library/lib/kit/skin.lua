@@ -12,6 +12,7 @@ local chains = {}
 local current = morf.signal("kit.skin.theme", "")
 -- Every live control, so a theme switch can reach it.
 local live = setmetatable({}, { __mode = "k" })
+local switch_listeners = {}
 
 --- Defines (or replaces) a theme's skins.
 function M.define(name, theme, options)
@@ -161,6 +162,9 @@ end
 function M.track(control, rebuild) live[control] = rebuild end
 function M.untrack(control) live[control] = nil end
 
+--- Registers `fn(name)` called when `M.use` switches the active theme.
+function M.on_switch(fn) switch_listeners[#switch_listeners + 1] = fn end
+
 --- Switches theme: every live control rebuilds its slots (`again`: even
 --- when it is the theme in use, redefined). `spread`: `batch` controls a
 --- timer apart, so no one handler runs out, then `done()`.
@@ -169,6 +173,10 @@ function M.use(name, again, spread)
   local done = spread and spread.done or function() end
   if current:get() == name and not again then return done() end
   current:set(name)
+  for _, fn in ipairs(switch_listeners) do
+    local ok, problem = pcall(fn, name)
+    if not ok then morf.log("warn", "kit.skin: switch listener failed: " .. tostring(problem)) end
+  end
   local controls = {}
   for control in pairs(live) do controls[#controls + 1] = control end
   if not spread then

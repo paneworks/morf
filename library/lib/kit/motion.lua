@@ -4,6 +4,7 @@ local M = {}
 
 M.VERBS = { "travel", "body", "hover", "press", "feedback", "focus", "appear", "pour", "reveal", "edge", "swap",
   "morph", "busy", "busy_bar", "stretch", "change_skin" }
+M.FLAGS = { needs_pointer = true, has_feedback = true }
 
 -- Verbs that land at once with motion reduced.
 local LAND = {}
@@ -47,6 +48,17 @@ function M.current()
   if ok and type(kit) == "table" and type(kit.motion) == "table" then return kit.motion end
   fallback = fallback or require("lib.kit.skins.default").make { use = false }
   return fallback.motion
+end
+
+--- Whether the active skin tracks live pointer coordinates on hover.
+function M.needs_pointer() return require("lib.kit.skin").verb("needs_pointer") == true end
+
+--- Whether the active skin draws a pointer/press feedback overlay.
+function M.has_feedback()
+  local skin = require("lib.kit.skin")
+  local flag = skin.verb("has_feedback")
+  if flag ~= nil then return flag == true end
+  return skin.verb("feedback") ~= nil
 end
 
 return M

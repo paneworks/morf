@@ -25,10 +25,10 @@ function M.settable(spec, fields, api)
   for k, v in pairs(spec or {}) do out[k] = v end
   api = api or {}
   serial = serial + 1
-  local id = serial
+  local rev = morf.signal("kit.props." .. serial, 0)
+  local n = 0
   for _, f in ipairs(fields) do
-    local kept, n = out[f], 0
-    local rev = morf.signal("kit.props." .. id .. "." .. f, 0)
+    local kept = out[f]
     out[f] = function() rev:get() return read(kept) end
     if api["get_" .. f] == nil then api["get_" .. f] = function() return read(kept) end end
     if api["set_" .. f] == nil then

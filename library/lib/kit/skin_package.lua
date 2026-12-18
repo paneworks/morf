@@ -111,10 +111,14 @@ end
 -- Each verb over the one below it: a verb's `base` is its parent's.
 local function stack(verbs, own)
   for name, fn in pairs(own) do
-    local under = verbs[name]
-    verbs[name] = under and function(base, ...)
-      return fn(function(...) return under(base, ...) end, ...)
-    end or fn
+    if type(fn) ~= "function" then
+      verbs[name] = fn
+    else
+      local under = verbs[name]
+      verbs[name] = under and function(base, ...)
+        return fn(function(...) return under(base, ...) end, ...)
+      end or fn
+    end
   end
 end
 

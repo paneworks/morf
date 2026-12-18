@@ -49,7 +49,14 @@ function M.set_color_scheme(name)
 end
 
 --- Whether the dark style applies.
-function M.dark() return native.style_dark(scheme:get(), appearance.system_scheme()) end
+function M.dark()
+  local s = scheme:get()
+  if s == "force_light" then return false end
+  if s == "force_dark" then return true end
+  local sys = appearance.system_scheme()
+  if s == "prefer_dark" then return sys ~= "light" end
+  return sys == "dark"
+end
 
 --- Whether high contrast is asked for (the appearance, else the desktop).
 function M.high_contrast() return appearance.high_contrast() end

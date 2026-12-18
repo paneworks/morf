@@ -21,6 +21,7 @@ local style = require("lib.kit.style")
 local tokens = require("lib.kit.tokens")
 local composites = require("lib.kit.composites")
 local widgets = require("lib.kit.widgets")
+local props = require("lib.kit.props")
 local pages = require("pages")
 
 local SIDEBAR = 275
@@ -36,26 +37,22 @@ for _, p in ipairs(pages.PAGES) do
   items[#items + 1] = { key = p.key, title = p.title, icon_name = p.icon }
 end
 
--- A page as the stack holds it: rebuilt when the page area's size moves by
--- a step, not on every pixel.
+local function area_w() return area.width end
+local function area_h() return area.height end
+
+-- Builds each page once with reactive area dimensions.
 local function holder_of(build)
   return function()
-    local holder = ui.Item { width = function() return area.width end, height = function() return area.height end }
-    local built, built_size
-    morf.effect("gallery.page." .. tostring(holder), function()
-      local w, h = math.floor(area.width / 16) * 16, math.floor(area.height / 16) * 16
-      if built and built_size == w .. "x" .. h then return end
-      if built then ui.destroy(built, true) end
-      built_size = w .. "x" .. h
-      local ok, made = pcall(build, math.floor(area.width), area.height)
-      if not ok then
-        morf.log.error("gallery: page failed: " .. tostring(made))
-        made = widgets.status_page { width = w, height = area.height, icon_name = "error", title = "This page failed",
-          description = tostring(made) }
-      end
-      built = made
-      ui.reparent(built, holder)
-    end, { owner = holder })
+    local holder = ui.Item { width = area_w, height = area_h }
+    local ok, made = props.untracked(function()
+      return pcall(build, area_w, area_h)
+    end)
+    if not ok then
+      morf.log.error("gallery: page failed: " .. tostring(made))
+      made = widgets.status_page { width = area_w, height = area_h, icon_name = "error", title = "This page failed",
+        description = tostring(made) }
+    end
+    ui.reparent(made, holder)
     return holder
   end
 end

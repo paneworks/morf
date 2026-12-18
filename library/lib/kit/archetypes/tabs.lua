@@ -100,8 +100,7 @@ function M.tab_view(spec)
   local function seen_at(key) for i, k in ipairs(seen) do if k == key then return i end end end
   local records, builders = {}, {}
   local view = {}
-  local model
-  local anchor = ui.Item {}
+  local model, node
 
   local function ordered()
     revision:get()
@@ -168,7 +167,7 @@ function M.tab_view(spec)
     return page
   end
 
-  local settings = { owner = anchor, shortcuts = spec.shortcuts, confirm_close = spec.on_close_page ~= nil }
+  local settings = { shortcuts = spec.shortcuts, confirm_close = spec.on_close_page ~= nil }
   local nav, ready
   settings.on_selected = function(key)
     if nav then nav.go(key) end
@@ -252,13 +251,13 @@ function M.tab_view(spec)
       local content = page.content
       if type(content) == "function" then content = content(W, H) end
       page.built = content or false
-      if page.built then ui.reparent(page.built, page.holder or anchor) end
+      if page.built then ui.reparent(page.built, page.holder or node) end
     end
     return page.built or nil
   end
   --- Gives `page`'s content back to its place once a thumbnail is done.
   function view.restore(page)
-    if page.built then ui.reparent(page.built, page.holder or anchor) end
+    if page.built then ui.reparent(page.built, page.holder or node) end
   end
   local thumbs = morf.signal("kit.tabs.thumbnails." .. serial, 0)
   local thumb_count = 0
@@ -392,11 +391,10 @@ function M.tab_view(spec)
     return other
   end
 
-  local node
   node, nav = navigation.make("tab_view", { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
     height = H, order = function() return keys_of(t.pages) end, pages = builders, current = t.selected_key or "",
     visible = spec.visible })
-  ui.reparent(anchor, node)
+  model.own(node)
   local shortcuts = {
     ["ctrl+t"] = function() if not spec.on_add then return false end view.add() end,
     ["ctrl+w"] = function() if (t.n_pages or 0) == 0 then return false end view.close(t.selected) end,

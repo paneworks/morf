@@ -13,7 +13,7 @@ local LOOK = { scheme = true, contrast = true, seed = true, palette_variant = tr
 local BATCH, HOLD = 16, 3000
 
 local active, held, following, refused
-local surfaces, listeners, serial = {}, {}, 0
+local surfaces, before_listeners, listeners, serial = {}, {}, {}, 0
 
 local function copy(t, more)
   local out = {}
@@ -64,6 +64,12 @@ function M.surface(root, window)
   return function() remove(surfaces, entry) end
 end
 
+--- Calls `fn(kit, old)` before each skin switch installs; returns a stop.
+function M.before_switch(fn)
+  before_listeners[#before_listeners + 1] = fn
+  return function() remove(before_listeners, fn) end
+end
+
 --- Calls `fn(kit, old)` after each skin switch; returns a stop.
 function M.on_switch(fn)
   listeners[#listeners + 1] = fn
@@ -109,7 +115,12 @@ function M.switch(id, how)
   refused = nil
   local old = active
   active = kit
-  local handles, ready, released
+  local handles = M.cover(copy(how, { held = true }))
+  for _, fn in ipairs(copy(before_listeners)) do
+    local ok, problem = pcall(fn, kit, old)
+    if not ok then morf.log("warn", "kit.live: a before_switch listener failed: " .. tostring(problem)) end
+  end
+  local ready, released
   local function release()
     if released or not handles or not ready then return end
     released = true
@@ -123,7 +134,6 @@ function M.switch(id, how)
     end
     release()
   end }
-  handles = M.cover(copy(how, { held = true }))
   release()
   morf.time.timer(HOLD, function() ready = true release() end, false)
   return kit

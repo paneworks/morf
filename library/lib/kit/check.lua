@@ -210,7 +210,9 @@ function M.verbs(kit)
     if type((kit.motion or {})[name]) ~= "function" then problems[#problems + 1] = "motion verb " .. name .. " is missing" end
   end
   for name in pairs(kit.package and kit.package.motion or {}) do
-    if not known[name] then problems[#problems + 1] = "it replaces " .. tostring(name) .. ", which is no verb" end
+    if not known[name] and not (motion.FLAGS and motion.FLAGS[name]) then
+      problems[#problems + 1] = "it replaces " .. tostring(name) .. ", which is no verb"
+    end
   end
   table.sort(problems)
   return problems

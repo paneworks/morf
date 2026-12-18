@@ -10,7 +10,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
 
-local M = {}
+local M = { needs_pointer = false, has_feedback = true }
 
 local EASE, SNAP = fx.EASE, fx.SNAP
 local function reduced() return require("lib.kit.appearance").reduced() end
@@ -39,9 +39,6 @@ function M.body(_, o)
     border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
   local function is_rail() return o.rail == true or (type(o.rail) == "function" and o.rail() == true) end
   local function boxed() return not is_rail() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
-  local frame, marks = fx.brackets(6, 1, role("accent_fill"), 3)
-  frame.visible = boxed
-  frame.opacity = 0
   ui.reparent(plate, track)
   if o.rail then
     local line = ui.Rect { width = 3, anchors = { left = true, top = true, bottom = true },
@@ -49,12 +46,21 @@ function M.body(_, o)
       color = role("accent_fill"), shadow_color = role("accent_fill", 0.6), shadow_blur = 6 }
     ui.reparent(line, track)
   end
-  ui.reparent(frame, track)
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
-  local running, locking
+  local running, locking, frame, marks
   local OUT = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
+  local function ensure_brackets()
+    if frame then return true end
+    if o.static or o.rail == true or not boxed() then return false end
+    frame, marks = fx.brackets(6, 1, role("accent_fill"), 3)
+    frame.visible = boxed
+    frame.opacity = 0
+    ui.reparent(frame, track)
+    return true
+  end
   local function lock(delay)
+    if not ensure_brackets() then return end
     if locking then locking:stop() end
     local tracks = { { node = frame, property = "opacity", duration = 260, delay = delay, keyframes = {
       { at = 0, value = 0 }, { at = 0.3, value = 1 }, { at = 0.7, value = 1 }, { at = 1, value = 0 } } } }
@@ -88,7 +94,7 @@ end
 --- place) that reads in there (halo's ts-read: from 40 % and 5 px back, 200
 --- ms), and goes a moment after nothing is under the pointer.
 function M.hover(_, o)
-  local plate = M.body(nil, { radius = o.radius, color = o.color })
+  local plate = M.body(nil, { radius = o.radius, color = o.color, static = true })
   local node = ui.Item { anchors = { fill = true }, opacity = 0, visible = false,
     behavior = { opacity = { duration = reduced() and 0 or 120, easing = EASE } }, plate.node }
   local was, leaving, hiding, reading

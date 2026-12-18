@@ -11,19 +11,27 @@ local M = {}
 --- Wraps `props`, an entry MouseArea's before it is made, to follow the
 --- pointer; returns the state it keeps.
 function M.track(props)
-  local p = morf.state { pointer_x = -1, pointer_y = -1, press_x = -1, press_y = -1 }
-  local moved, pressed, exited = props.on_position_changed, props.on_pressed, props.on_exited
-  props.on_position_changed = function(sx, sy, dx, dy, x, y, ...)
-    p.pointer_x, p.pointer_y = x or -1, y or -1
-    if moved then return moved(sx, sy, dx, dy, x, y, ...) end
-  end
+  local motion = require("lib.kit.motion")
+  if not motion.has_feedback() then return nil end
+  local need_ptr = motion.needs_pointer()
+  local p = need_ptr
+    and morf.state { pointer_x = -1, pointer_y = -1, press_x = -1, press_y = -1 }
+    or morf.state { press_x = -1, press_y = -1 }
+  local pressed = props.on_pressed
   props.on_pressed = function(sx, sy, x, y, ...)
     p.press_x, p.press_y = x or -1, y or -1
     if pressed then return pressed(sx, sy, x, y, ...) end
   end
-  props.on_exited = function(...)
-    p.pointer_x, p.pointer_y = -1, -1
-    if exited then return exited(...) end
+  if need_ptr then
+    local moved, exited = props.on_position_changed, props.on_exited
+    props.on_position_changed = function(sx, sy, dx, dy, x, y, ...)
+      p.pointer_x, p.pointer_y = x or -1, y or -1
+      if moved then return moved(sx, sy, dx, dy, x, y, ...) end
+    end
+    props.on_exited = function(...)
+      p.pointer_x, p.pointer_y = -1, -1
+      if exited then return exited(...) end
+    end
   end
   return p
 end
@@ -32,6 +40,7 @@ end
 --- props, `p` what it keeps) once the pointer first reaches it; `o` goes
 --- to the verb.
 function M.attach(area, p, o)
+  if not p or not require("lib.kit.motion").has_feedback() then return end
   local view = setmetatable({}, { __index = function(_, key)
     if key == "hovered" then return area.hovered end
     if key == "down" then return area.pressed end

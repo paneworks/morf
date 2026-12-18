@@ -165,18 +165,23 @@ return function(S, theme, draw)
       plate = ui.Rect { anchors = { fill = true }, color = ground, border_width = 1, border_color = edge,
         behavior = { color = eased(140), border_color = eased(140) } }
     end
-    local ground_node = ui.Item { anchors = { fill = true }, plate }
-    if not titlebutton and has(spec, "destructive") then
-      ui.reparent(ui.Item { width = 6, anchors = { left = true, top = true, bottom = true }, clip = true,
-        ui.Path { width = 6, height = function() return height(t) end,
-          view_box = function() return { 0, 0, 6, height(t) } end, d = function() return fx.hatch(6, height(t)) end,
-          fill_color = function() return P().bad end } }, ground_node)
-    end
-    if not titlebutton then
-      ui.reparent(ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true },
-        color = function() return P().accent_fill end,
-        shadow_color = function() return P().accent_fill:alpha(0.6) end, shadow_blur = 6,
-        visible = function() return t.checked == true and not has(spec, "suggested") end }, ground_node)
+    local ground_node = plate
+    local destructive = not titlebutton and has(spec, "destructive")
+    local checkable = not titlebutton and (spec.checkable or spec.widget == "toggle_button")
+    if destructive or checkable then
+      ground_node = ui.Item { anchors = { fill = true }, plate }
+      if destructive then
+        ui.reparent(ui.Item { width = 6, anchors = { left = true, top = true, bottom = true }, clip = true,
+          ui.Path { width = 6, height = function() return height(t) end,
+            view_box = function() return { 0, 0, 6, height(t) } end, d = function() return fx.hatch(6, height(t)) end,
+            fill_color = function() return P().bad end } }, ground_node)
+      end
+      if checkable then
+        ui.reparent(ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true },
+          color = function() return P().accent_fill end,
+          shadow_color = function() return P().accent_fill:alpha(0.6) end, shadow_blur = 6,
+          visible = function() return t.checked == true and not has(spec, "suggested") end }, ground_node)
+      end
     end
     local ink_of, wash_of = reticle_ink(spec), reticle_wash(spec)
     return {

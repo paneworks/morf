@@ -215,8 +215,13 @@ function M.make(widget, spec)
       done()
     elseif transition then
       running:set(true)
-      transition(from, next_node, direction, done)
-      if not finished then morf.time.timer(1500, done, false) end
+      local failsafe
+      local function finish()
+        if failsafe then failsafe:cancel() failsafe = nil end
+        done()
+      end
+      transition(from, next_node, direction, finish)
+      if not finished then failsafe = morf.time.timer(1500, finish, false) end
     else
       -- The new page in from its side, the old out the other way.
       running:set(true)

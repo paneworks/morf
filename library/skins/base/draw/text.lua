@@ -13,7 +13,10 @@ local TYPE = { "title_1", "title_2", "title_3", "title_4", "heading", "body", "c
   "monospace", "numeric" }
 local TONE = { dim = "dim_fg", accent = "accent", success = "success", warning = "warning", error = "error" }
 local inked = setmetatable({}, { __mode = "k" })
+local reinkers = setmetatable({}, { __mode = "k" })
 local held = setmetatable({}, { __mode = "k" })
+local labels = setmetatable({}, { __mode = "k" })
+local labels_hooked = false
 
 return function(S, theme, draw)
   local P = theme.P
@@ -62,10 +65,13 @@ return function(S, theme, draw)
     props.color = color or function() return P().window_fg end
     local fill = props.fill
     props.fill = nil
-    props.axes = function()
-      local on = fill
-      if type(fill) == "function" then on = fill() end
-      return { FILL = on and 1 or 0, wght = X.icon_weight or 500, GRAD = 0, opsz = math.max(20, math.min(48, box * scale)) }
+    local wght, opsz = X.icon_weight or 500, math.max(20, math.min(48, box * scale))
+    if type(fill) == "function" then
+      props.axes = function()
+        return { FILL = fill() and 1 or 0, wght = wght, GRAD = 0, opsz = opsz }
+      end
+    else
+      props.axes = { FILL = fill and 1 or 0, wght = wght, GRAD = 0, opsz = opsz }
     end
     return ui.Text(props)
   end
@@ -73,6 +79,9 @@ return function(S, theme, draw)
   --- Marks `node`, a label or an icon, as drawn in the default ink, or at
   --- `share` of its alpha (a dim one).
   function draw.inked(node, share) inked[node] = share or 1 return node end
+
+  --- Registers a custom ink setter for non-Text icon nodes.
+  function draw.reink_with(node, setter) reinkers[node] = setter return node end
 
   --- Records, for `draw.reink`, those of `children` it reaches: the marked
   --- ones and the containers holding some; returns `node`, their container.
@@ -90,27 +99,36 @@ return function(S, theme, draw)
   function draw.reink(nodes, color)
     for _, node in ipairs(nodes) do
       local share = inked[node]
-      if share == 1 then node.color = color
-      elseif share then node.color = function() return draw.fade(color(), share) end
+      if share then
+        local c = share == 1 and color or function() return draw.fade(color(), share) end
+        local custom = reinkers[node]
+        if custom then custom(c) else node.color = c end
       elseif held[node] then draw.reink(held[node], color) end
     end
   end
 
-  -- A label is no control a switch rebuilds: on each skin switched to
-  -- after it was built, it takes that skin's face for its class.
+  -- Updates registered labels when a skin switch changes theme typography.
   local function follow(node, spec, class)
+    if spec.font_family ~= nil and (class == nil or (spec.font_size ~= nil and spec.font_weight ~= nil)) then return end
+    labels[node] = { class = class, family = spec.font_family == nil, size = spec.font_size == nil,
+      weight = spec.font_weight == nil }
+    if labels_hooked then return end
+    labels_hooked = true
     local skin, tokens = require("lib.kit.skin"), require("lib.kit.tokens")
-    local first = true
-    require("morf").effect("kit.label.face." .. tostring(node), function()
-      skin.current()
-      if first then first = false return end
+    skin.on_switch(function()
       local all = tokens.all() or {}
-      local face = class and all.type and all.type[class]
-      local family = face and face.family or all.font or (all.type and all.type.body and all.type.body.family)
-      if spec.font_family == nil and family then node.font_family = family end
-      if face and spec.font_size == nil then node.font_size = face.size end
-      if face and spec.font_weight == nil then node.font_weight = face.weight end
-    end, { owner = node })
+      local default_family = all.font or (all.type and all.type.body and all.type.body.family)
+      for target, info in pairs(labels) do
+        local face = info.class and all.type and all.type[info.class]
+        local family = face and face.family or default_family
+        local ok = pcall(function()
+          if info.family and family then target.font_family = family end
+          if face and info.size then target.font_size = face.size end
+          if face and info.weight then target.font_weight = face.weight end
+        end)
+        if not ok then labels[target] = nil end
+      end
+    end)
   end
 
   --- GtkLabel: `text` and a `ui.Text`'s props; `variant` its classes.

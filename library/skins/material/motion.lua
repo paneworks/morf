@@ -4,7 +4,7 @@
 -- ripples out of a press; every other verb is the base skin's SDF motion.
 local ui = require("morf.ui")
 
-local M = {}
+local M = { needs_pointer = false, has_feedback = true }
 
 local function role(name, alpha) return require("lib.kit.tokens").role(name, alpha) end
 local function get(v) if type(v) == "function" then return v() end return v end

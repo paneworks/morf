@@ -28,8 +28,16 @@ return function(S, theme, draw)
     local flick = spec.flick
     local function room() return math.max(0, t.content_height - t.viewport_height) end
     local awake = morf.signal("kit.default.scroll.awake." .. tostring(spec.id or flick), false)
-    local nap, last
+    local shown = morf.signal("kit.default.scroll.shown." .. tostring(spec.id or flick), theme.reduced == true)
+    local nap, hide_timer, last
     local bar
+    local function schedule_hide()
+      if hide_timer then hide_timer:cancel() end
+      hide_timer = morf.time.timer(280, function()
+        hide_timer = nil
+        if not awake:get() and not (bar and bar.contains_pointer) then shown:set(false) end
+      end, false)
+    end
         local inset_y = math.max(4, math.min(14, R.large or 4))
         bar = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
         opacity = function()
@@ -39,21 +47,36 @@ return function(S, theme, draw)
         behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "out_quad" } },
         inverted = true, accessible_name = "Scroll position",
         anchors = { right = true, top = true, bottom = true, right_margin = 3, top_margin = inset_y, bottom_margin = inset_y },
-        visible = function() return t.bar_y end,
+        visible = function() return t.bar_y and (theme.reduced or shown:get() or (bar and bar.contains_pointer)) end,
         value = function() return t.position_y end,
         size = function() return t.size_y end,
         handle_size = function() return math.max(24, t.size_y * t.viewport_height) end,
         on_moved = function(v) if flick then flick.content_y = v * room() end end })
     local function wake()
+      if hide_timer then hide_timer:cancel() hide_timer = nil end
+      shown:set(true)
       awake:set(true)
       if nap then nap:cancel() end
-      nap = morf.time.timer(1000, function() nap = nil awake:set(false) end, false)
+      nap = morf.time.timer(1000, function()
+        nap = nil
+        awake:set(false)
+        if not theme.reduced and not (bar and bar.contains_pointer) then schedule_hide() end
+      end, false)
     end
-    local inside = false
+    local inside, bar_over = false, false
     morf.effect("kit.default.scroll.wake." .. tostring(bar), function()
-      local at, over = t.position_y, flick and flick.contains_pointer or false
-      if (last ~= nil and at ~= last) or (over and not inside) then wake() end
-      last, inside = at, over
+      local at = t.position_y
+      local over = flick and flick.contains_pointer or false
+      local on_bar = bar.contains_pointer or false
+      if (last ~= nil and at ~= last) or (over and not inside) then
+        wake()
+      elseif on_bar and not bar_over then
+        if hide_timer then hide_timer:cancel() hide_timer = nil end
+        shown:set(true)
+      elseif not on_bar and bar_over and not awake:get() and not theme.reduced then
+        schedule_hide()
+      end
+      last, inside, bar_over = at, over, on_bar
     end, { owner = bar })
     local slots = { scroll_bar_y = bar }
     local top, bottom = has(spec, "undershoot_top"), has(spec, "undershoot_bottom")

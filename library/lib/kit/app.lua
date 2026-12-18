@@ -113,32 +113,48 @@ function M.window(spec)
     x = function() return preview.on and (win.width - width() * fit()) / 2 or 0 end,
     y = function() return preview.on and (72 + (win.height - 72 - height() * fit()) / 2) or 0 end,
     scale = fit, transform_origin_x = 0, transform_origin_y = 0 }
-  local backdrop = ui.Rect { width = function() return win.width end, height = function() return win.height end,
-    color = "#242424", visible = function() return preview.on end }
   holder.width = function() return win.width end
   holder.height = function() return win.height end
   -- (Ctrl+Shift+M, as GTK's inspector has it.)
   holder.shortcuts = { ["ctrl+shift+m"] = function() preview.on = not preview.on return true end }
-  ui.reparent(backdrop, holder)
   ui.reparent(frame, holder)
   local content = spec.build and spec.build(view)
   if content then ui.reparent(content, frame) end
-  local bar = ui.Row { x = 12, y = 12, gap = 6, visible = function() return preview.on end }
-  local widgets = require("lib.kit.widgets")
-  for i, p in ipairs(M.preview_presets) do
-    ui.reparent(widgets.button { id = "adaptive-preview-" .. i, label = ("%s %d×%d"):format(p.name, p.width, p.height),
-      height = 34, variant = function() return preview.preset == i and "suggested" or "flat" end,
-      on_clicked = function() preview.preset = i end }, bar)
+  local preview_built = false
+  local function ensure_preview()
+    if preview_built then return end
+    preview_built = true
+    local backdrop = ui.Rect { width = function() return win.width end, height = function() return win.height end,
+      color = "#242424", z = -1, visible = function() return preview.on end }
+    ui.reparent(backdrop, holder)
+    local bar = ui.Row { x = 12, y = 12, gap = 6, z = 10, visible = function() return preview.on end }
+    local widgets = require("lib.kit.widgets")
+    for i, p in ipairs(M.preview_presets) do
+      ui.reparent(widgets.button { id = "adaptive-preview-" .. i, label = ("%s %d×%d"):format(p.name, p.width, p.height),
+        height = 34, variant = function() return preview.preset == i and "suggested" or "flat" end,
+        on_clicked = function() preview.preset = i end }, bar)
+    end
+    ui.reparent(widgets.button { id = "adaptive-preview-close", icon = "close", accessible_name = "Close Preview",
+      width = 34, height = 34, variant = "flat circular", on_clicked = function() preview.on = false end }, bar)
+    ui.reparent(bar, holder)
   end
-  ui.reparent(widgets.button { id = "adaptive-preview-close", icon = "close", accessible_name = "Close Preview",
-    width = 34, height = 34, variant = "flat circular", on_clicked = function() preview.on = false end }, bar)
-  ui.reparent(bar, holder)
+  if preview.on then ensure_preview() end
+  morf.effect("kit.app.preview." .. tostring(holder), function()
+    if preview.on and not preview_built then
+      require("lib.kit.props").untracked(ensure_preview)
+    end
+  end, { owner = holder })
   extras[win] = { preview = preview, frame = frame, content = content }
   local live = require("lib.kit.live")
   following[#following + 1] = live.surface(holder, win)
   if spec.build and spec.rebuild_on_switch then
+    following[#following + 1] = live.before_switch(function()
+      local e = extras[win]
+      if e and e.content then ui.destroy(e.content, true) e.content = nil end
+    end)
     following[#following + 1] = live.on_switch(function()
       local e = extras[win]
+      if not e then return end
       if e.content then ui.destroy(e.content, true) end
       e.content = spec.build(view)
       if e.content then ui.reparent(e.content, frame) end
