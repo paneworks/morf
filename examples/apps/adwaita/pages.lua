@@ -16,10 +16,12 @@ local M = {}
 local function val(v) if type(v) == "function" then return v() end return v end
 
 local window_root, active_toasts
+local current_page = morf.signal("gallery.current_page", "welcome")
 --- Hands the pages the node their dialogs and toasts cover.
 function M.overlay(root) window_root = root end
 --- Dismisses page-scoped toasts when switching away from the toasts page.
 function M.on_page(key)
+  current_page:set(key)
   if active_toasts and key ~= "toasts" then active_toasts.dismiss_all() end
 end
 
@@ -434,7 +436,7 @@ local buttons = page("buttons", "smart_button", "Buttons", "Button helper widget
       b { label = "Pill", variant = "pill", width = 140, height = 44 },
       b { icon = "add", variant = "circular", accessible_name = "Add", width = 34 },
       b { icon = "edit", variant = "flat circular", accessible_name = "Edit", width = 34 },
-      b { label = "Loading", loading = true },
+      b { label = "Loading", loading = function() return current_page:get() == "buttons" end },
     }), w),
     captioned("Split and menu buttons", flow(w, {
       (composites.split_button { id = "gallery-split", label = "_Open", use_underline = true, width = 140,
@@ -576,7 +578,8 @@ local function avatar(width, height)
 end
 
 local spinner = page("spinner", { variant = "spinner", paintable = function()
-  return widgets.spinner_paintable { id = "gallery-spinner-paintable", size = 64 }
+  return widgets.spinner_paintable { id = "gallery-spinner-paintable", size = 64,
+    active = function() return current_page:get() == "spinner" end }
 end }, "Spinner", "A modern spinner widget", function() return {} end)
 
 -- The page itself clamped by the rows on it (AdwClamp's own settings);

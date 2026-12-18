@@ -147,6 +147,7 @@ return function(S, theme, draw)
         height = function() return height(t) end,
         inner,
         draw.motion.busy(16, ink, { anchors = { center_in = true },
+          active = function() return get(spec.loading) == true end,
           visible = function() return get(spec.loading) == true end }),
       }
     end

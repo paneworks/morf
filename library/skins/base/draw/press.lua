@@ -158,7 +158,9 @@ return function(S, theme, draw)
       if inner.anchors == nil then inner.anchors = { center_in = true } end
       content = ui.Item { width = spec.width or function() return inner.layout_width or 0 end,
         height = function() return height(t) end, inner,
-        draw.motion.busy(16, ink, { anchors = { center_in = true }, visible = function() return get(spec.loading) == true end }) }
+        draw.motion.busy(16, ink, { anchors = { center_in = true },
+          active = function() return get(spec.loading) == true end,
+          visible = function() return get(spec.loading) == true end }) }
     end
     if titlebutton then
       local tr = R.small == 0 and 0 or (X.halo and X.halo.lines and R.small or 12)
