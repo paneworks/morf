@@ -196,6 +196,9 @@ pub fn node_transform(
     node: NodeHandle,
     geometry: Geometry,
 ) -> Result<Transform2D, LayoutError> {
+    if !scene.has_transform(node) {
+        return Ok(Transform2D::IDENTITY);
+    }
     let own = node_transform_unstretched(scene, node, geometry)?;
     Ok(match scene.deformation(node) {
         // About the centre as it is drawn, in the parent's frame, so the node
@@ -217,6 +220,9 @@ pub fn node_transform_unstretched(
     node: NodeHandle,
     geometry: Geometry,
 ) -> Result<Transform2D, LayoutError> {
+    if !scene.has_transform(node) {
+        return Ok(Transform2D::IDENTITY);
+    }
     let origin = (
         geometry.x + geometry.width * scene.number(node, "transform_origin_x")?,
         geometry.y + geometry.height * scene.number(node, "transform_origin_y")?,

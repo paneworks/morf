@@ -81,6 +81,9 @@ fn drive_surface(
         let _ = std::thread::Builder::new()
             .name("morf-gpu-prewarm".to_owned())
             .spawn(morf_render::prewarm_device);
+        let _ = std::thread::Builder::new()
+            .name("morf-font-prewarm".to_owned())
+            .spawn(morf_text::warm_fonts);
     }
     let loading = Instant::now();
     let runtime_directory =
