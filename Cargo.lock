@@ -1707,6 +1707,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "morf"
+version = "0.6.6"
+dependencies = [
+ "flate2",
+ "morf-host",
+ "morf-io",
+ "morf-lua",
+ "morf-value",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "morf-app"
 version = "0.6.6"
 dependencies = [

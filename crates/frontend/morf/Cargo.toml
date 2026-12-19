@@ -1,0 +1,30 @@
+[package]
+name = "morf"
+description = "Embed Morf's Lua UI engine, widget kit, and skins directly inside a Rust application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["kit", "a11y", "embed-library"]
+# Register the native widget archetypes (`morf.kit.native`).
+kit = ["morf-host/kit", "morf-lua/kit"]
+# Enable AT-SPI accessibility bridges on Wayland surfaces.
+a11y = ["morf-host/a11y"]
+# Enable luna's Cranelift native JIT tier.
+jit = ["morf-host/jit", "morf-lua/jit"]
+# Bundle Morf's Lua widget kit and shipped skins inside the compiled binary.
+embed-library = []
+
+[dependencies]
+morf-host.workspace = true
+morf-io.workspace = true
+morf-lua.workspace = true
+morf-value.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
