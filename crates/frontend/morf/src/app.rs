@@ -63,7 +63,7 @@ impl LaunchConfig {
         }
     }
 
-    pub(crate) fn prepare(self) -> Result<Prepared, String> {
+    pub(crate) fn prepare(self, headless: bool) -> Result<Prepared, String> {
         #[cfg(feature = "kit")]
         morf_lua::register_kit();
 
@@ -86,14 +86,23 @@ impl LaunchConfig {
             // SAFETY: configured during app startup before loading Lua.
             unsafe { std::env::set_var("MORF_KIT_VARIANT", variant) };
         }
+        let mut runtime_path = Vec::new();
+        for dir in &self.lua_dirs {
+            runtime_path.push(dir.clone());
+        }
         if let Some(lib_dir) = ensure_embedded_library()? {
-            prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
+            if !headless {
+                prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
+            }
             carry_skin_fonts(&lib_dir);
+            runtime_path.push(lib_dir);
         }
         // User Lua directories win over the embedded library so downstream shells
         // can extend skins, override palettes, and add custom widgets.
         for dir in self.lua_dirs.iter().rev() {
-            prepend_env_path("MORF_RUNTIME_PATH", dir);
+            if !headless {
+                prepend_env_path("MORF_RUNTIME_PATH", dir);
+            }
             let fonts = dir.join("fonts");
             if fonts.is_dir() {
                 prepend_env_path("MORF_FONT_PATH", &fonts);
@@ -106,16 +115,23 @@ impl LaunchConfig {
             morf_lua::set_shared(&name, val);
         }
 
-        let (entry_path, source) = match self.ui {
+        let (entry_path, source, in_memory) = match self.ui {
             Some(UiSource::Source(bytes)) => {
-                let path = stage_embedded_ui(&bytes, &self.lua_modules)?;
-                (path, bytes)
+                if headless && self.lua_modules.is_empty() {
+                    (PathBuf::from("morf-embedded.lua"), bytes, true)
+                } else {
+                    let path = stage_embedded_ui(&bytes, &self.lua_modules)?;
+                    (path, bytes, false)
+                }
             }
             Some(UiSource::File(path)) => {
                 if !self.lua_modules.is_empty() {
                     let mod_path = stage_embedded_ui(b"", &self.lua_modules)?;
                     if let Some(dir) = mod_path.parent() {
-                        prepend_env_path("MORF_RUNTIME_PATH", dir);
+                        runtime_path.insert(0, dir.to_path_buf());
+                        if !headless {
+                            prepend_env_path("MORF_RUNTIME_PATH", dir);
+                        }
                     }
                 }
                 if let Some(parent) = path.parent() {
@@ -127,7 +143,7 @@ impl LaunchConfig {
                 }
                 let bytes = fs::read(&path)
                     .map_err(|e| format!("could not read {}: {e}", path.display()))?;
-                (path, bytes)
+                (path, bytes, false)
             }
             None => return Err("morf requires .ui_source(...) or .ui_file(...)".to_owned()),
         };
@@ -147,6 +163,8 @@ impl LaunchConfig {
         Ok(Prepared {
             entry_path,
             source,
+            in_memory,
+            runtime_path,
             handle: AppHandle::new(queue),
             on_start: self.on_start,
             plugins: self.plugins,
@@ -162,7 +180,7 @@ impl LaunchConfig {
         unsafe { morf_host::process::prepare_environment() };
         morf_io::restore_ignored_signals();
 
-        let prepared = self.prepare()?;
+        let prepared = self.prepare(false)?;
         if let Some(hook) = prepared.on_start {
             hook(prepared.handle.clone());
         }
@@ -175,9 +193,13 @@ impl LaunchConfig {
     }
 
     pub(crate) fn run_headless(self, width: u32, height: u32) -> Result<HeadlessApp, String> {
-        let prepared = self.prepare()?;
+        let prepared = self.prepare(true)?;
         let mut options = LoadOptions::new(prepared.entry_path);
         options.size = (width, height);
+        options.runtime_path = prepared.runtime_path;
+        if prepared.in_memory {
+            options.source = Some(prepared.source);
+        }
         options.policy = LoadPolicy {
             plugins: prepared.plugins,
             external_roots: prepared.external_roots,
@@ -199,6 +221,8 @@ impl LaunchConfig {
 pub(crate) struct Prepared {
     pub(crate) entry_path: PathBuf,
     pub(crate) source: Vec<u8>,
+    pub(crate) in_memory: bool,
+    pub(crate) runtime_path: Vec<PathBuf>,
     pub(crate) handle: AppHandle,
     pub(crate) on_start: Option<StartHook>,
     pub(crate) plugins: bool,

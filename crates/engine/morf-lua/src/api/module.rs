@@ -9,7 +9,7 @@ use crate::{
     runtime::host_types::*, runtime::state::*, value::table::*,
 };
 
-mod window;
+pub(crate) mod window;
 
 pub(crate) fn install_module_api<'gc>(
     ctx: Context<'gc>,

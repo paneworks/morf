@@ -174,8 +174,31 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
     }
     settle!();
 
+    let mut notified_ready = false;
+    let watchdog = crate::process::notify::watchdog_interval();
+    let mut last_ping = Instant::now();
+
     loop {
-        match rx.recv() {
+        let msg = match watchdog {
+            Some(interval) => {
+                let elapsed = last_ping.elapsed();
+                if elapsed >= interval {
+                    crate::process::notify::watchdog();
+                    last_ping = Instant::now();
+                }
+                match rx.recv_timeout(interval.saturating_sub(last_ping.elapsed())) {
+                    Ok(msg) => Ok(msg),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        crate::process::notify::watchdog();
+                        last_ping = Instant::now();
+                        continue;
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => Err(()),
+                }
+            }
+            None => rx.recv().map_err(|_| ()),
+        };
+        match msg {
             Ok(SupervisorMessage::Worker(WorkerMessage::Screens { output, screens }))
                 if workers.contains_key(&output) =>
             {
@@ -205,6 +228,10 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
                 outputless: wanted,
             })) => match loaded_step(session_lock, taken.is_some()) {
                 LoadedStep::Run => {
+                    if !notified_ready {
+                        notified_ready = true;
+                        crate::process::notify::ready();
+                    }
                     outputless = Outputless::from_flag(wanted);
                     if output == OUTPUTLESS && !wanted {
                         daemon_logs.push(daemon_log(
@@ -370,6 +397,7 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
                 }
             }
             Ok(SupervisorMessage::Quit) => {
+                crate::process::notify::stopping();
                 // The same shutdown `morf kill` performs, asked for from the
                 // inside. A greeter that has launched its session has nothing
                 // left to draw, and until now had no way to say so.

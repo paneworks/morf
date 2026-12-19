@@ -206,6 +206,7 @@ fn effect_label(
         Some(EffectSink::Claim(sink)) => {
             format!("binding {}.claims ({origin})", node_path(sink.node))
         }
+        Some(EffectSink::Computed(_)) => format!("computed {name} ({origin})"),
         None => format!("effect {name} ({origin})"),
     }
 }

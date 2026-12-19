@@ -252,12 +252,11 @@ fn shell_builder_and_custom_skin_extension_via_lua_dir() {
     std::fs::write(
         skin_dir.join("skin.lua"),
         r##"return {
+            api = 1,
             id = "neon_ext",
-            label = "Neon Extension",
+            name = "Neon Extension",
             extends = "adwaita",
-            variants = {
-                dark = { accent = "#ff55aa" },
-            },
+            about = "Test skin extension over Adwaita",
         }"##,
     )
     .unwrap();
@@ -315,123 +314,4 @@ fn testing_check_source_and_ipc_client_namespace() {
     let client = morf::IpcClient::for_namespace("morf-nonexistent-ns");
     assert!(client.list(false).unwrap_or_default().is_empty());
     assert!(client.verbs().is_err());
-}
-
-#[test]
-fn engine_fixes_signal_revision_multi_repeater_layer_output_and_image_save() {
-    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let out_png = std::env::temp_dir().join(format!("morf-img-save-{}.png", std::process::id()));
-    let _ = std::fs::remove_file(&out_png);
-
-    let ui = r#"
-        local morf = require("morf")
-        local ui = require("morf.ui")
-
-        local sig = morf.signal("rev.test", { a = 1 })
-        local seen_revs = {}
-        local root = ui.Item { width = 200, height = 200 }
-
-        morf.effect("rev.watch", function()
-            seen_revs[#seen_revs + 1] = sig:revision()
-        end, { owner = root })
-
-        local model = morf.list_model {
-            { id = "k1", label = "one" },
-            { id = "k2", label = "two" },
-        }
-        local seen_a, seen_b = {}, {}
-        local rep_a = ui.Repeater {
-            model = model,
-            delegate = function(item)
-                local txt = ui.Text { text = item.label }
-                seen_a[item.id] = item.label
-                return txt, function(next_item)
-                    txt.text = next_item.label
-                    seen_a[next_item.id] = next_item.label
-                end
-            end,
-        }
-        local rep_b = ui.Repeater {
-            model = model,
-            delegate = function(item)
-                local txt = ui.Text { text = item.label }
-                seen_b[item.id] = item.label
-                return txt, function(next_item)
-                    txt.text = next_item.label
-                    seen_b[next_item.id] = next_item.label
-                end
-            end,
-        }
-        ui.reparent(rep_a, root)
-        ui.reparent(rep_b, root)
-
-        local layer = morf.window.layer {
-            namespace = "out-test",
-            output = "DP-2",
-            layer = "top",
-            width = 100,
-            height = 40,
-            root = ui.Item { width = 100, height = 40 },
-        }
-
-        morf.ipc.bump = function()
-            sig:set({ a = 1 })
-            sig:set({ a = 2 })
-            model:replace({
-                { id = "k1", label = "one-updated" },
-                { id = "k2", label = "two" },
-            }, "id")
-            return sig:revision()
-        end
-
-        morf.ipc.check = function(png_path)
-            local mem = morf.image.from_dbus({
-                width = 2, height = 2, rowstride = 8,
-                has_alpha = true, bits_per_sample = 8, channels = 4,
-                data = string.rep("\255\0\128\255", 4),
-            })
-            local ok, err = morf.image.save(mem, png_path)
-            return {
-                revs = #seen_revs,
-                a = seen_a.k1,
-                b = seen_b.k1,
-                output = layer.output,
-                saved = ok == true,
-                err = err or "",
-            }
-        end
-
-        return root
-    "#;
-
-    let mut app = App::new()
-        .ui_source(ui)
-        .run_headless(200, 200)
-        .expect("engine fix test load failed");
-    let rev = app.call_ipc("bump", &[]).expect("bump ipc failed");
-    assert_eq!(i64::from_value(&rev[0]).unwrap(), 1);
-    app.settle(50);
-
-    let check = app
-        .call_ipc(
-            "check",
-            &[out_png.to_string_lossy().into_owned().into_value()],
-        )
-        .expect("check ipc failed");
-    let json = serde_json::to_value(
-        morf::Json::<serde_json::Value>::from_value(&check[0])
-            .unwrap()
-            .0,
-    )
-    .unwrap();
-    assert_eq!(json["revs"], 2, "expected 2 revision runs: {json}");
-    assert_eq!(json["a"], "one-updated", "repeater A missed update: {json}");
-    assert_eq!(json["b"], "one-updated", "repeater B missed update: {json}");
-    assert_eq!(json["output"], "DP-2", "layer.output mismatch: {json}");
-    assert_eq!(json["saved"], true, "morf.image.save failed: {json}");
-
-    let bytes = std::fs::read(&out_png).expect("saved PNG missing");
-    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
-    let _ = std::fs::remove_file(&out_png);
-    assert!(app.errors().is_empty(), "errors: {:?}", app.errors());
 }

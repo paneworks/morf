@@ -161,6 +161,76 @@ pub(crate) fn install_signal_api<'gc>(
 
     morf.set_field(ctx, "signal", signal);
 
+    // Memoized derived signal backed by the reactive graph (`morf.computed`).
+    let computed = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |ctx, _, mut stack| {
+            let (first, second, third): (LuaValue, LuaValue, LuaValue) = stack.consume(ctx)?;
+            let (name, closure, options) = match first {
+                LuaValue::String(name) => {
+                    let LuaValue::Function(luna::Function::Closure(closure)) = second else {
+                        return Err(HostError("morf.computed expects a function".into()).into());
+                    };
+                    (name.display_lossy().to_string(), closure, third)
+                }
+                LuaValue::Function(luna::Function::Closure(closure)) => {
+                    let next = state.borrow().reactive().signal_count() + 1;
+                    (format!("computed.{next}"), closure, second)
+                }
+                _ => {
+                    return Err(HostError(
+                        "morf.computed expects (name, fn [, opts]) or (fn [, opts])".into(),
+                    )
+                    .into());
+                }
+            };
+            let owner = match options {
+                LuaValue::Nil => None,
+                LuaValue::Table(opts) => match opts.get_value(ctx, "owner") {
+                    LuaValue::Nil => None,
+                    LuaValue::UserData(node) => Some(
+                        node.downcast_static::<NodeToken>()
+                            .map_err(|_| HostError("computed owner must be a morf node".into()))?
+                            .handle,
+                    ),
+                    _ => return Err(HostError("computed owner must be a morf node".into()).into()),
+                },
+                _ => return Err(HostError("computed options must be a table".into()).into()),
+            };
+            let (id, flush_now, metatable) = {
+                let mut guard = state.borrow_mut();
+                let id = guard
+                    .reactive_mut()
+                    .signal(name.clone(), IpcValue::Nil)
+                    .ok_or_else(|| HostError(morf_runtime::reactive::GRAPH_RUNNING.to_owned()))?;
+                let token = guard.tracking_mut().next_effect_token();
+                guard.reactive_mut().add_effect(
+                    token,
+                    LuaEffect {
+                        handler: crate::vm::handler_store::register(ctx.stash(closure)),
+                        sink: Some(EffectSink::Computed(id)),
+                        owner,
+                    },
+                );
+                guard.register_external_effect(token, name);
+                let flush_now = !guard.reactive().in_batch() && !guard.tracking().capturing();
+                let mt = guard
+                    .metatables()
+                    .read_only_signal()
+                    .ok_or_else(|| HostError("signal metatable unavailable".into()))?;
+                (id, flush_now, mt)
+            };
+            if flush_now {
+                let _ = flush_reactive(&state, ctx, limits);
+            }
+            let userdata = UserData::new_static(&ctx, SignalToken { id });
+            userdata.set_metatable(ctx, Some(ctx.fetch(&metatable)));
+            stack.replace(ctx, userdata);
+            Ok(CallbackReturn::Return)
+        }
+    });
+    morf.set_field(ctx, "computed", computed);
+
     // An untracked span: what an effect reads between the two is not kept
     // as its dependencies.
     let untrack_begin = Callback::from_fn(&ctx, {

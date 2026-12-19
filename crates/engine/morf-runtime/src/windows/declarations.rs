@@ -28,6 +28,9 @@ pub struct Declarations {
     pub window_surface_actions: Vec<WindowSurfaceAction>,
     pub popup_node_anchors: HashMap<u64, PopupNodeAnchor>,
     pub parent_transitions: Vec<ParentTransitionRequest>,
+    /// Window surfaces whose `destroy()` was called during an active handler or flush,
+    /// paired with whether they were visible before deferral.
+    pub deferred_destroys: Vec<(u64, bool)>,
 }
 
 impl Declarations {
@@ -54,6 +57,10 @@ impl Declarations {
 
     pub fn take_parent_transitions(&mut self) -> Vec<ParentTransitionRequest> {
         std::mem::take(&mut self.parent_transitions)
+    }
+
+    pub fn take_deferred_destroys(&mut self) -> Vec<(u64, bool)> {
+        std::mem::take(&mut self.deferred_destroys)
     }
 
     /// Shows or hides window `id`. Returns whether that changed anything.

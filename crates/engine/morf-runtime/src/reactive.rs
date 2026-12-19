@@ -40,6 +40,8 @@ pub enum EffectSink {
     Loop(NodeHandle),
     /// A claim's condition or one of its targets (`ui.claims`).
     Claim(ClaimSink),
+    /// A memoized derived signal (`morf.computed`).
+    Computed(SignalId),
 }
 
 /// The input of a claim on `node` an effect gives.
@@ -73,7 +75,7 @@ pub(crate) fn effect_node(effect: &Effect) -> Option<NodeHandle> {
         Some(EffectSink::Property(sink)) => Some(sink.node),
         Some(EffectSink::State(node) | EffectSink::Loop(node)) => Some(*node),
         Some(EffectSink::Claim(sink)) => Some(sink.node),
-        None => effect.owner,
+        Some(EffectSink::Computed(_)) | None => effect.owner,
     }
 }
 

@@ -69,26 +69,22 @@ pub(super) fn window_metatable<'gc>(
         let state = Rc::clone(state);
         move |ctx, _, mut stack| {
             let surface: UserRef<WindowSurfaceToken> = stack.consume(ctx)?;
-            let on_closed = crate::api::window::events::destroy_window_surface(
-                &mut state.borrow_mut(),
-                surface.id,
-            );
-            crate::api::ui::bindings::run_destroyed_hooks(&state, ctx, limits);
-            if let Some(callback) = on_closed {
-                state.borrow_mut().tracking_mut().enter_handler();
-                let result = crate::vm::execute::execute_handler_args(ctx, &callback, &[], limits);
+            let defer = {
                 let mut guard = state.borrow_mut();
-                let flush = guard.tracking_mut().leave_handler();
-                if let Err(message) = result {
-                    guard.log(
-                        LogLevel::Warn,
-                        format!("window {} on_closed: {message}", surface.id),
-                    );
+                if guard.tracking().in_handler() || guard.reactive().is_flushing() {
+                    let windows = guard.windows_mut();
+                    let was_visible = windows.set_visible(surface.id, false);
+                    let queue = &mut windows.deferred_destroys;
+                    if !queue.iter().any(|(id, _)| *id == surface.id) {
+                        queue.push((surface.id, was_visible));
+                    }
+                    true
+                } else {
+                    false
                 }
-                drop(guard);
-                if flush {
-                    let _ = crate::api::ui::bindings::flush_reactive(&state, ctx, limits);
-                }
+            };
+            if !defer {
+                finish_window_destroy(&state, ctx, limits, surface.id, None);
             }
             Ok(CallbackReturn::Return)
         }
@@ -351,4 +347,56 @@ pub(super) fn window_metatable<'gc>(
     window_metatable.set_field(ctx, "__index", window_index);
     window_metatable.set_field(ctx, "__newindex", window_new_index);
     ctx.stash(window_metatable)
+}
+
+/// Completes destruction of window `id`, running its `on_destroyed` and `on_closed` hooks.
+pub(crate) fn finish_window_destroy(
+    state: &Rc<StateCell<ReactiveState>>,
+    ctx: Context<'_>,
+    limits: crate::Limits,
+    id: u64,
+    was_visible_override: Option<bool>,
+) {
+    let on_closed = {
+        let mut guard = state.borrow_mut();
+        if let Some(true) = was_visible_override
+            && let Some(win) = guard.windows_mut().window_surfaces.get_mut(&id)
+        {
+            win.visible = true;
+        }
+        crate::api::window::events::destroy_window_surface(&mut guard, id)
+    };
+    crate::api::ui::bindings::run_destroyed_hooks(state, ctx, limits);
+    if let Some(callback) = on_closed {
+        state.borrow_mut().tracking_mut().enter_handler();
+        let result = crate::vm::execute::execute_handler_args(ctx, &callback, &[], limits);
+        let mut guard = state.borrow_mut();
+        let flush = guard.tracking_mut().leave_handler();
+        if let Err(message) = result {
+            guard.log(LogLevel::Warn, format!("window {id} on_closed: {message}"));
+        }
+        drop(guard);
+        if flush {
+            let _ = crate::api::ui::bindings::flush_reactive(state, ctx, limits);
+        }
+    }
+}
+
+/// Drains any window destructions deferred while an input handler or flush was running.
+pub(crate) fn drain_deferred_window_destroys(
+    state: &Rc<StateCell<ReactiveState>>,
+    ctx: Context<'_>,
+    limits: crate::Limits,
+) -> bool {
+    if state.borrow().tracking().in_handler() || state.borrow().reactive().is_flushing() {
+        return false;
+    }
+    let pending = state.borrow_mut().windows_mut().take_deferred_destroys();
+    if pending.is_empty() {
+        return false;
+    }
+    for (id, was_visible) in pending {
+        finish_window_destroy(state, ctx, limits, id, Some(was_visible));
+    }
+    true
 }

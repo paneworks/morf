@@ -105,13 +105,27 @@ pub(crate) fn evaluate_effect(
         state.tracking_mut().begin_capture();
         effect
     };
-    let result = execute_effect(
-        ctx,
-        &lua_effect.handler,
-        limits,
-        frame_remaining,
-        lua_effect.sink.is_some(),
-    );
+    let computed_target = match &lua_effect.sink {
+        Some(EffectSink::Computed(signal)) => Some(*signal),
+        _ => None,
+    };
+    let (result, computed_value) = if computed_target.is_some() {
+        match execute_computed_effect(ctx, &lua_effect.handler, limits, frame_remaining) {
+            Ok(value) => (Ok(None), Some(value)),
+            Err(error) => (Err(error), None),
+        }
+    } else {
+        (
+            execute_effect(
+                ctx,
+                &lua_effect.handler,
+                limits,
+                frame_remaining,
+                lua_effect.sink.is_some(),
+            ),
+            None,
+        )
+    };
     let state_result = if let (Ok(Some(value)), Some(EffectSink::State(node))) =
         (&result, lua_effect.sink.clone())
     {
@@ -142,7 +156,7 @@ pub(crate) fn evaluate_effect(
                     value,
                 ),
                 EffectSink::Claim(sink) => state.borrow_mut().feed_claim(&sink, value.clone()),
-                EffectSink::State(_) => Ok(()),
+                EffectSink::State(_) | EffectSink::Computed(_) => Ok(()),
             }
         } else {
             Ok(())
@@ -173,6 +187,20 @@ pub(crate) fn evaluate_effect(
         read_signal(state, effect, signal)?;
     }
     if result.is_ok() {
+        if let (Some(target), Some(value)) = (computed_target, computed_value) {
+            let mut state = state.borrow_mut();
+            effect
+                .set(
+                    state
+                        .reactive()
+                        .graph()
+                        .ok_or("reactive graph unavailable")?,
+                    target,
+                    value,
+                )
+                .map_err(|error| error.to_string())?;
+            state.shared_mut().note_write(target);
+        }
         for (signal, value) in capture.writes {
             let mut state = state.borrow_mut();
             effect
@@ -207,6 +235,27 @@ fn read_signal(
         .get(graph, signal)
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+fn execute_computed_effect(
+    ctx: Context<'_>,
+    closure: &Handler,
+    limits: Limits,
+    frame_remaining: &mut u64,
+) -> Result<IpcValue, String> {
+    let budget = limits.effect_fuel.min(*frame_remaining);
+    if budget == 0 {
+        return Err("Lua frame fuel exhausted".to_owned());
+    }
+    let executor = Executor::start(ctx, ctx.fetch(&stashed(closure)?).into(), ());
+    let (driven, spent) = drive_counted(ctx, executor, limits, budget, "computed");
+    *frame_remaining = frame_remaining.saturating_sub(spent);
+    driven?;
+    match executor.take_result::<LuaValue>(ctx) {
+        Ok(Ok(value)) => IpcValue::from_lua_deep(ctx, value),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 pub(crate) fn execute_effect(
