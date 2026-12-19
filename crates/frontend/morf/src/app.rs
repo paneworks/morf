@@ -1,4 +1,5 @@
-//! Builder for running a Morf Lua UI inside a compiled Rust application.
+//! Builder for running a Morf Lua UI as a windowed desktop application (`App`)
+//! or headlessly (`HeadlessApp`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use morf_host::headless::{Headless, LoadOptions};
+use morf_host::process::socket_path::{select_instance, select_namespace};
 use morf_host::process::supervisor::{LoadPolicy, supervise};
 use morf_lua::{ExtensionGuard, LogLevel, PollerGuard};
 use morf_value::IpcValue;
@@ -17,171 +19,65 @@ use crate::library::{
 use crate::module::{ModuleBuilder, SharedFn, to_host_functions};
 use crate::value::{FromValue, IntoValue};
 
-enum UiSource {
+pub(crate) enum UiSource {
     Source(Vec<u8>),
     File(PathBuf),
 }
 
-type StartHook = Box<dyn FnOnce(AppHandle)>;
+pub(crate) type StartHook = Box<dyn FnOnce(AppHandle)>;
 
-/// Configures and launches an embedded Morf application from Rust.
-pub struct App {
-    ui: Option<UiSource>,
-    skin: Option<String>,
-    variant: Option<String>,
-    args: Vec<String>,
-    lua_modules: Vec<(String, Vec<u8>)>,
-    native_modules: Vec<(String, Vec<(String, SharedFn)>)>,
-    initial_signals: Vec<(String, IpcValue)>,
-    on_start: Option<StartHook>,
-    external_roots: bool,
-    plugins: bool,
+pub(crate) struct LaunchConfig {
+    pub(crate) ui: Option<UiSource>,
+    pub(crate) skin: Option<String>,
+    pub(crate) variant: Option<String>,
+    pub(crate) namespace: Option<String>,
+    pub(crate) instance: Option<String>,
+    pub(crate) args: Vec<String>,
+    pub(crate) lua_dirs: Vec<PathBuf>,
+    pub(crate) lua_modules: Vec<(String, Vec<u8>)>,
+    pub(crate) native_modules: Vec<(String, Vec<(String, SharedFn)>)>,
+    pub(crate) initial_signals: Vec<(String, IpcValue)>,
+    pub(crate) on_start: Option<StartHook>,
+    pub(crate) external_roots: bool,
+    pub(crate) plugins: bool,
+    pub(crate) app_mode: bool,
 }
 
-impl Default for App {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl App {
-    /// Creates a new Morf application builder.
-    pub fn new() -> Self {
+impl LaunchConfig {
+    pub(crate) fn new(app_mode: bool) -> Self {
         Self {
             ui: None,
             skin: None,
             variant: None,
+            namespace: None,
+            instance: None,
             args: Vec::new(),
+            lua_dirs: Vec::new(),
             lua_modules: Vec::new(),
             native_modules: Vec::new(),
             initial_signals: Vec::new(),
             on_start: None,
             external_roots: true,
             plugins: false,
+            app_mode,
         }
     }
 
-    /// Sets the Lua UI entry script from an in-memory string (e.g. `include_str!("ui.lua")`).
-    pub fn ui_source(mut self, source: impl Into<Vec<u8>>) -> Self {
-        self.ui = Some(UiSource::Source(source.into()));
-        self
-    }
-
-    /// Sets the Lua UI entry script from a file path on disk (supports live hot-reload).
-    pub fn ui_file(mut self, path: impl Into<PathBuf>) -> Self {
-        self.ui = Some(UiSource::File(path.into()));
-        self
-    }
-
-    /// Embeds an additional Lua module reachable via `require(name)`.
-    pub fn lua_module(mut self, name: impl Into<String>, source: impl Into<Vec<u8>>) -> Self {
-        self.lua_modules.push((name.into(), source.into()));
-        self
-    }
-
-    /// Registers a native Rust module reachable via `require(name)` from Lua.
-    pub fn module<F>(mut self, name: impl Into<String>, build: F) -> Self
-    where
-        F: FnOnce(&mut ModuleBuilder),
-    {
-        let mut builder = ModuleBuilder::default();
-        build(&mut builder);
-        self.native_modules
-            .push((name.into(), builder.into_entries()));
-        self
-    }
-
-    /// Seeds a shared reactive signal (`morf.shared(name, ...)`) before the UI starts.
-    pub fn signal(mut self, name: impl Into<String>, value: impl IntoValue) -> Self {
-        self.initial_signals.push((name.into(), value.into_value()));
-        self
-    }
-
-    /// Sets the active skin (`"adwaita"`, `"pixel"`, `"tsugumori"`, `"material"`).
-    pub fn skin(mut self, skin: impl Into<String>) -> Self {
-        self.skin = Some(skin.into());
-        self
-    }
-
-    /// Sets the kit color variant (`"light"`, `"dark"`, `"high_contrast"`).
-    pub fn variant(mut self, variant: impl Into<String>) -> Self {
-        self.variant = Some(variant.into());
-        self
-    }
-
-    /// Appends a command-line argument exposed to Lua in `morf.operands`.
-    pub fn arg(mut self, arg: impl Into<String>) -> Self {
-        self.args.push(arg.into());
-        self
-    }
-
-    /// Appends multiple arguments exposed to Lua in `morf.operands`.
-    pub fn args<I, S>(mut self, args: I) -> Self
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        self.args.extend(args.into_iter().map(Into::into));
-        self
-    }
-
-    /// Registers a startup callback receiving a thread-safe [`AppHandle`] once
-    /// the app environment and signals are ready.
-    pub fn on_start<F>(mut self, hook: F) -> Self
-    where
-        F: FnOnce(AppHandle) + 'static,
-    {
-        self.on_start = Some(Box::new(hook));
-        self
-    }
-
-    /// Runs the application on Wayland until all windows close or [`AppHandle::quit`] is called.
-    pub fn run(self) -> Result<(), String> {
-        morf_host::process::crash::install();
-        // SAFETY: called on the main thread before spawning host threads.
-        unsafe { morf_host::process::prepare_environment() };
-        morf_io::restore_ignored_signals();
-
-        let prepared = self.prepare()?;
-        if let Some(hook) = prepared.on_start {
-            hook(prepared.handle.clone());
-        }
-        let policy = LoadPolicy {
-            plugins: prepared.plugins,
-            external_roots: prepared.external_roots,
-        };
-        let _guards = (prepared._ext_guard, prepared._poll_guard);
-        supervise(prepared.entry_path, prepared.source, policy)
-    }
-
-    /// Runs the application headlessly (no compositor required) for Rust tests
-    /// and offscreen rendering.
-    pub fn run_headless(self, width: u32, height: u32) -> Result<HeadlessApp, String> {
-        let prepared = self.prepare()?;
-        let mut options = LoadOptions::new(prepared.entry_path);
-        options.size = (width, height);
-        options.policy = LoadPolicy {
-            plugins: prepared.plugins,
-            external_roots: prepared.external_roots,
-        };
-        let mut headless = Headless::load(&options).map_err(|failure| failure.error)?;
-        if let Some(hook) = prepared.on_start {
-            hook(prepared.handle.clone());
-        }
-        headless.settle(Duration::from_millis(250));
-        Ok(HeadlessApp {
-            headless,
-            handle: prepared.handle,
-            _ext_guard: prepared._ext_guard,
-            _poll_guard: prepared._poll_guard,
-        })
-    }
-
-    fn prepare(self) -> Result<Prepared, String> {
+    pub(crate) fn prepare(self) -> Result<Prepared, String> {
         #[cfg(feature = "kit")]
         morf_lua::register_kit();
 
-        morf_host::app::enter();
+        if self.app_mode {
+            morf_host::app::enter();
+        } else {
+            morf_host::app::leave();
+        }
+        if let Some(ns) = &self.namespace {
+            select_namespace(ns)?;
+        }
+        if let Some(inst) = &self.instance {
+            select_instance(inst)?;
+        }
         if let Some(skin) = &self.skin {
             // SAFETY: configured during app startup before loading Lua.
             unsafe { std::env::set_var("MORF_SKIN", skin) };
@@ -193,6 +89,16 @@ impl App {
         if let Some(lib_dir) = ensure_embedded_library()? {
             prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
             carry_skin_fonts(&lib_dir);
+        }
+        // User Lua directories win over the embedded library so downstream shells
+        // can extend skins, override palettes, and add custom widgets.
+        for dir in self.lua_dirs.iter().rev() {
+            prepend_env_path("MORF_RUNTIME_PATH", dir);
+            let fonts = dir.join("fonts");
+            if fonts.is_dir() {
+                prepend_env_path("MORF_FONT_PATH", &fonts);
+            }
+            carry_skin_fonts(dir);
         }
         morf_lua::arguments::install(self.args);
 
@@ -212,11 +118,18 @@ impl App {
                         prepend_env_path("MORF_RUNTIME_PATH", dir);
                     }
                 }
+                if let Some(parent) = path.parent() {
+                    let fonts = parent.join("fonts");
+                    if fonts.is_dir() {
+                        prepend_env_path("MORF_FONT_PATH", &fonts);
+                    }
+                    carry_skin_fonts(parent);
+                }
                 let bytes = fs::read(&path)
                     .map_err(|e| format!("could not read {}: {e}", path.display()))?;
                 (path, bytes)
             }
-            None => return Err("morf::App requires .ui_source(...) or .ui_file(...)".to_owned()),
+            None => return Err("morf requires .ui_source(...) or .ui_file(...)".to_owned()),
         };
 
         let modules = Arc::new(self.native_modules);
@@ -242,20 +155,191 @@ impl App {
             _poll_guard: poll_guard,
         })
     }
+
+    pub(crate) fn run_live(self) -> Result<(), String> {
+        morf_host::process::crash::install();
+        // SAFETY: called on the main thread before spawning host threads.
+        unsafe { morf_host::process::prepare_environment() };
+        morf_io::restore_ignored_signals();
+
+        let prepared = self.prepare()?;
+        if let Some(hook) = prepared.on_start {
+            hook(prepared.handle.clone());
+        }
+        let policy = LoadPolicy {
+            plugins: prepared.plugins,
+            external_roots: prepared.external_roots,
+        };
+        let _guards = (prepared._ext_guard, prepared._poll_guard);
+        supervise(prepared.entry_path, prepared.source, policy)
+    }
+
+    pub(crate) fn run_headless(self, width: u32, height: u32) -> Result<HeadlessApp, String> {
+        let prepared = self.prepare()?;
+        let mut options = LoadOptions::new(prepared.entry_path);
+        options.size = (width, height);
+        options.policy = LoadPolicy {
+            plugins: prepared.plugins,
+            external_roots: prepared.external_roots,
+        };
+        let mut headless = Headless::load(&options).map_err(|failure| failure.error)?;
+        if let Some(hook) = prepared.on_start {
+            hook(prepared.handle.clone());
+        }
+        headless.settle(Duration::from_millis(250));
+        Ok(HeadlessApp {
+            headless,
+            handle: prepared.handle,
+            _ext_guard: prepared._ext_guard,
+            _poll_guard: prepared._poll_guard,
+        })
+    }
 }
 
-struct Prepared {
-    entry_path: PathBuf,
-    source: Vec<u8>,
-    handle: AppHandle,
-    on_start: Option<StartHook>,
-    plugins: bool,
-    external_roots: bool,
-    _ext_guard: ExtensionGuard,
-    _poll_guard: PollerGuard,
+pub(crate) struct Prepared {
+    pub(crate) entry_path: PathBuf,
+    pub(crate) source: Vec<u8>,
+    pub(crate) handle: AppHandle,
+    pub(crate) on_start: Option<StartHook>,
+    pub(crate) plugins: bool,
+    pub(crate) external_roots: bool,
+    pub(crate) _ext_guard: ExtensionGuard,
+    pub(crate) _poll_guard: PollerGuard,
 }
 
-/// A Morf application running headlessly without a display server.
+/// Configures and launches an embedded Morf windowed application from Rust.
+pub struct App {
+    cfg: LaunchConfig,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl App {
+    /// Creates a new Morf windowed application builder.
+    pub fn new() -> Self {
+        Self {
+            cfg: LaunchConfig::new(true),
+        }
+    }
+
+    /// Sets the Lua UI entry script from an in-memory string (e.g. `include_str!("ui.lua")`).
+    pub fn ui_source(mut self, source: impl Into<Vec<u8>>) -> Self {
+        self.cfg.ui = Some(UiSource::Source(source.into()));
+        self
+    }
+
+    /// Sets the Lua UI entry script from a file path on disk (supports live hot-reload).
+    pub fn ui_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.cfg.ui = Some(UiSource::File(path.into()));
+        self
+    }
+
+    /// Prepends a directory on disk to Lua's module search path and font discovery
+    /// (allowing custom `skins/<id>/skin.lua` extensions and custom Lua widgets).
+    pub fn lua_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.cfg.lua_dirs.push(dir.into());
+        self
+    }
+
+    /// Embeds an additional Lua module reachable via `require(name)`.
+    pub fn lua_module(mut self, name: impl Into<String>, source: impl Into<Vec<u8>>) -> Self {
+        self.cfg.lua_modules.push((name.into(), source.into()));
+        self
+    }
+
+    /// Registers a native Rust module reachable via `require(name)` from Lua.
+    pub fn module<F>(mut self, name: impl Into<String>, build: F) -> Self
+    where
+        F: FnOnce(&mut ModuleBuilder),
+    {
+        let mut builder = ModuleBuilder::default();
+        build(&mut builder);
+        self.cfg
+            .native_modules
+            .push((name.into(), builder.into_entries()));
+        self
+    }
+
+    /// Seeds a shared reactive signal (`morf.shared(name, ...)`) before the UI starts.
+    pub fn signal(mut self, name: impl Into<String>, value: impl IntoValue) -> Self {
+        self.cfg
+            .initial_signals
+            .push((name.into(), value.into_value()));
+        self
+    }
+
+    /// Sets the control socket namespace (default `"morf"`, e.g. `"eva"`).
+    pub fn namespace(mut self, name: impl Into<String>) -> Self {
+        self.cfg.namespace = Some(name.into());
+        self
+    }
+
+    /// Sets the active skin (`"adwaita"`, `"pixel"`, `"tsugumori"`, `"material"`, or a custom skin).
+    pub fn skin(mut self, skin: impl Into<String>) -> Self {
+        self.cfg.skin = Some(skin.into());
+        self
+    }
+
+    /// Sets the kit color variant (`"light"`, `"dark"`, `"high_contrast"`).
+    pub fn variant(mut self, variant: impl Into<String>) -> Self {
+        self.cfg.variant = Some(variant.into());
+        self
+    }
+
+    /// Appends a command-line argument exposed to Lua in `morf.operands`.
+    pub fn arg(mut self, arg: impl Into<String>) -> Self {
+        self.cfg.args.push(arg.into());
+        self
+    }
+
+    /// Appends multiple arguments exposed to Lua in `morf.operands`.
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.cfg.args.extend(args.into_iter().map(Into::into));
+        self
+    }
+
+    /// Enables or disables loading external module roots (`MORF_RUNTIME_PATH`, XDG data dirs).
+    pub fn external_roots(mut self, allow: bool) -> Self {
+        self.cfg.external_roots = allow;
+        self
+    }
+
+    /// Enables or disables auto-sourced Lua plugins beside the configuration.
+    pub fn plugins(mut self, allow: bool) -> Self {
+        self.cfg.plugins = allow;
+        self
+    }
+
+    /// Registers a startup callback receiving a thread-safe [`AppHandle`].
+    pub fn on_start<F>(mut self, hook: F) -> Self
+    where
+        F: FnOnce(AppHandle) + 'static,
+    {
+        self.cfg.on_start = Some(Box::new(hook));
+        self
+    }
+
+    /// Runs the application on Wayland until all windows close or [`AppHandle::quit`] is called.
+    pub fn run(self) -> Result<(), String> {
+        self.cfg.run_live()
+    }
+
+    /// Runs the application headlessly (no compositor required) for Rust tests
+    /// and offscreen rendering.
+    pub fn run_headless(self, width: u32, height: u32) -> Result<HeadlessApp, String> {
+        self.cfg.run_headless(width, height)
+    }
+}
+
+/// A Morf application or shell running headlessly without a display server.
 pub struct HeadlessApp {
     headless: Headless,
     handle: AppHandle,
@@ -305,13 +389,22 @@ impl HeadlessApp {
             .collect()
     }
 
-    /// Renders the named surface (or the first toplevel window when `None`) to a PNG file.
+    /// Returns the labels of all declared surfaces.
+    pub fn surface_labels(&self) -> Vec<String> {
+        self.headless.surfaces.iter().map(|s| s.label()).collect()
+    }
+
+    /// Renders the named surface (or the first toplevel/primary surface when `None`) to a PNG file.
     pub fn render_png(
         &mut self,
         surface: Option<&str>,
         path: impl AsRef<Path>,
     ) -> Result<(), String> {
         let index = match surface {
+            Some("screen") => {
+                let picture = morf_host::headless::render::render_screen(&mut self.headless, 1)?;
+                return picture.save(path.as_ref());
+            }
             Some(name) => self.headless.surface_index(Some(name))?,
             None => self
                 .headless

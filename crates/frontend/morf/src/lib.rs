@@ -1,9 +1,17 @@
-//! Embed Morf's Lua UI engine, widget kit, and skins directly inside a Rust
-//! application.
+//! Embed Morf's Lua UI engine, widget kit, skins, and Wayland host directly
+//! inside a Rust application or desktop shell.
 //!
 //! Lua serves as the declarative UI DSL (`lib.kit.app`, `lib.kit.widgets`,
-//! and all shipped skins), while Rust owns application state, threads, I/O,
-//! and native modules exposed to Lua via `require(...)`.
+//! custom `skins/<id>/skin.lua` extensions, and raw `ui.Sdf`/`morf.shader`
+//! gadgets), while Rust owns application/shell state, threads, I/O, and native
+//! modules exposed to Lua via `require(...)`.
+//!
+//! - Use [`App`] for windowed desktop applications.
+//! - Use [`Shell`] for multi-output Wayland layer-shell desktop shells, lock
+//!   screens, and greeters.
+//! - Use [`IpcClient`] to talk to a running shell's control socket.
+//! - Use [`testing`] for headless checks and GPU PNG snapshots without a
+//!   compositor.
 //!
 //! ```no_run
 //! use morf::App;
@@ -36,14 +44,20 @@
 
 mod app;
 mod handle;
+mod ipc;
 mod library;
 mod module;
+mod shell;
+pub mod testing;
 mod value;
 
 pub use app::{App, HeadlessApp};
 pub use handle::AppHandle;
+pub use ipc::{InstanceInfo, IpcClient, ListedInstance};
 pub use module::ModuleBuilder;
+pub use morf_lua::{LogEntry, LogLevel};
 pub use morf_value::{Color, IpcTable as Table, IpcValue as Value};
+pub use shell::Shell;
 pub use value::{FromValue, IntoValue, Json, from_value, to_value};
 
 /// Writes a shared reactive signal (`morf.shared(name, ...)` in Lua) from any

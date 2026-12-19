@@ -19,6 +19,13 @@ pub fn enter() {
     unsafe { std::env::set_var("MORF_APP", "1") };
 }
 
+/// Leaves application mode (for multi-output shell/lock/greeter mode).
+pub fn leave() {
+    APP.store(false, Ordering::SeqCst);
+    // SAFETY: called during single-threaded startup before spawning host threads.
+    unsafe { std::env::remove_var("MORF_APP") };
+}
+
 /// Whether this process runs an application.
 pub fn is_app() -> bool {
     APP.load(Ordering::SeqCst) || morf_value::env::var("MORF_APP").is_some()

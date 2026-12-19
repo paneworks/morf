@@ -18,9 +18,31 @@ use std::path::{Path, PathBuf};
 /// The longest path a Unix socket can be bound at, in bytes.
 pub const SOCKET_PATH_MAX: usize = 107;
 
+/// The runtime directory namespace for control sockets (default `"morf"`).
+static NAMESPACE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Sets the control-socket namespace (e.g. `"eva"` -> `$XDG_RUNTIME_DIR/eva/`).
+pub fn select_namespace(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.contains('/') {
+        return Err("socket namespace must be one path component".to_owned());
+    }
+    let _ = NAMESPACE.set(name.to_owned());
+    Ok(())
+}
+
+/// Active control-socket namespace name.
+pub fn namespace() -> &'static str {
+    NAMESPACE.get().map(String::as_str).unwrap_or("morf")
+}
+
 /// Where sockets go when their proper path is too long.
 pub fn fallback_dir() -> PathBuf {
-    PathBuf::from(format!("/tmp/morf-{}", uid()))
+    fallback_dir_for(namespace())
+}
+
+/// Fallback socket directory for an explicit `ns` namespace.
+pub fn fallback_dir_for(ns: &str) -> PathBuf {
+    PathBuf::from(format!("/tmp/{ns}-{}", uid()))
 }
 
 /// `full` if it fits, else a short path in `fallback`, whose directory is
@@ -105,8 +127,13 @@ pub fn select_instance(display: &str) -> Result<(), String> {
 /// The directory is the registry. There is no separate list to keep in step
 /// with reality; an instance is running exactly when its socket answers.
 pub fn socket_dir() -> Result<PathBuf, String> {
+    socket_dir_for(namespace())
+}
+
+/// Socket directory for an explicit `ns` namespace.
+pub fn socket_dir_for(ns: &str) -> Result<PathBuf, String> {
     env::var_os("XDG_RUNTIME_DIR")
-        .map(|runtime| PathBuf::from(runtime).join("morf"))
+        .map(|runtime| PathBuf::from(runtime).join(ns))
         .ok_or_else(|| "XDG_RUNTIME_DIR is unset".to_owned())
 }
 

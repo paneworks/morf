@@ -18,7 +18,23 @@ crates/
   graphics/  morf-text  morf-vector  morf-image  morf-paint  morf-render
   platform/  morf-app  morf-desktop  morf-io  morf-audio  morf-terminal  morf-system
   engine/    morf-shader  morf-runtime  morf-kit  morf-lua
-  frontend/  morf-host  morf-cli
+  frontend/  morf  morf-host  morf-cli
+```
+
+## Using Morf as a Rust library
+
+Downstream apps and desktop shells depend directly on the `morf` crate (`crates/frontend/morf`), writing UI, layouts, and custom skins in Lua while keeping application logic, native modules, and system integration in Rust:
+
+- `morf::App` — windowed Wayland applications with native Rust modules (`require("my_mod")`), shared reactive signals, and an embedded widget kit + skins (`adwaita`, `pixel`, `tsugumori`, `material`).
+- `morf::Shell` — multi-output Wayland layer-shell desktops, `ext-session-lock` lock screens, and greeters with custom control socket namespaces (`Shell::new().namespace("eva")`) and `.lua_dir(...)` skin/widget extensions.
+- `morf::IpcClient` — typed control-socket client for calling IPC verbs, reading logs, and managing running shell/app instances.
+- `morf::testing` — headless `check_file`, `check_source`, and GPU `render_file_png` helpers.
+
+Run the embedded Rust examples:
+
+```sh
+cargo run -p morf --example task_studio
+cargo run -p morf --example shell_demo
 ```
 
 What each crate owns and may depend on: [`docs/SYSTEM.md`](docs/SYSTEM.md).

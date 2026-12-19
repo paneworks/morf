@@ -168,8 +168,8 @@ fn shape_fallback(
     // design space rather than the face's own (the weight's) instance.
     let varied = font.varied_instance(attrs.weight, &attrs.font_variations);
     let mut shape = |shaper: &harfrust::Shaper<'_>,
-                 instance: &harfrust::ShaperInstance,
-                 buffer: harfrust::UnicodeBuffer| {
+                     instance: &harfrust::ShaperInstance,
+                     buffer: harfrust::UnicodeBuffer| {
         let language = buffer.language();
         let key = harfrust::ShapePlanKey::new(Some(buffer.script()), buffer.direction())
             .features(&rb_font_features)

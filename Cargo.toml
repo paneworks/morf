@@ -16,16 +16,16 @@ accesskit = "=0.25.1"
 accesskit_unix = "=0.24.0"
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 animato = { version = "=1.7.2", default-features = false, features = ["tween", "spring", "physics"] }
-async-executor = "=1.14.0"
+async-executor = "1.13"
 base64 = "=0.23.1"
 bytemuck = { version = "1.25", features = ["derive"] }
-cosmic-text = "=0.19.0"
+cosmic-text = { path = "vendor/cosmic-text" }
 jiff = "=0.2.35"
 kurbo = "=0.13.1"
 image = { version = "=0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 libc = "0.2"
 libloading = "0.8"
-luna = { git = "https://github.com/onix-os/luna", branch = "feat/native-jit" }
+luna = { git = "https://github.com/onix-os/luna", rev = "4863789d512945b4f85ecf79a4967f89351be073" }
 pollster = "1.0"
 roxmltree = "0.21"
 raw-window-handle = "0.6"
@@ -70,14 +70,8 @@ morf-runtime = { path = "crates/engine/morf-runtime" }
 morf-host = { path = "crates/frontend/morf-host", default-features = false }
 morf = { path = "crates/frontend/morf" }
 
-# cosmic-text 0.19.0 with one change: `Attrs::variations`, a variable font's
-# axes beyond `wght`, reaching the shaper. Upstream shapes every face at its
-# default point but for the weight, so an axis that changes advances (`opsz`,
-# `wdth`) was drawn at one width and measured at another. The patch is in
-# `vendor/cosmic-text` (its changes are marked `morf:`); dropping it means
-# going back to measuring such axes at their defaults.
-[patch.crates-io]
-cosmic-text = { path = "vendor/cosmic-text" }
+# cosmic-text 0.19.0 is vendored directly above with one patch:
+# `Attrs::variations` reaching the shaper for variable-font axes beyond `wght`.
 
 [profile.release]
 # Speed, not size. This was `"s"`, which asks the optimiser to keep the binary
