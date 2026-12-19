@@ -333,6 +333,9 @@ fn launch(command: &[String], working_directory: &str) -> io::Result<()> {
         // An application started from the shell gets the session's own
         // library path, not the one a wrapper gave morf.
         .env_remove("LD_LIBRARY_PATH")
+        .env_remove("NOTIFY_SOCKET")
+        .env_remove("WATCHDOG_USEC")
+        .env_remove("WATCHDOG_PID")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

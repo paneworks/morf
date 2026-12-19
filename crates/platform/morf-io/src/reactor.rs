@@ -310,7 +310,11 @@ impl Reactor {
         if options.clear_environment {
             command.env_clear();
         } else {
-            command.env_remove("LD_LIBRARY_PATH");
+            command
+                .env_remove("LD_LIBRARY_PATH")
+                .env_remove("NOTIFY_SOCKET")
+                .env_remove("WATCHDOG_USEC")
+                .env_remove("WATCHDOG_PID");
         }
         command.envs(&options.environment);
         if let Some(directory) = &options.working_directory {

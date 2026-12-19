@@ -48,7 +48,11 @@ impl Process {
         // its own libraries (nixGL, a bundle); a system program that
         // inherits them loads the wrong libpipewire, libGL, libc++ and fails
         // in ways that look like the program's fault.
-        command.env_remove("LD_LIBRARY_PATH");
+        command
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("NOTIFY_SOCKET")
+            .env_remove("WATCHDOG_USEC")
+            .env_remove("WATCHDOG_PID");
         Self::spawn_command(&mut command)
     }
 
@@ -66,7 +70,11 @@ impl Process {
         } else {
             // Not the wrapper's libraries; a caller that wants a path
             // names it in `environment`, which is applied next.
-            command.env_remove("LD_LIBRARY_PATH");
+            command
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("NOTIFY_SOCKET")
+            .env_remove("WATCHDOG_USEC")
+            .env_remove("WATCHDOG_PID");
         }
         command.envs(&config.environment);
         if let Some(directory) = &config.working_directory {

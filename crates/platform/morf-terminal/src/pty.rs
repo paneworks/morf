@@ -102,6 +102,10 @@ impl Pty {
             let mut command = Command::new(program);
             command.args(args);
             terminal_environment(&mut command);
+            command
+                .env_remove("NOTIFY_SOCKET")
+                .env_remove("WATCHDOG_USEC")
+                .env_remove("WATCHDOG_PID");
             command.envs(&options.environment);
             if let Some(directory) = &options.working_directory {
                 command.current_dir(directory);
