@@ -16,6 +16,7 @@ impl Runtime {
             greetd_messages,
             udev_events,
             status_updates,
+            http_chunks,
             http_answers,
             io_calls,
             io_more,
@@ -38,6 +39,18 @@ impl Runtime {
                 self.reactive
                     .borrow_mut()
                     .log(LogLevel::Warn, format!("PAM callback: {message}"));
+            }
+        }
+        for (on_chunk, bytes, handle) in http_chunks {
+            if handle.cancelled.get() {
+                continue;
+            }
+            if let Err(message) = self.run_handler(|ctx, limits| {
+                crate::api::io::http::execute_http_chunk(ctx, &on_chunk, &bytes, limits)
+            }) {
+                self.reactive
+                    .borrow_mut()
+                    .log(LogLevel::Warn, format!("http chunk callback: {message}"));
             }
         }
         for (callback, outcome, url, json, handle) in http_answers {

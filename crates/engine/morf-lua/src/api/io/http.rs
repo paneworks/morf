@@ -68,6 +68,7 @@ pub(crate) use morf_io::HttpHandle as HttpHandleState;
 /// A request in flight and who is owed its answer.
 pub(crate) struct PendingHttp {
     pub(crate) task: HttpTask,
+    pub(crate) on_chunk: Option<Handler>,
     pub(crate) callback: Option<Handler>,
     pub(crate) handle: Rc<HttpHandleState>,
     pub(crate) url: String,
@@ -127,8 +128,10 @@ pub(crate) fn install_http_api<'gc>(
             };
             let mut request = HttpRequest::get(url);
             apply_options(ctx, &mut request, Some(options))?;
+            let on_chunk = function_of(options.get_value(ctx, "on_chunk"))?;
             let callback = function_of(options.get_value(ctx, "on_done"))?;
-            stack.replace(ctx, request_start.start(ctx, request, callback)?);
+            request.streaming = on_chunk.is_some();
+            stack.replace(ctx, request_start.start(ctx, request, on_chunk, callback)?);
             Ok(CallbackReturn::Return)
         },
     );
@@ -145,7 +148,12 @@ pub(crate) fn install_http_api<'gc>(
             let (options, callback) = options_and_callback(ctx, options, callback)?;
             let mut request = HttpRequest::get(url);
             apply_options(ctx, &mut request, options)?;
-            stack.replace(ctx, get_start.start(ctx, request, callback)?);
+            let on_chunk = options
+                .map(|t| function_of(t.get_value(ctx, "on_chunk")))
+                .transpose()?
+                .flatten();
+            request.streaming = on_chunk.is_some();
+            stack.replace(ctx, get_start.start(ctx, request, on_chunk, callback)?);
             Ok(CallbackReturn::Return)
         },
     );
@@ -168,7 +176,12 @@ pub(crate) fn install_http_api<'gc>(
                 payload => set_json_body(ctx, &mut request, payload)?,
             }
             apply_options(ctx, &mut request, options)?;
-            stack.replace(ctx, start.start(ctx, request, callback)?);
+            let on_chunk = options
+                .map(|t| function_of(t.get_value(ctx, "on_chunk")))
+                .transpose()?
+                .flatten();
+            request.streaming = on_chunk.is_some();
+            stack.replace(ctx, start.start(ctx, request, on_chunk, callback)?);
             Ok(CallbackReturn::Return)
         },
     );
@@ -197,15 +210,18 @@ impl Starter {
         &self,
         ctx: Context<'gc>,
         request: HttpRequest,
+        on_chunk: Option<Closure<'gc>>,
         callback: Option<Closure<'gc>>,
     ) -> Result<UserData<'gc>, HostError> {
         let mut reactive = self.state.borrow_mut();
         reactive.feeds_mut().make_room().map_err(HostError::from)?;
+        let on_chunk =
+            on_chunk.map(|closure| crate::vm::handler_store::register(ctx.stash(closure)));
         let callback =
             callback.map(|callback| crate::vm::handler_store::register(ctx.stash(callback)));
         let handle = reactive
             .feeds_mut()
-            .request(request, callback, self.json.clone());
+            .request(request, on_chunk, callback, self.json.clone());
         let userdata = UserData::new_static(&ctx, HttpHandleToken { state: handle });
         userdata.set_metatable(ctx, Some(ctx.fetch(&self.metatable)));
         Ok(userdata)
@@ -360,6 +376,28 @@ fn encode_query<'gc>(ctx: Context<'gc>, values: Table<'gc>) -> Result<String, Ho
         }
     }
     Ok(morf_io::encode_query(pairs))
+}
+
+/// Delivers one streamed response chunk to its Lua `on_chunk(bytes)` handler.
+pub(crate) fn execute_http_chunk(
+    ctx: Context<'_>,
+    closure: &Handler,
+    bytes: &[u8],
+    limits: Limits,
+) -> Result<(), String> {
+    let chunk = LuaValue::String(ctx.intern(bytes));
+    let executor = Executor::start(
+        ctx,
+        ctx.fetch(&crate::vm::handler_store::stashed(closure)?)
+            .into(),
+        Variadic(vec![chunk]),
+    );
+    drive_executor(ctx, executor, limits, limits.effect_fuel, "handler")?;
+    match executor.take_result::<()>(ctx) {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// Hands one answer to the callback that asked for it, as a response table.

@@ -20,6 +20,7 @@ pub(super) fn drain(state: &mut ReactiveState, collected: &mut Collected) {
         greetd_messages,
         udev_events,
         status_updates,
+        http_chunks,
         http_answers,
         io_calls,
         io_more,
@@ -66,7 +67,8 @@ pub(super) fn drain(state: &mut ReactiveState, collected: &mut Collected) {
     for error in status_errors {
         state.log(LogLevel::Warn, format!("status notifier: {error}"));
     }
-    // A finished request's answer is delivered once the state is released.
+    // Drained before final answers so the last chunks always arrive before `on_done`.
+    http_chunks.extend(state.feeds_mut().take_http_chunks());
     http_answers.extend(state.feeds_mut().take_http_answers());
     (*io_calls, *io_more) = state.io_mut().collect();
     (*watch_calls, *watch_more) = state.watches_mut().collect();

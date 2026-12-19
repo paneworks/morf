@@ -9,7 +9,7 @@ use morf_system::{StatusNotifierAddress, StatusNotifierHost, UdevEvent, UdevMoni
 
 use crate::api::io::http::{HttpHandleState, JsonKinds, PendingHttp};
 use crate::runtime::pending::{PendingStatusNotifier, PendingUdev};
-use crate::runtime::services::HttpAnswer;
+use crate::runtime::services::{HttpAnswer, HttpChunk};
 
 /// The most tray hosts one runtime keeps.
 const MAX_STATUS_NOTIFIERS: usize = 4;
@@ -96,10 +96,11 @@ impl Feeds {
         morf_io::check_pending(self.http.len())
     }
 
-    /// Starts `request`; `callback` is owed its answer.
+    /// Starts `request`; `on_chunk` receives streamed chunks and `callback` receives the final response.
     pub(crate) fn request(
         &mut self,
         request: morf_io::HttpRequest,
+        on_chunk: Option<Handler>,
         callback: Option<Handler>,
         json: JsonKinds,
     ) -> Rc<HttpHandleState> {
@@ -107,11 +108,29 @@ impl Feeds {
         self.http.push(PendingHttp {
             url: request.url.clone(),
             task: morf_io::HttpTask::start(request),
+            on_chunk,
             callback,
             handle: Rc::clone(&handle),
             json,
         });
         handle
+    }
+
+    /// Drains streamed body chunks across all in-flight HTTP tasks before final answers.
+    pub(crate) fn take_http_chunks(&mut self) -> Vec<HttpChunk> {
+        let mut out = Vec::new();
+        for entry in &mut self.http {
+            if entry.handle.cancelled.get() {
+                continue;
+            }
+            let Some(on_chunk) = &entry.on_chunk else {
+                continue;
+            };
+            for bytes in entry.task.drain_chunks() {
+                out.push((on_chunk.clone(), bytes, Rc::clone(&entry.handle)));
+            }
+        }
+        out
     }
 
     /// The answers that came. A cancelled request leaves without a word,

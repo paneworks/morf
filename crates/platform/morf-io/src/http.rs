@@ -47,6 +47,9 @@ pub struct HttpRequest {
     /// The largest body accepted, after decompression; clamped to
     /// [`MAX_BODY_LIMIT`].
     pub max_bytes: usize,
+    /// When true, response chunks are streamed as they arrive and `timeout`
+    /// bounds connection setup and idle time between chunks.
+    pub streaming: bool,
 }
 
 impl HttpRequest {
@@ -58,6 +61,7 @@ impl HttpRequest {
             body: None,
             timeout: Duration::from_secs(15),
             max_bytes: 8 * 1024 * 1024,
+            streaming: false,
         }
     }
 }
@@ -79,6 +83,7 @@ type Outcome = Result<HttpResponse, Error>;
 struct Job {
     request: HttpRequest,
     cancelled: Arc<AtomicBool>,
+    chunks: Option<mpsc::Sender<Vec<u8>>>,
     reply: mpsc::Sender<Outcome>,
     /// The loop that asked.
     waker: crate::Waker,
@@ -100,6 +105,7 @@ static WORK: Condvar = Condvar::new();
 /// A request in flight. Dropping it cancels the request.
 pub struct HttpTask {
     cancelled: Arc<AtomicBool>,
+    chunks: Option<mpsc::Receiver<Vec<u8>>>,
     reply: mpsc::Receiver<Outcome>,
     finished: bool,
 }
@@ -109,9 +115,16 @@ impl HttpTask {
     pub fn start(request: HttpRequest) -> Self {
         let cancelled = Arc::new(AtomicBool::new(false));
         let (reply, receiver) = mpsc::channel();
+        let (chunk_tx, chunk_rx) = if request.streaming {
+            let (tx, rx) = mpsc::channel();
+            (Some(tx), Some(rx))
+        } else {
+            (None, None)
+        };
         let job = Job {
             request,
             cancelled: Arc::clone(&cancelled),
+            chunks: chunk_tx,
             reply,
             waker: crate::waker(),
         };
@@ -139,9 +152,22 @@ impl HttpTask {
         WORK.notify_one();
         Self {
             cancelled,
+            chunks: chunk_rx,
             reply: receiver,
             finished: false,
         }
+    }
+
+    /// Drains any response body chunks arrived since the last poll.
+    pub fn drain_chunks(&mut self) -> Vec<Vec<u8>> {
+        let Some(rx) = &self.chunks else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        while let Ok(chunk) = rx.try_recv() {
+            out.push(chunk);
+        }
+        out
     }
 
     /// The answer, once there is one; `None` while the request is running.
@@ -219,7 +245,12 @@ fn worker() {
         // Rebound after the guard, so its reply channel is dropped first and
         // the ring comes after the hang-up.
         let job = job;
-        let outcome = perform(&job.request, &job.cancelled);
+        let outcome = perform(
+            &job.request,
+            &job.cancelled,
+            job.chunks.as_ref(),
+            &job.waker,
+        );
         // A receiver that is gone belongs to a runtime that was reloaded or
         // torn down; the answer has nobody to go to and is dropped here.
         let _ = job.reply.send(outcome);
@@ -241,7 +272,12 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
-fn perform(request: &HttpRequest, cancelled: &AtomicBool) -> Outcome {
+fn perform(
+    request: &HttpRequest,
+    cancelled: &AtomicBool,
+    chunks: Option<&mpsc::Sender<Vec<u8>>>,
+    waker: &crate::Waker,
+) -> Outcome {
     let timeout = request.timeout.clamp(Duration::from_millis(1), MAX_TIMEOUT);
     let max_bytes = request.max_bytes.min(MAX_BODY_LIMIT);
     let deadline = Instant::now() + timeout;
@@ -267,10 +303,21 @@ fn perform(request: &HttpRequest, cancelled: &AtomicBool) -> Outcome {
         .body(body)
         .map_err(|error| Error::Invalid(format!("invalid request: {error}")))?;
     let agent = agent();
-    let http_request = agent
-        .configure_request(http_request)
-        .timeout_global(Some(timeout))
-        .build();
+    let http_request = if request.streaming {
+        agent
+            .configure_request(http_request)
+            .timeout_global(None)
+            .timeout_connect(Some(timeout))
+            .timeout_send_request(Some(timeout))
+            .timeout_recv_response(Some(timeout))
+            .timeout_recv_body(None)
+            .build()
+    } else {
+        agent
+            .configure_request(http_request)
+            .timeout_global(Some(timeout))
+            .build()
+    };
     let mut response = agent.run(http_request).map_err(describe)?;
     let url = {
         use ureq::ResponseExt;
@@ -288,10 +335,8 @@ fn perform(request: &HttpRequest, cancelled: &AtomicBool) -> Outcome {
             None => headers.push((name.as_str().to_owned(), value)),
         }
     }
-    // Refused before a byte is read when the server says up front it is too
-    // big; otherwise counted as it arrives, after decompression, so neither a
-    // lying length nor a small gzip of a huge body gets past the limit.
-    if let Some(length) = response.body().content_length()
+    if !request.streaming
+        && let Some(length) = response.body().content_length()
         && length > max_bytes as u64
         && !response.headers().contains_key("content-encoding")
     {
@@ -304,7 +349,7 @@ fn perform(request: &HttpRequest, cancelled: &AtomicBool) -> Outcome {
         if cancelled.load(Ordering::Relaxed) {
             return Err(cancelled_error());
         }
-        if Instant::now() >= deadline {
+        if !request.streaming && Instant::now() >= deadline {
             return Err(timed_out());
         }
         let read = match reader.read(&mut chunk) {
@@ -312,6 +357,13 @@ fn perform(request: &HttpRequest, cancelled: &AtomicBool) -> Outcome {
             Ok(read) => read,
             Err(error) => return Err(describe_io(error)),
         };
+        if let Some(tx) = chunks {
+            if tx.send(chunk[..read].to_vec()).is_err() {
+                return Err(cancelled_error());
+            }
+            waker.wake();
+            continue;
+        }
         if body.len() + read > max_bytes {
             return Err(Error::Http(format!("body exceeds {max_bytes} bytes")));
         }

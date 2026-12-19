@@ -222,3 +222,29 @@ fn an_answer_rings_the_loop() {
         assert!(wake.wait(left), "the answer rang the loop");
     }
 }
+
+#[test]
+fn streaming_request_delivers_chunks_and_completes() {
+    let base = serve();
+    let mut req = HttpRequest::get(format!("{base}/hello"));
+    req.streaming = true;
+    let mut task = HttpTask::start(req);
+    let mut received = Vec::new();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let response = loop {
+        for chunk in task.drain_chunks() {
+            received.extend_from_slice(&chunk);
+        }
+        if let Some(outcome) = task.poll() {
+            for chunk in task.drain_chunks() {
+                received.extend_from_slice(&chunk);
+            }
+            break outcome.expect("streaming request failed");
+        }
+        assert!(std::time::Instant::now() < deadline, "streaming timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(response.status, 200);
+    assert!(response.body.is_empty());
+    assert_eq!(received, b"hello");
+}

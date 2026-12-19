@@ -25,6 +25,13 @@ use definitions::{reconcile_loaders, reconcile_timers};
 /// must not hold a preload back for ever.
 pub(crate) use morf_runtime::engine::PRELOAD_PATIENCE;
 
+/// One streamed HTTP body chunk with its `on_chunk` handler.
+pub(crate) type HttpChunk = (
+    Handler,
+    Vec<u8>,
+    std::rc::Rc<crate::api::io::http::HttpHandleState>,
+);
+
 /// A finished HTTP request, with what its handler is called with.
 pub(crate) type HttpAnswer = (
     Handler,
@@ -52,6 +59,7 @@ struct Collected {
     greetd_messages: Vec<(Handler, GreetdEvent)>,
     udev_events: Vec<(Handler, morf_system::UdevEvent)>,
     status_updates: Vec<(Handler, Vec<morf_system::StatusNotifierAddress>)>,
+    http_chunks: Vec<HttpChunk>,
     http_answers: Vec<HttpAnswer>,
     io_calls: Vec<crate::api::io::io::IoCall>,
     io_more: bool,
@@ -74,6 +82,13 @@ impl Runtime {
         let devices =
             crate::profile::span(|| "engine: appearance, audio, terminals, images".to_owned());
         let blinked = self.blink_text_inputs();
+        let deferred_windows = self.lua.enter(|ctx| {
+            crate::api::module::window::drain_deferred_window_destroys(
+                &self.reactive,
+                ctx,
+                self.limits,
+            )
+        });
         let appearance_changed = self.poll_appearance();
         let audio_changed = self.poll_audio();
         let terminals_changed = self.poll_terminals();
@@ -144,6 +159,7 @@ impl Runtime {
             || channels_changed
             || focus_changed
             || blinked
+            || deferred_windows
             || !collected.transform_callbacks.is_empty();
         self.deliver(collected);
         {
