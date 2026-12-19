@@ -89,6 +89,7 @@ fn layer_surface_settings_are_native_and_typed() {
         runtime.layer_surface_config(),
         LayerSurfaceConfig {
             namespace: "board".to_owned(),
+            output: None,
             width: 1200,
             height: 800,
             exclusive_zone: 0,

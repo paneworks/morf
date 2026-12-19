@@ -51,6 +51,25 @@ pub fn published(name: &str) -> Option<Arc<ImageData>> {
         .cloned()
 }
 
+/// Saves a published `memory:` image source to a PNG file on disk.
+pub fn save_png(source: &str, path: &std::path::Path) -> Result<(), String> {
+    let key = source
+        .strip_prefix("memory:")
+        .ok_or_else(|| format!("expected a memory: image source, got `{source}`"))?;
+    let image = published(key).ok_or_else(|| format!("published image `{source}` not found"))?;
+    let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
+        .ok_or_else(|| "published image buffer dimensions mismatch".to_owned())?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    }
+    buffer
+        .save_with_format(path, image::ImageFormat::Png)
+        .map_err(|e| format!("could not save {}: {e}", path.display()))
+}
+
 /// Drops a published source (`memory:image/...`); whether it was held.
 pub fn release(source: &str) -> bool {
     let Some(name) = source.strip_prefix("memory:") else {

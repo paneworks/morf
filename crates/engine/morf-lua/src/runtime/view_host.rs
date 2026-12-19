@@ -19,18 +19,21 @@ impl Runtime {
             .borrow()
             .views()
             .iter()
-            .filter(|(_, view)| view.model.borrow().has_changes())
+            .filter(|(_, view)| view.needs_sync())
             .map(|(node, _)| *node)
             .collect::<Vec<_>>();
+        let mut touched_models = Vec::new();
         for node in pending_views {
             let Some(mut view) = self.reactive.borrow_mut().views_mut().remove(&node) else {
                 continue;
             };
             let offset = view.view.offset();
+            let model = std::rc::Rc::clone(&view.model);
             let result = self.lua.enter(|ctx| {
-                reconcile_lua_view(&self.reactive, ctx, self.limits, node, offset, &mut view)
+                reconcile_lua_view_shared(&self.reactive, ctx, self.limits, node, offset, &mut view)
             });
             self.reactive.borrow_mut().views_mut().insert(node, view);
+            touched_models.push(model);
             match result {
                 Ok(_) => changed = true,
                 Err(error) => self
@@ -38,6 +41,9 @@ impl Runtime {
                     .borrow_mut()
                     .log(LogLevel::Warn, format!("view: {error}")),
             }
+        }
+        for model in touched_models {
+            model.borrow_mut().clear_changes();
         }
         // The rows that went, and whatever was inside them.
         self.lua.enter(|ctx| {

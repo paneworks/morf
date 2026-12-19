@@ -239,4 +239,19 @@ pub(crate) fn install_raw_image_api<'gc>(ctx: Context<'gc>, image: Table<'gc>) {
             Ok(CallbackReturn::Return)
         }),
     );
+
+    image.set_field(
+        ctx,
+        "save",
+        Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+            let (source, path): (luna::String, luna::String) = stack.consume(ctx)?;
+            let src = source.display_lossy().to_string();
+            let dst = std::path::PathBuf::from(path.display_lossy().to_string());
+            match published::save_png(&src, &dst) {
+                Ok(()) => stack.replace(ctx, true),
+                Err(error) => stack.replace(ctx, (LuaValue::Nil, error)),
+            }
+            Ok(CallbackReturn::Return)
+        }),
+    );
 }

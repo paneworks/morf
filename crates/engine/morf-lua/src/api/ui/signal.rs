@@ -73,9 +73,35 @@ pub(crate) fn install_signal_api<'gc>(
         }
     });
 
+    let revision = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |ctx, _, mut stack| {
+            let signal: UserRef<SignalToken> = stack.consume(ctx)?;
+            let mut state = state.borrow_mut();
+            let base = state
+                .reactive()
+                .revision(signal.id)
+                .ok_or_else(|| HostError("stale reactive signal".to_owned()))?;
+            let rev = if let Some(active) = state.tracking_mut().capture() {
+                active.reads.insert(signal.id);
+                let staged = active
+                    .writes
+                    .iter()
+                    .filter(|(id, _)| *id == signal.id)
+                    .count() as u64;
+                base.wrapping_add(staged)
+            } else {
+                base
+            };
+            stack.replace(ctx, rev as i64);
+            Ok(CallbackReturn::Return)
+        }
+    });
+
     let methods = Table::new(&ctx);
     methods.set_field(ctx, "get", get);
     methods.set_field(ctx, "set", set);
+    methods.set_field(ctx, "revision", revision);
     let signal_metatable = Table::new(&ctx);
     signal_metatable.set_field(ctx, "__index", methods);
     let signal_metatable = ctx.stash(signal_metatable);
@@ -83,6 +109,7 @@ pub(crate) fn install_signal_api<'gc>(
     // other, and a `set` refused.
     let read_only = Table::new(&ctx);
     read_only.set_field(ctx, "get", get);
+    read_only.set_field(ctx, "revision", revision);
     read_only.set_field(
         ctx,
         "set",

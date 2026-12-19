@@ -37,6 +37,7 @@ pub(crate) struct Entry {
 #[derive(Clone, Debug, Default)]
 pub struct ListModel {
     pub(crate) next_id: u64,
+    pub(crate) revision: u64,
     pub(crate) entries: Vec<Entry>,
     pub(crate) changes: Vec<ListChange>,
 }
@@ -82,6 +83,7 @@ impl ListModel {
         }
         let id = self.allocate_id();
         self.entries.insert(index, Entry { id, value });
+        self.revision = self.revision.wrapping_add(1);
         self.changes.push(ListChange::Added { index, id });
         Some(id)
     }
@@ -92,6 +94,7 @@ impl ListModel {
             return None;
         }
         let entry = self.entries.remove(index);
+        self.revision = self.revision.wrapping_add(1);
         self.changes.push(ListChange::Removed {
             index,
             id: entry.id,
@@ -107,6 +110,7 @@ impl ListModel {
         let entry = self.entries.remove(from);
         let id = entry.id;
         self.entries.insert(to, entry);
+        self.revision = self.revision.wrapping_add(1);
         self.changes.push(ListChange::Moved { from, to, id });
         true
     }
@@ -117,6 +121,7 @@ impl ListModel {
             return false;
         };
         entry.value = value;
+        self.revision = self.revision.wrapping_add(1);
         self.changes.push(ListChange::Updated {
             index,
             id: entry.id,
@@ -149,6 +154,21 @@ impl ListModel {
         while self.entries.len() > target_len {
             self.remove(self.entries.len() - 1);
         }
+    }
+
+    /// Monotonic revision bumped on every structural or value mutation.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Pending mutations since the last drain or clear.
+    pub fn changes(&self) -> &[ListChange] {
+        &self.changes
+    }
+
+    /// Clears pending mutations without allocating.
+    pub fn clear_changes(&mut self) {
+        self.changes.clear();
     }
 
     /// Whether mutations are waiting to be drained.

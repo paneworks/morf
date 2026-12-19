@@ -206,7 +206,9 @@ impl FrameDraw<'_> {
                 .profile
                 .as_ref()
                 .and_then(|profile| profile.begin_draw(pass, command_index));
-            if let Some(instances) = self.field_indices[command_index].clone() {
+            if let Some(instances) = self.field_indices[command_index].clone()
+                && !instances.is_empty()
+            {
                 let program = self.backend.shader_instance(
                     self.list.commands[command_index].node(),
                     self.field_shaders[instances.start as usize].as_ref(),
@@ -389,9 +391,9 @@ pub(super) fn command_reach(
         .iter()
         .enumerate()
         .map(|(index, command)| {
-            let shaded = field_indices[index]
-                .as_ref()
-                .is_some_and(|instances| field_shaders[instances.start as usize].is_some());
+            let shaded = field_indices[index].as_ref().is_some_and(|instances| {
+                !instances.is_empty() && field_shaders[instances.start as usize].is_some()
+            });
             if shaded {
                 return Some(DamageRect {
                     x: 0,
@@ -409,6 +411,7 @@ pub(super) fn command_reach(
     };
     for (index, range) in field_indices.iter().enumerate() {
         if let Some(range) = range
+            && !range.is_empty()
             && field_shaders[range.start as usize].is_none()
         {
             for instance in &field_instances[range.start as usize..range.end as usize] {

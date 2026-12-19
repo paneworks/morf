@@ -409,7 +409,7 @@ pub fn runtime_bar_config(
         } else {
             surface.exclusive_zone
         },
-        output: Some(output.to_owned()),
+        output: Some(surface.output.clone().unwrap_or_else(|| output.to_owned())),
         anchors: LayerAnchors {
             top: surface.anchors.top,
             right: surface.anchors.right,

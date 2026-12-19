@@ -35,6 +35,14 @@ impl Reactive {
         self.graph.as_ref()?.read(signal).ok()
     }
 
+    /// Reads the monotonic write revision of `signal` directly from the graph.
+    pub fn revision(&self, signal: SignalId) -> Option<u64> {
+        if !self.dead_signals.is_empty() && self.dead_signals.contains(&signal) {
+            return None;
+        }
+        self.graph.as_ref()?.revision(signal).ok()
+    }
+
     /// Writes `value` into `signal` through the graph.
     pub fn write(&mut self, signal: SignalId, value: IpcValue) -> Result<(), String> {
         self.graph

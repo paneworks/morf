@@ -190,6 +190,7 @@ pub(crate) fn construct_view<'gc>(
         }
         drop(model);
         if let Some(mut view) = configured_view {
+            let synced_revision = model_handle.borrow().revision();
             let _ = view.sync(&model_handle.borrow(), &[]);
             state.borrow_mut().views_mut().insert(
                 node,
@@ -207,6 +208,7 @@ pub(crate) fn construct_view<'gc>(
                     positioned: virtualized,
                     size_field: text_field(properties.get_value(ctx, "size_field")),
                     kind_field: text_field(properties.get_value(ctx, "kind_field")),
+                    synced_revision,
                 },
             );
         }

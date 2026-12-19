@@ -264,8 +264,10 @@ pub fn run_lock(mut runtime: Runtime, path: &std::path::Path) -> Result<(), Stri
                             .ok_or_else(|| "configured lock surface disappeared".to_owned())?;
                         let backend = surface_backend(target, width, height)
                             .map_err(|error| error.to_string())?;
+                        let mut renderer = RenderEngine::new(backend);
+                        crate::host::run::register_shaders(&runtime, &mut renderer)?;
                         if let Some(window) = lock.window_mut(index) {
-                            window.renderer = Some(RenderEngine::new(backend));
+                            window.renderer = Some(renderer);
                         }
                     }
                     repaint = true;

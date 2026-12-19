@@ -62,6 +62,8 @@ impl SurfaceReserve {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayerSurfaceConfig {
     pub namespace: String,
+    /// Optional compositor output name overriding the runtime's default output.
+    pub output: Option<String>,
     pub width: u32,
     pub height: u32,
     pub exclusive_zone: i32,
@@ -217,6 +219,7 @@ impl Default for LayerSurfaceConfig {
     fn default() -> Self {
         Self {
             namespace: "morf".to_owned(),
+            output: None,
             width: 0,
             height: 32,
             exclusive_zone: 32,

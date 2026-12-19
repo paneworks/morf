@@ -88,6 +88,7 @@ fn view(model: Rc<RefCell<ListModel>>, list: VirtualList, positioned: bool) -> V
         positioned,
         size_field: None,
         kind_field: None,
+        synced_revision: 0,
     }
 }
 
@@ -169,4 +170,30 @@ fn rows_say_their_size_and_kind() {
     assert_eq!(row_kind(&row, None), None);
     let model = ListModel::new([row, Value::Number(1.0)]);
     assert_eq!(row_extents(&model, "height", 10.0), [24.0, 10.0]);
+}
+
+#[test]
+fn two_repeaters_over_one_model_both_receive_updates() {
+    let mut host = Host {
+        updaters: true,
+        ..Host::default()
+    };
+    let parent_a = host.scene.create(Element::Item);
+    let parent_b = host.scene.create(Element::Item);
+    let model = rows(2);
+    let mut a = view(Rc::clone(&model), VirtualList::new_unbounded(), false);
+    let mut b = view(Rc::clone(&model), VirtualList::new_unbounded(), false);
+    a.reconcile_shared(&mut host, parent_a, 0.0).unwrap();
+    b.reconcile_shared(&mut host, parent_b, 0.0).unwrap();
+    model.borrow_mut().clear_changes();
+
+    model.borrow_mut().set(1, Value::Number(99.0));
+    assert!(a.needs_sync() && b.needs_sync());
+    a.reconcile_shared(&mut host, parent_a, 0.0).unwrap();
+    b.reconcile_shared(&mut host, parent_b, 0.0).unwrap();
+    model.borrow_mut().clear_changes();
+
+    let (id, _) = model.borrow().get(1).unwrap();
+    assert_eq!(a.active.get(&id).unwrap().item, Value::Number(99.0));
+    assert_eq!(b.active.get(&id).unwrap().item, Value::Number(99.0));
 }

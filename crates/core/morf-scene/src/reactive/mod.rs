@@ -127,6 +127,7 @@ impl DepList {
 struct Signal<T> {
     name: Cow<'static, str>,
     value: T,
+    revision: u64,
     subscribers: FastSet<EffectId>,
     producer: Option<EffectId>,
 }
@@ -297,6 +298,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
         self.signals.insert(Signal {
             name: name.into(),
             value,
+            revision: 0,
             subscribers: FastSet::default(),
             producer: None,
         })
@@ -381,6 +383,14 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
             .ok_or(GraphError::InvalidSignal)
     }
 
+    /// Returns the monotonic write revision of a signal without cloning its value.
+    pub fn revision(&self, signal: SignalId) -> Result<u64, GraphError> {
+        self.signals
+            .get(signal)
+            .map(|slot| slot.revision)
+            .ok_or(GraphError::InvalidSignal)
+    }
+
     /// Returns a deterministic snapshot of the current dependency graph.
     pub fn dependencies(&self) -> Vec<DependencyEntry> {
         let mut entries = self
@@ -431,6 +441,7 @@ impl<T: Clone + PartialEq + 'static> Graph<T> {
             return Ok(false);
         }
         slot.value = value;
+        slot.revision = slot.revision.wrapping_add(1);
         slot.producer = producer;
         for &id in &slot.subscribers {
             if Some(id) == evaluating {

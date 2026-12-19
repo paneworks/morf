@@ -23,26 +23,65 @@ fn discard(
 
 impl VirtualView {
     /// Brings the view filling `parent` up to its model, scrolled `offset`
-    /// along: the transitions its window went through.
+    /// along, draining the model's change journal.
     pub fn reconcile(
         &mut self,
         host: &mut impl ViewHost,
         parent: NodeHandle,
         offset: f64,
     ) -> Result<Vec<ViewTransition>, String> {
+        let changes = self.model.borrow_mut().take_changes();
+        self.reconcile_changes(host, parent, offset, &changes)
+    }
+
+    /// Brings the view filling `parent` up to its model without draining the
+    /// shared change journal so sibling views on the same model see every change.
+    pub fn reconcile_shared(
+        &mut self,
+        host: &mut impl ViewHost,
+        parent: NodeHandle,
+        offset: f64,
+    ) -> Result<Vec<ViewTransition>, String> {
+        let changes = self.model.borrow().changes().to_vec();
+        self.reconcile_changes(host, parent, offset, &changes)
+    }
+
+    fn reconcile_changes(
+        &mut self,
+        host: &mut impl ViewHost,
+        parent: NodeHandle,
+        offset: f64,
+        changes: &[ListChange],
+    ) -> Result<Vec<ViewTransition>, String> {
         if !offset.is_finite() || offset < 0.0 {
             return Err("ListView offset must be finite and non-negative".to_owned());
         }
         let view = self;
         view.view.set_offset(offset);
-        let changes = view.model.borrow_mut().take_changes();
-        let updated = changes
+        let mut updated = changes
             .iter()
             .filter_map(|change| match change {
                 ListChange::Updated { id, .. } => Some(*id),
                 _ => None,
             })
             .collect::<HashSet<_>>();
+        {
+            let model = view.model.borrow();
+            for index in 0..model.len() {
+                if let Some((id, value)) = model.get(index)
+                    && (view
+                        .active
+                        .get(&id)
+                        .is_some_and(|instance| &instance.item != value)
+                        || view
+                            .reusable
+                            .get(&id)
+                            .is_some_and(|instance| &instance.item != value))
+                {
+                    updated.insert(id);
+                }
+            }
+        }
         // An updated item whose live delegate came with an updater is patched
         // in place and keeps its node; one without is rebuilt like a removal
         // and an insertion. The difference is what a spring on that node, or
@@ -56,7 +95,7 @@ impl VirtualView {
                     .is_some_and(|instance| instance.updater.is_some())
             })
             .collect::<HashSet<_>>();
-        let invalidated = changes
+        let mut invalidated = changes
             .iter()
             .filter_map(|change| match change {
                 ListChange::Removed { id, .. } => Some(*id),
@@ -64,6 +103,11 @@ impl VirtualView {
                 _ => None,
             })
             .collect::<HashSet<_>>();
+        for id in &updated {
+            if !patched.contains(id) {
+                invalidated.insert(*id);
+            }
+        }
         // Rows the model let go of, as opposed to rows rebuilt: these play
         // their delegate's exit, if it has one, before they are removed.
         let removed_rows = changes
@@ -104,7 +148,8 @@ impl VirtualView {
             let extents = row_extents(&model, &field, view.view.item_extent());
             view.view.set_extents(&extents);
         }
-        let transitions = view.view.sync(&model, &changes);
+        let transitions = view.view.sync(&model, changes);
+        view.synced_revision = model.revision();
         let visible = view
             .view
             .visible_range(model.len())

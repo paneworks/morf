@@ -150,7 +150,10 @@ pub fn layer_update(
     let Some(current) = current else {
         return LayerUpdate::Recreate;
     };
-    if current.namespace != next.namespace || (!live_layer && current.layer != next.layer) {
+    if current.namespace != next.namespace
+        || current.output != next.output
+        || (!live_layer && current.layer != next.layer)
+    {
         return LayerUpdate::Recreate;
     }
     if current == next {

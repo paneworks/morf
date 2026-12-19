@@ -194,6 +194,15 @@ pub(crate) fn apply_layer_setting<'gc>(
             }
             Ok(assign_layer_setting(&mut config.subpixel_text, value))
         }
+        "output" => match value {
+            LuaValue::Nil => Ok(assign_layer_setting(&mut config.output, None)),
+            LuaValue::String(value) => {
+                let name = value.display_lossy().to_string();
+                let target = (!name.is_empty()).then_some(name);
+                Ok(assign_layer_setting(&mut config.output, target))
+            }
+            _ => Err("surface output must be a string or nil".into()),
+        },
         "reserve" => Ok(assign_layer_setting(
             &mut config.reserve,
             parse_surface_reserve(ctx, value)?,
@@ -311,6 +320,9 @@ pub(crate) fn layer_setting_to_lua<'gc>(
 ) -> LuaValue<'gc> {
     match key {
         "namespace" => LuaValue::String(ctx.intern(config.namespace.as_bytes())),
+        "output" => config.output.as_deref().map_or(LuaValue::Nil, |name| {
+            LuaValue::String(ctx.intern(name.as_bytes()))
+        }),
         "width" => LuaValue::Integer(i64::from(config.width)),
         "height" => LuaValue::Integer(i64::from(config.height)),
         "exclusive_zone" if config.exclusive_auto => LuaValue::String(ctx.intern(b"auto")),

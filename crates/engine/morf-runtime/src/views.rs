@@ -54,9 +54,17 @@ pub struct VirtualView {
     /// The row field that says which kind of delegate a row takes: a
     /// delegate is only ever reused for a row of its own kind.
     pub kind_field: Option<String>,
+    /// Last model revision reconciled by this view.
+    pub synced_revision: u64,
 }
 
 impl VirtualView {
+    /// Whether this view's model has unapplied changes for this view.
+    pub fn needs_sync(&self) -> bool {
+        let model = self.model.borrow();
+        model.has_changes() || self.synced_revision != model.revision()
+    }
+
     /// How long its content is, all its rows: what a scroll bar measures.
     pub fn content_extent(&self) -> f64 {
         self.view.content_extent(self.model.borrow().len())

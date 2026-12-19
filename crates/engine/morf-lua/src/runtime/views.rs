@@ -168,3 +168,16 @@ pub(crate) fn reconcile_lua_view(
     let mut host = LuaViewHost { state, ctx, limits };
     view.reconcile(&mut host, parent, offset)
 }
+
+/// Reconciles `view` without draining its shared model's change journal.
+pub(crate) fn reconcile_lua_view_shared(
+    state: &Rc<StateCell<ReactiveState>>,
+    ctx: Context<'_>,
+    limits: Limits,
+    parent: NodeHandle,
+    offset: f64,
+    view: &mut VirtualView,
+) -> Result<Vec<ViewTransition>, String> {
+    let mut host = LuaViewHost { state, ctx, limits };
+    view.reconcile_shared(&mut host, parent, offset)
+}
