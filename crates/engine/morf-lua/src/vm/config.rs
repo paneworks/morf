@@ -348,6 +348,11 @@ impl Runtime {
         self.reactive.borrow().lifecycle().quit_requested()
     }
 
+    /// Marks the runtime as requesting shutdown on the next host turn.
+    pub fn request_quit(&self) {
+        self.reactive.borrow_mut().lifecycle_mut().quit();
+    }
+
     /// Tells every `on_reload` handler that a reload worked.
     pub fn dispatch_reload_completed(&mut self) {
         self.dispatch_reload_callbacks(None, 0);

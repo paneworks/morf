@@ -28,7 +28,10 @@ pub use self::runtime::session_lock::SessionLockState;
 pub use self::runtime::text_inputs::KeyModifiers;
 pub use self::runtime::wake::{ClockPrecision, DeadlineCause};
 pub use self::vm::config::PermissionMode;
-pub use self::vm::extensions::{Extension, NodesRemoved, register_extension};
+pub use self::vm::extensions::{
+    DynamicExtension, Extension, ExtensionGuard, NodesRemoved, Poller, PollerGuard,
+    register_dynamic_extension, register_extension, register_poller,
+};
 pub use self::vm::harness::HostFunction;
 pub use self::vm::loader::{project_library, runtimepath_roots};
 pub use self::vm::permissions::{
@@ -39,6 +42,7 @@ pub use self::vm::permissions::{
 };
 pub use self::vm::types::*;
 pub use self::vm::types_gen::generate_types;
+pub use morf_runtime::shared::{get as get_shared, set as set_shared};
 pub use morf_value::IpcValue;
 
 #[cfg(test)]

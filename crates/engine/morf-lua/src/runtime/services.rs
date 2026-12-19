@@ -80,6 +80,7 @@ impl Runtime {
         let images_changed = self.poll_images();
         let palettes_changed = self.poll_palette_listeners();
         let shared_changed = self.poll_shared();
+        let host_changed = crate::vm::extensions::run_pollers(self);
         let channels_changed = self.poll_channels();
         let focus_changed = self.poll_overlays() | self.check_focus() | self.poll_gestures();
         drop(devices);
@@ -139,6 +140,7 @@ impl Runtime {
             || images_changed
             || palettes_changed
             || shared_changed
+            || host_changed
             || channels_changed
             || focus_changed
             || blinked

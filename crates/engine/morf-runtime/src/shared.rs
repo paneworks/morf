@@ -194,6 +194,25 @@ fn holders() -> std::sync::MutexGuard<'static, BTreeMap<String, Vec<(u64, Ring)>
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Writes `value` under `name` from outside any runtime and wakes every runtime
+/// holding a shared signal of that name.
+pub fn set(name: &str, value: IpcValue) {
+    let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    lock().insert(name.to_owned(), (generation, value));
+    let rings: Vec<Ring> = holders()
+        .get(name)
+        .map(|list| list.iter().map(|(_, ring)| Arc::clone(ring)).collect())
+        .unwrap_or_default();
+    for ring in rings {
+        ring();
+    }
+}
+
+/// Reads the last value written under `name`, if any.
+pub fn get(name: &str) -> Option<IpcValue> {
+    lock().get(name).map(|(_, value)| value.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
