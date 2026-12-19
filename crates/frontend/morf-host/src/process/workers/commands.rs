@@ -54,7 +54,7 @@ pub fn handle_ipc(
             let mut answer: Option<IpcReply> = None;
             let mut refusal: Option<IpcReply> = None;
             for rx in receivers {
-                match rx.recv_timeout(Duration::from_secs(1)) {
+                match rx.recv_timeout(Duration::from_secs(5)) {
                     Ok(Ok(values)) => {
                         let reply = IpcReply::success(values.iter().map(wire_ipc_value).collect());
                         if !values.is_empty() {
@@ -79,7 +79,7 @@ pub fn handle_ipc(
             for worker in workers.values() {
                 let (tx, rx) = mpsc::sync_channel(1);
                 if worker.commands.send(WorkerCommand::Verbs(tx)).is_ok()
-                    && let Ok(found) = rx.recv_timeout(Duration::from_secs(1))
+                    && let Ok(found) = rx.recv_timeout(Duration::from_secs(2))
                 {
                     verbs.extend(found);
                 }
@@ -93,7 +93,7 @@ pub fn handle_ipc(
             for worker in workers.values() {
                 let (tx, rx) = mpsc::sync_channel(1);
                 if worker.commands.send(WorkerCommand::Logs(tx)).is_ok()
-                    && let Ok(found) = rx.recv_timeout(Duration::from_secs(1))
+                    && let Ok(found) = rx.recv_timeout(Duration::from_secs(2))
                 {
                     logs.extend(found);
                 }

@@ -154,6 +154,46 @@ impl IpcClient {
         query_info(&path)
     }
 
+    /// Queries compositor and GPU capability strings reported by every output.
+    pub fn capabilities(&self) -> Result<Vec<String>, String> {
+        let reply =
+            ipc_call(&self.socket_path()?, &IpcRequest::Capabilities).map_err(|e| e.to_string())?;
+        if let Some(error) = reply.error {
+            return Err(error);
+        }
+        Ok(reply
+            .result
+            .into_iter()
+            .filter_map(|v| match v {
+                IpcValue::String(s) => Some(s),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Queries active reactive binding dependency lines reported by every output.
+    pub fn bindings(&self) -> Result<Vec<String>, String> {
+        let reply =
+            ipc_call(&self.socket_path()?, &IpcRequest::Bindings).map_err(|e| e.to_string())?;
+        if let Some(error) = reply.error {
+            return Err(error);
+        }
+        Ok(reply
+            .result
+            .into_iter()
+            .filter_map(|v| match v {
+                IpcValue::String(s) => Some(s),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Triggers a live configuration reload via the `reload` IPC verb.
+    pub fn reload(&self) -> Result<(), String> {
+        let _ = self.call("reload", Vec::new())?;
+        Ok(())
+    }
+
     /// Requests the running instance to shut down cleanly.
     pub fn kill(&self) -> Result<(), String> {
         let reply = ipc_call(&self.socket_path()?, &IpcRequest::Kill).map_err(|e| e.to_string())?;

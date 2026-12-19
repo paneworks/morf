@@ -7,6 +7,7 @@
 //! enough to wake it.
 
 use std::any::Any;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -47,32 +48,62 @@ pub(super) struct SinkState {
     pub(super) color: ColorSupport,
     /// Its answer to the last image description made.
     pub(super) described: Option<Result<(), String>>,
+    /// Result of the last synchronous `zwp_linux_buffer_params_v1.create`.
+    imported: Option<Result<WlBuffer, String>>,
+    /// Busy flag for the buffer currently being imported.
+    pending_busy: Option<Arc<AtomicBool>>,
+    /// Busy flags by `wl_buffer` protocol id so `wl_buffer.release` clears the caller's flag.
+    buffer_busy: HashMap<u32, Arc<AtomicBool>>,
 }
 
 impl Dispatch<ZwpLinuxBufferParamsV1, ()> for SinkState {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &ZwpLinuxBufferParamsV1,
-        _: zwp_linux_buffer_params_v1::Event,
+        event: zwp_linux_buffer_params_v1::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Only the deferred `create` answers here; buffers are made with
-        // `create_immed`.
+        match event {
+            zwp_linux_buffer_params_v1::Event::Created { buffer } => {
+                if let Some(busy) = state.pending_busy.take() {
+                    state.buffer_busy.insert(buffer.id().protocol_id(), busy);
+                }
+                state.imported = Some(Ok(buffer));
+            }
+            zwp_linux_buffer_params_v1::Event::Failed => {
+                state.pending_busy = None;
+                state.imported = Some(Err("compositor refused dmabuf import".to_owned()));
+            }
+            _ => {}
+        }
+    }
+
+    fn event_created_child(
+        opcode: u16,
+        qhandle: &QueueHandle<Self>,
+    ) -> Arc<dyn wayland_client::backend::ObjectData> {
+        if opcode == zwp_linux_buffer_params_v1::EVT_CREATED_OPCODE {
+            qhandle.make_data::<WlBuffer, ()>(())
+        } else {
+            panic!("unexpected child opcode {opcode} on zwp_linux_buffer_params_v1");
+        }
     }
 }
 
-impl Dispatch<WlBuffer, Arc<AtomicBool>> for SinkState {
+impl Dispatch<WlBuffer, ()> for SinkState {
     fn event(
-        _: &mut Self,
-        _: &WlBuffer,
+        state: &mut Self,
+        buffer: &WlBuffer,
         event: wl_buffer::Event,
-        busy: &Arc<AtomicBool>,
+        _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_buffer::Event::Release = event {
+        if let wl_buffer::Event::Release = event
+            && let Some(busy) = state.buffer_busy.get(&buffer.id().protocol_id())
+        {
             busy.store(false, Ordering::Release);
         }
     }
@@ -122,6 +153,9 @@ impl WaylandWindowTarget {
             formats: Arc::clone(&cache.formats),
             color: cache.color,
             described: None,
+            imported: None,
+            pending_busy: None,
+            buffer_busy: HashMap::new(),
         };
         Ok(Box::new(WaylandBufferSink {
             connection,
@@ -162,15 +196,25 @@ impl BufferSink for WaylandBufferSink {
             (plane.modifier >> 32) as u32,
             (plane.modifier & 0xffff_ffff) as u32,
         );
-        let buffer = params.create_immed(
+        self.state.imported = None;
+        self.state.pending_busy = Some(busy);
+        params.create(
             size.0 as i32,
             size.1 as i32,
             fourcc,
             zwp_linux_buffer_params_v1::Flags::empty(),
-            &qh,
-            busy,
         );
+        let roundtrip = self.queue.roundtrip(&mut self.state);
         params.destroy();
+        if let Err(err) = roundtrip {
+            self.state.pending_busy = None;
+            return Err(format!("dmabuf import roundtrip failed: {err}"));
+        }
+        let buffer = self
+            .state
+            .imported
+            .take()
+            .unwrap_or_else(|| Err("compositor did not answer dmabuf import".to_owned()))?;
         Ok(Box::new(WaylandBuffer(buffer)))
     }
 

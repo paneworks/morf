@@ -138,6 +138,8 @@ impl WaylandDesktop {
     /// instead of being answered with shared memory, so the renderer can hand
     /// over a buffer the compositor draws into directly.
     pub fn capture_window(&mut self, request_id: u64, identifier: &str, gpu: bool) -> bool {
+        // Flush any queued toplevel `closed` events before referencing a handle.
+        let _ = self.queue.dispatch_pending(&mut self.state);
         let (Some(manager), Some(sources)) = (
             self.state.capture_manager.clone(),
             self.state.toplevel_source_manager.clone(),
@@ -147,6 +149,10 @@ impl WaylandDesktop {
         let Some(handle) = self.state.toplevel_handles.get(identifier).cloned() else {
             return false;
         };
+        if !wayland_client::Proxy::is_alive(&handle) {
+            self.state.toplevel_handles.remove(identifier);
+            return false;
+        }
         if self.state.shm.is_none() || self.state.captures.len() >= 8 {
             return false;
         }

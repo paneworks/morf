@@ -78,13 +78,15 @@ impl LaunchConfig {
         if let Some(inst) = &self.instance {
             select_instance(inst)?;
         }
-        if let Some(skin) = &self.skin {
-            // SAFETY: configured during app startup before loading Lua.
-            unsafe { std::env::set_var("MORF_SKIN", skin) };
-        }
-        if let Some(variant) = &self.variant {
-            // SAFETY: configured during app startup before loading Lua.
-            unsafe { std::env::set_var("MORF_KIT_VARIANT", variant) };
+        if !headless {
+            if let Some(skin) = &self.skin {
+                // SAFETY: configured during app startup before loading Lua.
+                unsafe { std::env::set_var("MORF_SKIN", skin) };
+            }
+            if let Some(variant) = &self.variant {
+                // SAFETY: configured during app startup before loading Lua.
+                unsafe { std::env::set_var("MORF_KIT_VARIANT", variant) };
+            }
         }
         let mut runtime_path = Vec::new();
         for dir in &self.lua_dirs {
@@ -165,6 +167,8 @@ impl LaunchConfig {
             source,
             in_memory,
             runtime_path,
+            skin: self.skin,
+            variant: self.variant,
             handle: AppHandle::new(queue),
             on_start: self.on_start,
             plugins: self.plugins,
@@ -200,6 +204,8 @@ impl LaunchConfig {
         if prepared.in_memory {
             options.source = Some(prepared.source);
         }
+        options.prelude =
+            env_overlay_prelude(prepared.skin.as_deref(), prepared.variant.as_deref());
         options.policy = LoadPolicy {
             plugins: prepared.plugins,
             external_roots: prepared.external_roots,
@@ -223,12 +229,31 @@ pub(crate) struct Prepared {
     pub(crate) source: Vec<u8>,
     pub(crate) in_memory: bool,
     pub(crate) runtime_path: Vec<PathBuf>,
+    pub(crate) skin: Option<String>,
+    pub(crate) variant: Option<String>,
     pub(crate) handle: AppHandle,
     pub(crate) on_start: Option<StartHook>,
     pub(crate) plugins: bool,
     pub(crate) external_roots: bool,
     pub(crate) _ext_guard: ExtensionGuard,
     pub(crate) _poll_guard: PollerGuard,
+}
+
+fn env_overlay_prelude(skin: Option<&str>, variant: Option<&str>) -> Option<String> {
+    if skin.is_none() && variant.is_none() {
+        return None;
+    }
+    let mut entries = Vec::new();
+    if let Some(skin) = skin {
+        entries.push(format!("MORF_SKIN = {:?}", skin));
+    }
+    if let Some(variant) = variant {
+        entries.push(format!("MORF_KIT_VARIANT = {:?}", variant));
+    }
+    Some(format!(
+        "do local _m = require('morf'); local _orig = _m.env; local _ov = {{ {} }}; _m.env = function(k) if _ov[k] ~= nil then return _ov[k] end return _orig(k) end end",
+        entries.join(", ")
+    ))
 }
 
 /// Configures and launches an embedded Morf windowed application from Rust.
