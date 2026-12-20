@@ -119,6 +119,7 @@ mod cull;
 mod damage;
 mod damage_order;
 mod drawers;
+mod field_look;
 mod field_packing;
 mod fields;
 mod hard_looks;

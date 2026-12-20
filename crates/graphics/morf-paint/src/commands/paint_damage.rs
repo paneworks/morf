@@ -17,9 +17,6 @@ impl DrawCommand {
             Self::Field {
                 transform,
                 clip,
-                stroke_width,
-                softness,
-                edge,
                 shadow_color,
                 shadow_blur,
                 shadow_spread,
@@ -43,9 +40,8 @@ impl DrawCommand {
         if repainted(old, self)? != *self {
             return None;
         }
-        let margin =
-            crate::field::field_spread(*stroke_width, softness + f64::from(edge.grid()), layers)
-                + 2.0;
+        let (stroke, softness) = self.field_extent()?;
+        let margin = crate::field::field_spread(stroke, softness, layers) + 2.0;
         let mut covered = coverage(layers, margin)?;
         if shadow_color.alpha > 0.0 || old_shadow.alpha > 0.0 {
             let grown = shadow_blur.max(0.0) + shadow_spread.abs();
@@ -108,6 +104,7 @@ fn repainted(old: &DrawCommand, new: &DrawCommand) -> Option<DrawCommand> {
     *shadow_color = *new_shadow;
     for (layer, new_layer) in layers.iter_mut().zip(new_layers) {
         layer.color = new_layer.color;
+        layer.stroke_color = new_layer.stroke_color;
     }
     Some(same)
 }

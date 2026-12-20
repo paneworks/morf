@@ -56,6 +56,11 @@ pub struct SdfLayer {
     /// Scanlines across the layer: their period in logical pixels, zero for
     /// none, and how much of the coverage a dark line takes away.
     pub scanlines: [f32; 2],
+    /// The layer's own outline colour; fully transparent takes the field's.
+    pub stroke_color: Color,
+    /// The layer's own outline width in logical pixels; negative takes the
+    /// field's.
+    pub stroke_width: f32,
     /// Corner radii — top-left, top-right, bottom-right, bottom-left — for the
     /// shapes that have corners. A rect absorbed into a field keeps all four.
     pub radii: [f32; 4],

@@ -166,7 +166,13 @@ impl FieldCopier<'_> {
             }));
         batch
             .materials
-            .extend_from_slice(&kept.materials[materials..until[1]]);
+            .extend(kept.materials[materials..until[1]].iter().map(|material| {
+                let mut material = *material;
+                if material.trace[1] > 0.0 {
+                    material.trace[0] = moved(material.trace[0], outlines, to[2]);
+                }
+                material
+            }));
         batch
             .outlines
             .extend_from_slice(&kept.outlines[outlines..until[2]]);
@@ -341,6 +347,7 @@ fn translation_patch(
                 shadow_inner: prev_si,
                 shader: prev_shader,
                 layers: prev_layers,
+                look: prev_look,
                 ..
             },
             DrawCommand::Field {
@@ -362,6 +369,7 @@ fn translation_patch(
                 shadow_inner,
                 shader,
                 layers,
+                look,
                 ..
             },
         ) => {
@@ -383,6 +391,7 @@ fn translation_patch(
                 || prev_sy != shadow_offset_y
                 || prev_si != shadow_inner
                 || prev_shader != shader
+                || prev_look != look
                 || prev_layers.len() != layers.len()
             {
                 return None;
@@ -437,6 +446,8 @@ fn same_layer_shifted(
         && prev.corners == next.corners
         && prev.modifiers == next.modifiers
         && prev.scanlines == next.scanlines
+        && prev.stroke_color == next.stroke_color
+        && prev.stroke_width == next.stroke_width
         && prev.radii == next.radii
         && prev.points == next.points
         && prev.inner_radius == next.inner_radius

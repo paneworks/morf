@@ -17,6 +17,7 @@ mod sdf;
 pub use commands::*;
 pub use damage::*;
 pub use field::*;
+pub use gradient::GradientMaterial;
 pub use lcd::{
     LCD_TAPS, SubpixelText, blend_stripes, stripe_centres, stripe_coverage, subpixel_text_for,
 };

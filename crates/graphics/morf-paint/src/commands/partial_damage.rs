@@ -25,9 +25,6 @@ impl DrawCommand {
             Self::Field {
                 transform,
                 clip,
-                stroke_width,
-                softness,
-                edge,
                 shadow_color,
                 shadow_blur,
                 shadow_spread,
@@ -35,6 +32,7 @@ impl DrawCommand {
                 shadow_offset_y,
                 shader,
                 layers,
+                look,
                 ..
             },
             Self::Field {
@@ -46,7 +44,9 @@ impl DrawCommand {
         };
         // A shader may read anything anywhere; and past the cap a layer is
         // not uploaded, so a shift moves layers into or out of the picture.
+        // A dashed or trimmed outline damages the whole field.
         if shader.is_some()
+            || look.as_ref().is_some_and(|look| look.traced())
             || layers.len() > crate::field::MAX_FIELD_LAYERS
             || old_layers.len() > crate::field::MAX_FIELD_LAYERS
         {
@@ -110,8 +110,9 @@ impl DrawCommand {
         // to a quarter radius further than its own and the other's; half again
         // the widest seam covers both. Two pixels more for the derivative the
         // antialiased edge takes.
-        let margin =
-            stroke_width.max(0.0) + softness.max(0.0) + f64::from(edge.grid()) + seam * 1.5 + 2.0;
+        let (stroke, softness) = self.field_extent()?;
+        let inside = look.as_ref().map_or(0.0, |look| look.inner_reach());
+        let margin = stroke + softness.max(0.0) + inside + seam * 1.5 + 2.0;
         let shadow = shadow_color.alpha > 0.0;
         let mut areas = Vec::new();
         // The same count: each layer against its own old self, so two

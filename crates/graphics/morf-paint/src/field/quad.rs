@@ -54,6 +54,7 @@ impl SdfFieldInstance {
             corners: [0.0; 4],
             modifiers: [0.0; 4],
             pattern: [0.0; 4],
+            stroke: [0.0; 4],
         });
         let GradientMaterial {
             gradient,
@@ -89,6 +90,7 @@ impl SdfFieldInstance {
             color_overlay: color_array(*color_overlay),
             shape: [0.0, 0.0, width, height],
             fade_combinations: [[0.0; 4]; 8],
+            ..SdfFieldMaterial::default()
         });
         // The quad the fragment shader walks has to reach everything the
         // effects do: the blurred edge, and an outer shadow's offset, blur and

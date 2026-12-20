@@ -33,6 +33,8 @@ fn layer(x: f64, y: f64, width: f64, height: f64, operation: Operation) -> SdfLa
         corners: Default::default(),
         modifiers: Default::default(),
         scanlines: [0.0; 2],
+        stroke_color: morf_scene::Color::rgba8(0, 0, 0, 0),
+        stroke_width: -1.0,
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,

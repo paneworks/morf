@@ -89,9 +89,6 @@ pub(crate) fn collect_field_instances(
                 crate::DrawCommand::Field {
                     bounds,
                     layers: sources,
-                    stroke_width,
-                    softness,
-                    edge,
                     shadow_color,
                     shadow_inner,
                     shadow_blur,
@@ -99,6 +96,7 @@ pub(crate) fn collect_field_instances(
                     shadow_offset_x,
                     shadow_offset_y,
                     shader: None,
+                    look,
                     ..
                 } => crate::field_tiles(
                     sources,
@@ -106,9 +104,9 @@ pub(crate) fn collect_field_instances(
                     instance.area,
                     scale,
                     crate::Spill {
-                        edge: stroke_width.max(0.0)
-                            + softness.max(0.0)
-                            + f64::from(edge.grid())
+                        edge: command
+                            .field_extent()
+                            .map_or(0.0, |(stroke, softness)| stroke + softness.max(0.0))
                             + 2.0,
                         shadow: (shadow_color.alpha > 0.0 && !*shadow_inner).then_some(
                             crate::ShadowReach {
@@ -118,7 +116,9 @@ pub(crate) fn collect_field_instances(
                                 spread: *shadow_spread,
                             },
                         ),
-                        solid: !*shadow_inner && morf_paint::field::same_fill(sources),
+                        solid: !*shadow_inner
+                            && !look.as_ref().is_some_and(|look| look.lights_inside())
+                            && morf_paint::field::same_fill(sources),
                     },
                 ),
                 crate::DrawCommand::Quad { .. } => {

@@ -38,12 +38,29 @@ struct Layer {
     // [noise amplitude, noise scale, noise phase, repeat cell]. Zero
     // amplitude and cell are the shape alone.
     modifiers: vec4<f32>,
-    // [repeat gap, scanline period, scanline strength, unused].
+    // [repeat gap, scanline period, scanline strength, outline width]. The
+    // width and `stroke` are the layer's own outline, or the field's when it
+    // has none; read only when `Material.trace.w` says layers have their own.
     pattern: vec4<f32>,
+    stroke: vec4<f32>,
 };
 
 /// Everything about a field's surface that is not its shape.
 ///
+/// A gradient as a material carries it: the fill's, then the outline's.
+struct GradientBlock {
+    // [kind, centre x, centre y, radius]. Kind is 0 none, 1 linear, 2 radial,
+    // 3 conic; the centre and radius are fractions of `shape`.
+    kind: vec4<f32>,
+    // [angle in radians, stop count, space, unused]. Space is 0 sRGB, 1 OkLab,
+    // 2 OkLCh.
+    extra: vec4<f32>,
+    // Stop positions, four to a vector.
+    positions: array<vec4<f32>, 4>,
+    // Linear-light stop colours, straight alpha.
+    colors: array<vec4<f32>, 16>,
+};
+
 /// One per composed field, found by the index the instance carries in
 /// `transform_offset.z` — not by the instance index, since a large field is
 /// drawn as several tiles that share one material. It lives in a
@@ -63,22 +80,33 @@ struct Material {
     // masks are bit `i` for the field's layer `i`: a layer with no opacity,
     // left out of the composition, and one partly there, mixed in.
     effects: vec4<f32>,
-    // [kind, centre x, centre y, radius]. Kind is 0 none, 1 linear, 2 radial,
-    // 3 conic; the centre and radius are fractions of `shape`.
-    gradient: vec4<f32>,
-    // [angle in radians, stop count, space, unused]. Space is 0 sRGB, 1 OkLab,
-    // 2 OkLCh.
-    gradient_extra: vec4<f32>,
-    // Stop positions, four to a vector.
-    gradient_positions: array<vec4<f32>, 4>,
-    // Linear-light stop colours, straight alpha.
-    gradient_colors: array<vec4<f32>, 16>,
+    // The fill's gradient, then the outline's.
+    gradients: array<GradientBlock, 2>,
     color_overlay: vec4<f32>,
     // The rectangle a gradient is measured across, in the field's own space:
     // origin then size.
     shape: vec4<f32>,
     // Precomputed per draw: [weight, omitted-layer mask, unused, unused].
     fade_combinations: array<vec4<f32>, 8>,
+    // [dash offset, dash count, trim start, trim end], the trim as fractions
+    // of the traced length.
+    stroke_style: vec4<f32>,
+    // Dash then gap lengths, four to a vector.
+    dashes: array<vec4<f32>, 2>,
+    // [first traced point, traced point count, traced length, layers' own
+    // outlines]. Each traced point is two entries of `outline`: where it is,
+    // then how far along the whole outline and along its own loop, the loop
+    // distance negative on a loop's closing point.
+    trace: vec4<f32>,
+    // [offset x, offset y, blur, spread].
+    inner_shadow: vec4<f32>,
+    inner_shadow_color: vec4<f32>,
+    // [radius, falloff, unused, unused].
+    glow: vec4<f32>,
+    glow_color: vec4<f32>,
+    // [towards the light x, towards the light y, width, sample step].
+    rim: vec4<f32>,
+    rim_color: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -694,6 +722,9 @@ struct Composed {
     // How much of the coverage the scanlines here leave, mixed across seams
     // as the fill is; exactly one where no layer has any.
     scan: f32,
+    // The outline colour and width of the layers here, mixed as the fill is.
+    outline: vec4<f32>,
+    width: f32,
 };
 
 /// A lattice value in [0, 1) for three whole coordinates, in integer
@@ -812,6 +843,8 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
         out.distance = sd_box(local - layer.rect.xy, layer.rect.zw, layer.radii);
         out.fill = layer.color;
         out.group = 0u;
+        out.outline = layer.stroke;
+        out.width = layer.pattern.w;
         return out;
     }
     if MORF_ONE_BOX {
@@ -820,6 +853,8 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
         out.distance = select(layer_distance(local, layer), 1e20, left_out);
         out.fill = select(layer.color, base, left_out);
         out.group = select(u32(layer.extras.x), 0u, left_out);
+        out.outline = layer.stroke;
+        out.width = layer.pattern.w;
         return out;
     }
     out.distance = 1e20;
@@ -843,6 +878,8 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
             out.fill = layer.color;
             out.group = group;
             out.scan = scan;
+            out.outline = layer.stroke;
+            out.width = layer.pattern.w;
         } else {
             var operation = u32(layer.kinds.w);
             // Two different non-zero groups do not blend: the smooth operator
@@ -856,6 +893,10 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
                 out.fill = mix(out.fill, layer.color, weight);
                 if scan != out.scan {
                     out.scan = mix(out.scan, scan, weight);
+                }
+                if !MORF_BOX_ONLY && (any(layer.stroke != out.outline) || layer.pattern.w != out.width) {
+                    out.outline = mix(out.outline, layer.stroke, weight);
+                    out.width = mix(out.width, layer.pattern.w, weight);
                 }
             }
             let before = out.distance;
@@ -1095,24 +1136,24 @@ fn mix_stops(a: vec4<f32>, b: vec4<f32>, t: f32, space: f32) -> vec4<f32> {
     return vec4<f32>(rgb, alpha);
 }
 
-fn stop_position(material: u32, index: u32) -> f32 {
-    return materials[material].gradient_positions[index / 4u][index % 4u];
+fn stop_position(material: u32, which: u32, index: u32) -> f32 {
+    return materials[material].gradients[which].positions[index / 4u][index % 4u];
 }
 
 /// The stop list sampled at `amount`: the colour between the two stops it
 /// falls among, the end colours beyond them, and a hard edge where two
 /// stops share a position.
-fn gradient_sample(material: u32, amount: f32) -> vec4<f32> {
-    let count = u32(materials[material].gradient_extra.y);
-    let space = materials[material].gradient_extra.z;
-    var previous_position = stop_position(material, 0u);
-    var previous_color = materials[material].gradient_colors[0];
+fn gradient_sample(material: u32, which: u32, amount: f32) -> vec4<f32> {
+    let count = u32(materials[material].gradients[which].extra.y);
+    let space = materials[material].gradients[which].extra.z;
+    var previous_position = stop_position(material, which, 0u);
+    var previous_color = materials[material].gradients[which].colors[0];
     if amount <= previous_position {
         return previous_color;
     }
     for (var index = 1u; index < count; index++) {
-        let position = stop_position(material, index);
-        let color = materials[material].gradient_colors[index];
+        let position = stop_position(material, which, index);
+        let color = materials[material].gradients[which].colors[index];
         if amount <= position {
             let span = position - previous_position;
             let t = select(1.0, (amount - previous_position) / span, span > 0.000001);
@@ -1124,16 +1165,17 @@ fn gradient_sample(material: u32, amount: f32) -> vec4<f32> {
     return previous_color;
 }
 
-/// The fill a gradient paints at this point, or the flat colour if there is none.
-fn gradient_fill(material: u32, local: vec2<f32>, flat_color: vec4<f32>) -> vec4<f32> {
-    let kind = materials[material].gradient.x;
+/// What a gradient paints at this point, or the flat colour if there is none:
+/// `which` is 0 for the fill's, 1 for the outline's.
+fn gradient_fill(material: u32, which: u32, local: vec2<f32>, flat_color: vec4<f32>) -> vec4<f32> {
+    let kind = materials[material].gradients[which].kind.x;
     if kind == 0.0 {
         return flat_color;
     }
     let shape = materials[material].shape;
     let point = local - shape.xy;
-    let angle = materials[material].gradient_extra.x;
-    let centre = materials[material].gradient.yz;
+    let angle = materials[material].gradients[which].extra.x;
+    let centre = materials[material].gradients[which].kind.yz;
     var amount = 0.0;
     if kind == 1.0 {
         // A line through the centre at `angle`, 0 pointing up and turning
@@ -1146,12 +1188,12 @@ fn gradient_fill(material: u32, local: vec2<f32>, flat_color: vec4<f32>) -> vec4
         // Measured as fractions of the rectangle, so the reach is an ellipse
         // the shape of the node.
         let normalized = point / max(shape.zw, vec2<f32>(0.000001));
-        amount = distance(normalized, centre) / max(materials[material].gradient.w, 0.000001);
+        amount = distance(normalized, centre) / max(materials[material].gradients[which].kind.w, 0.000001);
     } else {
         let delta = point - centre * shape.zw;
         amount = fract((atan2(delta.x, -delta.y) - angle) / TAU);
     }
-    return gradient_sample(material, clamp(amount, 0.0, 1.0));
+    return gradient_sample(material, which, clamp(amount, 0.0, 1.0));
 }
 
 /// Where a fragment is evaluated: the centre of its `grid`-sized cell, the
@@ -1164,6 +1206,131 @@ fn snap_to_grid(local: vec2<f32>, origin: vec2<f32>, grid: f32) -> vec2<f32> {
     }
     let at = local + origin;
     return (floor(at / grid) + vec2<f32>(0.5)) * grid - origin;
+}
+
+/// How much inner shadow, glow and rim light fall at one point, each zero
+/// when the field has none.
+struct Lit {
+    inner: f32,
+    glow: f32,
+    rim: f32,
+};
+
+/// The effects a field's distance gives at one point: `distance` and
+/// `coverage` are the composition's there, with the layers in `omit` left
+/// out, and `edge` is half its pixel's derivative.
+fn light(
+    local: vec2<f32>,
+    distance: f32,
+    coverage: f32,
+    outset: f32,
+    edge: f32,
+    antialiased: bool,
+    m: u32,
+    base: vec4<f32>,
+    first: u32,
+    count: u32,
+    omit: u32,
+) -> Lit {
+    var lit = Lit(0.0, 0.0, 0.0);
+    let floor_edge = select(0.0001, edge, antialiased);
+    let inner = materials[m].inner_shadow;
+    if materials[m].inner_shadow_color.a > 0.0 {
+        // Inside the surface, wherever the surface moved by the offset and
+        // shrunk by the spread does not reach.
+        var moved = distance;
+        if any(inner.xy != vec2<f32>(0.0)) {
+            moved = compose(local - inner.xy, base, first, count, omit).distance;
+        }
+        let soft = max(inner.z, floor_edge);
+        lit.inner = coverage * smoothstep(-soft, soft, moved + inner.w);
+    }
+    let glow = materials[m].glow;
+    if materials[m].glow_color.a > 0.0 && glow.x > 0.0 {
+        let outside = max(distance - outset, 0.0);
+        lit.glow = pow(clamp(1.0 - outside / glow.x, 0.0, 1.0), max(glow.y, 0.0001));
+    }
+    let rim = materials[m].rim;
+    if materials[m].rim_color.a > 0.0 && rim.z > 0.0 {
+        // The surface's direction from two more samples a pixel away, or a
+        // grid cell away on a grid.
+        let across = compose(local + vec2<f32>(rim.w, 0.0), base, first, count, omit).distance;
+        let down = compose(local + vec2<f32>(0.0, rim.w), base, first, count, omit).distance;
+        let normal = vec2<f32>(across - distance, down - distance);
+        let facing = max(dot(normal / max(length(normal), 0.000001), rim.xy), 0.0);
+        let depth = outset - distance;
+        let band = select(
+            step(depth, rim.z),
+            1.0 - smoothstep(0.0, rim.z, depth),
+            antialiased,
+        );
+        lit.rim = coverage * band * facing;
+    }
+    return lit;
+}
+
+fn dash_length(m: u32, index: u32) -> f32 {
+    return max(materials[m].dashes[index / 4u][index % 4u], 0.0);
+}
+
+/// How much of the outline is drawn at this point once it is trimmed and
+/// dashed: the nearest point of the traced outline says how far along it
+/// this point is, and the trim and the dashes keep or drop that distance.
+fn outline_mask(local: vec2<f32>, m: u32, ramp: f32) -> f32 {
+    let trace = materials[m].trace;
+    let first = u32(trace.x);
+    let points = u32(trace.y);
+    var nearest = 1e20;
+    var along = 0.0;
+    var looped = 0.0;
+    for (var index = 0u; index + 1u < points; index = index + 1u) {
+        let measure = outline[first + 2u * index + 1u];
+        if measure.y < 0.0 {
+            continue;
+        }
+        let start = outline[first + 2u * index];
+        let end = outline[first + 2u * index + 2u];
+        let next = outline[first + 2u * index + 3u];
+        let span = end - start;
+        let t = clamp(dot(local - start, span) / max(dot(span, span), 1e-8), 0.0, 1.0);
+        let offset = local - start - span * t;
+        let squared = dot(offset, offset);
+        if squared < nearest {
+            nearest = squared;
+            along = mix(measure.x, next.x, t);
+            looped = mix(measure.y, abs(next.y), t);
+        }
+    }
+    let style = materials[m].stroke_style;
+    var mask = 1.0;
+    if style.z > 0.0 {
+        mask = mask * smoothstep(-ramp, ramp, along - style.z * trace.z);
+    }
+    if style.w < 1.0 {
+        mask = mask * smoothstep(ramp, -ramp, along - style.w * trace.z);
+    }
+    let dashes = u32(style.y);
+    var period = 0.0;
+    for (var index = 0u; index < dashes; index = index + 1u) {
+        period = period + dash_length(m, index);
+    }
+    if period > 0.0 {
+        let at = looped + style.x - floor((looped + style.x) / period) * period;
+        var low = 0.0;
+        var signed = 0.0;
+        for (var index = 0u; index < dashes; index = index + 1u) {
+            let high = low + dash_length(m, index);
+            if at < high || index + 1u == dashes {
+                // Negative inside a dash, positive inside a gap.
+                let inside = min(at - low, high - at);
+                signed = select(inside, -inside, (index & 1u) == 0u);
+                break;
+            }
+            low = high;
+        }
+        mask = mask * smoothstep(ramp, -ramp, signed);
+    }
+    return mask;
 }
 
 // The fade mask, subset count and weights come from flat instance attributes
@@ -1201,7 +1368,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let opacity = select(1.0,1.0-layers[first+index].extras.w,mixes);
             let coverage = smoothstep(ramp,-ramp,nearby.x-outset)*opacity;
             let filled = smoothstep(ramp,-ramp,nearby.x+width-outset)*opacity;
-            let fill = gradient_fill(material_index,local,layers[first].color);
+            let fill = gradient_fill(material_index,0u,local,layers[first].color);
             let fill_alpha = fill.a*filled;
             let outline_alpha = input.outline.a*max(coverage-filled,0.0);
             let alpha = fill_alpha+outline_alpha;
@@ -1215,6 +1382,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         surface.fill = layers[first].color;
         surface.group = 0u;
         surface.scan = 1.0;
+        surface.outline = input.outline;
+        surface.width = input.style.x;
     } else {
         surface = compose(local, input.fill, first, count, absent);
     }
@@ -1231,7 +1400,10 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     // One outline, placed by its alignment. Inside is what a rectangle border
     // has always meant; centred is what a field stroke has always meant. They
     // were two mechanisms in two shaders for the same band of pixels.
-    let width = max(input.style.x, 0.0);
+    // Layers with outlines of their own carry them through the composition.
+    let layered = material.trace.w > 0.5;
+    var stroke = select(input.outline, surface.outline, layered);
+    let width = max(select(input.style.x, surface.width, layered), 0.0);
     let alignment = material.border.x;
     let outset = select(select(0.0, width, alignment >= 1.5), width * 0.5, alignment == 1.0);
     let inset = width - outset;
@@ -1268,6 +1440,10 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             coverage * smoothstep(-shadow_softness, shadow_softness, shadow_distance),
             inner,
         );
+    }
+    var lit = Lit(0.0, 0.0, 0.0);
+    if fading == 0u {
+        lit = light(local, distance, coverage, outset, edge, antialiased, material_index, input.fill, first, count, absent);
     }
 
     // A layer partly there. Opacity means the field is mixed between the
@@ -1317,6 +1493,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         shadowed = 0.0;
         var painted = vec3<f32>(0.0);
         var painted_alpha = 0.0;
+        var outlined = vec3<f32>(0.0);
+        var outlined_alpha = 0.0;
         let subsets = u32(material.shadow.w);
         for (var subset = 0u; subset < subsets; subset = subset + 1u) {
             let combination = materials[material_index].fade_combinations[subset];
@@ -1332,13 +1510,28 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 antialiased,
             );
             let d = part.distance;
-            let part_coverage = smoothstep(part_ramp, -part_ramp, d - outset) * part.scan;
-            let part_filled = smoothstep(part_ramp, -part_ramp, d + inset) * part.scan;
+            let part_width = max(select(width, part.width, layered), 0.0);
+            let part_outset = select(select(0.0, part_width, alignment >= 1.5), part_width * 0.5, alignment == 1.0);
+            let part_inset = part_width - part_outset;
+            let part_coverage = smoothstep(part_ramp, -part_ramp, d - part_outset) * part.scan;
+            let part_filled = smoothstep(part_ramp, -part_ramp, d + part_inset) * part.scan;
             let fill = part.fill;
             coverage = coverage + weight * part_coverage;
             filled = filled + weight * part_filled;
             painted = painted + weight * part_filled * fill.a * fill.rgb;
             painted_alpha = painted_alpha + weight * part_filled * fill.a;
+            if layered {
+                let band = weight * max(part_coverage - part_filled, 0.0) * part.outline.a;
+                outlined = outlined + band * part.outline.rgb;
+                outlined_alpha = outlined_alpha + band;
+            }
+            let part_lit = light(
+                local, d, part_coverage, part_outset, max(part_edge, 0.0001) * 0.5,
+                antialiased, material_index, input.fill, first, count, omit,
+            );
+            lit.inner = lit.inner + weight * part_lit.inner;
+            lit.glow = lit.glow + weight * part_lit.glow;
+            lit.rim = lit.rim + weight * part_lit.rim;
             if casts {
                 var shadow_distance = part.distance - spread;
                 if any(material.shadow.xy != vec2<f32>(0.0)) {
@@ -1356,21 +1549,37 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         if painted_alpha > 0.000001 && filled > 0.000001 {
             flat_fill = vec4<f32>(painted / painted_alpha, painted_alpha / filled);
         }
+        let band = coverage - filled;
+        if layered && outlined_alpha > 0.000001 && band > 0.000001 {
+            stroke = vec4<f32>(outlined / outlined_alpha, outlined_alpha / band);
+        }
     }
 
-    var fill_color = gradient_fill(material_index, local, flat_fill);
+    var fill_color = gradient_fill(material_index, 0u, local, flat_fill);
+    stroke = gradient_fill(material_index, 1u, local, stroke);
     // Normalised across the node's own rectangle, which is what a shader means
     // by `uv` and what makes one read the same at any size.
     let shader_uv = (local - material.shape.xy) / max(material.shape.zw, vec2<f32>(0.000001));
     fill_color = morf_shader_hook(shader_uv, local, coverage, fill_color);
     let fill_alpha = fill_color.a * morf_coverage_hook(fill_color.a, filled);
-    let outline_alpha = input.outline.a * max(coverage - filled, 0.0);
+    var outline_alpha = stroke.a * max(coverage - filled, 0.0);
+    if !MORF_ANALYTIC && material.trace.y > 0.0 && outline_alpha > 0.0 {
+        outline_alpha = outline_alpha * outline_mask(local, material_index, ramp);
+    }
     let shape = vec4<f32>(
-        fill_color.rgb * fill_alpha + input.outline.rgb * outline_alpha,
+        fill_color.rgb * fill_alpha + stroke.rgb * outline_alpha,
         fill_alpha + outline_alpha,
     );
 
     var result = shape;
+    if lit.inner > 0.0 {
+        let amount = material.inner_shadow_color.a * lit.inner;
+        result = vec4<f32>(mix(result.rgb, material.inner_shadow_color.rgb * result.a, amount), result.a);
+    }
+    if lit.rim > 0.0 {
+        let amount = material.rim_color.a * lit.rim;
+        result = vec4<f32>(mix(result.rgb, material.rim_color.rgb * result.a, amount), result.a);
+    }
     if casts {
         if inner {
             // Inside the surface, darkened where the offset shape is *not*.
@@ -1382,8 +1591,12 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         } else {
             let alpha = material.shadow_color.a * shadowed;
             let layer = vec4<f32>(material.shadow_color.rgb * alpha, alpha);
-            result = shape + layer * (1.0 - shape.a);
+            result = result + layer * (1.0 - result.a);
         }
+    }
+    if lit.glow > 0.0 {
+        let alpha = material.glow_color.a * lit.glow;
+        result = result + vec4<f32>(material.glow_color.rgb * alpha, alpha) * (1.0 - result.a);
     }
 
     return morf_blend_output(vec4<f32>(

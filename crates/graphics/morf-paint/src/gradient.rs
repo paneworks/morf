@@ -5,8 +5,9 @@ use morf_scene::{ColorSpace, Gradient, GradientKind, MAX_GRADIENT_STOPS};
 use crate::effects::color_array;
 
 /// The gradient half of a material, laid out as the shader reads it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct GradientMaterial {
+#[repr(C)]
+#[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Debug, Default, PartialEq)]
+pub struct GradientMaterial {
     /// `[kind, centre x, centre y, radius]`; kind is 0 none, 1 linear, 2
     /// radial, 3 conic, and the centre and radius are fractions of the shape.
     pub gradient: [f32; 4],

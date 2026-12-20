@@ -102,14 +102,21 @@ impl FieldVariant {
         use morf_value::region::{BlendProfile, Shape};
         match command {
             DrawCommand::Quad { .. } => Self::Quad,
-            DrawCommand::Field { layers, .. } => {
-                // Box-only pipelines draw round corners alone, unmodified.
+            DrawCommand::Field { layers, look, .. } => {
+                // Dashes and trim: the general pipeline reads the traced outline.
+                if look.as_ref().is_some_and(|look| look.traced()) {
+                    return Self::General;
+                }
+                // Box-only pipelines draw round corners alone, unmodified, in
+                // the field's own outline.
                 let plain_box = |layer: &crate::SdfLayer| {
                     layer.shape == Shape::Box
                         && (layer.morph <= 0.0 || layer.morph_to == Shape::Box)
                         && layer.corners.is_round()
                         && layer.modifiers.is_empty()
                         && layer.scanlines[0] <= 0.0
+                        && layer.stroke_color.alpha <= 0.0
+                        && layer.stroke_width < 0.0
                 };
                 if let [layer] = layers.as_slice()
                     && plain_box(layer)
@@ -122,6 +129,7 @@ impl FieldVariant {
                     .any(|layer| layer.opacity > 0.0 && layer.opacity < 1.0);
                 if layers.iter().all(plain_box) {
                     return if fading
+                        && look.is_none()
                         && morf_paint::field::same_fill(layers)
                         && layers.iter().all(|layer| {
                             (layer.opacity <= 0.0 || layer.blend_group == 0)

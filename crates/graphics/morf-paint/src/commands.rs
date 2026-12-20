@@ -5,11 +5,13 @@ use std::ops::Range;
 use crate::{Overlay, effects::*, field::*, paint::*, sdf::*};
 
 mod command_bounds;
+mod field_look;
 mod paint_damage;
 mod partial_damage;
 mod sdf_types;
 mod styles;
 
+pub use field_look::*;
 pub use sdf_types::*;
 pub use styles::*;
 
@@ -222,6 +224,9 @@ pub enum DrawCommand {
         shader: Option<ShaderBinding>,
         /// Layers in composition order; the first establishes the field.
         layers: Vec<SdfLayer>,
+        /// The outline's gradient, dashes and trim and the extra effects;
+        /// `None` when the field uses none of them.
+        look: Option<Box<FieldLook>>,
     },
     /// Glass: what this surface has already drawn beneath a rounded
     /// rectangle, bent by its lens, frosted, tinted and drawn back inside it.

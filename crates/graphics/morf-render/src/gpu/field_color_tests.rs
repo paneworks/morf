@@ -124,6 +124,7 @@ pub(crate) fn a_smooth_seam_may_bulge_outside_the_node_without_being_clipped() {
             softness: 0.0,
             edge: EdgeMode::Smooth,
             layers: vec![filled, joined],
+            look: None,
         }
     };
     let covered = |blend: f32| {

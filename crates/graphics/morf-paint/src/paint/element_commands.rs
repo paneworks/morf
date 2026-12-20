@@ -184,6 +184,7 @@ pub(super) fn field_command(
         // was registered against the composite pass.
         shader: shader_binding(scene, node)?.filter(|shader| !shader.samples_behind),
         layers,
+        look: None,
     }))
 }
 

@@ -125,11 +125,15 @@ mod field_color_tests;
 #[cfg(test)]
 mod field_damage_tests;
 #[cfg(test)]
+mod field_effect_tests;
+#[cfg(test)]
 mod field_hard_tests;
 #[cfg(test)]
 mod field_modifier_tests;
 #[cfg(test)]
 mod field_opacity_tests;
+#[cfg(test)]
+mod field_outline_tests;
 #[cfg(test)]
 mod field_shape_tests;
 #[cfg(test)]
@@ -138,6 +142,8 @@ mod field_tests;
 mod glass_tests;
 #[cfg(test)]
 mod inline_source_tests;
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod mask_tests;
 #[cfg(test)]

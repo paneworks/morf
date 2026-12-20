@@ -16,6 +16,7 @@ struct Layer {
     corners: vec4<f32>,
     modifiers: vec4<f32>,
     pattern: vec4<f32>,
+    stroke: vec4<f32>,
 };
 
 struct Material {
@@ -28,9 +29,13 @@ struct Material {
     gradient_extra: vec4<f32>,
     gradient_positions: array<vec4<f32>, 4>,
     gradient_colors: array<vec4<f32>, 16>,
+    // The outline's gradient, which a rectangle never has.
+    stroke_gradient: array<vec4<f32>, 22>,
     color_overlay: vec4<f32>,
     shape: vec4<f32>,
     fade_combinations: array<vec4<f32>, 8>,
+    // A field's dashes, trim and effects, which a rectangle never has.
+    look: array<vec4<f32>, 10>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;

@@ -114,6 +114,8 @@ pub(super) fn field_layer(x: f64, y: f64, size: f64, shape: Shape) -> SdfLayer {
         corners: Default::default(),
         modifiers: Default::default(),
         scanlines: [0.0; 2],
+        stroke_color: morf_scene::Color::rgba8(0, 0, 0, 0),
+        stroke_width: -1.0,
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,
@@ -149,6 +151,7 @@ pub(super) fn field_command(node: NodeHandle, layers: Vec<SdfLayer>) -> DrawComm
         shadow_inner: false,
         shader: None,
         layers,
+        look: None,
     }
 }
 
@@ -444,6 +447,7 @@ pub(crate) fn a_layer_reaching_outside_its_node_is_drawn_whole() {
         shadow_inner: false,
         shader: None,
         layers: vec![layer],
+        look: None,
     };
     let pixels = render_readback(
         &DrawList {

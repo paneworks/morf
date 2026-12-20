@@ -243,8 +243,7 @@ pub fn field_tiles(
         .iter()
         .map(|layer| layer.blend)
         .fold(0.0_f32, f32::max);
-    // Noise moves an edge by up to its amplitude anywhere, so between a tile's
-    // centre and its corner the field can change by twice that on top.
+    // The widest noise amplitude, in the surface's pixels.
     let noise = layers
         .iter()
         .map(|layer| layer.modifiers.noise_amplitude.abs() * layer_frame(layer.matrix).1.max(1.0))
@@ -252,7 +251,7 @@ pub fn field_tiles(
     // How far outside the surface a pixel can still be painted, and how far a
     // blend group's switch of operator can move the surface.
     let slack = spill.edge as f32 + seam + 2.0 * noise + 1.0;
-    // Scanlines thin the coverage inside, so no tile is filled unwalked.
+    // No tile under scanlines is filled without walking the layers.
     let solid = spill.solid && layers.iter().all(|layer| layer.scanlines[0] <= 0.0);
     let columns = (width / FIELD_TILE).ceil() as usize;
     let rows = (height / FIELD_TILE).ceil() as usize;

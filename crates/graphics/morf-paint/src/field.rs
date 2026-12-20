@@ -49,8 +49,11 @@ pub struct SdfFieldLayer {
     /// `[noise amplitude, noise scale, noise phase, repeat cell]`, zero
     /// amplitude and cell for the shape alone.
     pub modifiers: [f32; 4],
-    /// `[repeat gap, scanline period, scanline strength, unused]`.
+    /// `[repeat gap, scanline period, scanline strength, outline width]`:
+    /// the width is the layer's own, or the field's when it has none.
     pub pattern: [f32; 4],
+    /// The layer's outline colour, or the field's when it has none.
+    pub stroke: [f32; 4],
 }
 
 /// Two masks over a field's layers, bit `i` for layer `i`: the ones with no
@@ -149,77 +152,6 @@ pub fn layer_frame(matrix: [f32; 4]) -> ([f32; 4], f32) {
     )
 }
 
-/// How an outline sits against the shape's edge.
-///
-/// One outline serves both the inset border a rectangle has always drawn and
-/// the centred stroke a field has always drawn — they were the same band of
-/// pixels described by two shaders.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum BorderAlignment {
-    /// Entirely inside the shape, which is what a rectangle border means.
-    #[default]
-    Inside,
-    /// Straddling the crossing, so widening it does not move the edge.
-    Centred,
-    /// Entirely outside the shape.
-    Outside,
-}
-
-impl BorderAlignment {
-    pub(crate) fn code(self) -> f32 {
-        self as u32 as f32
-    }
-}
-
-/// Everything about a field's surface that is not its shape.
-///
-/// One per instance, read by instance index. It is a storage buffer rather
-/// than more vertex attributes because the quad pipeline this pass absorbed
-/// already used sixteen of them, and sixteen is the limit.
-#[repr(C)]
-#[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Debug, Default, PartialEq)]
-pub struct SdfFieldMaterial {
-    /// `[alignment, antialiased, union-only, edge grid]`. The width itself rides
-    /// in the instance's `style.x`, where the host already needs it to size the
-    /// quad the field is drawn into; the grid is the cell size positions snap
-    /// to, in physical pixels, and zero when they do not.
-    pub border: [f32; 4],
-    pub border_color: [f32; 4],
-    /// `[offset x, offset y, inner, fade combination count]`.
-    pub shadow: [f32; 4],
-    pub shadow_color: [f32; 4],
-    /// `[absent layers, shadow blur, shadow spread, fading layers]`: the
-    /// two layer masks of [`opacity_masks`], bit `i` for the field's layer
-    /// `i`, carried as floats (exact, sixteen bits).
-    pub effects: [f32; 4],
-    /// `[kind, centre x, centre y, radius]`; kind is 0 none, 1 linear, 2
-    /// radial, 3 conic, and the centre and radius are fractions of the shape.
-    pub gradient: [f32; 4],
-    /// `[angle in radians, stop count, space, unused]`.
-    pub gradient_extra: [f32; 4],
-    /// Stop positions, four to a vector.
-    pub gradient_positions: [[f32; 4]; 4],
-    /// Linear-light stop colours, straight alpha.
-    pub gradient_colors: [[f32; 4]; morf_scene::MAX_GRADIENT_STOPS],
-    pub color_overlay: [f32; 4],
-    /// The rectangle a gradient is measured across, in the field's own space.
-    pub shape: [f32; 4],
-    /// Per fade subset: weight then omitted-layer mask.
-    pub fade_combinations: [[f32; 4]; 8],
-}
-
-impl SdfFieldMaterial {
-    /// The material a plain composed field wants: an antialiased outline, no
-    /// gradient, no shadow.
-    pub fn plain(alignment: BorderAlignment, shape: [f32; 4]) -> Self {
-        Self {
-            border: [alignment.code(), 1.0, 0.0, 0.0],
-            shape,
-            ..Self::default()
-        }
-    }
-}
-
 /// One composed field as the shader instance buffer holds it.
 #[repr(C)]
 #[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Debug, Default, PartialEq)]
@@ -299,11 +231,13 @@ impl SdfFieldInstance {
             shadow_inner,
             shader,
             layers: sources,
+            look,
             ..
         } = command
         else {
             return None;
         };
+        let (reach_stroke, reach_softness) = command.field_extent()?;
         if sources.is_empty() {
             return None;
         }
@@ -364,8 +298,17 @@ impl SdfFieldInstance {
                     (f64::from(layer.modifiers.repeat_gap) * scale) as f32,
                     (f64::from(layer.scanlines[0]) * scale) as f32,
                     layer.scanlines[1].clamp(0.0, 1.0),
-                    0.0,
+                    (if layer.stroke_width >= 0.0 {
+                        f64::from(layer.stroke_width)
+                    } else {
+                        *stroke_width
+                    } * scale) as f32,
                 ],
+                stroke: color_array(if layer.stroke_color.alpha > 0.0 {
+                    layer.stroke_color
+                } else {
+                    *stroke_color
+                }),
             });
         }
         let GradientMaterial {
@@ -417,7 +360,24 @@ impl SdfFieldInstance {
                 (bounds.width * scale) as f32,
                 (bounds.height * scale) as f32,
             ],
+            ..SdfFieldMaterial::default()
         });
+        let material = materials.last_mut()?;
+        if sources
+            .iter()
+            .any(|layer| layer.stroke_color.alpha > 0.0 || layer.stroke_width >= 0.0)
+        {
+            material.trace[3] = 1.0;
+        }
+        if let Some(look) = look {
+            let trace = look
+                .traced()
+                .then(|| field_reach(0.0, 0.0, sources))
+                .flatten()
+                .and_then(|reach| trace::trace_outline(sources, *bounds, reach, scale, outlines));
+            let grid = material.border[3];
+            look::pack_look(material, look, scale, grid, trace);
+        }
         Some(Self {
             bounds: [
                 (bounds.x * scale) as f32,
@@ -460,8 +420,8 @@ impl SdfFieldInstance {
             } else {
                 field_area(
                     *bounds,
-                    *stroke_width,
-                    softness + f64::from(edge.grid()),
+                    reach_stroke,
+                    reach_softness,
                     sources,
                     scale,
                     // An inner shadow falls inside the surface, so it needs no room.
@@ -479,9 +439,13 @@ impl SdfFieldInstance {
 
 mod cull;
 pub(crate) mod glyph_layer;
+mod look;
+mod material;
 mod quad;
 mod reach;
+mod trace;
 
 pub use cull::{FIELD_TILE, FieldTile, composable, composed_distance};
 pub use cull::{Spill, field_tiles};
+pub use material::*;
 pub use reach::*;
