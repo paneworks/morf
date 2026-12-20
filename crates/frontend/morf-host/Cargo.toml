@@ -18,8 +18,7 @@ kit = ["morf-lua/kit"]
 
 [dependencies]
 morf-value.workspace = true
-libc = "0.2"
-flate2.workspace = true
+libc.workspace = true
 serde_json.workspace = true
 jiff.workspace = true
 morf-audio.workspace = true

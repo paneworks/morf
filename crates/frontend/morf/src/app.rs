@@ -95,8 +95,8 @@ impl LaunchConfig {
         if let Some(lib_dir) = ensure_embedded_library()? {
             if !headless {
                 prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
+                carry_skin_fonts(&lib_dir);
             }
-            carry_skin_fonts(&lib_dir);
             runtime_path.push(lib_dir);
         }
         // User Lua directories win over the embedded library so downstream shells
@@ -104,12 +104,12 @@ impl LaunchConfig {
         for dir in self.lua_dirs.iter().rev() {
             if !headless {
                 prepend_env_path("MORF_RUNTIME_PATH", dir);
+                let fonts = dir.join("fonts");
+                if fonts.is_dir() {
+                    prepend_env_path("MORF_FONT_PATH", &fonts);
+                }
+                carry_skin_fonts(dir);
             }
-            let fonts = dir.join("fonts");
-            if fonts.is_dir() {
-                prepend_env_path("MORF_FONT_PATH", &fonts);
-            }
-            carry_skin_fonts(dir);
         }
         morf_lua::arguments::install(self.args);
 
@@ -136,7 +136,7 @@ impl LaunchConfig {
                         }
                     }
                 }
-                if let Some(parent) = path.parent() {
+                if !headless && let Some(parent) = path.parent() {
                     let fonts = parent.join("fonts");
                     if fonts.is_dir() {
                         prepend_env_path("MORF_FONT_PATH", &fonts);
@@ -183,6 +183,11 @@ impl LaunchConfig {
         // SAFETY: called on the main thread before spawning host threads.
         unsafe { morf_host::process::prepare_environment() };
         morf_io::restore_ignored_signals();
+        morf_scene::set_default_rtl(match morf_value::env::var("MORF_DIRECTION").as_deref() {
+            Some("rtl") => true,
+            Some("ltr") => false,
+            _ => morf_scene::locale_rtl_from_env(),
+        });
 
         let prepared = self.prepare(false)?;
         if let Some(hook) = prepared.on_start {

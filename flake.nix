@@ -107,29 +107,6 @@
           libxi
           libxrandr
         ];
-        # The libraries morf opens at run time rather than links: the Vulkan
-        # loader and EGL (wgpu), PipeWire (`morf.audio`), PAM (the lock
-        # screen and greeter), udev. A binary built by Nix uses Nix's loader,
-        # which never looks in /usr/lib, so the wrapper puts them on its path.
-        # libwayland-client and libxkbcommon are linked, and also listed so a
-        # dlopen of either finds the same copy.
-        runtimeLibs = with pkgs; [
-          vulkan-loader
-          libglvnd
-          pipewire
-          pam
-          udev
-          wayland
-          libxkbcommon
-        ];
-
-        # The same toolchain as the shell: the code is edition 2024 with
-        # let-chains, newer than the pinned nixpkgs' rustc.
-        rustPlatform = pkgs.makeRustPlatform {
-          cargo = pkgs.rust-bin.stable.latest.minimal;
-          rustc = pkgs.rust-bin.stable.latest.minimal;
-        };
-
         # The faces the shipped skins name (pixel carries Goku in its package):
         # Adwaita Sans; IBM Plex Mono, Sans and Sans JP; Victor Mono; Roboto.
         skinFonts = pkgs.lib.makeSearchPath "share/fonts" [
@@ -138,66 +115,6 @@
           pkgs.victor-mono
           pkgs.roboto
         ];
-
-        # `nix build` -- the `morf` binary, and the Lua library it ships with
-        # under share/morf/library, where morf finds it through XDG_DATA_DIRS
-        # (a NixOS system profile and a user profile both put their share/
-        # there; the wrapper adds this package's own as well).
-        morf = rustPlatform.buildRustPackage {
-          pname = "morf";
-          version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
-          src = pkgs.lib.cleanSourceWith {
-            src = ./.;
-            # Build outputs and research notes are no part of the source.
-            filter = path: _type:
-              let name = baseNameOf path; in
-              name != "target" && name != "xtra" && name != "result";
-          };
-          cargoLock = {
-            lockFile = ./Cargo.lock;
-            # luna comes from git; Cargo.lock pins its revision, fetched by
-            # that revision and this hash rather than through a branch.
-            outputHashes."luna-0.5.1" = "sha256-EhvZkQ5QKMh8o/tR6y46LARN2SOsv2FF3hU49oX7Mbg=";
-          };
-          cargoBuildFlags = [ "--package" "morf-cli" ];
-          nativeBuildInputs = with pkgs; [ pkg-config makeWrapper ];
-          buildInputs = with pkgs; [ wayland libxkbcommon ];
-          # The crates whose tests need no GPU, display, fonts or PAM stack;
-          # the rest run in CI and the sandbox.
-          doCheck = true;
-          cargoTestFlags = [
-            "--package" "morf-value"
-            "--package" "morf-scene"
-            "--package" "morf-layout"
-            "--package" "morf-shader"
-          ];
-          postInstall = ''
-            mkdir -p $out/share/morf/library/docs
-            cp -r library/lib library/skins library/README.md library/luarc.template.json $out/share/morf/library/
-            cp docs/UI.md docs/IO.md $out/share/morf/library/docs/
-            $out/bin/morf --version | cut -d' ' -f2 > $out/share/morf/library/docs/VERSION
-            substituteInPlace $out/share/morf/library/luarc.template.json \
-              --replace-fail '~/.local/share/morf/library' "$out/share/morf/library"
-            $out/bin/morf types $out/share/morf/library/types
-            wrapProgram $out/bin/morf \
-              --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath runtimeLibs} \
-              --suffix XDG_DATA_DIRS : $out/share \
-              --suffix MORF_FONT_PATH : ${skinFonts}
-          '';
-          doInstallCheck = true;
-          installCheckPhase = ''
-            runHook preInstallCheck
-            bash tools/nix-smoke.sh "$out"
-            runHook postInstallCheck
-          '';
-          meta = {
-            description = "Rendering and shell engine in Rust, configured in Lua";
-            homepage = "https://github.com/paneworks/morf";
-            license = pkgs.lib.licenses.mit;
-            mainProgram = "morf";
-            platforms = pkgs.lib.platforms.linux;
-          };
-        };
       in
       {
         # `nix develop .#cross-aarch64` — then `cargo build --release
@@ -282,14 +199,6 @@
           WGPU_VALIDATION = "0";
           WGPU_DEBUG = "0";
         };
-      } // (if builtins.elem system [ "x86_64-linux" "aarch64-linux" ] then {
-        packages = {
-          default = morf;
-          inherit morf;
-        };
-        apps.default = flake-utils.lib.mkApp { drv = morf; };
-        apps.morf = flake-utils.lib.mkApp { drv = morf; };
-        checks.morf = morf;
-      } else {})
+      }
     );
 }

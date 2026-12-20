@@ -73,11 +73,18 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn should_skip(rel: &Path) -> bool {
-    let Some(first) = rel.components().next() else {
+    let mut comps = rel.components();
+    let Some(first) = comps.next() else {
         return true;
     };
     let name = first.as_os_str().to_string_lossy();
-    matches!(name.as_ref(), "tests" | "types" | ".git")
+    if !matches!(name.as_ref(), "lib" | "skins") {
+        return true;
+    }
+    if name == "lib" && comps.next().is_some_and(|c| c.as_os_str() == "testing") {
+        return true;
+    }
+    false
 }
 
 fn fnv1a64(bytes: &[u8]) -> u64 {

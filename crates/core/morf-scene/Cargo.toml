@@ -10,5 +10,4 @@ repository.workspace = true
 kurbo.workspace = true
 animato.workspace = true
 morf-value.workspace = true
-pastel = "0.12"
 slotmap.workspace = true

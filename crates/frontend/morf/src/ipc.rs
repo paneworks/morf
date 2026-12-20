@@ -302,3 +302,38 @@ fn sockets_in(dir: &Path) -> Result<Vec<PathBuf>, String> {
         Err(e) => Err(format!("could not read {}: {e}", dir.display())),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::sockets_in;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn provider_sockets_are_excluded_from_instance_listing() {
+        let dir = std::env::temp_dir().join(format!(
+            "morf-ipc-list-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let names = [
+            "wayland-1.sock",
+            "wayland-1-lock.sock",
+            "123-aabb-lock-provider.sock",
+            "123-aabb-shell-provider.sock",
+        ];
+        let _listeners: Vec<_> = names
+            .iter()
+            .map(|n| UnixListener::bind(dir.join(n)).unwrap())
+            .collect();
+        let mut listed = sockets_in(&dir).unwrap();
+        listed.sort();
+        let mut expected = vec![dir.join(names[0]), dir.join(names[1])];
+        expected.sort();
+        assert_eq!(listed, expected);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

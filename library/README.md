@@ -54,10 +54,6 @@ lib/
   testing/        fakes a shell's own specs can use
 ```
 
-Modules in `compositor/` and `integrations/` are treated as imported code:
-each declares what it touches in a `<name>.permissions.lua` beside it, and
-a configuration approves it before it runs (`morf approve`).
-
 ## theme
 
 ### theme.material

@@ -10,7 +10,6 @@ pub(crate) mod handlers;
 pub(crate) mod harness;
 pub(crate) mod jit;
 pub(crate) mod loader;
-pub mod permissions;
 pub mod profile;
 pub(crate) mod requirement;
 pub(crate) mod state_cell;

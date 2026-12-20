@@ -1,6 +1,5 @@
 //! The pure-Lua libraries in `library/lib` that watch the machine and the
-//! web: sysinfo, weather and packages, and impasto's github calendar and
-//! claude usage.
+//! web: sysinfo, weather, and packages.
 //!
 //! Each runs inside a real runtime with `library/` as a module root. The
 //! machine is a folder of fake /proc and /sys files, the web is a server on
@@ -12,13 +11,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-/// `library/`, and impasto's shell folder for its own modules.
 fn module_roots() -> Vec<std::path::PathBuf> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    vec![
-        root.join("library"),
-        root.join("examples/shells/impasto/shell"),
-    ]
+    vec![root.join("library")]
 }
 
 /// Runs `source` with those module roots and pumps the loop until
@@ -138,8 +133,6 @@ fn now_seconds() -> i64 {
         .as_secs() as i64
 }
 
-mod claude_usage;
-mod github;
 mod packages;
 mod poll;
 mod sysinfo;

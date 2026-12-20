@@ -49,14 +49,13 @@ ALLOWED = {
                  "morf-image", "morf-render", "morf-shader", "morf-app", "morf-desktop", "morf-io", "morf-audio",
                  "morf-terminal", "morf-system", "morf-value"},
     "morf-host": None,  # everything above
-    "morf-cli": {"morf-host", "morf-app", "morf-io", "morf-lua", "morf-scene", "morf-text", "morf-value"},
-    "morf": {"morf-host", "morf-io", "morf-lua", "morf-value"},
+    "morf": {"morf-host", "morf-app", "morf-io", "morf-lua", "morf-scene", "morf-text", "morf-value"},
 }
 # morf-shader reads Lua-syntax shaders with luna's parser: the Lua layer.
 # What still breaks the rules, and the phase of PLAN.md that ends it: nothing.
 PENDING = {}
-NO_LUA_BELOW = {"morf-shader", "morf-lua", "morf-host", "morf-cli"}
-WAYLAND_ALLOWED = {"morf-app", "morf-desktop", "morf-host", "morf-cli"}
+NO_LUA_BELOW = {"morf-shader", "morf-lua", "morf-host"}
+WAYLAND_ALLOWED = {"morf-app", "morf-desktop", "morf-host"}
 WAYLAND = re.compile(r"^(wayland-|smithay-client-toolkit)")
 
 # The core stays agnostic: no compositor, desktop or service names in crate

@@ -8,12 +8,15 @@
 //! shell still says why it will not run it.
 
 use super::*;
-use crate::vm::permissions::run_data;
+use crate::vm::execute::drive_executor;
 use crate::vm::requirement::{ENGINE, beyond, satisfies};
-use luna::Value as LuaValue;
+use luna::{Closure, Context, Executor, Table, Value as LuaValue};
 
 /// The file a shell keeps it in.
 const SHELL_MANIFEST: &str = "morf.lua";
+
+/// Instructions a manifest may spend before it is called broken.
+const MANIFEST_FUEL: u64 = 100_000;
 
 impl Runtime {
     /// Refuses a configuration whose `morf.lua` asks for a newer engine,
@@ -70,4 +73,33 @@ fn find(config: &Path) -> Option<PathBuf> {
         .take(2)
         .map(|dir| dir.join(SHELL_MANIFEST))
         .find(|path| path.is_file() && path != config)
+}
+
+/// Runs the Lua source at `path` in an empty environment on a manifest's
+/// budget and returns the table it gives back; `what` names the file in
+/// errors.
+fn run_data<'gc>(
+    ctx: Context<'gc>,
+    path: &Path,
+    limits: Limits,
+    what: &str,
+) -> Result<Table<'gc>, String> {
+    let source = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    if luna::dump::is_binary_chunk(&source) {
+        return Err(format!(
+            "{}: {what} is Lua source, not bytecode",
+            path.display()
+        ));
+    }
+    let name = format!("@{}", path.display());
+    let closure = Closure::load_with_env(ctx, Some(&name), &source, Table::new(&ctx))
+        .map_err(|error| error.to_string())?;
+    let executor = Executor::start(ctx, closure.into(), ());
+    drive_executor(ctx, executor, limits, MANIFEST_FUEL, "manifest")?;
+    match executor.take_result::<LuaValue>(ctx) {
+        Ok(Ok(LuaValue::Table(table))) => Ok(table),
+        Ok(Ok(_)) => Err(format!("{}: {what} must return a table", path.display())),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(error) => Err(error.to_string()),
+    }
 }

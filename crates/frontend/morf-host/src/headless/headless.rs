@@ -171,10 +171,6 @@ impl Headless {
             capabilities.push(("outputless".to_owned(), "true".to_owned()));
         }
         runtime.set_capabilities(&capabilities);
-        runtime.set_permission_mode(options.permissions);
-        if let Some(approvals) = &options.approvals {
-            runtime.set_approvals_path(approvals.clone());
-        }
         for warning in warnings {
             runtime.warn(warning);
         }

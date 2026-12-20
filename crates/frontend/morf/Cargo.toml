@@ -18,13 +18,23 @@ jit = ["morf-host/jit", "morf-lua/jit"]
 embed-library = []
 
 [dependencies]
+morf-app.workspace = true
 morf-host.workspace = true
 morf-io.workspace = true
 morf-lua.workspace = true
+morf-scene.workspace = true
+morf-text.workspace = true
 morf-value.workspace = true
 flate2.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+morf-layout.workspace = true
+morf-paint.workspace = true
+morf-render.workspace = true
+pollster.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

@@ -17,7 +17,7 @@ morf-kit = { workspace = true, optional = true }
 morf-value.workspace = true
 jiff.workspace = true
 luna.workspace = true
-libc = "0.2"
+libc.workspace = true
 morf-audio.workspace = true
 morf-image.workspace = true
 morf-io.workspace = true

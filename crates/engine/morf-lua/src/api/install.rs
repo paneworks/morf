@@ -15,9 +15,7 @@ use crate::{
 pub(crate) fn finish_reactive_api<'gc>(
     ctx: Context<'gc>,
     morf: Table<'gc>,
-    state: Rc<StateCell<ReactiveState>>,
     module_roots: Rc<RefCell<Vec<PathBuf>>>,
-    permissions: Rc<RefCell<crate::vm::permissions::Permissions>>,
     limits: Limits,
 ) {
     ctx.set_global("morf", morf);
@@ -45,9 +43,7 @@ pub(crate) fn finish_reactive_api<'gc>(
         crate::vm::loader::Require {
             morf: ctx.stash(morf),
             loaded: ctx.stash(loaded),
-            state,
             roots: module_roots,
-            permissions,
             limits,
         },
     );
@@ -56,7 +52,6 @@ pub(crate) fn install_reactive_api(
     lua: &mut Lua,
     state: Rc<StateCell<ReactiveState>>,
     module_roots: Rc<RefCell<Vec<PathBuf>>>,
-    permissions: Rc<RefCell<crate::vm::permissions::Permissions>>,
     limits: Limits,
     screen: Option<&Screen>,
 ) {
@@ -73,7 +68,7 @@ pub(crate) fn install_reactive_api(
         crate::api::input::overlay::install_overlay_api(ctx, Rc::clone(&state), morf);
         install_shell_api(ctx, Rc::clone(&state), morf);
         install_time_api(ctx, morf);
-        install_image_api(ctx, Rc::clone(&state), morf);
+        install_image_api(ctx, morf);
         crate::api::media::image_ops::install_image_ops_api(ctx, Rc::clone(&state), morf);
         install_shader_api(ctx, morf, Rc::clone(&state));
         install_transform_api(ctx, Rc::clone(&state), morf);
@@ -83,8 +78,8 @@ pub(crate) fn install_reactive_api(
         install_fling_api(ctx, Rc::clone(&state), morf);
         install_host_service_api(ctx, Rc::clone(&state), morf, screen);
         install_view_api(ctx, Rc::clone(&state), morf, limits);
-        install_process_api(ctx, Rc::clone(&state), morf);
-        install_file_api(ctx, Rc::clone(&state), morf);
+        install_process_api(ctx, morf);
+        install_file_api(ctx, morf);
         crate::api::io::fs::install_fs_api(ctx, morf, Rc::clone(&state));
         crate::api::io::watch::install_watch_api(ctx, Rc::clone(&state), morf, limits);
         crate::api::time::date::install_date_api(ctx, morf);
@@ -93,19 +88,19 @@ pub(crate) fn install_reactive_api(
         crate::api::io::encoding::install_encoding_api(ctx, morf);
         crate::api::geometry::text::install_text_api(ctx, morf);
         crate::api::system::log::install_log_api(ctx, Rc::clone(&state), morf);
-        crate::api::io::broadcast::install_broadcast_api(ctx, Rc::clone(&state), morf);
+        crate::api::io::broadcast::install_broadcast_api(ctx, morf);
         crate::api::media::audio::install_audio_api(ctx, Rc::clone(&state), morf);
         crate::api::desktop::toplevels::install_toplevels_api(ctx, Rc::clone(&state), morf);
-        install_socket_api(ctx, Rc::clone(&state), morf);
+        install_socket_api(ctx, morf);
         install_system_service_api(ctx, Rc::clone(&state), morf);
         crate::api::system::service::install_service_api(ctx, Rc::clone(&state), morf);
         let (ui, json_kinds) = install_ui_json_api(ctx, Rc::clone(&state), morf, limits);
         crate::api::motion::claims::install_claims_api(ctx, Rc::clone(&state), ui);
         crate::api::io::http::install_http_api(ctx, Rc::clone(&state), morf, json_kinds);
         crate::api::io::io::install_io_api(ctx, Rc::clone(&state), morf);
-        install_menu_desktop_api(ctx, Rc::clone(&state), morf, limits);
+        install_menu_desktop_api(ctx, morf, limits);
         install_module_api(ctx, Rc::clone(&state), morf, limits);
-        finish_reactive_api(ctx, morf, state, module_roots, permissions, limits);
+        finish_reactive_api(ctx, morf, module_roots, limits);
     });
 }
 

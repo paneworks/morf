@@ -139,10 +139,7 @@ pub fn socket_dir_for(ns: &str) -> Result<PathBuf, String> {
 
 pub fn socket_path() -> Result<PathBuf, String> {
     let display = INSTANCE.get().map(String::as_str);
-    if LOCK_TARGET.load(std::sync::atomic::Ordering::Relaxed) {
-        return lock_socket_path_for(display);
-    }
-    // An application (`morf app`) runs beside the display's shell and any
+    // An application runs beside the display's shell and any
     // other application: a socket of its own, by process.
     if crate::app::is_app() {
         let shell = socket_path_for(display)?;
@@ -153,15 +150,6 @@ pub fn socket_path() -> Result<PathBuf, String> {
         return Ok(shell.with_file_name(format!("{stem}-app-{}.sock", std::process::id())));
     }
     socket_path_for(display)
-}
-
-/// Whether `--lock` asked the client commands for this display's lock
-/// process rather than its shell.
-static LOCK_TARGET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Points the client commands at this display's lock process (`--lock`).
-pub fn target_lock() {
-    LOCK_TARGET.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The socket a lock process binds: its display's, with `-lock` on the name,

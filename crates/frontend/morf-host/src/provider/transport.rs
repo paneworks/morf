@@ -91,7 +91,7 @@ impl Endpoint {
                 "native provider requires the owning private runtime",
             ));
         }
-        let directory = runtime.join("morf");
+        let directory = runtime.join(crate::process::socket_path::namespace());
         match fs::DirBuilder::new().mode(0o700).create(&directory) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}

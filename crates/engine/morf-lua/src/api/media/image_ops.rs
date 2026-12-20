@@ -339,15 +339,6 @@ pub(crate) fn install_image_ops_api<'gc>(
             };
             let source = source_of(options.get_value(ctx, "source"), "image.process source")?;
             let output = source_of(options.get_value(ctx, "output"), "image.process output")?;
-            if crate::vm::permissions::refused_write(
-                ctx,
-                &process_state,
-                &mut stack,
-                "morf.image.process",
-                &output,
-            ) {
-                return Ok(CallbackReturn::Return);
-            }
             let request = ProcessRequest {
                 ops: parse_ops(ctx, options.get_value(ctx, "ops"))?,
                 format: format_of(options.get_value(ctx, "format"), &output)?,

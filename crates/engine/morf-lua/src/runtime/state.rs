@@ -128,8 +128,6 @@ pub(crate) struct ReactiveState {
     terminals: crate::runtime::terminals::TerminalHub,
     /// Every `ui.Image`: what became of its source, and its playback.
     images: crate::runtime::images::ImageNodes,
-    /// Whose top level is running, and which imported modules it holds back.
-    permissions: crate::vm::permissions::Gate,
 }
 
 impl std::ops::Deref for ReactiveState {

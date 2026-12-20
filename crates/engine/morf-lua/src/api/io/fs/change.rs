@@ -2,51 +2,39 @@
 //! remove, rename, copy, symlink, and reading links back.
 
 use super::*;
-use crate::runtime::state::{ReactiveState, StateCell};
-use crate::vm::permissions::gated_write;
 
 /// Installs the changing calls on `fs`.
-pub(super) fn install_changes<'gc>(
-    ctx: Context<'gc>,
-    fs: Table<'gc>,
-    state: &std::rc::Rc<StateCell<ReactiveState>>,
-) {
-    let write = gated_write(
-        ctx,
-        state,
-        "morf.fs.write",
-        &[0],
-        move |ctx, _, mut stack| {
-            let (path, data, opts): (LuaValue, LuaValue, LuaValue) = stack.consume(ctx)?;
-            let what = "fs.write";
-            let path = path_of(path, what)?;
-            let data = bytes_of(data, what)?;
-            ops::check_write(data, what).map_err(HostError::from)?;
-            let opts = options(opts, what)?;
-            let mode = integer(ctx, opts, "mode")?
-                .map(ops::file_mode)
-                .transpose()
-                .map_err(HostError::from)?;
-            let append = flag(ctx, opts, "append", false)?;
-            let write_options = ops::WriteOptions {
-                append,
-                atomic: flag(ctx, opts, "atomic", !append)?,
-                parents: flag(ctx, opts, "parents", true)?,
-                mode,
-            };
-            match ops::write(&path, data, write_options) {
-                Ok(()) => stack.replace(ctx, true),
-                Err(error) => fail!(stack, ctx, error),
-            }
-            Ok(CallbackReturn::Return)
-        },
-    );
+pub(super) fn install_changes<'gc>(ctx: Context<'gc>, fs: Table<'gc>) {
+    let write = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let (path, data, opts): (LuaValue, LuaValue, LuaValue) = stack.consume(ctx)?;
+        let what = "fs.write";
+        let path = path_of(path, what)?;
+        let data = bytes_of(data, what)?;
+        ops::check_write(data, what).map_err(HostError::from)?;
+        let opts = options(opts, what)?;
+        let mode = integer(ctx, opts, "mode")?
+            .map(ops::file_mode)
+            .transpose()
+            .map_err(HostError::from)?;
+        let append = flag(ctx, opts, "append", false)?;
+        let write_options = ops::WriteOptions {
+            append,
+            atomic: flag(ctx, opts, "atomic", !append)?,
+            parents: flag(ctx, opts, "parents", true)?,
+            mode,
+        };
+        match ops::write(&path, data, write_options) {
+            Ok(()) => stack.replace(ctx, true),
+            Err(error) => fail!(stack, ctx, error),
+        }
+        Ok(CallbackReturn::Return)
+    });
     fs.set_field(ctx, "write", write);
 
     fs.set_field(
         ctx,
         "mkdir",
-        gated_write(ctx, state, "morf.fs.mkdir", &[0], |ctx, _, mut stack| {
+        Callback::from_fn(&ctx, |ctx, _, mut stack| {
             let (path, opts): (LuaValue, LuaValue) = stack.consume(ctx)?;
             let path = path_of(path, "fs.mkdir")?;
             let opts = options(opts, "fs.mkdir")?;
@@ -61,7 +49,7 @@ pub(super) fn install_changes<'gc>(
     fs.set_field(
         ctx,
         "remove",
-        gated_write(ctx, state, "morf.fs.remove", &[0], |ctx, _, mut stack| {
+        Callback::from_fn(&ctx, |ctx, _, mut stack| {
             let (path, opts): (LuaValue, LuaValue) = stack.consume(ctx)?;
             let path = path_of(path, "fs.remove")?;
             let opts = options(opts, "fs.remove")?;
@@ -76,28 +64,22 @@ pub(super) fn install_changes<'gc>(
     fs.set_field(
         ctx,
         "rename",
-        gated_write(
-            ctx,
-            state,
-            "morf.fs.rename",
-            &[0, 1],
-            |ctx, _, mut stack| {
-                let (from, to): (LuaValue, LuaValue) = stack.consume(ctx)?;
-                let from = path_of(from, "fs.rename source")?;
-                let to = path_of(to, "fs.rename target")?;
-                match ops::rename(&from, &to) {
-                    Ok(()) => stack.replace(ctx, true),
-                    Err(error) => fail!(stack, ctx, error),
-                }
-                Ok(CallbackReturn::Return)
-            },
-        ),
+        Callback::from_fn(&ctx, |ctx, _, mut stack| {
+            let (from, to): (LuaValue, LuaValue) = stack.consume(ctx)?;
+            let from = path_of(from, "fs.rename source")?;
+            let to = path_of(to, "fs.rename target")?;
+            match ops::rename(&from, &to) {
+                Ok(()) => stack.replace(ctx, true),
+                Err(error) => fail!(stack, ctx, error),
+            }
+            Ok(CallbackReturn::Return)
+        }),
     );
 
     fs.set_field(
         ctx,
         "copy",
-        gated_write(ctx, state, "morf.fs.copy", &[1], |ctx, _, mut stack| {
+        Callback::from_fn(&ctx, |ctx, _, mut stack| {
             let (from, to, opts): (LuaValue, LuaValue, LuaValue) = stack.consume(ctx)?;
             let from = path_of(from, "fs.copy source")?;
             let to = path_of(to, "fs.copy target")?;
@@ -113,7 +95,7 @@ pub(super) fn install_changes<'gc>(
     fs.set_field(
         ctx,
         "symlink",
-        gated_write(ctx, state, "morf.fs.symlink", &[1], |ctx, _, mut stack| {
+        Callback::from_fn(&ctx, |ctx, _, mut stack| {
             let (target, link): (LuaValue, LuaValue) = stack.consume(ctx)?;
             let target = path_of(target, "fs.symlink target")?;
             let link = path_of(link, "fs.symlink link")?;

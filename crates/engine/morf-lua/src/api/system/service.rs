@@ -2,8 +2,7 @@
 //! describes (`library/lib/services/registry.lua`), bound as reactive state.
 //!
 //! The registry's binder does the binding; this is the entry point a
-//! configuration calls. It is gated under the `services` permission group,
-//! like `morf.process.run` under `run`, and `options.owner` ties the binding to a
+//! configuration calls. `options.owner` ties the binding to a
 //! node: removing the node closes the binding, after the node's own
 //! `on_destroyed`. Everything the binding holds -- subscriptions, timers --
 //! belongs to the runtime as well, so a runtime that ends ends them too.
@@ -66,9 +65,6 @@ pub(crate) fn install_service_api<'gc>(
     };
     let service = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
         let (name, options): (LuaValue, LuaValue) = stack.consume(ctx)?;
-        if crate::vm::permissions::refused(ctx, &state, &mut stack, "services", "service") {
-            return Ok(CallbackReturn::Return);
-        }
         if let LuaValue::Table(options) = options {
             match options.get_value(ctx, "owner") {
                 LuaValue::Nil => {}

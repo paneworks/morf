@@ -1,6 +1,6 @@
-//! `morf.service`: the registry's binder reached from the engine, refused to
-//! an unapproved module, and torn down with its owner node or its runtime
-//! without leaving a subscription, a timer or a match rule behind.
+//! `morf.service`: the registry's binder reached from the engine, and torn
+//! down with its owner node or its runtime without leaving a subscription,
+//! a timer or a match rule behind.
 
 use std::fs;
 
@@ -9,46 +9,27 @@ use morf_io::Bus;
 use super::*;
 
 #[test]
-fn an_unapproved_module_is_refused_a_service_at_load_time() {
-    let root = std::env::temp_dir().join(format!("morf-service-gate-{}", std::process::id()));
+fn service_binds_registered_services_and_rejects_unknown() {
+    let root = std::env::temp_dir().join(format!("morf-service-registry-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let config_dir = root.join("config");
-    let imported_dir = root.join("site");
     fs::create_dir_all(&config_dir).unwrap();
-    fs::create_dir_all(imported_dir.join("plug")).unwrap();
-    fs::write(
-        imported_dir.join("plug/media.lua"),
-        b"local binding, err = morf.service('media')\nreturn { binding = binding, err = err }",
-    )
-    .unwrap();
-    fs::write(
-        imported_dir.join("plug/permissions.lua"),
-        b"return { services = true }",
-    )
-    .unwrap();
     let library = format!("{}/../../../library", env!("CARGO_MANIFEST_DIR"));
     let source = format!(
         "local fake = (function()\n{FAKE}\nend)()\n{}",
         r#"
-        local w = require("plug.media")
-        assert(w.binding == nil, "an unapproved module binds nothing at load")
-        assert(tostring(w.err):find("services", 1, true), tostring(w.err))
         local U = "org.freedesktop.UPower"
         fake.object("system", U, "/org/freedesktop/UPower", U, { OnBattery = true },
             { EnumerateDevices = function() return { {} } end })
         local power = assert(morf.service("power", { dbus = fake.dbus }))
-        assert(power.state.on_battery == true, "the configuration's own call is not gated")
+        assert(power.state.on_battery == true)
         local ok, err = pcall(morf.service, "nonesuch")
         assert(not ok, "an unknown name raises")
         assert(tostring(err) == "unknown service `nonesuch` (registered: media, power)", tostring(err))
         "#
     );
     let mut runtime = Runtime::default();
-    runtime.set_module_roots(vec![
-        config_dir.clone(),
-        imported_dir.clone(),
-        library.into(),
-    ]);
+    runtime.set_module_roots(vec![config_dir.clone(), library.into()]);
     runtime
         .execute(
             &config_dir.join("shell.lua").to_string_lossy(),

@@ -12,11 +12,8 @@ use crate::{
 
 pub(crate) mod cover;
 mod lint;
-mod permissions;
 pub(crate) mod reload_band;
 mod shell_manifest;
-
-pub use permissions::PermissionMode;
 
 pub(crate) use lint::lint_path;
 
@@ -38,12 +35,10 @@ impl Runtime {
         let reactive = Rc::new(StateCell::new(ReactiveState::new()));
         *reactive.borrow_mut().limits_mut() = limits;
         let module_roots = Rc::new(RefCell::new(default_module_roots()));
-        let permissions = Rc::new(RefCell::new(Default::default()));
         install_reactive_api(
             &mut lua,
             Rc::clone(&reactive),
             Rc::clone(&module_roots),
-            Rc::clone(&permissions),
             limits,
             screen.as_ref(),
         );
@@ -56,7 +51,6 @@ impl Runtime {
             handoff_authorizer: None,
             policy_retirement: None,
             module_roots,
-            permissions,
             lint_queue: RefCell::new(Vec::new()),
             reload_error: RefCell::new(None),
             cover: RefCell::new(None),
@@ -75,42 +69,14 @@ impl Runtime {
                 .borrow_mut()
                 .insert(0, parent.to_path_buf());
         }
-        self.adopt_config_file(name);
-        self.execute_scoped(name, source, None)
-    }
-
-    /// Runs `source` as one top level; a plugin's runs inside the
-    /// permission gate's scope for it.
-    pub(crate) fn execute_scoped(
-        &mut self,
-        name: &str,
-        source: &[u8],
-        plugin: Option<(&str, &Path)>,
-    ) -> Result<(), Error> {
-        let roots = self.module_roots.borrow().clone();
         let executor = self
             .lua
             .try_enter(|ctx| {
                 let closure = crate::vm::loader::load_compiled(ctx, name, source)?;
-                if let Some((plugin, path)) = plugin {
-                    let holder = self.permissions.borrow_mut().admit(
-                        ctx,
-                        &self.reactive,
-                        &roots,
-                        plugin,
-                        path,
-                        crate::vm::permissions::ModuleKind::Plugin,
-                    );
-                    self.reactive.borrow_mut().permissions_mut().enter(holder);
-                }
                 Ok(ctx.stash(Executor::start(ctx, closure.into(), ())))
             })
             .map_err(|error| Error::Load(format!("{name}: {error}")))?;
-        let result = self.drive_top_level(executor);
-        if plugin.is_some() {
-            self.reactive.borrow_mut().permissions_mut().leave();
-        }
-        result
+        self.drive_top_level(executor)
     }
 
     fn drive_top_level(&mut self, executor: luna::StashedExecutor) -> Result<(), Error> {

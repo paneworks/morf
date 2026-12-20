@@ -9,11 +9,9 @@ use std::path::PathBuf;
 
 #[test]
 fn transform_example_uses_the_native_watcher() {
-    let source = include_bytes!("../../../../../examples/demos/motion/transform.lua");
+    let source = include_bytes!("../../tests/fixtures/transform.lua");
     let mut runtime = Runtime::default();
-    runtime
-        .execute("examples/demos/motion/transform.lua", source)
-        .unwrap();
+    runtime.execute("fixtures/transform.lua", source).unwrap();
 
     assert_eq!(runtime.scene().roots().len(), 2);
     assert_eq!(runtime.reactive.borrow().transform_watchers().len(), 1);

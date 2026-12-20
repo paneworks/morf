@@ -1,6 +1,5 @@
 //! `require`: `morf` and its namespaces, then `package.loaded`, then the runtime
-//! path. Each module's top level runs inside the permission gate's scope
-//! for it, held back when it is an unapproved imported module.
+//! path.
 
 use luna::{Callback, CallbackReturn, Context, StashedTable, Value as LuaValue};
 use std::cell::RefCell;
@@ -9,16 +8,12 @@ use std::rc::Rc;
 
 use super::{resolve_runtime_module, run_module};
 use crate::api::ui::scene::HostError;
-use crate::runtime::state::{ReactiveState, StateCell};
-use crate::vm::permissions::{ModuleKind, Permissions};
 use crate::vm::types::Limits;
 
 pub(crate) struct Require {
     pub(crate) morf: StashedTable,
     pub(crate) loaded: StashedTable,
-    pub(crate) state: Rc<StateCell<ReactiveState>>,
     pub(crate) roots: Rc<RefCell<Vec<PathBuf>>>,
-    pub(crate) permissions: Rc<RefCell<Permissions>>,
     pub(crate) limits: Limits,
 }
 
@@ -81,7 +76,7 @@ pub(crate) fn install_require<'gc>(ctx: Context<'gc>, require: Require) {
     );
 }
 
-/// Resolves, admits and runs one module; an error says whether it belongs
+/// Resolves and runs one module; an error says whether it belongs
 /// to the `require` call (not found) or to the module itself.
 fn load<'gc>(
     ctx: Context<'gc>,
@@ -89,21 +84,10 @@ fn load<'gc>(
     name: &str,
 ) -> Result<LuaValue<'gc>, (String, bool)> {
     let roots = require.roots.borrow().clone();
-    let (path, source) = resolve_runtime_module(&roots, name).map_err(|error| (error, true))?;
+    let (_, source) = resolve_runtime_module(&roots, name).map_err(|error| (error, true))?;
     let closure =
         super::load_compiled(ctx, name, &source).map_err(|error| (error.to_string(), false))?;
-    let holder = require.permissions.borrow_mut().admit(
-        ctx,
-        &require.state,
-        &roots,
-        name,
-        &path,
-        ModuleKind::Module,
-    );
-    require.state.borrow_mut().permissions_mut().enter(holder);
-    let result = run_module(ctx, closure, require.limits);
-    require.state.borrow_mut().permissions_mut().leave();
-    match result {
+    match run_module(ctx, closure, require.limits) {
         Ok(LuaValue::Nil) => Ok(LuaValue::Boolean(true)),
         Ok(module) => Ok(module),
         Err(error) => Err((error, false)),

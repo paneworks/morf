@@ -1,5 +1,4 @@
-//! What a headless load takes: the configuration, the screens it sees,
-//! and how its imported modules are held.
+//! What a headless load takes: the configuration and the screens it sees.
 
 use std::path::PathBuf;
 
@@ -28,12 +27,8 @@ pub struct LoadOptions {
     pub prelude: Option<String>,
     /// Paint with the GPU, offscreen, rather than only lay out.
     pub gpu: bool,
-    /// How imported modules are held back while they load.
-    pub permissions: morf_lua::PermissionMode,
     /// Module roots searched after the configuration's folder.
     pub runtime_path: Vec<PathBuf>,
-    /// Where approvals are read from, instead of the shell's state folder.
-    pub approvals: Option<PathBuf>,
 }
 
 impl LoadOptions {
@@ -49,9 +44,7 @@ impl LoadOptions {
             policy: LoadPolicy::default(),
             prelude: None,
             gpu: false,
-            permissions: morf_lua::PermissionMode::default(),
             runtime_path: Vec::new(),
-            approvals: None,
         }
     }
 }

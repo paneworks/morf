@@ -26,9 +26,6 @@
 -- `close()`. Nothing in a descriptor is procedural except `bind`, the one
 -- escape hatch, for what the format cannot say. The full format is in
 -- docs/IO.md, "System services".
---
--- Descriptor names are the capability vocabulary a permissions manifest
--- lists (`services = { "media", "power" }`); `registry.names()` is that list.
 
 local registry = {}
 

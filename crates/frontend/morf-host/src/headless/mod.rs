@@ -1,6 +1,5 @@
-//! The headless runner: `check`, `render` and `test` stand on it.
+//! Headless runner for checking, rendering, and testing configurations.
 
-pub mod discover;
 pub mod env;
 pub mod headless;
 pub mod input;

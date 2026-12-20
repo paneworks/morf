@@ -40,7 +40,7 @@ pub fn execute_config_with(
     screens: &[Screen],
     runtime_path: &[PathBuf],
 ) -> Result<(), String> {
-    let canonical = morf_lua::canonical_path(path);
+    let canonical = canonical_path(path);
     let mut roots = runtimepath_roots(&canonical, policy.external_roots);
     let after_config = roots.len().min(1);
     roots.splice(after_config..after_config, runtime_path.iter().cloned());
@@ -57,7 +57,6 @@ pub fn execute_config_with(
         runtime.set_screens(screens);
     }
     runtime.set_module_roots(roots.clone());
-    runtime.set_config_file(&canonical);
     runtime.set_shell_root(
         canonical
             .parent()
@@ -75,7 +74,7 @@ pub fn execute_config_with(
     {
         match fs::read(&plugin) {
             Ok(source) => {
-                if let Err(error) = runtime.execute_plugin(&plugin, &source) {
+                if let Err(error) = runtime.execute(&plugin.to_string_lossy(), &source) {
                     eprintln!("morf: plugin {}: {error}", plugin.display());
                 }
             }
@@ -93,7 +92,7 @@ pub fn execute_config_with(
     {
         match fs::read(&after) {
             Ok(source) => {
-                if let Err(error) = runtime.execute_plugin(&after, &source) {
+                if let Err(error) = runtime.execute(&after.to_string_lossy(), &source) {
                     eprintln!("morf: after plugin {}: {error}", after.display());
                 }
             }
@@ -101,6 +100,19 @@ pub fn execute_config_with(
         }
     }
     Ok(())
+}
+
+fn canonical_path(path: &Path) -> PathBuf {
+    if let Ok(resolved) = fs::canonicalize(path) {
+        return resolved;
+    }
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    match (absolute.parent(), absolute.file_name()) {
+        (Some(parent), Some(name)) => fs::canonicalize(parent)
+            .map(|parent| parent.join(name))
+            .unwrap_or(absolute),
+        _ => absolute,
+    }
 }
 
 pub fn runtime_scripts(roots: &[PathBuf], directory: &str) -> Vec<PathBuf> {
@@ -124,14 +136,9 @@ pub fn collect_lua_scripts(path: &Path, scripts: &mut Vec<PathBuf>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("");
-        let manifest = name == "permissions.lua" || name.ends_with(".permissions.lua");
         if path.is_dir() {
             collect_lua_scripts(&path, scripts);
-        } else if name.ends_with(".lua") && !manifest {
+        } else if path.extension().and_then(|value| value.to_str()) == Some("lua") {
             scripts.push(path);
         }
     }

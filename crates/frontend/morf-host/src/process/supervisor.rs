@@ -100,7 +100,7 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
     let path = Arc::new(path);
     let mut source: Arc<[u8]> = source.into();
     let (tx, rx) = mpsc::channel();
-    let reload_roots = runtimepath_roots(&path, policy.external_roots);
+    let reload_roots = morf_lua::runtimepath_roots(&path, policy.external_roots);
     let watcher_enabled = Arc::new(AtomicBool::new(true));
     let reload_tx = tx.clone();
     thread::spawn(move || {
@@ -465,6 +465,3 @@ fn bind_shell_socket(tx: &mpsc::Sender<SupervisorMessage>) -> Result<(IpcServer,
     });
     Ok((server, owner))
 }
-
-/// Where `require` looks, shared with `frame_bench` through morf-lua.
-pub use morf_lua::runtimepath_roots;

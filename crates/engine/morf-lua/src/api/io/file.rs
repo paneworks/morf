@@ -5,13 +5,9 @@ use morf_io::{
 };
 use std::cell::RefCell;
 
-use crate::{api::ui::scene::*, runtime::state::*, value::lua::*, vm::permissions::refused_write};
+use crate::{api::ui::scene::*, runtime::state::*, value::lua::*};
 
-pub(crate) fn install_file_api<'gc>(
-    ctx: Context<'gc>,
-    state: std::rc::Rc<StateCell<ReactiveState>>,
-    morf: Table<'gc>,
-) {
+pub(crate) fn install_file_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
     let file_read = Callback::from_fn(&ctx, |ctx, _, mut stack| {
         let file: UserRef<FileToken> = stack.consume(ctx)?;
         let bytes = file
@@ -21,13 +17,8 @@ pub(crate) fn install_file_api<'gc>(
         stack.replace(ctx, String::from_utf8_lossy(&bytes).as_ref());
         Ok(CallbackReturn::Return)
     });
-    let write_state = std::rc::Rc::clone(&state);
-    let file_write = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+    let file_write = Callback::from_fn(&ctx, |ctx, _, mut stack| {
         let (file, bytes): (UserRef<FileToken>, String) = stack.consume(ctx)?;
-        let target = file.file.path().to_path_buf();
-        if refused_write(ctx, &write_state, &mut stack, "file:write", &target) {
-            return Ok(CallbackReturn::Return);
-        }
         file.file
             .write_bounded(bytes.as_bytes())
             .map_err(HostError::from)?;
@@ -151,12 +142,8 @@ pub(crate) fn install_file_api<'gc>(
         }
         Ok(CallbackReturn::Return)
     });
-    let document_set_data = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+    let document_set_data = Callback::from_fn(&ctx, |ctx, _, mut stack| {
         let (file, data): (UserRef<FileDocumentToken>, String) = stack.consume(ctx)?;
-        let target = file.file.borrow().path().to_path_buf();
-        if refused_write(ctx, &state, &mut stack, "file_view:set_data", &target) {
-            return Ok(CallbackReturn::Return);
-        }
         let saved = file.file.borrow_mut().set_data(data.as_bytes());
         stack.replace(ctx, saved);
         Ok(CallbackReturn::Return)

@@ -172,4 +172,3 @@ fn a_binding_can_require_a_module_that_holds_state() {
 
 mod compositor;
 mod ipc_reload;
-mod permissions;

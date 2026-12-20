@@ -26,12 +26,7 @@ pub struct Provider {
     rendered: Arc<Mutex<rendered::Rendered>>,
 }
 impl Provider {
-    /// `output` must come from the actual LayerClient's own_output snapshot.
-    pub fn bind(connection: BorrowedFd<'_>, output: &str) -> io::Result<Self> {
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is unset"))?;
-        Self::bind_at(Path::new(&runtime), connection, output)
-    }
+    #[cfg(test)]
     fn bind_at(runtime: &Path, connection: BorrowedFd<'_>, output: &str) -> io::Result<Self> {
         let gate = handoff::Gate::open_at(runtime, output)?;
         Self::bind_using_gate(runtime, connection, output, gate)

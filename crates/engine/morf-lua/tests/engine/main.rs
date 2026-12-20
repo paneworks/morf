@@ -65,7 +65,6 @@ mod idle_motion;
 mod image_ops;
 mod image_preview;
 mod images;
-mod impasto_palette;
 mod input_api;
 mod kit_lifetime;
 mod layer_surfaces;

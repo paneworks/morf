@@ -1711,10 +1711,18 @@ name = "morf"
 version = "0.6.6"
 dependencies = [
  "flate2",
+ "image",
+ "morf-app",
  "morf-host",
  "morf-io",
+ "morf-layout",
  "morf-lua",
+ "morf-paint",
+ "morf-render",
+ "morf-scene",
+ "morf-text",
  "morf-value",
+ "pollster",
  "serde",
  "serde_json",
 ]
@@ -1752,27 +1760,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "morf-cli"
-version = "0.6.6"
-dependencies = [
- "flate2",
- "image",
- "libc",
- "morf-app",
- "morf-host",
- "morf-io",
- "morf-layout",
- "morf-lua",
- "morf-paint",
- "morf-render",
- "morf-scene",
- "morf-text",
- "morf-value",
- "pollster",
- "serde_json",
-]
-
-[[package]]
 name = "morf-desktop"
 version = "0.6.6"
 dependencies = [
@@ -1792,7 +1779,6 @@ dependencies = [
 name = "morf-host"
 version = "0.6.6"
 dependencies = [
- "flate2",
  "image",
  "jiff",
  "libc",
@@ -1928,7 +1914,6 @@ dependencies = [
  "animato",
  "kurbo",
  "morf-value",
- "pastel",
  "slotmap",
 ]
 

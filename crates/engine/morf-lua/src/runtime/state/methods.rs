@@ -27,7 +27,6 @@ impl ReactiveState {
             io: Default::default(),
             watches: Default::default(),
             terminals: Default::default(),
-            permissions: Default::default(),
         }
     }
 }

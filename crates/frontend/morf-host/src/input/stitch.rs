@@ -4,7 +4,7 @@
 //! and its tap outside an overlay are delivered. A contact that lands within
 //! [`REACH`] of it meanwhile is held until it shows what it is:
 //!
-//! - moving [`SLOP`] from where it landed, it is the first finger going on:
+//! - moving `SLOP` from where it landed, it is the first finger going on:
 //!   the tap's click is dropped, and the first press and the pan's origin are
 //!   kept, so the pan sees one contact. No new node is pressed.
 //! - lifting where it landed, or resting there past `GAP`, it was a finger of
