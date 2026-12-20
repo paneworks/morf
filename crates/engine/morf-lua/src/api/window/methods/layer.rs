@@ -7,7 +7,7 @@ use super::*;
 ///
 /// Everything wlr-layer-shell lets a mapped surface change, plus `layer`
 /// (moved in place where the compositor speaks version 2, rebuilt where it
-/// does not) and the engine's own `mask` and `opaque`. The namespace names
+/// does not) and the engine's own `mask`, `opaque` and `blend`. The namespace names
 /// the surface to the compositor and is fixed; reserve, backdrop and the
 /// session lock belong to the shell's own surface.
 pub(crate) const RUNTIME_LAYER_SETTINGS: &[&str] = &[
@@ -23,6 +23,7 @@ pub(crate) const RUNTIME_LAYER_SETTINGS: &[&str] = &[
     "keyboard_focus",
     "mask",
     "opaque",
+    "blend",
 ];
 
 /// Applies one setting to a live `window.layer` surface, the way an

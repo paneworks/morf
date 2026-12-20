@@ -8,8 +8,10 @@ use crate::{
     runtime::state::*,
 };
 
+mod blend;
 mod layer;
 
+pub(crate) use blend::{set_window_blend, window_blend_field};
 pub(crate) use layer::{set_window_layer_setting, window_configure_method};
 
 pub(crate) fn window_updates_enabled_method<'gc>(

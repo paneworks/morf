@@ -294,9 +294,9 @@ pub(super) fn window_metatable<'gc>(
             crate::api::window::events::window_handler_method(ctx, Rc::clone(state), event),
         );
     }
-    // Methods first; on a layer surface any other name reads that layer
-    // setting, and assigning one changes it on the live surface, exactly as
-    // `morf.surface.<key>` does for the shell's own.
+    // Methods first; `blend` on every kind; on a layer surface any other
+    // name reads that layer setting, and assigning one changes it on the
+    // live surface, exactly as `morf.surface.<key>` does for the shell's own.
     let window_method_table = ctx.stash(window_methods);
     let window_index = Callback::from_fn(&ctx, {
         let state = Rc::clone(state);
@@ -313,6 +313,10 @@ pub(super) fn window_metatable<'gc>(
             };
             let key = key.display_lossy().to_string();
             let mut state = state.borrow_mut();
+            if key == "blend" {
+                stack.replace(ctx, window_blend_field(ctx, &state, surface.id)?);
+                return Ok(CallbackReturn::Return);
+            }
             // A popup's or floating window's `width`/`height` is the size the
             // compositor configured it to, tracked by the binding reading it.
             if let Some(value) =
@@ -339,7 +343,11 @@ pub(super) fn window_metatable<'gc>(
         move |ctx, _, mut stack| {
             let (surface, key, value): (UserRef<WindowSurfaceToken>, String, LuaValue) =
                 stack.consume(ctx)?;
-            set_window_layer_setting(ctx, &mut state.borrow_mut(), surface.id, &key, value)?;
+            if key == "blend" {
+                set_window_blend(&mut state.borrow_mut(), surface.id, value)?;
+            } else {
+                set_window_layer_setting(ctx, &mut state.borrow_mut(), surface.id, &key, value)?;
+            }
             Ok(CallbackReturn::Return)
         }
     });

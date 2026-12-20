@@ -199,31 +199,23 @@ pub fn sync_window_surfaces(
             let blend = inherited_popup_blend(config, parent, runtime, windows);
             open_popup_surface(client, surface, config, parent, blend, windows)?;
             reopened.insert(id);
-        } else {
-            let parent = windows
-                .get(Kind::Popup, id)
-                .and_then(|current| current.popup_parent);
-            let blend = parent.map(|p| inherited_popup_blend(config, p, runtime, windows));
-            if let Some(current) = windows.get_mut(Kind::Popup, id) {
-                // The stored size is deliberately left alone. A repositioned popup
-                // keeps its current dimensions until the compositor answers with the
-                // configure carrying the geometry it settled on, and that configure
-                // is also what resizes the swapchain — writing the requested size
-                // here would let the two disagree for a frame.
-                resumed |= !current.updates_enabled && surface.updates_enabled;
-                let moved = current.root != surface.root;
-                current.root = surface.root;
-                current.updates_enabled = surface.updates_enabled;
-                current.popup_config = Some(config.clone());
-                if let Some(blend) = blend {
-                    current.inherited_blend = Some(blend);
-                }
-                if moved {
-                    current.layout = None;
-                }
+        } else if let Some(current) = windows.get_mut(Kind::Popup, id) {
+            // The stored size is deliberately left alone. A repositioned popup
+            // keeps its current dimensions until the compositor answers with the
+            // configure carrying the geometry it settled on, and that configure
+            // is also what resizes the swapchain — writing the requested size
+            // here would let the two disagree for a frame.
+            resumed |= !current.updates_enabled && surface.updates_enabled;
+            let moved = current.root != surface.root;
+            current.root = surface.root;
+            current.updates_enabled = surface.updates_enabled;
+            current.popup_config = Some(config.clone());
+            if moved {
+                current.layout = None;
             }
         }
     }
+    refresh_popup_blends(runtime, windows);
     // Last, with every surface settled: a callback that opens another window
     // is heard by the next sync rather than this one.
     for id in closed {

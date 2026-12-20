@@ -1,7 +1,8 @@
 -- The live skin: the appearance's skin as `require("kit")`,
 -- followed. A new skin is built first (a refused one leaves the current);
 -- each registered surface is held under its `change_skin` while controls
--- rebuild a batch a timer apart, then the old look drains away.
+-- rebuild a batch a timer apart, then the old look drains away. The shell's
+-- own surface and every open window blend in the active skin's `blend`.
 local morf = require("morf")
 local appearance = require("lib.kit.appearance")
 local packages = require("lib.kit.skin_package")
@@ -34,12 +35,20 @@ M.kit = setmetatable({}, {
   __newindex = function(_, key, value) if active then active[key] = value end end,
 })
 
+--- Sets the shell's own surface and every open window to `kit`'s blend space.
+function M.blend(kit)
+  local space = kit.blend or "linear"
+  morf.surface.blend = space
+  for _, win in ipairs(morf.window.list()) do win.blend = space end
+end
+
 --- Installs and follows the appearance's skin; `options` go to skins.base.kit.
 function M.start(options)
   if active then return M.kit end
   held = copy(options)
   active = packages.make(appearance.get("skin"), copy(held))
   refused = packages.refused(appearance.get("skin"))
+  M.blend(active)
   package.loaded.kit = M.kit
   following = appearance.on_change(M.changed)
   return M.kit
@@ -116,6 +125,7 @@ function M.switch(id, how)
   local old = active
   active = kit
   local handles = M.cover(copy(how, { held = true }))
+  M.blend(kit)
   for _, fn in ipairs(copy(before_listeners)) do
     local ok, problem = pcall(fn, kit, old)
     if not ok then morf.log("warn", "kit.live: a before_switch listener failed: " .. tostring(problem)) end

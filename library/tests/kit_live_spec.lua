@@ -244,6 +244,36 @@ test.it("moves a token binding to each skin switched to", function()
   end
 end)
 
+test.it("blends every open surface in the skin switched to", function()
+  test.load { source = [=[
+    local ui = require("morf.ui")
+    local live = require("lib.kit.live")
+    local appearance = require("lib.kit.appearance")
+    local root = ui.Item { width = 300, height = 200 }
+    local win = morf.window.toplevel { root = ui.Item { width = 200, height = 100 }, title = "blend-win" }
+    morf.window.layer { root = ui.Item { width = 100, height = 40 }, namespace = "blend-layer",
+      anchors = { top = true }, width = 100, height = 40 }
+    morf.window.popup { root = ui.Item { width = 80, height = 40 }, parent = win, width = 80, height = 40 }
+    appearance.override { skin = "pixel" }
+    live.start()
+    live.surface(root)
+    morf.ipc.skin = function(id) appearance.override { skin = id } return true end
+  ]=], size = { 600, 400 }, runtime_path = { ROOT } }
+  test.settle(200)
+  local function blends()
+    local out = {}
+    for _, surface in ipairs(test.surfaces()) do out[#out + 1] = surface.kind .. "=" .. surface.blend end
+    return table.concat(out, ",")
+  end
+  test.eq(blends(), "primary=srgb,toplevel=srgb,layer=srgb,popup=srgb")
+  test.ipc("skin", "base")
+  test.settle(1000)
+  test.eq(blends(), "primary=linear,toplevel=linear,layer=linear,popup=linear")
+  test.ipc("skin", "pixel")
+  test.settle(1000)
+  test.eq(blends(), "primary=srgb,toplevel=srgb,layer=srgb,popup=srgb")
+end)
+
 test.it("leaves no packages behind", function()
   morf.fs.remove(ROOT, { recursive = true })
   test.eq(morf.fs.exists(ROOT), false)

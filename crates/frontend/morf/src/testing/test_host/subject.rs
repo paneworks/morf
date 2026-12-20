@@ -140,6 +140,7 @@ pub(super) fn surfaces(host: &mut TestHost) -> Result<Vec<IpcValue>, String> {
                 ("x", IpcValue::Integer(i64::from(surface.position.0))),
                 ("y", IpcValue::Integer(i64::from(surface.position.1))),
                 ("visible", IpcValue::Boolean(surface.visible)),
+                ("blend", string(surface.blend.clone())),
             ])
         })
         .collect();

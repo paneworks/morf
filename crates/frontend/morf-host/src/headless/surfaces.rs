@@ -168,6 +168,7 @@ impl Headless {
                 label: String::new(),
             });
         }
+        inherit_popup_blends(&mut surfaces, &configs);
         // What the last frame laid out is kept for a surface that is still
         // the same tree, so an unchanged one is not laid out again.
         for surface in &mut surfaces {
@@ -377,6 +378,37 @@ fn placed(
         config.margin_left,
     );
     layer_position(anchors, margins, size, screen)
+}
+
+/// A popup left at the default blend draws in its parent's space, as the
+/// host's do: the window it names, or else the shell's own surface.
+fn inherit_popup_blends(surfaces: &mut [Surface], configs: &[morf_lua::WindowSurfaceConfig]) {
+    let mut popups = configs
+        .iter()
+        .filter_map(|surface| match &surface.kind {
+            WindowSurfaceKind::Popup(config)
+                if config.blend.is_empty() || config.blend == "linear" =>
+            {
+                Some((surface.id, config.parent))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    popups.sort_unstable();
+    for (id, parent) in popups {
+        let inherited = surfaces
+            .iter()
+            .find(|surface| match parent {
+                Some(parent) => surface.id == Some(parent),
+                None => surface.kind == "primary",
+            })
+            .map(|surface| surface.blend.clone());
+        if let Some(blend) = inherited
+            && let Some(popup) = surfaces.iter_mut().find(|surface| surface.id == Some(id))
+        {
+            popup.blend = blend;
+        }
+    }
 }
 
 /// A layer-shell layer's place in the stack, bottom first; an unknown name

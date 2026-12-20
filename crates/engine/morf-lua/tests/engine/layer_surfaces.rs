@@ -118,6 +118,41 @@ fn every_surface_names_the_space_it_blends_in() {
 }
 
 #[test]
+fn a_window_changes_its_blend_space_live() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "live-blend.lua",
+            br#"
+                local ui = require("morf.ui")
+                local window = require("morf.window")
+                local layer = window.layer { root = ui.Item {} }
+                local popup = window.popup { root = ui.Item {} }
+                local top = window.toplevel { root = ui.Item {} }
+                local gone = window.toplevel { root = ui.Item {} }
+                gone:destroy()
+                local list = window.list()
+                assert(#list == 3)
+                for _, win in ipairs(list) do
+                    assert(win.blend == "linear")
+                    win.blend = "srgb"
+                end
+                assert(layer.blend == "srgb" and popup.blend == "srgb" and top.blend == "srgb")
+                assert(not pcall(function() top.blend = "gamma" end))
+                popup.blend = "linear"
+            "#,
+        )
+        .unwrap();
+    assert!(runtime.take_window_surface_change());
+    let blends: Vec<_> = runtime
+        .window_surface_configs()
+        .into_iter()
+        .map(|surface| surface.kind.blend().to_owned())
+        .collect();
+    assert_eq!(blends, ["srgb", "linear", "srgb"]);
+}
+
+#[test]
 fn shell_surface_reserve_is_native_and_typed() {
     let mut runtime = Runtime::default();
     runtime

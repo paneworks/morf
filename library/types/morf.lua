@@ -510,6 +510,7 @@
 ---@class Morf.Window
 ---@field density fun(...): any
 ---@field layer fun(...): any
+---@field list fun(...): any
 ---@field menu fun(...): any
 ---@field on_backdrop_click fun(...): any
 ---@field on_keyboard_focus fun(...): any

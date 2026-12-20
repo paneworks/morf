@@ -168,7 +168,31 @@ pub(crate) fn install_module_api<'gc>(
             Ok(CallbackReturn::Return)
         }
     });
+    // Every window this runtime made and has not destroyed, oldest first.
+    let list = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        let window_metatable = window_metatable.clone();
+        move |ctx, _, mut stack| {
+            let mut ids = state
+                .borrow()
+                .windows()
+                .window_surfaces
+                .keys()
+                .copied()
+                .collect::<Vec<_>>();
+            ids.sort_unstable();
+            let handles = Table::new(&ctx);
+            for (index, id) in ids.into_iter().enumerate() {
+                let userdata = UserData::new_static(&ctx, WindowSurfaceToken { id });
+                userdata.set_metatable(ctx, Some(ctx.fetch(&window_metatable)));
+                handles.set(ctx, index as i64 + 1, userdata)?;
+            }
+            stack.replace(ctx, handles);
+            Ok(CallbackReturn::Return)
+        }
+    });
     let window = crate::api::namespace::table(ctx, morf, "window");
+    window.set_field(ctx, "list", list);
     window.set_field(ctx, "region", region);
     window.set_field(ctx, "popup", popup_surface);
     window.set_field(ctx, "toplevel", floating_surface);

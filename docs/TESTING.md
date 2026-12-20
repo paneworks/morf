@@ -157,7 +157,7 @@ shown; `message` is put in front.
 |------|---|
 | `test.load(path, options)` | loads a configuration, replacing the one loaded before (whose children are killed and reaped first). `path` is looked for beside the spec, then from the working directory |
 | `test.load { source = [[...]] }`, `test.source(text, options)` | a configuration written in the spec |
-| `test.surfaces()` | `{ label, kind, name, width, height, x, y, visible }` for each surface, the primary first |
+| `test.surfaces()` | `{ label, kind, name, width, height, x, y, visible, blend }` for each surface, the primary first; a popup at the default blend shows its parent's |
 | `test.reload()`, `test.reload { source = [[...]] }` | reloads the configuration in place, from its file or from that source, through the same worker command and host turn the shell's supervisor drives; returns `true`, or `false` and the error. A failed reload keeps the running configuration, and while the engine's error band is shown it is among the primary surface's nodes (`id = "morf-reload-error"`, its text `"morf-reload-error-text"`) |
 | `test.problems()` | what the runner itself found wrong since load: a frame that failed, a layout that could not be made, a surface that could not be worked out |
 

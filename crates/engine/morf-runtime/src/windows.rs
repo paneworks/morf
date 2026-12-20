@@ -188,6 +188,26 @@ pub enum WindowSurfaceKind {
     Layer(LayerSurfaceConfig),
 }
 
+impl WindowSurfaceKind {
+    /// The blend space the window's own setting names.
+    pub fn blend(&self) -> &str {
+        match self {
+            Self::Popup(config) => &config.blend,
+            Self::Toplevel(config) => &config.blend,
+            Self::Layer(config) => &config.blend,
+        }
+    }
+
+    /// The window's blend setting, to change it live.
+    pub fn blend_mut(&mut self) -> &mut String {
+        match self {
+            Self::Popup(config) => &mut config.blend,
+            Self::Toplevel(config) => &mut config.blend,
+            Self::Layer(config) => &mut config.blend,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowSurfaceConfig {
     pub id: u64,

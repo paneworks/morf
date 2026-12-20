@@ -181,6 +181,29 @@ pub fn inherited_popup_blend(
     }
 }
 
+/// Follows each open popup's blend to its parent's current space, parents
+/// before the popups anchored to them; a popup whose space moved is painted
+/// again.
+pub fn refresh_popup_blends(runtime: &morf_lua::Runtime, windows: &mut Windows) {
+    let mut ids = windows.ids(Kind::Popup);
+    ids.sort_unstable();
+    for id in ids {
+        let Some((config, parent)) = windows
+            .get(Kind::Popup, id)
+            .and_then(|popup| Some((popup.popup_config.clone()?, popup.popup_parent?)))
+        else {
+            continue;
+        };
+        let blend = inherited_popup_blend(&config, parent, runtime, windows);
+        if let Some(popup) = windows.get_mut(Kind::Popup, id)
+            && popup.inherited_blend.as_deref() != Some(blend.as_str())
+        {
+            popup.inherited_blend = Some(blend);
+            popup.needs_paint = true;
+        }
+    }
+}
+
 /// Creates a popup's Wayland surface and records the host state that tracks it.
 ///
 /// The renderer starts empty and is rebuilt from the first configure. It cannot
@@ -257,50 +280,54 @@ mod blend_tests {
         }
     }
 
+    fn window(floating: Option<ToplevelSurfaceConfig>) -> Window {
+        Window {
+            id: 1,
+            root: morf_scene::NodeHandle::from_bits(1),
+            updates_enabled: true,
+            width: 400,
+            height: 300,
+            renderer: None,
+            layout: None,
+            popup_config: None,
+            popup_parent: None,
+            inherited_blend: None,
+            floating_config: floating,
+            layer_config: None,
+            configured: false,
+            needs_paint: false,
+            last_frame: None,
+            pacer: crate::paint::pacing::FramePacer::new(),
+            forced_paint: None,
+            skipped: false,
+            owns_root: false,
+            built_for: None,
+        }
+    }
+
+    fn toplevel(blend: &str) -> Window {
+        window(Some(ToplevelSurfaceConfig {
+            parent: None,
+            width: 400,
+            height: 300,
+            minimum_width: 1,
+            minimum_height: 1,
+            maximum_width: None,
+            maximum_height: None,
+            title: "app".to_owned(),
+            app_id: "app".to_owned(),
+            minimized: false,
+            maximized: false,
+            fullscreen: false,
+            blend: blend.to_owned(),
+        }))
+    }
+
     #[test]
     fn popup_inherits_parent_blend_when_default_and_keeps_explicit() {
         let runtime = Runtime::new(Limits::default());
         let mut windows = Windows::default();
-        windows.insert(
-            Kind::Toplevel,
-            1,
-            Window {
-                id: 1,
-                root: morf_scene::NodeHandle::from_bits(1),
-                updates_enabled: true,
-                width: 400,
-                height: 300,
-                renderer: None,
-                layout: None,
-                popup_config: None,
-                popup_parent: None,
-                inherited_blend: None,
-                floating_config: Some(ToplevelSurfaceConfig {
-                    parent: None,
-                    width: 400,
-                    height: 300,
-                    minimum_width: 1,
-                    minimum_height: 1,
-                    maximum_width: None,
-                    maximum_height: None,
-                    title: "app".to_owned(),
-                    app_id: "app".to_owned(),
-                    minimized: false,
-                    maximized: false,
-                    fullscreen: false,
-                    blend: "srgb".to_owned(),
-                }),
-                layer_config: None,
-                configured: false,
-                needs_paint: false,
-                last_frame: None,
-                pacer: crate::paint::pacing::FramePacer::new(),
-                forced_paint: None,
-                skipped: false,
-                owns_root: false,
-                built_for: None,
-            },
-        );
+        windows.insert(Kind::Toplevel, 1, toplevel("srgb"));
         assert_eq!(
             inherited_popup_blend(
                 &popup_cfg("linear"),
@@ -319,5 +346,25 @@ mod blend_tests {
             ),
             "srgb"
         );
+    }
+
+    #[test]
+    fn an_open_popup_follows_its_parent_to_a_new_blend_space() {
+        let runtime = Runtime::new(Limits::default());
+        let mut windows = Windows::default();
+        windows.insert(Kind::Toplevel, 1, toplevel("srgb"));
+        let mut popup = window(None);
+        popup.id = 2;
+        popup.popup_config = Some(popup_cfg("linear"));
+        popup.popup_parent = Some(WindowId::Toplevel(1));
+        popup.inherited_blend = Some("srgb".to_owned());
+        windows.insert(Kind::Popup, 2, popup);
+        refresh_popup_blends(&runtime, &mut windows);
+        assert!(!windows.get(Kind::Popup, 2).unwrap().needs_paint);
+        windows.insert(Kind::Toplevel, 1, toplevel("linear"));
+        refresh_popup_blends(&runtime, &mut windows);
+        let popup = windows.get(Kind::Popup, 2).unwrap();
+        assert_eq!(popup.inherited_blend.as_deref(), Some("linear"));
+        assert!(popup.needs_paint);
     }
 }

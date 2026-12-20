@@ -910,11 +910,19 @@ only when mixed the same way:
 
 ```lua
 morf.surface.blend = "srgb"              -- the shell's own surface
-morf.window.popup { root = menu, blend = "srgb" }   -- or any window surface
+local pop = morf.window.popup { root = menu, blend = "srgb" }   -- or any window surface
+pop.blend = "linear"                     -- read and set on a popup, a toplevel or a layer
 ```
 
 It is per surface, `"linear"` by default, and may change at any time; the
-surface rebuilds its pipelines when it does. Opaque colours, images and
+surface rebuilds its pipelines when it does. A popup left at `"linear"`
+draws in its parent's space, and follows the parent when that changes.
+`morf.window.list()` returns every window not yet destroyed, oldest
+first. `lib.kit.live` sets the shell's own surface and every open window
+to the active skin's `blend` when it starts and on each skin switch, so
+switching from pixel (`"srgb"`) to base (`"linear"`) changes every open
+surface; a window that keeps its own space sets it again in
+`live.on_switch`. Opaque colours, images and
 gradients' stops land on the same pixels either way — only the mixing
 differs, text's antialiasing included. `examples/demos/sdf/blend-compare.lua` draws
 one design both ways.

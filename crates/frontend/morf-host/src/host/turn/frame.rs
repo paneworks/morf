@@ -204,6 +204,7 @@ impl Host {
         let animating = state.animating_shaders;
         let refresh = state.refresh;
         let mut presented_any = false;
+        crate::host::popups::refresh_popup_blends(runtime, &mut state.windows);
 
         let is_gpu = state.painter.is_gpu();
 
