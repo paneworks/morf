@@ -1,10 +1,11 @@
--- Pixel desktop shell control skins with restrained hairline depth and stepped motion.
+-- Pixel desktop shell control skins with stair-stepped pixel corners, hard
+-- offset pixel shadows, subtle checkerboard dither accents, and 16x16 sprites.
 local morf = require("morf")
 local ui = require("morf.ui")
+local geom = require("skins.pixel.geom")
 
 return function(S, theme, draw)
   local P, fade, get, ring = theme.P, draw.fade, draw.get, draw.ring
-  local R = theme.radius
   local X = theme.extra or {}
   local MT = X.meter
 
@@ -19,12 +20,7 @@ return function(S, theme, draw)
 
   local function hairline(p)
     if p.strong then return p.border end
-    return p.line or fade(p.ink or p.window_fg, p.dark and 0.18 or 0.16)
-  end
-
-  local function keyline(p, dark_a, light_a)
-    if p.strong then return p.border end
-    return morf.color("#000000"):alpha(p.dark and dark_a or light_a)
+    return p.line or fade(p.ink or p.window_fg, p.dark and 0.20 or 0.18)
   end
 
   -- Bright accent ink on active pixel tiles, standard ink when idle.
@@ -37,48 +33,44 @@ return function(S, theme, draw)
     end
   end
 
-  -- Card surface with outer dark keyline, inset hairline bevel, and inner bottom shade.
+  -- Card surface with 6-row stepped pixel corners, hard 2px pixel shadow,
+  -- crisp 1px stepped outline, and subtle inner top/bottom pixel bevels.
   function S.shell_card(spec)
     spec = spec or {}
-    local rad = R.large or 7
     if spec.color == "transparent" then
-      return ui.Rect { anchors = { fill = true }, z = -1, radius = rad, color = "transparent" }
+      return ui.Item { anchors = { fill = true }, z = -1 }
     end
-    local card = ui.Rect {
-      anchors = { fill = true }, z = -1,
-      radius = rad,
-      color = function()
+    return geom.surface {
+      z = -1,
+      tier = 3,
+      shadow = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.38 or 0.14)
+      end,
+      shadow_x = 2,
+      shadow_y = 2,
+      fill = function()
         local p = P()
         if spec.color then return get(spec.color) end
         return p.card_bg or p.surface_raised
       end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = function() return keyline(P(), 0.46, 0.18) end,
+      top_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#ffffff"):alpha(p.dark and 0.08 or 0.55)
+      end,
+      bottom_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.24 or 0.10)
+      end,
+      border = function() return hairline(P()) end,
     }
-    draw.bevel(card, {
-      radius = rad,
-      top = true,
-      top_alpha = 0.075,
-      top_light_alpha = 0.55,
-      light = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        return hairline(p)
-      end,
-    })
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 1 },
-      z = 3, height = 1,
-      color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.20 or 0.08)
-      end,
-    }, card)
-    return card
   end
 
-  -- Toggle tile with dual-line depth, 2px stepped press sink, accent tick, and 4x4 LED.
+  -- Quick-settings toggle tile with 3-step pixel corners, collapsible hard
+  -- 2px pixel shadow, subtle right-edge dither band, accent tick, and 4x4 LED.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -90,17 +82,17 @@ return function(S, theme, draw)
       return (a and a.hovered) or false
     end
     local motion = step_motion(120, 3)
-    local rad = R.small or 5
 
-    local tile = ui.Rect {
-      id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true },
-      radius = rad,
+    local body = geom.surface {
+      z = 1,
+      tier = 2,
       translate_y = function() return pressed() and 2 or 0 end,
-      color = function()
+      behavior = { translate_y = motion },
+      fill = function()
         local p = P()
         local base = p.surface_side or p.card_bg
         if on() then
-          local wash = base:mix(p.accent_fill or p.accent_bg, 0.14)
+          local wash = base:mix(p.accent_fill or p.accent_bg, 0.15)
           if pressed() then return wash:mix(p.accent_fill or p.accent_bg, 0.10) end
           if hovered() then return wash:mix(p.accent_fill or p.accent_bg, 0.05) end
           return wash
@@ -109,142 +101,133 @@ return function(S, theme, draw)
         if hovered() then return base:mix(p.ink or p.window_fg, 0.05) end
         return base
       end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = function() return keyline(P(), 0.42, 0.16) end,
-      behavior = { color = motion, border_color = motion, translate_y = motion },
+      fill_behavior = { fill_color = motion },
+      dither = function() return (P().accent_fill or P().accent_bg):alpha(0.14) end,
+      dither_opacity = function() return on() and 1 or 0 end,
+      dither_behavior = { opacity = motion },
+      dither_band = 18,
+      top_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.10 or 0.45) end
+        return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.35)
+      end,
+      bottom_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.22 or 0.10)
+      end,
+      bevel_behavior = { fill_color = motion },
+      border = function()
+        local p = P()
+        if on() then return (p.accent_fill or p.accent_bg):alpha(0.84) end
+        if hovered() or pressed() then return (p.accent_fill or p.accent_bg):alpha(0.50) end
+        return hairline(p)
+      end,
+      border_behavior = { fill_color = motion },
     }
 
     ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 2,
-      radius = math.max(0, rad - 1),
-      color = "transparent",
-      border_width = function() return P().strong and 0 or 1 end,
-      border_color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        if on() then return (p.accent_fill or p.accent_bg):alpha(0.80) end
-        if hovered() or pressed() then return (p.accent_fill or p.accent_bg):alpha(0.45) end
-        return hairline(p)
-      end,
-      behavior = { border_color = motion },
-    }, tile)
-
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, top = true, left_margin = rad, right_margin = rad, top_margin = 2 },
-      z = 3, height = 1,
-      color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.09 or 0.45) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.055 or 0.35)
-      end,
-      behavior = { color = motion },
-    }, tile)
-
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 2 },
-      z = 3, height = 1,
-      color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.20 or 0.08)
-      end,
-    }, tile)
-
-    ui.reparent(ui.Rect {
       anchors = { left = true, top = true, bottom = true, left_margin = 2, top_margin = 8, bottom_margin = 8 },
-      z = 4, width = 2, radius = 0,
+      z = 5, width = 2, radius = 0,
       color = function()
         local p = P()
-        return (p.accent_fill or p.accent_bg):alpha(p.dark and 0.75 or 0.85)
+        return (p.accent_fill or p.accent_bg):alpha(p.dark and 0.80 or 0.85)
       end,
       opacity = function() return on() and 1 or 0 end,
       behavior = { opacity = motion, color = motion },
-    }, tile)
+    }, body)
 
     ui.reparent(ui.Rect {
       anchors = { right = true, top = true, right_margin = 7, top_margin = 7 },
-      z = 4, width = 4, height = 4, radius = 0,
+      z = 5, width = 4, height = 4, radius = 0,
       color = function()
         local p = P()
-        return on() and (p.accent_fill or p.accent_bg) or fade(p.ink or p.window_fg, 0.18)
+        return on() and (p.accent_fill or p.accent_bg) or fade(p.ink or p.window_fg, 0.20)
       end,
       behavior = { color = motion },
-    }, tile)
-    return tile
+    }, body)
+
+    local shadow = geom.sized_path({
+      z = 0,
+      anchors = { fill = true },
+      translate_x = 2,
+      translate_y = 2,
+      fill_color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.42 or 0.16)
+      end,
+      opacity = function() return pressed() and 0 or 1 end,
+      behavior = { opacity = motion },
+    }, function(w, h) return geom.fill_d(w, h, 2) end)
+
+    return ui.Item {
+      id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true },
+      shadow, body,
+    }
   end
 
-  -- Recessed tab tray with pixel dividers, raised active plate, and sprite icons.
+  -- Recessed stepped pixel tab tray with 1px pixel dividers, raised 1-step
+  -- pixel active plate, and 16x16 pixel-art sprites.
   function S.shell_tabs(t, spec)
     local list = type(spec.items) == "function" and spec.items() or (spec.items or {})
     local growing = spec.growing == true
     local PAD = spec.pad or 0
     local Hh = spec.height or 54
-    local rad = R.toggle or 3
-    local tray_rad = R.small or 5
     local motion = step_motion(120, 3)
 
     local function width()
       local w = get(spec.width_of) or t.width
       return w > 0 and w or 360
     end
-    local function slot() return math.max(1, (width() - 2 * PAD) / math.max(1, #list)) end
+    local function slot() return math.max(1, math.floor((width() - 2 * PAD) / math.max(1, #list))) end
     local function ix()
       local c = math.max(1, t.current)
-      return (growing and 0 or PAD) + (c - 1) * slot() + 2
+      return math.floor((growing and 0 or PAD) + (c - 1) * slot() + 3)
     end
-    local function iw() return math.max(8, slot() - 4) end
+    local function iw() return math.max(8, math.floor(slot() - 6)) end
 
-    local indicator = ui.Rect {
+    local indicator = geom.surface {
       id = spec.tab_id and spec.tab_id .. "-tab-indicator",
-      x = ix, y = 2, width = iw, height = Hh - 4,
-      radius = rad,
-      color = function()
+      x = ix, y = 3, width = iw, height = Hh - 6,
+      anchors = nil,
+      tier = 1,
+      behavior = { x = motion, width = motion },
+      fill = function()
         local p = P()
-        return p.accent_soft or (p.surface_side or p.card_bg):mix(p.accent_fill or p.accent_bg, 0.14)
+        return p.accent_soft or (p.surface_side or p.card_bg):mix(p.accent_fill or p.accent_bg, 0.15)
       end,
-      border_width = 1,
-      border_color = function()
-        local p = P()
-        return (p.accent_fill or p.accent_bg):alpha(0.82)
-      end,
-      behavior = { x = motion, width = motion, color = motion },
-    }
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, top = true, left_margin = rad, right_margin = rad, top_margin = 1 },
-      z = 3, height = 1,
-      color = function()
+      fill_behavior = { fill_color = motion },
+      top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#ffffff"):alpha(p.dark and 0.10 or 0.45)
+        return morf.color("#ffffff"):alpha(p.dark and 0.11 or 0.45)
       end,
-    }, indicator)
+      border = function() return (P().accent_fill or P().accent_bg):alpha(0.84) end,
+      border_behavior = { fill_color = motion },
+    }
     ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 1 },
-      z = 3, height = 2,
+      anchors = { left = true, right = true, bottom = true, left_margin = 3, right_margin = 3, bottom_margin = 1 },
+      z = 5, height = 2, radius = 0,
       color = function() return P().accent_fill or P().accent_bg end,
     }, indicator)
 
-    local bg = ui.Rect {
-      anchors = { fill = true },
-      radius = tray_rad,
-      color = function() return P().surface_side or P().card_bg end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = function() return keyline(P(), 0.42, 0.16) end,
-    }
-    local inner_tray = ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 1,
-      radius = math.max(0, tray_rad - 1),
-      color = "transparent",
-      border_width = function() return P().strong and 0 or 1 end,
-      border_color = function()
+    local bg = geom.surface {
+      tier = 2,
+      fill = function() return P().surface_side or P().card_bg end,
+      top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return hairline(p)
+        return morf.color("#000000"):alpha(p.dark and 0.32 or 0.14)
       end,
+      bottom_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.40)
+      end,
+      border = function() return hairline(P()) end,
     }
-    ui.reparent(inner_tray, bg)
-    draw.recess(inner_tray, { radius = math.max(0, tray_rad - 1), z = 2, dark_alpha = 0.30, bottom_alpha = 0.06 })
 
     return {
       indicator = indicator,
@@ -267,7 +250,7 @@ return function(S, theme, draw)
         return ui.Item {
           anchors = { fill = true },
           ui.Rect {
-            anchors = { fill = true, margins = 2 }, radius = rad,
+            anchors = { fill = true, margins = 3 }, radius = 0,
             color = function()
               if s.hovered() and not s.current() then return fade(P().window_fg, 0.06) end
               return "transparent"
@@ -295,7 +278,8 @@ return function(S, theme, draw)
     }
   end
 
-  -- Floating segmented LED slider with clean pixel blocks and vertical thumb.
+  -- Floating segmented LED slider with individually beveled pixel blocks and
+  -- a 1-pixel notched fader cap with crisp pixel shadow.
   function S.shell_slider(t, spec)
     local Hh = get(spec.height) or (spec.bar_height or 38)
     local ICON_W = spec.icon and 28 or 0
@@ -304,12 +288,11 @@ return function(S, theme, draw)
     local cy = math.floor(Hh / 2)
 
     local K = 6
-    local THUMB_W, THUMB_H = 4, 20
-    local HALO_W, HALO_H = THUMB_W + 2, THUMB_H + 2
+    local THUMB_W, THUMB_H = 6, 20
     local function rail_x() return ICON_W + math.floor(K / 2) end
-    local function rail_w() return math.max(12, W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0)) end
-    local function fill_w() return rail_w() * clamp01(t.visual_position) end
-    local function hx() return rail_x() + fill_w() - math.floor(HALO_W / 2) end
+    local function rail_w() return math.max(12, math.floor(W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0))) end
+    local function fill_w() return math.floor(rail_w() * clamp01(t.visual_position) + 0.5) end
+    local function hx() return math.floor(rail_x() + fill_w() - math.floor(THUMB_W / 2)) end
 
     local bw = (MT and MT.block) or 6
     local step = bw + ((MT and MT.gap) or 2)
@@ -318,7 +301,7 @@ return function(S, theme, draw)
       local parts, x = {}, 0
       while x + 2 <= limit do
         local seg = math.min(bw, limit - x)
-        parts[#parts + 1] = ("M%.1f %dh%.1fv%dH%.1fz"):format(x, y0, seg, h, x)
+        parts[#parts + 1] = ("M%d %dh%dv%dH%dZ"):format(x, y0, seg, h, x)
         x = x + step
       end
       return #parts > 0 and table.concat(parts, " ") or "M0 0"
@@ -328,11 +311,13 @@ return function(S, theme, draw)
       x = rail_x, y = cy - math.floor(bh / 2), width = rail_w, height = bh,
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(rail_w(), 0, bh) end,
         fill_color = function() return fade(P().ink or P().window_fg, 0.14) end,
       },
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(rail_w(), 0, 1) end,
         fill_color = function()
           local p = P()
@@ -342,6 +327,7 @@ return function(S, theme, draw)
       },
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(rail_w(), bh - 1, 1) end,
         fill_color = function()
           local p = P()
@@ -356,11 +342,13 @@ return function(S, theme, draw)
       x = rail_x, y = cy - math.floor(bh / 2), width = rail_w, height = bh,
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(fill_w(), 0, bh) end,
         fill_color = function() return P().accent_fill or P().accent_bg end,
       },
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(fill_w(), 0, 1) end,
         fill_color = function()
           local p = P()
@@ -370,6 +358,7 @@ return function(S, theme, draw)
       },
       ui.Path {
         anchors = { fill = true },
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh } end,
         d = function() return seg_path(fill_w(), bh - 1, 1) end,
         fill_color = function()
           local p = P()
@@ -379,39 +368,37 @@ return function(S, theme, draw)
       },
     }
 
-    local handle = ui.Rect {
+    local handle = geom.surface {
       id = spec.id and spec.id .. "-handle",
-      x = hx, y = cy - math.floor(HALO_H / 2), width = HALO_W, height = HALO_H, radius = 0,
-      color = function()
+      x = hx, y = cy - math.floor(THUMB_H / 2), width = THUMB_W, height = THUMB_H,
+      anchors = nil,
+      tier = "notch1",
+      shadow = function()
         local p = P()
-        if p.dark then return morf.color("#000000"):alpha(0.46) end
-        return morf.color("#ffffff"):alpha(0.70)
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.42 or 0.18)
       end,
-      ui.Rect {
-        anchors = { fill = true, margins = 1 }, radius = 0,
-        color = function()
-          local p = P()
-          return p.ink or p.window_fg
-        end,
-        ui.Rect {
-          anchors = { left = true, right = true, top = true },
-          z = 1, height = 1,
-          color = function()
-            local p = P()
-            if p.strong then return morf.color("#00000000") end
-            return morf.color("#ffffff"):alpha(p.dark and 0.30 or 0.45)
-          end,
-        },
-        ui.Rect {
-          anchors = { left = true, right = true, bottom = true },
-          z = 1, height = 1,
-          color = function()
-            local p = P()
-            if p.strong then return morf.color("#00000000") end
-            return morf.color("#000000"):alpha(p.dark and 0.25 or 0.20)
-          end,
-        },
-      },
+      shadow_x = 2,
+      shadow_y = 1,
+      fill = function()
+        local p = P()
+        return p.ink or p.window_fg
+      end,
+      top_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#ffffff"):alpha(p.dark and 0.30 or 0.45)
+      end,
+      bottom_bevel = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.25 or 0.20)
+      end,
+      border = function()
+        local p = P()
+        if p.dark then return morf.color("#000000"):alpha(0.55) end
+        return morf.color("#000000"):alpha(0.28)
+      end,
     }
 
     local slots = {
@@ -419,7 +406,7 @@ return function(S, theme, draw)
       background = bg_node,
       fill = fill_node,
       handle = handle,
-      second_handle = ring(t, R.small or 5),
+      second_handle = ring(t, 0),
     }
     if spec.icon then
       slots.ticks = draw.icon(spec.icon, 16, function() return P().dim_fg or P().window_fg end, {

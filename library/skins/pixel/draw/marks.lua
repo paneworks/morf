@@ -5,7 +5,7 @@
 local ui = require("morf.ui")
 
 -- Each cell: right margin, top margin, size, the drop under the pointer.
-local CELLS = { { 6, 6, 4, 4 }, { 14, 6, 2, 10 }, { 6, 14, 2, 7 }, { 18, 14, 2, 11 } }
+local CELLS = { { 8, 6, 4, 4 }, { 16, 6, 2, 10 }, { 8, 14, 2, 7 }, { 20, 14, 2, 11 } }
 local STEP = { duration = 140, easing = "steps(3)" }
 
 return function(S, theme, draw)
