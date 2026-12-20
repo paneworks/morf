@@ -14,7 +14,7 @@ use morf_value::IpcValue;
 
 use crate::handle::{ActionQueue, AppHandle};
 use crate::library::{
-    carry_skin_fonts, ensure_embedded_library, prepend_env_path, stage_embedded_ui,
+    carry_fonts, carry_skin_fonts, ensure_embedded_library, prepend_env_path, stage_embedded_ui,
 };
 use crate::module::{ModuleBuilder, SharedFn, to_host_functions};
 use crate::value::{FromValue, IntoValue};
@@ -95,8 +95,8 @@ impl LaunchConfig {
         if let Some(lib_dir) = ensure_embedded_library()? {
             if !headless {
                 prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
-                carry_skin_fonts(&lib_dir);
             }
+            carry_skin_fonts(&lib_dir);
             runtime_path.push(lib_dir);
         }
         // User Lua directories win over the embedded library so downstream shells
@@ -104,12 +104,8 @@ impl LaunchConfig {
         for dir in self.lua_dirs.iter().rev() {
             if !headless {
                 prepend_env_path("MORF_RUNTIME_PATH", dir);
-                let fonts = dir.join("fonts");
-                if fonts.is_dir() {
-                    prepend_env_path("MORF_FONT_PATH", &fonts);
-                }
-                carry_skin_fonts(dir);
             }
+            carry_fonts(dir);
         }
         morf_lua::arguments::install(self.args);
 
@@ -136,12 +132,8 @@ impl LaunchConfig {
                         }
                     }
                 }
-                if !headless && let Some(parent) = path.parent() {
-                    let fonts = parent.join("fonts");
-                    if fonts.is_dir() {
-                        prepend_env_path("MORF_FONT_PATH", &fonts);
-                    }
-                    carry_skin_fonts(parent);
+                if let Some(parent) = path.parent() {
+                    carry_fonts(parent);
                 }
                 let bytes = fs::read(&path)
                     .map_err(|e| format!("could not read {}: {e}", path.display()))?;

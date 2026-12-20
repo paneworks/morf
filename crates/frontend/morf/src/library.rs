@@ -6,8 +6,11 @@ use std::env;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use flate2::read::GzDecoder;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 const ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/library.bin"));
 const ARCHIVE_HASH: &str = include_str!(concat!(env!("OUT_DIR"), "/library.hash"));
@@ -98,6 +101,7 @@ pub(crate) fn stage_embedded_ui(
 
 /// Prepends `path` to an environment path list (`MORF_RUNTIME_PATH` or `MORF_FONT_PATH`).
 pub(crate) fn prepend_env_path(var: &str, entry: &Path) {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut paths = vec![entry.to_path_buf()];
     if let Some(existing) = env::var_os(var) {
         for p in env::split_paths(&existing) {
@@ -107,9 +111,18 @@ pub(crate) fn prepend_env_path(var: &str, entry: &Path) {
         }
     }
     if let Ok(joined) = env::join_paths(&paths) {
-        // SAFETY: called during single-threaded app startup before host threads spawn.
+        // SAFETY: serialized by ENV_LOCK before layout/font readers run.
         unsafe { env::set_var(var, joined) };
     }
+}
+
+/// Registers `root/fonts` (when present) and skin font folders under `root/skins/*/fonts`.
+pub(crate) fn carry_fonts(root: &Path) {
+    let fonts = root.join("fonts");
+    if fonts.is_dir() {
+        prepend_env_path("MORF_FONT_PATH", &fonts);
+    }
+    carry_skin_fonts(root);
 }
 
 /// Registers skin font folders found under `lib_root/skins/*/fonts`.
