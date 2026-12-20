@@ -9,23 +9,16 @@ local fx = require("skins.tsugumori.fx")
 return function(S, theme, draw)
   local P, fade, get = theme.P, draw.fade, draw.get
   local press = require("lib.kit.archetypes.press")
-  local WHITE = morf.color("#ffffff")
-  local SHEEN = { angle = 180, stops = { WHITE:alpha(0.025), WHITE:alpha(0) } }
 
   local box = S.box
   function S.box(spec)
     local node = box(spec)
     if press.has(spec, "card") or press.has(spec, "boxed_list") then
       ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 2 }, z = 0, radius = 0,
-        visible = function() return not P().strong end,
-        gradient = SHEEN,
-      }, node)
-      ui.reparent(ui.Rect {
         anchors = { fill = true }, z = 38, radius = 0, color = "transparent", border_width = 1,
         border_color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(p.dark and 0.42 or 0.22)
+          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(p.dark and 0.36 or 0.20)
         end,
       }, node)
       ui.reparent(ui.Rect {
@@ -33,14 +26,6 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           return p.strong and morf.color("#00000000") or (p.line or fade(p.accent_fill, 0.14))
-        end,
-      }, node)
-      ui.reparent(ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 11, right_margin = 11, top_margin = 1 },
-        z = 40, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.07 or 0.55)
         end,
       }, node)
       local ticks = fx.ticks(node, function() return fade(P().accent_fill, 0.6) end, 9, 41)

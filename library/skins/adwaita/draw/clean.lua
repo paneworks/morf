@@ -7,7 +7,7 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local R = theme.radius
-  local get, quick, ring = draw.get, draw.quick, draw.ring
+  local quick, ring = draw.quick, draw.ring
 
   local function shade(a) return morf.color("#000000"):alpha(a) end
   local function hairline() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 0.9 or 0.55) end
@@ -31,102 +31,7 @@ return function(S, theme, draw)
       behavior = { color = { duration = theme.duration.small } } }, o.depth or 1))
   end
 
-  local has = require("lib.kit.archetypes.press").has
-
-  local function add_knob_specular(knob, size)
-    ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 2, radius = size / 2 - 1,
-      color = "transparent", border_width = 1,
-      border_color = function()
-        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.75)
-      end,
-    }, knob)
-    ui.reparent(ui.Rect {
-      anchors = { top = true, horizontal_center = true, top_margin = 2 }, z = 3,
-      width = 6, height = 1.5, radius = 0.75,
-      color = function()
-        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.60)
-      end,
-    }, knob)
-  end
-
-  local function style_button_edge(t, spec, bg)
-    if has(spec, "flat") or has(spec, "titlebutton") or has(spec, "osd") or has(spec, "toast") then return end
-    local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
-    local raised = has(spec, "raised")
-    local tinted = has(spec, "tinted") or (destructive and not opaque and (theme.extra or {}).destructive_tint ~= false)
-    local filled = (suggested or destructive or opaque) and not tinted
-    local round = has(spec, "pill") or has(spec, "circular")
-    local corners = spec.corners
-    local function btn_h() return (t.height and t.height > 0) and t.height or theme.control_height end
-    local rad = round and function() return btn_h() / 2 end
-      or (has(spec, "response") and (R.large or 12) or (R.small or 9))
-    local function outer_color()
-      local p = P()
-      if p.strong then return shade(0) end
-      return shade(p.dark and (filled and 0.26 or 0.28) or 0.12)
-    end
-    local function sheen_grad()
-      local p = P()
-      if p.strong then return { angle = 180, stops = { shade(0), shade(0) } } end
-      local top_a = p.dark and (filled and 0.045 or 0.03) or (filled and 0.035 or 0.025)
-      local bot = p.dark and shade(0) or shade(0.015)
-      return { angle = 180, stops = { morf.color("#ffffff"):alpha(top_a), bot } }
-    end
-    if corners ~= nil then
-      local function corner(i, inset)
-        return function()
-          local c = get(corners)
-          local v = type(c) == "table" and (c[i] or 0) or 0
-          return math.max(0, v - (inset or 0))
-        end
-      end
-      ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 1 }, z = 3, gradient = sheen_grad,
-        top_left_radius = corner(1, 1), top_right_radius = corner(2, 1),
-        bottom_right_radius = corner(3, 1), bottom_left_radius = corner(4, 1),
-      }, bg)
-      if not raised then
-        ui.reparent(ui.Rect {
-          anchors = { fill = true }, z = 4, color = "transparent", border_width = 1,
-          border_color = outer_color,
-          top_left_radius = corner(1), top_right_radius = corner(2),
-          bottom_right_radius = corner(3), bottom_left_radius = corner(4),
-        }, bg)
-      end
-      ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 1 }, z = 5, color = "transparent", border_width = 1,
-        border_color = function()
-          local p = P()
-          if p.strong then return shade(0) end
-          local a = p.dark and (filled and 0.16 or 0.075) or (filled and 0.26 or 0.55)
-          return morf.color("#ffffff"):alpha(a)
-        end,
-        top_left_radius = corner(1, 1), top_right_radius = corner(2, 1),
-        bottom_right_radius = corner(3, 1), bottom_left_radius = corner(4, 1),
-      }, bg)
-      return
-    end
-    local inner_rad = type(rad) == "function"
-      and function() return math.max(0, (rad() or 0) - 1) end
-      or math.max(0, rad - 1)
-    ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 3, radius = inner_rad, gradient = sheen_grad,
-    }, bg)
-    if not raised then
-      ui.reparent(ui.Rect {
-        anchors = { fill = true }, z = 4, radius = rad,
-        color = "transparent", border_width = 1, border_color = outer_color,
-      }, bg)
-    end
-    draw.bevel(bg, {
-      radius = rad, z = 5, top = false,
-      dark_alpha = filled and 0.16 or 0.075,
-      light_alpha = filled and 0.26 or 0.55,
-    })
-  end
-
-  -- Clean GtkSwitch, GtkCheckButton, radio, and dual-line button edges.
+  -- Clean GtkSwitch, GtkCheckButton, radio, and flat matte buttons.
   local base_press = S.Press
   function S.Press(t, spec)
     if spec.widget == "switch" then
@@ -142,7 +47,7 @@ return function(S, theme, draw)
         color = function()
           local p = P()
           if p.strong then return t.checked and morf.color("#ffffff") or (p.knob or morf.color("#ffffff")) end
-          return morf.color("#fafafa")
+          return morf.color("#ffffff")
         end,
         gradient = function()
           local p = P()
@@ -150,22 +55,21 @@ return function(S, theme, draw)
             local c = t.checked and morf.color("#ffffff") or (p.knob or morf.color("#ffffff"))
             return { angle = 180, stops = { c, c } }
           end
-          return { angle = 180, stops = { morf.color("#ffffff"), morf.color(p.dark and "#e8e8ec" or "#f2f2f5") } }
+          return { angle = 180, stops = { morf.color("#ffffff"), morf.color("#f4f4f6") } }
         end,
         border_width = 1,
         border_color = function()
           local p = P()
           if p.strong then return p.window_fg or p.ink end
-          return shade(p.dark and 0.36 or 0.22)
+          return shade(p.dark and 0.26 or 0.16)
         end,
         shadow_color = function()
           local p = P()
-          return p.strong and shade(0) or shade(p.dark and 0.48 or 0.22)
+          return p.strong and shade(0) or shade(p.dark and 0.40 or 0.18)
         end,
-        shadow_blur = 5, shadow_offset_y = 1.5,
+        shadow_blur = 4, shadow_offset_y = 1.5,
         behavior = { x = slide, color = quick() },
       }
-      add_knob_specular(knob, K)
       local trough = ui.Rect {
         x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
         color = function()
@@ -179,11 +83,11 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           if p.strong then return p.border end
-          return shade(p.dark and (t.checked and 0.24 or 0.34) or (t.checked and 0.12 or 0.16))
+          return shade(p.dark and (t.checked and 0.18 or 0.28) or (t.checked and 0.10 or 0.14))
         end,
         behavior = { color = quick(), border_color = quick() },
       }
-      draw.recess(trough, { radius = TH / 2, dark_alpha = 0.30, bottom_alpha = 0.07 })
+      draw.recess(trough, { radius = TH / 2, dark_alpha = 0.24, bottom_alpha = 0.05 })
       ui.reparent(ui.Rect {
         x = function() return t.mirrored and (TW - 11.5) or 10 end,
         y = math.floor((TH - 8) / 2), width = 1.5, height = 8, radius = 0.75, z = 3,
@@ -210,12 +114,19 @@ return function(S, theme, draw)
       }
     end
     if spec.widget ~= "check_button" then
-      local slots = base_press(t, spec)
       local w = spec.widget
-      if slots and slots.background and w ~= "link_button" and w ~= "menu_item" and w ~= "tab_button" then
-        style_button_edge(t, spec, slots.background)
+      if w ~= "link_button" and w ~= "menu_item" and w ~= "tab_button" then
+        local orig_text = draw.text
+        draw.text = function(props)
+          if props and props.font_weight == 700 then props.font_weight = 600 end
+          return orig_text(props)
+        end
+        local ok, slots = pcall(base_press, t, spec)
+        draw.text = orig_text
+        if not ok then error(slots, 0) end
+        return slots
       end
-      return slots
+      return base_press(t, spec)
     end
     local radio = spec.group ~= nil
     local S0 = 20

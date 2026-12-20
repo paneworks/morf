@@ -1,4 +1,4 @@
--- Material desktop shell control skins with whisper-subtle dual-line depth.
+-- Material desktop shell control skins with soft matte elevation.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -8,6 +8,7 @@ return function(S, theme, draw)
   local quick = draw.quick
 
   local WHITE = morf.color("#ffffff")
+  local BLACK = morf.color("#000000")
 
   local function clamp01(v)
     v = tonumber(v) or 0
@@ -25,51 +26,40 @@ return function(S, theme, draw)
     return { angle = 180, stops = { { top, 0 }, { c, 1 } } }
   end
 
-  local function dark_keyline(dark_a, light_a)
-    return function()
-      local p = P()
-      if p.strong then return p.border end
-      return morf.color("#000000"):alpha(p.dark and dark_a or light_a)
-    end
-  end
-
-  -- Elevated tonal card with subtle overhead sheen, dual-line rim, and ambient shadow.
+  -- Elevated matte tonal card with subtle outer hairline and ambient shadow.
   function S.shell_card(spec)
     spec = spec or {}
-    local rad = spec.radius or R.large or 18
+    local rad = spec.radius or R.large or 20
     local function card_color()
       local p = P()
       if spec.color then return get(spec.color) end
       return p.card_bg or p.surface_raised
     end
-    local card = ui.Rect {
+    return ui.Rect {
       anchors = { fill = true }, z = -1,
       radius = rad,
       color = card_color,
       gradient = function()
         if P().strong then return {} end
-        return sheen(card_color(), 0.035)
+        return sheen(card_color(), 0.018)
       end,
       border_width = function() return P().strong and 2 or 1 end,
-      border_color = dark_keyline(0.24, 0.08),
+      border_color = function()
+        local p = P()
+        if p.strong then return p.border end
+        return p.dark and WHITE:alpha(0.035) or BLACK:alpha(0.06)
+      end,
       shadow_color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.22 or 0.08)
+        return BLACK:alpha(p.dark and 0.16 or 0.07)
       end,
-      shadow_blur = 10,
-      shadow_offset_y = 2,
+      shadow_blur = 14,
+      shadow_offset_y = 3,
     }
-    draw.bevel(card, {
-      radius = rad,
-      dark_alpha = 0.065,
-      light_alpha = 0.48,
-      top = false,
-    })
-    return card
   end
 
-  -- Quick-settings toggle tile with M3 pill-to-squircle morph, active sheen, and dual-line cushion.
+  -- Quick-settings toggle tile with M3 pill-to-squircle morph and soft ambient shadow.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -86,7 +76,7 @@ return function(S, theme, draw)
       local p = P()
       if on() then
         local c = p.accent_bg or p.accent_fill
-        if pressed() then return c:mix(p.shade or morf.color("#000000"), 0.20) end
+        if pressed() then return c:mix(p.shade or BLACK, 0.20) end
         return hovered() and c:mix(p.accent_fg or p.accent_ink, 0.08) or c
       end
       local base = p.highest or p.surface_side or p.card_bg
@@ -94,32 +84,29 @@ return function(S, theme, draw)
       return hovered() and base:mix(p.window_fg, 0.06) or base
     end
 
-    local tile = ui.Rect {
+    return ui.Rect {
       id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true },
       radius = rad,
       color = tile_color,
       gradient = function()
         if P().strong then return {} end
-        return sheen(tile_color(), on() and 0.035 or 0)
+        return sheen(tile_color(), on() and 0.025 or 0)
       end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = dark_keyline(0.22, 0.08),
-      behavior = { color = motion, gradient = motion, border_color = motion, radius = motion },
-    }
-    ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 2,
-      radius = function() return rad() - 1 end,
-      color = "transparent",
-      border_width = 1,
+      border_width = function() return P().strong and 2 or 0 end,
       border_color = function()
         local p = P()
-        if p.strong then return morf.color("#00000000") end
-        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.14 or 0.28) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.46)
+        return p.strong and p.border or morf.color("#00000000")
       end,
-      behavior = { radius = motion, border_color = motion },
-    }, tile)
-    return tile
+      shadow_color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        if on() then return BLACK:alpha(p.dark and 0.18 or 0.09) end
+        return BLACK:alpha(p.dark and 0.10 or 0.05)
+      end,
+      shadow_blur = function() return on() and 8 or 3 end,
+      shadow_offset_y = function() return on() and 2 or 1 end,
+      behavior = { color = motion, gradient = motion, radius = motion },
+    }
   end
 
   -- Shell button delegating to Material's S.Press pill implementation.
@@ -144,7 +131,7 @@ return function(S, theme, draw)
     return (draw.skins or S).Press(t, bspec)
   end
 
-  -- Material tab bar with etched dual-line groove and glowing specular indicator bar.
+  -- Material tab bar with single hairline divider, borderless active capsule, and matte indicator bar.
   function S.shell_tabs(t, spec)
     local list = type(spec.items) == "function" and spec.items() or (spec.items or {})
     local growing = spec.growing == true
@@ -169,32 +156,13 @@ return function(S, theme, draw)
       top_left_radius = 1.5, top_right_radius = 1.5,
       color = function() return P().accent_fill or P().accent_bg end,
       behavior = { x = motion, width = motion, color = motion },
-      ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2 },
-        height = 1,
-        color = function()
-          local p = P()
-          if p.strong then return morf.color("#00000000") end
-          return morf.color("#ffffff"):alpha(p.dark and 0.24 or 0.45)
-        end,
-      },
     }
 
     local bg = ui.Item {
       anchors = { fill = true },
       ui.Rect {
-        anchors = { left = true, right = true, bottom = true, bottom_margin = 1 }, height = 1,
-        color = function()
-          local p = P()
-          return morf.color("#000000"):alpha(p.dark and 0.19 or 0.10)
-        end,
-      },
-      ui.Rect {
-        anchors = { left = true, right = true, bottom = true, bottom_margin = 0 }, height = 1,
-        color = function()
-          local p = P()
-          return morf.color("#ffffff"):alpha(p.dark and 0.043 or 0.55)
-        end,
+        anchors = { left = true, right = true, bottom = true }, height = 1,
+        color = function() return fade(P().window_fg, 0.10) end,
       },
     }
 
@@ -240,19 +208,9 @@ return function(S, theme, draw)
                 color = function()
                   local p = P()
                   if not s.current() then return morf.color("#00000000") end
-                  return fade(p.accent_fill or p.accent_bg, p.dark and 0.16 or 0.14)
+                  return fade(p.accent_fill or p.accent_bg, 0.15)
                 end,
                 behavior = { color = motion, scale_x = motion },
-                ui.Rect {
-                  anchors = { fill = true, margins = 1 }, radius = pill_h / 2 - 1,
-                  color = "transparent", border_width = 1,
-                  border_color = function()
-                    local p = P()
-                    if p.strong or not s.current() then return morf.color("#00000000") end
-                    return WHITE:alpha(p.dark and 0.07 or 0.30)
-                  end,
-                  behavior = { border_color = motion },
-                },
               },
               entry.icon_build and entry.icon_build(s.current, name .. "-icon")
                 or draw.icon(entry.icon, 18, ink, { id = name .. "-icon", anchors = { center_in = true } }),
@@ -267,7 +225,7 @@ return function(S, theme, draw)
     }
   end
 
-  -- Expressive split-capsule slider with inner specular fill rim, recessed track, and keylined handle.
+  -- Expressive split-capsule slider with borderless matte capsules and softly shadowed handle.
   function S.shell_slider(t, spec)
     local Hh = get(spec.height) or (spec.bar_height or 38)
     local READ_W = spec.label ~= false and (spec.reading and 64 or 44) or 0
@@ -287,30 +245,13 @@ return function(S, theme, draw)
     local background = ui.Rect {
       x = rem_x, y = cy - math.floor(TR / 2), width = rem_w, height = TR, radius = rad,
       visible = function() return rem_w() > 0.5 end,
-      color = function() return P().highest or P().track or fade(P().window_fg, 0.16) end,
-      border_width = 1,
-      border_color = dark_keyline(0.22, 0.08),
-      ui.Rect {
-        anchors = { fill = true, margins = 1 }, radius = math.max(0, rad - 1),
-        color = "transparent", clip = true,
-        visible = function() return rem_w() > 4 end,
-        ui.Rect {
-          anchors = { left = true, right = true, top = true }, height = 1,
-          color = function()
-            local p = P()
-            if p.strong then return morf.color("#00000000") end
-            return morf.color("#000000"):alpha(p.dark and 0.24 or 0.12)
-          end,
-        },
-        ui.Rect {
-          anchors = { left = true, right = true, bottom = true }, height = 1,
-          color = function()
-            local p = P()
-            if p.strong then return morf.color("#00000000") end
-            return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.42)
-          end,
-        },
-      },
+      color = function()
+        local p = P()
+        local base = p.highest or p.track or fade(p.window_fg, 0.16)
+        return p.strong and base or base:mix(BLACK, p.dark and 0.08 or 0.05)
+      end,
+      border_width = function() return P().strong and 1 or 0 end,
+      border_color = function() return P().strong and P().border or morf.color("#00000000") end,
     }
 
     local fill = ui.Rect {
@@ -321,29 +262,8 @@ return function(S, theme, draw)
       gradient = function()
         local p = P()
         if p.strong then return {} end
-        return sheen(p.accent_fill or p.accent_bg, 0.035)
+        return sheen(p.accent_fill or p.accent_bg, 0.02)
       end,
-      border_width = 1,
-      border_color = dark_keyline(0.18, 0.08),
-      ui.Rect {
-        anchors = { fill = true, margins = 1 }, radius = math.max(0, rad - 1),
-        color = "transparent", clip = true,
-        border_width = 1,
-        border_color = function()
-          local p = P()
-          if p.strong then return morf.color("#00000000") end
-          return morf.color("#ffffff"):alpha(p.dark and 0.08 or 0.20)
-        end,
-        visible = function() return fill_w() > 4 end,
-        ui.Rect {
-          anchors = { left = true, right = true, top = true }, height = 1,
-          color = function()
-            local p = P()
-            if p.strong then return morf.color("#00000000") end
-            return morf.color("#ffffff"):alpha(p.dark and 0.14 or 0.30)
-          end,
-        },
-      },
     }
 
     local handle = ui.Rect {
@@ -351,30 +271,13 @@ return function(S, theme, draw)
       x = function() return split() - TH_W / 2 end, y = cy - math.floor(TH_H / 2),
       width = TH_W, height = TH_H, radius = 2,
       color = function() return P().accent_fill or P().accent_bg end,
-      border_width = 1,
-      border_color = dark_keyline(0.28, 0.16),
       shadow_color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.28 or 0.12)
+        return BLACK:alpha(p.dark and 0.24 or 0.14)
       end,
-      shadow_blur = 3,
+      shadow_blur = 4,
       shadow_offset_y = 1,
-      ui.Rect {
-        anchors = { fill = true, margins = 1 }, radius = 1,
-        gradient = function()
-          local p = P()
-          if p.strong then return {} end
-          return {
-            angle = 180,
-            stops = {
-              { WHITE:alpha(p.dark and 0.24 or 0.42), 0 },
-              { WHITE:alpha(p.dark and 0.16 or 0.26), 0.48 },
-              { WHITE:alpha(0), 1 },
-            },
-          }
-        end,
-      },
     }
 
     local slots = {

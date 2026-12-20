@@ -22,41 +22,6 @@ return function(S, theme, draw)
     return ok and type(a) == "number" and a <= 0
   end
 
-  local function as_color(c)
-    return type(c) == "string" and morf.color(c) or c
-  end
-
-  local function overhead_gradient(base, dark_mix, light_mix)
-    local p = P()
-    local c = as_color(base)
-    if p.strong or is_transparent(c) then
-      return { angle = 180, stops = { c, c } }
-    end
-    if p.dark then
-      return { angle = 180, stops = { c:mix(morf.color("#ffffff"), dark_mix or 0.03), c } }
-    end
-    return {
-      angle = 180,
-      stops = { c:mix(morf.color("#ffffff"), light_mix or 0.025), c:mix(morf.color("#000000"), 0.015) },
-    }
-  end
-
-  local function add_sheen(node, rad, top_alpha)
-    local ir = type(rad) == "function"
-      and function() return math.max(0, (rad() or 0) - 1) end
-      or math.max(0, (rad or 0) - 1)
-    ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 1, radius = ir,
-      gradient = function()
-        local p = P()
-        if p.strong then return { angle = 180, stops = { clear(), clear() } } end
-        local a = type(top_alpha) == "function" and top_alpha(p) or (p.dark and 0.03 or 0.025)
-        local bot = p.dark and clear() or shade(0.015)
-        return { angle = 180, stops = { morf.color("#ffffff"):alpha(a), bot } }
-      end,
-    }, node)
-  end
-
   -- Ink on a toggle tile: accent_fg when active, window_fg when idle.
   function S.shell_state_ink(spec)
     local on = spec.on or function() return false end
@@ -67,8 +32,7 @@ return function(S, theme, draw)
     end
   end
 
-  -- Elevated card surface with outer dark hairline, inner 1px light bevel,
-  -- and soft ambient drop shadow.
+  -- Elevated card surface with calm dual-line depth and soft ambient shadow.
   function S.shell_card(spec)
     spec = spec or {}
     local rad = spec.radius or R.large or 12
@@ -82,26 +46,25 @@ return function(S, theme, draw)
       z = spec.z ~= nil and spec.z or -1,
       radius = rad,
       color = fill,
-      gradient = function() return overhead_gradient(fill(), 0.03, 0.025) end,
       border_width = function() return P().strong and 2 or 1 end,
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return shade(p.dark and 0.34 or 0.12)
+        return shade(p.dark and 0.28 or 0.10)
       end,
       shadow_color = function()
         local p = P()
         if p.strong or is_transparent(fill()) then return clear() end
-        return (p.shade or morf.color("#000006")):alpha(p.dark and 0.32 or 0.10)
+        return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.09)
       end,
       shadow_blur = 10,
       shadow_offset_y = 2,
     }
-    draw.bevel(card, { radius = rad, dark_alpha = 0.075, light_alpha = 0.55, top = false })
+    draw.bevel(card, { radius = rad, dark_alpha = 0.045, light_alpha = 0.50, top = false })
     return card
   end
 
-  -- GNOME 47 quick-settings toggle pill with dual-line edge on both states.
+  -- GNOME 47 quick-settings toggle pill with matte finish and quiet rim.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -115,7 +78,7 @@ return function(S, theme, draw)
     local motion = quick()
     local rad = spec.radius or R.window or 15
 
-    local tile = ui.Rect {
+    return ui.Rect {
       id = spec.id,
       z = spec.z ~= nil and spec.z or -1,
       anchors = spec.anchors or { fill = true },
@@ -136,36 +99,20 @@ return function(S, theme, draw)
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        if on() then return shade(p.dark and 0.24 or 0.10) end
-        return shade(p.dark and 0.30 or 0.10)
+        return p.dark and morf.color("#ffffff0a") or morf.color("#0000060f")
       end,
       shadow_color = function()
         local p = P()
         if p.strong then return clear() end
-        return (p.shade or morf.color("#000006")):alpha(p.dark and 0.24 or 0.08)
+        return (p.shade or morf.color("#000006")):alpha(p.dark and 0.22 or 0.07)
       end,
       shadow_blur = 4,
       shadow_offset_y = 1,
       behavior = { color = motion, border_color = motion },
     }
-    add_sheen(tile, rad, function(p)
-      if p.dark then return on() and 0.045 or 0.03 end
-      return on() and 0.035 or 0.025
-    end)
-    draw.bevel(tile, {
-      radius = rad,
-      top = false,
-      light = function()
-        local p = P()
-        if p.strong then return clear() end
-        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.16 or 0.28) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.075 or 0.55)
-      end,
-    })
-    return tile
   end
 
-  -- Borderless AdwViewSwitcher with softly lifted dual-line active pill.
+  -- Borderless AdwViewSwitcher with matte translucent active pill.
   function S.shell_tabs(t, spec)
     local list = type(spec.items) == "function" and spec.items() or (spec.items or {})
     local growing = spec.growing == true
@@ -190,25 +137,16 @@ return function(S, theme, draw)
       radius = rad,
       color = function()
         local p = P()
-        return fade(p.window_fg or p.ink, p.dark and 0.13 or 0.07)
+        return fade(p.window_fg or p.ink, p.dark and 0.12 or 0.08)
       end,
       border_width = 1,
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return shade(p.dark and 0.24 or 0.08)
+        return p.dark and morf.color("#ffffff0d") or morf.color("#0000060f")
       end,
-      shadow_color = function()
-        local p = P()
-        if p.strong then return clear() end
-        return shade(p.dark and 0.22 or 0.06)
-      end,
-      shadow_blur = 3,
-      shadow_offset_y = 1,
       behavior = { x = motion, width = motion, color = motion },
     }
-    add_sheen(indicator, rad, function(p) return p.dark and 0.035 or 0.025 end)
-    draw.bevel(indicator, { radius = rad, dark_alpha = 0.085, light_alpha = 0.55, top = false })
 
     return {
       indicator = indicator,
@@ -256,7 +194,7 @@ return function(S, theme, draw)
     }
   end
 
-  -- Shell button delegating to Adwaita's dual-line S.Press button.
+  -- Shell button delegating to Adwaita's flat S.Press button.
   function S.shell_button(t, spec)
     local bspec = {}
     for k, v in pairs(spec) do bspec[k] = v end
@@ -286,8 +224,8 @@ return function(S, theme, draw)
     return (draw.skins or S).Press(t, sspec)
   end
 
-  -- GtkScale slider with recessed 5px track, highlighted accent fill, and
-  -- dual-rim specular white knob.
+  -- GtkScale slider with matte 4.5px recessed track, flat accent fill,
+  -- and matte-satin shadowed white knob.
   function S.shell_slider(t, spec)
     local Hh = get(spec.height) or (spec.bar_height or 38)
     local ICON_W = spec.icon and 28 or 0
@@ -295,7 +233,7 @@ return function(S, theme, draw)
     local function W() return math.max(1, get(spec.width) or t.width) end
     local cy = math.floor(Hh / 2)
     local K = 20
-    local TR, TRR = 5, 2.5
+    local TR, TRR = 4.5, 2.25
     local function rail_x() return ICON_W + math.floor(K / 2) end
     local function rail_w() return math.max(12, W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0)) end
     local function fill_w() return rail_w() * clamp01(t.visual_position) end
@@ -306,18 +244,12 @@ return function(S, theme, draw)
       return fade(p.window_fg or p.ink, p.dark and 0.16 or 0.14)
     end
     local bg_node = ui.Rect {
-      x = rail_x, y = cy - math.floor(TR / 2), width = rail_w, height = TR, radius = TRR,
+      x = rail_x, y = cy - TR / 2, width = rail_w, height = TR, radius = TRR,
       color = rail_bg,
-      gradient = function()
-        local p = P()
-        local c = rail_bg()
-        if p.strong then return { angle = 180, stops = { c, c } } end
-        return { angle = 180, stops = { c:mix(morf.color("#000000"), p.dark and 0.14 or 0.08), c } }
-      end,
       border_width = function() return P().strong and 1 or 0 end,
       border_color = function() return P().border end,
     }
-    draw.recess(bg_node, { radius = TRR, dark_alpha = 0.36, bottom_alpha = 0.08 })
+    draw.recess(bg_node, { radius = TRR, dark_alpha = 0.24, bottom_alpha = 0.05 })
 
     local function fill_accent()
       local p = P()
@@ -325,65 +257,33 @@ return function(S, theme, draw)
     end
     local fill_node = ui.Rect {
       id = spec.id and spec.id .. "-level",
-      x = rail_x, y = cy - math.floor(TR / 2), width = fill_w, height = TR, radius = TRR,
+      x = rail_x, y = cy - TR / 2, width = fill_w, height = TR, radius = TRR,
       color = fill_accent,
-      gradient = function()
-        local p = P()
-        local c = fill_accent()
-        if p.strong then return { angle = 180, stops = { c, c } } end
-        return { angle = 180, stops = { c:mix(morf.color("#ffffff"), p.dark and 0.09 or 0.14), c } }
-      end,
     }
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2, top_margin = 0 },
-      z = 2, height = 1,
-      visible = function() return fill_w() > 6 end,
-      color = function()
-        local p = P()
-        if p.strong then return clear() end
-        return morf.color("#ffffff"):alpha(p.dark and 0.22 or 0.34)
-      end,
-    }, fill_node)
 
     local handle = ui.Rect {
       id = spec.id and spec.id .. "-handle",
       x = hx, y = cy - math.floor(K / 2), width = K, height = K, radius = K / 2,
-      color = function()
-        return P().strong and morf.color("#ffffff") or morf.color("#fafafa")
-      end,
+      color = function() return morf.color("#ffffff") end,
       gradient = function()
         local p = P()
         if p.strong then return { angle = 180, stops = { morf.color("#ffffff"), morf.color("#ffffff") } } end
-        return { angle = 180, stops = { morf.color("#ffffff"), morf.color(p.dark and "#e8e8ec" or "#f2f2f5") } }
+        return { angle = 180, stops = { morf.color("#ffffff"), morf.color("#f4f4f6") } }
       end,
       border_width = 1,
       border_color = function()
         local p = P()
         if p.strong then return p.window_fg or p.ink end
-        return shade(p.dark and 0.36 or 0.22)
+        return shade(p.dark and 0.26 or 0.16)
       end,
       shadow_color = function()
         local p = P()
         if p.strong then return clear() end
-        return shade(p.dark and 0.48 or 0.22)
+        return shade(p.dark and 0.40 or 0.18)
       end,
-      shadow_blur = 5,
+      shadow_blur = 4,
       shadow_offset_y = 1.5,
     }
-    ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 2, radius = K / 2 - 1,
-      color = "transparent", border_width = 1,
-      border_color = function()
-        return P().strong and clear() or morf.color("#ffffff"):alpha(0.75)
-      end,
-    }, handle)
-    ui.reparent(ui.Rect {
-      anchors = { top = true, horizontal_center = true, top_margin = 2 }, z = 3,
-      width = 6, height = 1.5, radius = 0.75,
-      color = function()
-        return P().strong and clear() or morf.color("#ffffff"):alpha(0.60)
-      end,
-    }, handle)
 
     local slots = {
       track = ui.Item { id = spec.id and spec.id .. "-track", x = rail_x, y = 0, width = rail_w, height = Hh },

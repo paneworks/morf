@@ -5,8 +5,6 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local P, fade, get, ring = theme.P, draw.fade, draw.get, draw.ring
   local quick = draw.quick
-  local WHITE = morf.color("#ffffff")
-  local SHEEN = { angle = 180, stops = { WHITE:alpha(0.025), WHITE:alpha(0) } }
 
   local function clamp01(v)
     v = tonumber(v) or 0
@@ -30,13 +28,9 @@ return function(S, theme, draw)
     }
   end
 
-  -- Machined dual-line card surface with anodized sheen, outer keyline, inset hairline, and top catch-light.
+  -- Matte dual-line card surface with outer dark keyline and inset hairline.
   function S.shell_card(spec)
     spec = spec or {}
-    local function base_of(p)
-      local c = spec.color and get(spec.color) or (p.card_bg or p.surface_raised)
-      return type(c) == "string" and morf.color(c) or c
-    end
     return ui.Rect {
       anchors = { fill = true }, z = -1, radius = 0,
       color = function()
@@ -48,17 +42,8 @@ return function(S, theme, draw)
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return morf.color("#000000"):alpha(p.dark and 0.42 or 0.22)
+        return morf.color("#000000"):alpha(p.dark and 0.36 or 0.20)
       end,
-      ui.Rect {
-        anchors = { fill = true, margins = 2 }, z = 0, radius = 0,
-        visible = function() return not P().strong end,
-        gradient = function()
-          local base = base_of(P())
-          if not base or (base.a or 1) < 0.05 then return SHEEN end
-          return { angle = 180, stops = { base:mix(WHITE, 0.025), base } }
-        end,
-      },
       ui.Rect {
         anchors = { fill = true, margins = 1 }, z = 1, radius = 0, color = "transparent",
         border_width = 1,
@@ -67,18 +52,10 @@ return function(S, theme, draw)
           return p.strong and morf.color("#00000000") or hairline(p)
         end,
       },
-      ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 10, right_margin = 10, top_margin = 1 },
-        z = 2, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.07 or 0.55)
-        end,
-      },
     }
   end
 
-  -- Sharp bar-lit toggle tile with anodized sheen, dual-line rim, calibration bar, and diagonal brackets.
+  -- Sharp matte toggle tile with dual-line rim, lit bar, calibration tick, and diagonal brackets.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -107,14 +84,9 @@ return function(S, theme, draw)
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return morf.color("#000000"):alpha(on() and (p.dark and 0.35 or 0.22) or (p.dark and 0.38 or 0.20))
+        return morf.color("#000000"):alpha(on() and (p.dark and 0.34 or 0.20) or (p.dark and 0.36 or 0.20))
       end,
       behavior = { color = motion, border_color = motion },
-      ui.Rect {
-        anchors = { fill = true, margins = 2 }, z = 0, radius = 0,
-        visible = function() return not P().strong end,
-        gradient = SHEEN,
-      },
       ui.Rect {
         anchors = { fill = true, margins = 1 }, z = 1, radius = 0, color = "transparent",
         border_width = 1,
@@ -128,16 +100,6 @@ return function(S, theme, draw)
         behavior = { border_color = motion },
       },
       ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 3, right_margin = 2, top_margin = 1 },
-        z = 2, height = 1,
-        color = function()
-          local p = P()
-          if p.strong then return morf.color("#00000000") end
-          return WHITE:alpha(on() and (p.dark and 0.09 or 0.55) or (p.dark and 0.045 or 0.45))
-        end,
-        behavior = { color = motion },
-      },
-      ui.Rect {
         anchors = { left = true, top = true, bottom = true }, z = 3, width = 3,
         color = function() return P().accent_fill or P().accent_bg end,
         opacity = function() return on() and 1 or 0 end,
@@ -145,7 +107,7 @@ return function(S, theme, draw)
       },
       ui.Rect {
         anchors = { right = true, vertical_center = true, right_margin = 6 },
-        z = 3, width = 4, height = 12,
+        z = 3, width = 3, height = 10,
         color = function() return (P().accent_fill or P().accent_bg):alpha(0.28) end,
         opacity = function() return on() and 1 or 0 end,
         behavior = { opacity = motion },
@@ -178,7 +140,7 @@ return function(S, theme, draw)
     return (draw.skins or S).Press(t, bspec)
   end
 
-  -- Numbered HUD tab bar with dual-line depth on active and inactive plates.
+  -- Flat numbered HUD tab bar with crisp matte plates and corner marks.
   function S.shell_tabs(t, spec)
     local list = type(spec.items) == "function" and spec.items() or (spec.items or {})
     local growing = spec.growing == true
@@ -201,20 +163,6 @@ return function(S, theme, draw)
       x = ix, y = 2, width = iw, height = Hh - 4, radius = 0,
       color = function() return P().accent_fill or P().accent_bg end,
       behavior = { x = motion, width = motion, color = motion },
-      ui.Rect {
-        anchors = { left = true, right = true, top = true }, z = 1, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(0.24)
-        end,
-      },
-      ui.Rect {
-        anchors = { left = true, right = true, bottom = true }, z = 1, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.24)
-        end,
-      },
       corner_marks(6, function() return P().accent_fill or P().accent_bg end, 1),
     }
 
@@ -222,27 +170,7 @@ return function(S, theme, draw)
       anchors = { fill = true }, radius = 0,
       color = function() return P().surface_side or P().card_bg end,
       border_width = 1,
-      border_color = function()
-        local p = P()
-        if p.strong then return p.border end
-        return morf.color("#000000"):alpha(p.dark and 0.38 or 0.20)
-      end,
-      ui.Rect {
-        anchors = { fill = true, margins = 1 }, z = 1, radius = 0, color = "transparent",
-        border_width = 1,
-        border_color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or hairline(p)
-        end,
-      },
-      ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2, top_margin = 1 },
-        z = 2, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(p.dark and 0.05 or 0.45)
-        end,
-      },
+      border_color = function() return hairline(P()) end,
     }
 
     return {
@@ -369,44 +297,23 @@ return function(S, theme, draw)
       x = hx, y = cy - math.floor(THUMB_H / 2), width = THUMB_W, height = THUMB_H,
       ui.Rect {
         x = 0, y = 2, width = 1, height = THUMB_H - 4,
-        color = function() return morf.color("#000000"):alpha(P().dark and 0.38 or 0.20) end,
+        color = function() return morf.color("#000000"):alpha(P().dark and 0.34 or 0.18) end,
       },
       ui.Rect {
         x = THUMB_W - 1, y = 2, width = 1, height = THUMB_H - 4,
-        color = function() return morf.color("#000000"):alpha(P().dark and 0.38 or 0.20) end,
+        color = function() return morf.color("#000000"):alpha(P().dark and 0.34 or 0.18) end,
       },
       ui.Rect {
-        x = 1, y = 1, width = THUMB_W - 2, height = THUMB_H - 2,
+        x = 1, y = 1.5, width = THUMB_W - 2, height = THUMB_H - 3,
         color = function() return P().accent_fill or P().accent_bg end,
       },
       ui.Rect {
-        x = 2, y = 2, width = 1, height = THUMB_H - 4,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(0.42)
-        end,
-      },
-      ui.Rect {
-        x = 0, y = 0, width = THUMB_W, height = 2,
+        x = 0, y = 0, width = THUMB_W, height = 1.5,
         color = function() return P().accent_fill or P().accent_bg end,
       },
       ui.Rect {
-        x = 0, y = 0, width = THUMB_W, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(0.32)
-        end,
-      },
-      ui.Rect {
-        x = 0, y = THUMB_H - 2, width = THUMB_W, height = 2,
+        x = 0, y = THUMB_H - 1.5, width = THUMB_W, height = 1.5,
         color = function() return P().accent_fill or P().accent_bg end,
-      },
-      ui.Rect {
-        x = 0, y = THUMB_H - 1, width = THUMB_W, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.28)
-        end,
       },
     }
 

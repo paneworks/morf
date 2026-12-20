@@ -225,33 +225,27 @@ return function(S, theme, draw)
           return morf.color("#00000000")
         end
         if primary then
-          if down then return morf.color("#000000"):alpha(0.22) end
-          return morf.color("#ffffff"):alpha(p.dark and 0.24 or 0.34)
+          if down then return morf.color("#000000"):alpha(0.10) end
+          return morf.color("#ffffff"):alpha(p.dark and 0.10 or 0.18)
         end
-        if down then return morf.color("#000000"):alpha(p.dark and 0.26 or 0.14) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.07 or 0.50)
+        if down then return morf.color("#000000"):alpha(p.dark and 0.10 or 0.06) end
+        return morf.color("#ffffff"):alpha(p.dark and 0.035 or 0.24)
       end,
       behavior = { color = stepped(140, 3) },
     }, plate)
-    ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = inset, right_margin = inset, bottom_margin = 1 },
-      z = 2, height = 1,
-      color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        local down = t.down == true
-        if flat and not (t.hovered or t.visual_focus or down or t.checked == true) then
-          return morf.color("#00000000")
-        end
-        if primary then
-          if down then return morf.color("#ffffff"):alpha(p.dark and 0.16 or 0.24) end
-          return morf.color("#000000"):alpha(0.22)
-        end
-        if down then return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.38) end
-        return morf.color("#000000"):alpha(p.dark and 0.24 or 0.12)
-      end,
-      behavior = { color = stepped(140, 3) },
-    }, plate)
+    if primary then
+      ui.reparent(ui.Rect {
+        anchors = { left = true, right = true, bottom = true, left_margin = inset, right_margin = inset, bottom_margin = 1 },
+        z = 2, height = 1,
+        color = function()
+          local p = P()
+          if p.strong then return morf.color("#00000000") end
+          if t.down == true then return morf.color("#ffffff"):alpha(p.dark and 0.08 or 0.14) end
+          return morf.color("#000000"):alpha(0.10)
+        end,
+        behavior = { color = stepped(140, 3) },
+      }, plate)
+    end
     local ink_of = feedback_ink(spec)
     return {
       background = sink(plate),
@@ -274,28 +268,24 @@ return function(S, theme, draw)
       color = function() local p = P() return t.checked and p.accent_ink or p.line_strong end,
       behavior = { color = stepped(140, 3) } }
     ui.reparent(ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = 1, radius = 1,
-      color = "transparent", border_width = 1,
-      border_color = function()
+      anchors = { left = true, right = true, top = true, left_margin = 1, right_margin = 1 },
+      z = 1, height = 1,
+      color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        if t.checked then return morf.color("#ffffff"):alpha(p.dark and 0.14 or 0.35) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.16 or 0.45)
+        return morf.color("#ffffff"):alpha(p.dark and 0.08 or 0.25)
       end,
-      behavior = { border_color = stepped(140, 3) },
+      behavior = { color = stepped(140, 3) },
     }, knob)
-    local function ridge_color()
-      local p = P()
-      if t.checked then return fade(p.accent_fill or p.ink, p.dark and 0.48 or 0.34) end
-      return morf.color("#000000"):alpha(p.dark and 0.36 or 0.24)
-    end
-    for _, rx in ipairs { 6, 9 } do
-      ui.reparent(ui.Rect {
-        x = rx, y = 5, z = 2, width = 1, height = 6, radius = 0,
-        color = ridge_color,
-        behavior = { color = stepped(140, 3) },
-      }, knob)
-    end
+    ui.reparent(ui.Rect {
+      x = 7, y = 5, z = 2, width = 1, height = 6, radius = 0,
+      color = function()
+        local p = P()
+        if t.checked then return fade(p.accent_fill or p.ink, 0.18) end
+        return morf.color("#000000"):alpha(0.18)
+      end,
+      behavior = { color = stepped(140, 3) },
+    }, knob)
     local was, running
     morf.effect("pixel.switch." .. tostring(knob), function()
       local on = t.checked ~= (t.mirrored == true)
@@ -314,18 +304,17 @@ return function(S, theme, draw)
       end,
       border_color = function() local p = P() return t.checked and p.accent_fill or p.line_strong end,
       behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
-    draw.recess(trough, { radius = trough_r, z = 2, dark_alpha = 0.34, light_alpha = 0.16, bottom_alpha = 0.08 })
     ui.reparent(ui.Rect {
       x = function() return t.mirrored and (TW - 11 - 2) or 11 end,
       y = math.floor((TH - 6) / 2), z = 1, width = 2, height = 6, radius = 0,
-      color = function() return P().accent_ink:alpha(0.35) end,
+      color = function() return P().accent_ink:alpha(0.24) end,
       opacity = function() return t.checked and 1 or 0 end,
       behavior = { opacity = stepped(120, 3), color = stepped(140, 3) },
     }, trough)
     ui.reparent(ui.Rect {
       x = function() return t.mirrored and 10 or (TW - 10 - 3) end,
       y = math.floor((TH - 3) / 2), z = 1, width = 3, height = 3, radius = 0,
-      color = function() return fade(P().ink, 0.20) end,
+      color = function() return fade(P().ink, 0.16) end,
       opacity = function() return t.checked and 0 or 1 end,
       behavior = { opacity = stepped(120, 3), color = stepped(140, 3) },
     }, trough)
@@ -335,7 +324,7 @@ return function(S, theme, draw)
       color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and (t.checked and 0.16 or 0.24) or 0.10)
+        return morf.color("#000000"):alpha(p.dark and 0.22 or 0.09)
       end,
       behavior = { color = stepped(140, 3) },
     }, trough)

@@ -16,7 +16,6 @@ return function(S, theme, draw)
   local press = require("lib.kit.archetypes.press")
   local has, caption = press.has, press.caption
   local WHITE = morf.color("#ffffff")
-  local SHEEN = { angle = 180, stops = { WHITE:alpha(0.025), WHITE:alpha(0) } }
   local function eased(ms) return theme.reduced and { duration = 0 } or { duration = ms, easing = fx.EASE } end
   local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
 
@@ -70,7 +69,7 @@ return function(S, theme, draw)
       return t.hovered and p.hover or fade(p.ink, 0), t.hovered and p.line_strong or fade(p.ink, 0), p.accent_text
     end
     return p.surface_side, (t.hovered or t.visual_focus) and p.accent_fill
-      or (p.strong and p.border or morf.color("#000000"):alpha(p.dark and 0.38 or 0.20)), p.ink
+      or (p.strong and p.border or p.line_strong), p.ink
   end
   -- The reticle's ink and wash on this button.
   local function reticle_ink(spec)
@@ -171,55 +170,7 @@ return function(S, theme, draw)
       plate = ui.Rect { anchors = { fill = true }, color = ground, border_width = 1, border_color = edge,
         behavior = { color = eased(140), border_color = eased(140) } }
     end
-    local primary = has(spec, "suggested") or has(spec, "opaque")
-    local flat = has(spec, "flat")
     local destructive = not titlebutton and has(spec, "destructive")
-    if not titlebutton and primary then
-      ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 1 },
-        visible = function() return not P().strong end,
-        gradient = SHEEN,
-      }, plate)
-      ui.reparent(ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 1, right_margin = 1, top_margin = 0 },
-        height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(0.24)
-        end,
-      }, plate)
-      ui.reparent(ui.Rect {
-        anchors = { left = true, right = true, bottom = true, left_margin = 1, right_margin = 1, bottom_margin = 0 },
-        height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.24)
-        end,
-      }, plate)
-    elseif not titlebutton and not flat and not destructive then
-      ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 2 },
-        visible = function() return not P().strong end,
-        gradient = SHEEN,
-      }, plate)
-      ui.reparent(ui.Rect {
-        anchors = { fill = true, margins = 1 }, color = "transparent", border_width = 1,
-        border_color = function()
-          local p = P()
-          if p.strong then return morf.color("#00000000") end
-          return (t.hovered or t.visual_focus or t.checked == true) and p.accent_fill or p.line_strong
-        end,
-        behavior = { border_color = eased(140) },
-      }, plate)
-      ui.reparent(ui.Rect {
-        anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2, top_margin = 1 },
-        height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.06 or 0.55)
-        end,
-      }, plate)
-    end
     local ground_node = plate
     local checkable = not titlebutton and (spec.checkable or spec.widget == "toggle_button")
     if destructive or checkable then
@@ -261,17 +212,10 @@ return function(S, theme, draw)
       color = function() local p = P() return t.checked and p.accent_ink or p.ink_dim end,
       behavior = { color = eased(140) },
       ui.Rect {
-        anchors = { left = true, right = true, top = true }, height = 1,
-        color = function()
-          local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(t.checked and 0.22 or 0.10)
-        end,
-      },
-      ui.Rect {
         anchors = { left = true, right = true, bottom = true }, height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.28)
+          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.10)
         end,
       },
       ui.Rect { x = 5, y = 4, width = 1, height = 6, color = grip_color },
@@ -308,7 +252,7 @@ return function(S, theme, draw)
         height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.06 or 0.45)
+          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.04 or 0.35)
         end,
       },
       ui.Rect {

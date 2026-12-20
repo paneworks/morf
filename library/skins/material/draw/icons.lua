@@ -41,24 +41,28 @@ local ICONS = {
     soft_stroke_width = 2.8,
   },
   bluetooth = {
-    soft = rrect(5.5, 2, 13, 20, 6.5),
-    stroke = "M8.6 8.6 L15.4 15.2 L12 18.4 V5.6 L15.4 8.8 L8.6 15.4",
-    stroke_width = 2.1,
+    soft_stroke = "M7.0 8.3 L11.5 12.0 L7.0 15.7",
+    soft_stroke_width = 2.4,
+    stroke = "M11.5 12.0 L17.0 7.5 L11.5 3.2 V20.8 L17.0 16.5 L11.5 12.0",
+    stroke_width = 2.4,
   },
   volume_up = {
     solid = "M4.7 8.6 H6.8 L10.7 5.2 C11.6 4.4 13 5.0 13 6.2 V17.8 C13 19.0 11.6 19.6 10.7 18.8 L6.8 15.4 H4.7 C3.5 15.4 2.5 14.4 2.5 13.2 V10.8 C2.5 9.6 3.5 8.6 4.7 8.6 Z",
     soft_stroke = "M15.6 9.2 A4.2 4.2 0 0 1 15.6 14.8 M18.2 6.1 A8.2 8.2 0 0 1 18.2 17.9",
-    soft_stroke_width = 2.3,
+    soft_stroke_width = 2.5,
+    soft_alpha = 0.45,
   },
   volume_down = {
     solid = "M4.7 8.6 H6.8 L10.7 5.2 C11.6 4.4 13 5.0 13 6.2 V17.8 C13 19.0 11.6 19.6 10.7 18.8 L6.8 15.4 H4.7 C3.5 15.4 2.5 14.4 2.5 13.2 V10.8 C2.5 9.6 3.5 8.6 4.7 8.6 Z",
     soft_stroke = "M15.8 9.0 A4.4 4.4 0 0 1 15.8 15.0",
-    soft_stroke_width = 2.4,
+    soft_stroke_width = 2.5,
+    soft_alpha = 0.45,
   },
   volume_off = {
     solid = "M4.7 8.6 H6.8 L10.7 5.2 C11.6 4.4 13 5.0 13 6.2 V17.8 C13 19.0 11.6 19.6 10.7 18.8 L6.8 15.4 H4.7 C3.5 15.4 2.5 14.4 2.5 13.2 V10.8 C2.5 9.6 3.5 8.6 4.7 8.6 Z",
     soft_stroke = "M4.5 4.5 L19.5 19.5",
     soft_stroke_width = 2.6,
+    soft_alpha = 0.45,
   },
   brightness = {
     solid = circle(12, 12, 5),
@@ -114,8 +118,9 @@ local ICONS = {
   },
   terminal = {
     soft = rrect(2.5, 4, 19, 16, 3.5),
-    stroke = "M6.8 9.2 L10.2 12.2 L6.8 15.2 M12.6 15.2 H17.2",
-    stroke_width = 2.3,
+    soft_alpha = 0.28,
+    stroke = "M6.6 8.8 L10.6 12.2 L6.6 15.6 M12.4 15.6 H17.4",
+    stroke_width = 2.7,
   },
   calendar = {
     soft = rrect(3, 5, 18, 16, 3.5),
@@ -278,15 +283,17 @@ local function to_color(c)
   return c
 end
 
-local function make_soft(c)
-  if type(c) == "function" then
+local function make_soft(c, alpha)
+  alpha = alpha or SOFT_ALPHA
+  if type(c) == "function" or type(alpha) == "function" then
     return function()
-      local v = to_color(c())
-      return v:alpha((v.a or 1) * SOFT_ALPHA)
+      local v = to_color(type(c) == "function" and c() or c)
+      local a = type(alpha) == "function" and alpha() or alpha
+      return v:alpha((v.a or 1) * (a or SOFT_ALPHA))
     end
   end
   local v = to_color(c)
-  return v:alpha((v.a or 1) * SOFT_ALPHA)
+  return v:alpha((v.a or 1) * alpha)
 end
 
 local function resolve(name)
@@ -358,7 +365,9 @@ function M.render(name, size, color, props, fallback, reink)
   props = props or {}
   size = size or 18
   local fill = color or morf.color("#ffffff")
-  local soft = make_soft(fill)
+  local alpha = dyn and function() local sp = resolve(name) return (sp and sp.soft_alpha) or SOFT_ALPHA end
+    or (spec.soft_alpha or SOFT_ALPHA)
+  local soft = make_soft(fill, alpha)
   local color_beh = props.behavior and props.behavior.color or nil
   local solid_fills, soft_fills, solid_strokes, soft_strokes = {}, {}, {}, {}
   local children = {}
@@ -388,7 +397,7 @@ function M.render(name, size, color, props, fallback, reink)
     local node = ui.Item(children)
     if reink then
       reink(node, function(c)
-        local sc = make_soft(c)
+        local sc = make_soft(c, alpha)
         for _, p in ipairs(solid_fills) do p.fill_color = c end
         for _, p in ipairs(soft_fills) do p.fill_color = sc end
         for _, p in ipairs(solid_strokes) do p.stroke_color = c end
@@ -443,7 +452,7 @@ function M.render(name, size, color, props, fallback, reink)
   local node = ui.Item(children)
   if reink then
     reink(node, function(c)
-      local sc = make_soft(c)
+      local sc = make_soft(c, alpha)
       p_soft.fill_color = sc
       p_soft_s.stroke_color = sc
       p_solid.fill_color = c
