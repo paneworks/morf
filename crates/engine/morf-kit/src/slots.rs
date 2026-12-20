@@ -145,7 +145,7 @@ pub fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
             "bottom_bar",
             "toasts",
         ],
-        _ => return None,
+        _ => return crate::desktop::slots_of(archetype),
     })
 }
 
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn every_archetype_has_a_background_and_content_or_its_own() {
-        for archetype in ARCHETYPES {
+        for archetype in ARCHETYPES.iter().chain(crate::SHELL_ARCHETYPES) {
             let slots = slots_of(archetype).expect(archetype);
             assert!(
                 slots.contains(&"content") || slots.contains(&"page"),

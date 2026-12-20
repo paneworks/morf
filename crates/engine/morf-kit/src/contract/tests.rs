@@ -4,7 +4,7 @@ use super::table::ALL;
 use super::*;
 use crate::NativeKit;
 use crate::module::make;
-use crate::slots::ARCHETYPES;
+use crate::slots::{ARCHETYPES, slots_of};
 
 fn refused(error: &str) -> bool {
     error.contains("has no setting") || error.starts_with("no bar setting")
@@ -15,11 +15,12 @@ fn every_archetype_the_kit_makes_has_a_contract() {
     for (name, _) in ALL {
         assert!(make(name).is_ok(), "{name} is listed but not made");
     }
-    for name in ARCHETYPES {
+    for name in ARCHETYPES.iter().chain(crate::SHELL_ARCHETYPES) {
         assert!(
             contract_of(name).is_some(),
             "{name} has slots but no contract"
         );
+        assert!(slots_of(name).is_some(), "{name} has no slots");
     }
 }
 

@@ -92,6 +92,18 @@ fn roles(archetype: &str) -> Roles {
         "Navigation" => named("group", &[("tab_view", "tab_panel")]),
         "Shell" => plain("application"),
         "Canvas" => named("group", &[("image_viewer", "image")]),
+        "Panel" | "AppDock" => plain("toolbar"),
+        "Launcher" => plain("dialog"),
+        "Workspaces" => plain("tab_list"),
+        "TrayItem" => plain("button"),
+        "Notification" => plain("status"),
+        "NotificationList" => plain("list"),
+        "Osd" => plain("meter"),
+        "QuickTile" => plain("toggle_button"),
+        "AuthForm" => plain("form"),
+        "Greeter" => plain("radio_group"),
+        "WindowSwitcher" => plain("list_box"),
+        "Backdrop" => plain("image"),
         _ => plain("group"),
     }
 }
@@ -138,6 +150,11 @@ pub fn item_role(archetype: &str, widget: &str) -> Option<&'static str> {
         ("Collection", "tree") => "tree_item",
         ("Popup", "menu") => "menu_item",
         ("Popup", "list_box") => "list_box_option",
+        ("AppDock", _) | ("Keyboard", _) => "button",
+        ("Launcher", _) | ("WindowSwitcher", _) => "list_box_option",
+        ("Workspaces", _) => "tab",
+        ("NotificationList", _) => "list_item",
+        ("Greeter", _) => "radio_button",
         _ => return None,
     })
 }

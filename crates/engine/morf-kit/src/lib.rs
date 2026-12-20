@@ -20,6 +20,7 @@ mod carousel;
 mod collection;
 mod contract;
 mod control;
+mod desktop;
 mod disclosure;
 mod dock;
 mod drag;
@@ -50,6 +51,7 @@ pub use contract::{
     BASE_SETTINGS, BASE_SIGNALS, Contract, contract_of, keys_of, settings_of, signals_of,
 };
 pub use control::{ControlState, implicit_size};
+pub use desktop::ARCHETYPES as SHELL_ARCHETYPES;
 pub use module::{NativeFunction, NativeKit, native_module};
 pub use slots::{ARCHETYPES, slots_of};
 pub use style::{ACCENTS, COLOR_SCHEMES, accent, is_dark, nearest_accent, standalone};

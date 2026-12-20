@@ -1,9 +1,11 @@
 //! Each archetype's contract, by name.
 
 mod adw;
+mod desktop;
 mod editor;
 
 use self::adw::*;
+use self::desktop::*;
 use self::editor::*;
 use super::Contract;
 
@@ -379,6 +381,20 @@ pub(super) const ALL: &[(&str, &Contract)] = &[
     ("Tabs", &TABS),
     ("AlertResponses", &ALERT_RESPONSES),
     ("SplitButton", &SPLIT_BUTTON),
+    ("Panel", &PANEL),
+    ("AppDock", &APP_DOCK),
+    ("Launcher", &LAUNCHER),
+    ("Workspaces", &WORKSPACES),
+    ("TrayItem", &TRAY_ITEM),
+    ("Notification", &NOTIFICATION),
+    ("NotificationList", &NOTIFICATION_LIST),
+    ("Osd", &OSD),
+    ("QuickTile", &QUICK_TILE),
+    ("AuthForm", &AUTH_FORM),
+    ("Greeter", &GREETER),
+    ("Keyboard", &KEYBOARD),
+    ("WindowSwitcher", &WINDOW_SWITCHER),
+    ("Backdrop", &BACKDROP),
 ];
 
 pub(super) fn of(archetype: &str) -> Option<&'static Contract> {

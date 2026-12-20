@@ -243,7 +243,7 @@ pub(crate) fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
         other if ARCHETYPES.contains(&other) => {
             Err(format!("archetype {other} has not arrived yet"))
         }
-        other => Err(format!("no archetype {other}")),
+        other => crate::desktop::make(other).ok_or_else(|| format!("no archetype {other}")),
     }
 }
 
