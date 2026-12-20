@@ -52,6 +52,8 @@ impl SdfFieldInstance {
             frame: [1.0, 0.0, 0.0, 1.0],
             meta: [0.0, 1.0, 0.0, 0.0],
             corners: [0.0; 4],
+            modifiers: [0.0; 4],
+            pattern: [0.0; 4],
         });
         let GradientMaterial {
             gradient,

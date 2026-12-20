@@ -435,6 +435,8 @@ fn same_layer_shifted(
         && prev.profile == next.profile
         && prev.blend_steps == next.blend_steps
         && prev.corners == next.corners
+        && prev.modifiers == next.modifiers
+        && prev.scanlines == next.scanlines
         && prev.radii == next.radii
         && prev.points == next.points
         && prev.inner_radius == next.inner_radius

@@ -103,11 +103,13 @@ impl FieldVariant {
         match command {
             DrawCommand::Quad { .. } => Self::Quad,
             DrawCommand::Field { layers, .. } => {
-                // Box-only pipelines draw round corners alone.
+                // Box-only pipelines draw round corners alone, unmodified.
                 let plain_box = |layer: &crate::SdfLayer| {
                     layer.shape == Shape::Box
                         && (layer.morph <= 0.0 || layer.morph_to == Shape::Box)
                         && layer.corners.is_round()
+                        && layer.modifiers.is_empty()
+                        && layer.scanlines[0] <= 0.0
                 };
                 if let [layer] = layers.as_slice()
                     && plain_box(layer)

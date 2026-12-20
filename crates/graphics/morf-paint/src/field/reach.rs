@@ -124,10 +124,12 @@ pub struct ShadowReach {
 /// non-square layer was sliced flat by the very quad meant to contain it.
 ///
 /// A layer's matrix bends it further, inside the rotation: the box becomes a
-/// parallelogram, and what it reaches is that parallelogram's own box.
+/// parallelogram, and what it reaches is that parallelogram's own box. Noise
+/// pushes the edge out by up to its amplitude before either.
 pub(crate) fn rotated_half_extents(layer: &SdfLayer) -> (f64, f64) {
-    let half_width = layer.bounds.width / 2.0;
-    let half_height = layer.bounds.height / 2.0;
+    let noise = f64::from(layer.modifiers.noise_amplitude.abs());
+    let half_width = layer.bounds.width / 2.0 + noise;
+    let half_height = layer.bounds.height / 2.0 + noise;
     if layer.rotation == 0.0 && layer.matrix == [1.0, 0.0, 0.0, 1.0] {
         return (half_width, half_height);
     }

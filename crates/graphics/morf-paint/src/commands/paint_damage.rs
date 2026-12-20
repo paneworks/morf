@@ -151,6 +151,7 @@ fn solid_inside(layer: &SdfLayer, margin: f64) -> Vec<Geometry> {
         && layer.opacity >= 1.0
         && layer.rotation == 0.0
         && layer.matrix == [1.0, 0.0, 0.0, 1.0]
+        && layer.modifiers.is_empty()
         && layer.glyph.is_none()
         && layer.svg_source.is_none();
     if !plain {

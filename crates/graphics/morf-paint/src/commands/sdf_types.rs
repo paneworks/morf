@@ -4,7 +4,7 @@ use morf_layout::Geometry;
 // not oblige a caller to depend on `morf-region` directly.
 use morf_scene::Color;
 pub use morf_value::region::{
-    BlendProfile, Corner, Corners, EdgeMode, Operation, Shape, ShapeParams,
+    BlendProfile, Corner, Corners, EdgeMode, Modifiers, Operation, Shape, ShapeParams,
 };
 
 /// One analytic distance field, and how it joins the composition.
@@ -50,6 +50,12 @@ pub struct SdfLayer {
     pub blend_steps: f32,
     /// How each corner of a `Box` or `Capsule` is cut.
     pub corners: Corners,
+    /// Noise displacement and grid repetition, the noise's phase already
+    /// read off the clock.
+    pub modifiers: Modifiers,
+    /// Scanlines across the layer: their period in logical pixels, zero for
+    /// none, and how much of the coverage a dark line takes away.
+    pub scanlines: [f32; 2],
     /// Corner radii — top-left, top-right, bottom-right, bottom-left — for the
     /// shapes that have corners. A rect absorbed into a field keeps all four.
     pub radii: [f32; 4],

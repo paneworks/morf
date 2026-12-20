@@ -8,12 +8,12 @@ use super::field_tests::{alpha_at, field_command, field_layer, read_frame};
 use crate::*;
 use crate::{BlendProfile, Corner, Corners, EdgeMode, Operation, SdfLayer, Shape};
 
-const SIZE: u32 = 64;
+pub(super) const SIZE: u32 = 64;
 /// How far from the edge a smooth pixel must be before its coverage is
 /// asserted; a hard or grid edge is asserted everywhere but on the edge.
 const MARGIN: f32 = 2.0;
 
-fn list(layers: Vec<SdfLayer>, edge: EdgeMode, origin: (f64, f64)) -> DrawList {
+pub(super) fn list(layers: Vec<SdfLayer>, edge: EdgeMode, origin: (f64, f64)) -> DrawList {
     let mut scene = morf_scene::Scene::new();
     let node = scene.create(morf_scene::Element::Sdf);
     let mut command = field_command(node, layers);
@@ -37,7 +37,7 @@ fn list(layers: Vec<SdfLayer>, edge: EdgeMode, origin: (f64, f64)) -> DrawList {
 
 /// Every pixel further than `margin` from the CPU's edge is painted as the
 /// CPU says, and enough of them are on each side to prove something.
-fn agrees(pixels: &[u8], margin: f32, what: &str, distance: impl Fn([f32; 2]) -> f32) {
+pub(super) fn agrees(pixels: &[u8], margin: f32, what: &str, distance: impl Fn([f32; 2]) -> f32) {
     let (mut inside, mut outside) = (0, 0);
     for y in 0..SIZE {
         for x in 0..SIZE {

@@ -126,6 +126,8 @@ fn glyph_layer_for(glyph: char) -> SdfLayer {
         profile: BlendProfile::Quadratic,
         blend_steps: 3.0,
         corners: Default::default(),
+        modifiers: Default::default(),
+        scanlines: [0.0; 2],
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,

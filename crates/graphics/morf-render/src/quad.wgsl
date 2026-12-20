@@ -14,6 +14,8 @@ struct Layer {
     frame: vec4<f32>,
     extras: vec4<f32>,
     corners: vec4<f32>,
+    modifiers: vec4<f32>,
+    pattern: vec4<f32>,
 };
 
 struct Material {

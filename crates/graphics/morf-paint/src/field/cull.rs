@@ -79,6 +79,7 @@ fn prepare(layers: &[SdfLayer]) -> Vec<Prepared<'_>> {
                     thickness: layer.thickness,
                     angle: layer.angle,
                     corners: layer.corners,
+                    modifiers: layer.modifiers,
                 },
             }
         })
@@ -242,9 +243,17 @@ pub fn field_tiles(
         .iter()
         .map(|layer| layer.blend)
         .fold(0.0_f32, f32::max);
+    // Noise moves an edge by up to its amplitude anywhere, so between a tile's
+    // centre and its corner the field can change by twice that on top.
+    let noise = layers
+        .iter()
+        .map(|layer| layer.modifiers.noise_amplitude.abs() * layer_frame(layer.matrix).1.max(1.0))
+        .fold(0.0_f32, f32::max);
     // How far outside the surface a pixel can still be painted, and how far a
     // blend group's switch of operator can move the surface.
-    let slack = spill.edge as f32 + seam + 1.0;
+    let slack = spill.edge as f32 + seam + 2.0 * noise + 1.0;
+    // Scanlines thin the coverage inside, so no tile is filled unwalked.
+    let solid = spill.solid && layers.iter().all(|layer| layer.scanlines[0] <= 0.0);
     let columns = (width / FIELD_TILE).ceil() as usize;
     let rows = (height / FIELD_TILE).ceil() as usize;
     let origin = [bounds.x as f32, bounds.y as f32];
@@ -265,9 +274,8 @@ pub fn field_tiles(
         if here <= reach {
             // Inside by more than anything can move the edge: filled
             // throughout, and by one colour when the layers have one.
-            let inside = spill.solid
-                && here < -reach
-                && (!fading || compose(&prepared, centre, least) < -reach);
+            let inside =
+                solid && here < -reach && (!fading || compose(&prepared, centre, least) < -reach);
             return if inside { Held::Inside } else { Held::Edge };
         }
         let shadowed = spill.shadow.as_ref().is_some_and(|shadow| {

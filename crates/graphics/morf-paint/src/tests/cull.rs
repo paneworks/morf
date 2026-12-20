@@ -31,6 +31,8 @@ fn layer(x: f64, y: f64, width: f64, height: f64, operation: Operation) -> SdfLa
         profile: BlendProfile::Circular,
         blend_steps: 3.0,
         corners: Default::default(),
+        modifiers: Default::default(),
+        scanlines: [0.0; 2],
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,

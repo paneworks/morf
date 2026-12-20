@@ -46,6 +46,11 @@ pub struct SdfFieldLayer {
     /// `[corner kinds, corner steps, corner mix, seam steps]`: the kinds are
     /// [`Corners::packed`], zero for the plain rounded box.
     pub corners: [f32; 4],
+    /// `[noise amplitude, noise scale, noise phase, repeat cell]`, zero
+    /// amplitude and cell for the shape alone.
+    pub modifiers: [f32; 4],
+    /// `[repeat gap, scanline period, scanline strength, unused]`.
+    pub pattern: [f32; 4],
 }
 
 /// Two masks over a field's layers, bit `i` for layer `i`: the ones with no
@@ -348,6 +353,18 @@ impl SdfFieldInstance {
                     layer.corners.steps.clamp(1.0, 64.0),
                     layer.corners.mix.clamp(0.0, 1.0),
                     layer.blend_steps.clamp(1.0, 64.0),
+                ],
+                modifiers: [
+                    (f64::from(layer.modifiers.noise_amplitude) * scale) as f32,
+                    (f64::from(layer.modifiers.noise_scale) * scale) as f32,
+                    layer.modifiers.noise_phase,
+                    (f64::from(layer.modifiers.repeat_cell) * scale) as f32,
+                ],
+                pattern: [
+                    (f64::from(layer.modifiers.repeat_gap) * scale) as f32,
+                    (f64::from(layer.scanlines[0]) * scale) as f32,
+                    layer.scanlines[1].clamp(0.0, 1.0),
+                    0.0,
                 ],
             });
         }

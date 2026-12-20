@@ -220,6 +220,8 @@ fn shape_layer(
         profile,
         blend_steps,
         corners: layer_corners(scene, node)?,
+        modifiers: Default::default(),
+        scanlines: [0.0; 2],
         radii,
         points: scene.number(node, "points")?.clamp(3.0, 64.0) as f32,
         inner_radius: scene.number(node, "inner_radius")?.clamp(0.01, 1.0) as f32,
@@ -281,6 +283,8 @@ fn rect_layer(
         profile: defaults.profile,
         blend_steps: defaults.blend_steps,
         corners: layer_corners(scene, node)?,
+        modifiers: Default::default(),
+        scanlines: [0.0; 2],
         // All four, so a rect rounded on one edge keeps that shape once it is
         // part of a fused surface instead of collapsing to a single radius.
         radii: rect_radii(scene, node)?.map(|radius| radius as f32),

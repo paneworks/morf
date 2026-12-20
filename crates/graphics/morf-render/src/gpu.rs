@@ -127,6 +127,8 @@ mod field_damage_tests;
 #[cfg(test)]
 mod field_hard_tests;
 #[cfg(test)]
+mod field_modifier_tests;
+#[cfg(test)]
 mod field_opacity_tests;
 #[cfg(test)]
 mod field_shape_tests;

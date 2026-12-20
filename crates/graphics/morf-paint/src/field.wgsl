@@ -35,6 +35,11 @@ struct Layer {
     // three bits a corner, top-left lowest: 0 round, 1 chamfer, 2 notch,
     // 3 square, 4 steps. All zero is the plain rounded box.
     corners: vec4<f32>,
+    // [noise amplitude, noise scale, noise phase, repeat cell]. Zero
+    // amplitude and cell are the shape alone.
+    modifiers: vec4<f32>,
+    // [repeat gap, scanline period, scanline strength, unused].
+    pattern: vec4<f32>,
 };
 
 /// Everything about a field's surface that is not its shape.
@@ -505,9 +510,8 @@ override MORF_UNIFORM_COLOR: bool = false;
 // shadow is the same box once more at its offset.
 override MORF_ONE_BOX: bool = false;
 
-fn shape_distance(kind: u32, point: vec2<f32>, layer: Layer) -> f32 {
-    if MORF_BOX_ONLY { return sd_box(point, layer.rect.zw, layer.radii); }
-    let half = layer.rect.zw;
+fn shape_distance(kind: u32, point: vec2<f32>, half: vec2<f32>, layer: Layer) -> f32 {
+    if MORF_BOX_ONLY { return sd_box(point, half, layer.radii); }
     let radius = min(half.x, half.y);
     switch kind {
         case 0u: { return sd_circle(point, radius); }
@@ -687,7 +691,69 @@ struct Composed {
     // one that last added the nearest surface. A layer in another non-zero
     // group meets it with a hard edge.
     group: u32,
+    // How much of the coverage the scanlines here leave, mixed across seams
+    // as the fill is; exactly one where no layer has any.
+    scan: f32,
 };
+
+/// A lattice value in [0, 1) for three whole coordinates, in integer
+/// arithmetic so it is the CPU's to the bit: `morf_value::region::hash3`.
+fn hash3(x: i32, y: i32, z: i32) -> f32 {
+    var hash = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u)
+        ^ (bitcast<u32>(z) * 0xcb1ab31fu);
+    hash = (hash ^ (hash >> 16u)) * 0x7feb352du;
+    hash = (hash ^ (hash >> 15u)) * 0x846ca68bu;
+    hash = hash ^ (hash >> 16u);
+    return f32(hash >> 8u) / 16777216.0;
+}
+
+fn noise_plane(x: i32, y: i32, z: i32, curve: vec2<f32>) -> f32 {
+    let a = hash3(x, y, z);
+    let b = hash3(x + 1, y, z);
+    let c = hash3(x, y + 1, z);
+    let d = hash3(x + 1, y + 1, z);
+    let top = a + (b - a) * curve.x;
+    let bottom = c + (d - c) * curve.x;
+    return top + (bottom - top) * curve.y;
+}
+
+/// Smooth value noise in [-1, 1], the third axis wrapping after 256 cells:
+/// `morf_value::region::noise3`.
+fn noise3(point: vec3<f32>) -> f32 {
+    let cell = floor(point);
+    let t = point - cell;
+    let curve = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let x = i32(cell.x);
+    let y = i32(cell.y);
+    let near = i32(cell.z) & 255;
+    let far = (near + 1) & 255;
+    let a = noise_plane(x, y, near, curve.xy);
+    let b = noise_plane(x, y, far, curve.xy);
+    return (a + (b - a) * curve.z) * 2.0 - 1.0;
+}
+
+/// The point a repeated shape is measured at and the half-extents of one
+/// copy, as `xy` and `zw`: the copy nearest the point of those that fit in
+/// the layer's box. `morf_value::region::Modifiers::repeat`.
+fn repeat_cell(point: vec2<f32>, half: vec2<f32>, cell: f32, gap: f32) -> vec4<f32> {
+    let spacing = max(gap, 0.0);
+    let pitch = cell + spacing;
+    let count = max(floor((2.0 * half + spacing) / pitch), vec2<f32>(1.0));
+    let middle = (count - 1.0) * 0.5;
+    let index = clamp(floor(point / pitch + middle + 0.5), vec2<f32>(0.0), count - 1.0);
+    return vec4<f32>(point - (index - middle) * pitch, min(vec2<f32>(cell * 0.5), half));
+}
+
+/// How much coverage a layer's scanlines leave at this point: dark lines
+/// half their period tall, one where it has none.
+fn scanline(local: vec2<f32>, layer: Layer) -> f32 {
+    let period = layer.pattern.y;
+    if period <= 0.0 {
+        return 1.0;
+    }
+    let dark = fract(local.y / period) >= 0.5;
+    return select(1.0, 1.0 - clamp(layer.pattern.z, 0.0, 1.0), dark);
+}
 
 fn layer_distance(local: vec2<f32>, layer: Layer) -> f32 {
     let turned = rotate(local - layer.rect.xy, layer.extra.y);
@@ -699,7 +765,14 @@ fn layer_distance(local: vec2<f32>, layer: Layer) -> f32 {
         layer.frame.y * turned.x + layer.frame.w * turned.y,
     );
     let scale = layer.extras.y;
-    let start = shape_distance(u32(layer.kinds.x), centred, layer) * scale;
+    var point = centred;
+    var half = layer.rect.zw;
+    if !MORF_BOX_ONLY && layer.modifiers.w > 0.0 {
+        let copy = repeat_cell(centred, half, layer.modifiers.w, layer.pattern.x);
+        point = copy.xy;
+        half = copy.zw;
+    }
+    let start = shape_distance(u32(layer.kinds.x), point, half, layer) * scale;
     // The morph is a straight interpolation of the two distance fields.
     // Where the fields disagree about which side of the edge a point is on,
     // the crossing moves continuously between them, so the outline can
@@ -711,9 +784,14 @@ fn layer_distance(local: vec2<f32>, layer: Layer) -> f32 {
     if layer.kinds.z > 0.0 && u32(layer.kinds.y) != u32(layer.kinds.x) {
         value = mix(
             start,
-            shape_distance(u32(layer.kinds.y), centred, layer) * scale,
+            shape_distance(u32(layer.kinds.y), point, half, layer) * scale,
             layer.kinds.z,
         );
+    }
+    // Noise moves the edge in the shape's own frame, so it travels with it.
+    if !MORF_BOX_ONLY && layer.modifiers.x != 0.0 {
+        let at = vec3<f32>(centred / max(layer.modifiers.y, 0.0001), layer.modifiers.z);
+        value = value + layer.modifiers.x * noise3(at) * scale;
     }
     return value;
 }
@@ -728,6 +806,7 @@ fn layer_distance(local: vec2<f32>, layer: Layer) -> f32 {
 /// the layer, a subtraction from nothing is nothing).
 fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32) -> Composed {
     var out: Composed;
+    out.scan = 1.0;
     if MORF_SINGLE_BOX {
         let layer = layers[first];
         out.distance = sd_box(local - layer.rect.xy, layer.rect.zw, layer.radii);
@@ -754,10 +833,16 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
         let layer = layers[first + index];
         let value = layer_distance(local, layer);
         let group = u32(layer.extras.x);
+        // Box-only pipelines never see a scanline: they route elsewhere.
+        var scan = 1.0;
+        if !MORF_BOX_ONLY {
+            scan = scanline(local, layer);
+        }
         if index == 0u {
             out.distance = value;
             out.fill = layer.color;
             out.group = group;
+            out.scan = scan;
         } else {
             var operation = u32(layer.kinds.w);
             // Two different non-zero groups do not blend: the smooth operator
@@ -769,6 +854,9 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
             if !MORF_UNIFORM_COLOR {
                 let weight = combine_color_weight(out.distance, value, operation, layer.extra.z);
                 out.fill = mix(out.fill, layer.color, weight);
+                if scan != out.scan {
+                    out.scan = mix(out.scan, scan, weight);
+                }
             }
             let before = out.distance;
             out.distance = combine(
@@ -1126,6 +1214,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         surface.distance = -1.0e4;
         surface.fill = layers[first].color;
         surface.group = 0u;
+        surface.scan = 1.0;
     } else {
         surface = compose(local, input.fill, first, count, absent);
     }
@@ -1149,6 +1238,10 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
 
     var coverage = smoothstep(ramp, -ramp, distance - outset);
     var filled = smoothstep(ramp, -ramp, distance + inset);
+    if surface.scan != 1.0 {
+        coverage = coverage * surface.scan;
+        filled = filled * surface.scan;
+    }
     var flat_fill = surface.fill;
 
     // A shadow is this same composition, moved and dilated. Dilating a
@@ -1239,8 +1332,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 antialiased,
             );
             let d = part.distance;
-            let part_coverage = smoothstep(part_ramp, -part_ramp, d - outset);
-            let part_filled = smoothstep(part_ramp, -part_ramp, d + inset);
+            let part_coverage = smoothstep(part_ramp, -part_ramp, d - outset) * part.scan;
+            let part_filled = smoothstep(part_ramp, -part_ramp, d + inset) * part.scan;
             let fill = part.fill;
             coverage = coverage + weight * part_coverage;
             filled = filled + weight * part_filled;
