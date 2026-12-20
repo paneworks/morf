@@ -7,5 +7,5 @@ return {
   motion = "skins.material.motion",
   -- halo mixes translucent colours as a browser does.
   blend = "srgb",
-  draw = { "skins.material.draw.press", "skins.material.draw.marks", "skins.halo.details" },
+  draw = { "skins.material.draw.press", "skins.material.draw.shell", "skins.material.draw.marks", "skins.halo.details" },
 }

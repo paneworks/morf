@@ -55,6 +55,74 @@ return function(S, theme, draw)
     return p.card_bg
   end
 
+  local function inner_radius(r, inset)
+    inset = inset or 1
+    if type(r) == "function" then return function() return math.max(0, (r() or 0) - inset) end end
+    return math.max(0, (r or 0) - inset)
+  end
+
+  -- Dual-line optical bevel on a raised surface: a subtle inner light rim
+  -- (inset 1px inside the outer dark border) plus an optional crisp top
+  -- catch-light line for macOS-like micro-depth.
+  function draw.bevel(node, o)
+    o = o or {}
+    local r = o.radius or 0
+    local z = o.z or 2
+    local rim = ui.Rect {
+      anchors = { fill = true, margins = 1 }, z = z,
+      radius = inner_radius(r, 1),
+      color = "transparent",
+      border_width = 1,
+      border_color = o.light or function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#ffffff"):alpha(p.dark and (o.dark_alpha or 0.065) or (o.light_alpha or 0.55))
+      end,
+    }
+    ui.reparent(rim, node)
+    if o.top ~= false then
+      local inset = type(r) == "number" and math.max(1, math.min(r, 14)) or 2
+      local catch = ui.Rect {
+        anchors = { left = true, right = true, top = true, left_margin = inset, right_margin = inset, top_margin = 1 },
+        z = z + 1, height = 1,
+        color = o.top_color or function()
+          local p = P()
+          if p.strong then return morf.color("#00000000") end
+          return morf.color("#ffffff"):alpha(p.dark and (o.top_alpha or 0.09) or (o.top_light_alpha or 0.72))
+        end,
+      }
+      ui.reparent(catch, node)
+    end
+    return rim
+  end
+
+  -- Inverted micro-depth bevel for recessed troughs (tracks, off switches,
+  -- trays): faint dark top edge and subtle light bottom catch-light.
+  function draw.recess(node, o)
+    o = o or {}
+    local r = o.radius or 0
+    local z = o.z or 2
+    local inset = type(r) == "number" and math.max(1, math.min(r, 12)) or 2
+    ui.reparent(ui.Rect {
+      anchors = { left = true, right = true, top = true, left_margin = inset, right_margin = inset, top_margin = 0 },
+      z = z, height = 1,
+      color = o.top or function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and (o.dark_alpha or 0.34) or (o.light_alpha or 0.14))
+      end,
+    }, node)
+    ui.reparent(ui.Rect {
+      anchors = { left = true, right = true, bottom = true, left_margin = inset, right_margin = inset, bottom_margin = 0 },
+      z = z, height = 1,
+      color = o.bottom or function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#ffffff"):alpha(p.dark and (o.bottom_alpha or 0.06) or (o.bottom_light_alpha or 0.45))
+      end,
+    }, node)
+  end
+
   local GROUND = {
     card = function(props)
       props.radius = props.radius or R.large

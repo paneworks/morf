@@ -5,7 +5,7 @@
 local ui = require("morf.ui")
 
 -- Each cell: right margin, top margin, size, the drop under the pointer.
-local CELLS = { { 5, 5, 4, 4 }, { 13, 5, 2, 10 }, { 5, 13, 2, 7 }, { 17, 13, 2, 11 } }
+local CELLS = { { 6, 6, 4, 4 }, { 14, 6, 2, 10 }, { 6, 14, 2, 7 }, { 18, 14, 2, 11 } }
 local STEP = { duration = 140, easing = "steps(3)" }
 
 return function(S, theme, draw)
@@ -14,7 +14,7 @@ return function(S, theme, draw)
 
   local function blocks(node)
     local function hot() return node.contains_pointer == true end
-    ui.reparent(ui.Rect { z = 40, anchors = { right = true, top = true },
+    ui.reparent(ui.Rect { z = 40, anchors = { right = true, top = true, right_margin = 2, top_margin = 2 },
       width = function() return math.min(92, math.floor((node.layout_width or 200) * 0.42)) end, height = 42,
       opacity = function() return hot() and 1 or 0 end,
       behavior = { opacity = STEP },
@@ -42,7 +42,7 @@ return function(S, theme, draw)
   if type(shell_card) == "function" then
     function S.shell_card(spec)
       local node = shell_card(spec)
-      blocks(node)
+      if not (spec and spec.color == "transparent") then blocks(node) end
       return node
     end
   end

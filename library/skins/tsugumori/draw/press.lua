@@ -67,7 +67,8 @@ return function(S, theme, draw)
     if has(spec, "flat") then
       return t.hovered and p.hover or fade(p.ink, 0), t.hovered and p.line_strong or fade(p.ink, 0), p.accent_text
     end
-    return p.surface_side, (t.hovered or t.visual_focus) and p.accent_fill or p.line_strong, p.ink
+    return p.surface_side, (t.hovered or t.visual_focus) and p.accent_fill
+      or (p.strong and p.border or morf.color("#000000"):alpha(p.dark and 0.38 or 0.20)), p.ink
   end
   -- The reticle's ink and wash on this button.
   local function reticle_ink(spec)
@@ -168,8 +169,46 @@ return function(S, theme, draw)
       plate = ui.Rect { anchors = { fill = true }, color = ground, border_width = 1, border_color = edge,
         behavior = { color = eased(140), border_color = eased(140) } }
     end
-    local ground_node = plate
+    local primary = has(spec, "suggested") or has(spec, "opaque")
+    local flat = has(spec, "flat")
     local destructive = not titlebutton and has(spec, "destructive")
+    if not titlebutton and primary then
+      ui.reparent(ui.Rect {
+        anchors = { left = true, right = true, top = true, left_margin = 1, right_margin = 1, top_margin = 0 },
+        height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(0.24)
+        end,
+      }, plate)
+      ui.reparent(ui.Rect {
+        anchors = { left = true, right = true, bottom = true, left_margin = 1, right_margin = 1, bottom_margin = 0 },
+        height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.24)
+        end,
+      }, plate)
+    elseif not titlebutton and not flat and not destructive then
+      ui.reparent(ui.Rect {
+        anchors = { fill = true, margins = 1 }, color = "transparent", border_width = 1,
+        border_color = function()
+          local p = P()
+          if p.strong then return morf.color("#00000000") end
+          return (t.hovered or t.visual_focus or t.checked == true) and p.accent_fill or p.line_strong
+        end,
+        behavior = { border_color = eased(140) },
+      }, plate)
+      ui.reparent(ui.Rect {
+        anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2, top_margin = 1 },
+        height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.55)
+        end,
+      }, plate)
+    end
+    local ground_node = plate
     local checkable = not titlebutton and (spec.checkable or spec.widget == "toggle_button")
     if destructive or checkable then
       ground_node = ui.Item { anchors = { fill = true }, plate }
@@ -204,7 +243,29 @@ return function(S, theme, draw)
     local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
     local knob = ui.Rect { width = K, height = K,
       color = function() local p = P() return t.checked and p.accent_ink or p.ink_dim end,
-      behavior = { color = eased(140) } }
+      behavior = { color = eased(140) },
+      ui.Rect {
+        anchors = { left = true, right = true, top = true }, height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(t.checked and 0.22 or 0.10)
+        end,
+      },
+      ui.Rect {
+        anchors = { left = true, right = true, bottom = true }, height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.28)
+        end,
+      },
+      ui.Rect {
+        anchors = { center_in = true }, width = 1, height = 6,
+        color = function()
+          local p = P()
+          return t.checked and p.accent_fill:alpha(0.55) or morf.color("#000000"):alpha(0.38)
+        end,
+      },
+    }
     local was, running
     morf.effect("tsugumori.switch." .. tostring(knob), function()
       local on = t.checked ~= (t.mirrored == true)
@@ -222,7 +283,24 @@ return function(S, theme, draw)
         return t.hovered and p.hover or p.surface_side
       end,
       border_color = function() local p = P() return (t.checked or t.hovered) and p.accent_fill or p.line_strong end,
-      behavior = { color = eased(140), border_color = eased(140) } }
+      behavior = { color = eased(140), border_color = eased(140) },
+      ui.Rect {
+        anchors = { left = true, right = true, top = true, left_margin = 1, right_margin = 1, top_margin = 1 },
+        height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(p.dark and 0.36 or 0.16)
+        end,
+      },
+      ui.Rect {
+        anchors = { left = true, right = true, bottom = true, left_margin = 1, right_margin = 1, bottom_margin = 1 },
+        height = 1,
+        color = function()
+          local p = P()
+          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.45)
+        end,
+      },
+    }
     return {
       background = ui.Item { anchors = { fill = true }, trough, knob },
       indicator = ring(t, 0),

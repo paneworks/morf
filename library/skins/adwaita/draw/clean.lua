@@ -31,7 +31,86 @@ return function(S, theme, draw)
       behavior = { color = { duration = theme.duration.small } } }, o.depth or 1))
   end
 
-  -- Clean GtkSwitch and GtkCheckButton / radio without liquid SDF morphs.
+  local has = require("lib.kit.archetypes.press").has
+
+  local function add_knob_specular(knob, size)
+    ui.reparent(ui.Rect {
+      anchors = { fill = true, margins = 1 }, z = 2, radius = size / 2 - 1,
+      color = "transparent", border_width = 1,
+      border_color = function()
+        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.85)
+      end,
+    }, knob)
+    ui.reparent(ui.Rect {
+      anchors = { top = true, horizontal_center = true, top_margin = 2 }, z = 3,
+      width = 8, height = 2, radius = 1,
+      color = function()
+        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.95)
+      end,
+    }, knob)
+  end
+
+  local function style_button_edge(t, spec, bg)
+    if has(spec, "flat") or has(spec, "titlebutton") or has(spec, "osd") or has(spec, "toast") then return end
+    local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
+    local raised = has(spec, "raised")
+    local tinted = has(spec, "tinted") or (destructive and not opaque and (theme.extra or {}).destructive_tint ~= false)
+    local filled = (suggested or destructive or opaque) and not tinted
+    local round = has(spec, "pill") or has(spec, "circular")
+    local corners = spec.corners
+    local function btn_h() return (t.height and t.height > 0) and t.height or theme.control_height end
+    local rad = round and function() return btn_h() / 2 end
+      or (has(spec, "response") and (R.large or 12) or (R.small or 9))
+    local function outer_color()
+      local p = P()
+      if p.strong then return shade(0) end
+      return shade(p.dark and (filled and 0.26 or 0.28) or 0.12)
+    end
+    if corners ~= nil then
+      local function corner(i, inset)
+        return function()
+          local c = get(corners)
+          local v = type(c) == "table" and (c[i] or 0) or 0
+          return math.max(0, v - (inset or 0))
+        end
+      end
+      if not raised then
+        ui.reparent(ui.Rect {
+          anchors = { fill = true }, z = 4, color = "transparent", border_width = 1,
+          border_color = outer_color,
+          top_left_radius = corner(1), top_right_radius = corner(2),
+          bottom_right_radius = corner(3), bottom_left_radius = corner(4),
+        }, bg)
+      end
+      ui.reparent(ui.Rect {
+        anchors = { fill = true, margins = 1 }, z = 5, color = "transparent", border_width = 1,
+        border_color = function()
+          local p = P()
+          if p.strong then return shade(0) end
+          local a = p.dark and (filled and 0.16 or 0.07) or (filled and 0.26 or 0.55)
+          return morf.color("#ffffff"):alpha(a)
+        end,
+        top_left_radius = corner(1, 1), top_right_radius = corner(2, 1),
+        bottom_right_radius = corner(3, 1), bottom_left_radius = corner(4, 1),
+      }, bg)
+      return
+    end
+    if not raised then
+      ui.reparent(ui.Rect {
+        anchors = { fill = true }, z = 4, radius = rad,
+        color = "transparent", border_width = 1, border_color = outer_color,
+      }, bg)
+    end
+    draw.bevel(bg, {
+      radius = rad, z = 5, top = not round,
+      dark_alpha = filled and 0.16 or 0.07,
+      top_alpha = filled and 0.24 or 0.12,
+      light_alpha = filled and 0.26 or 0.55,
+      top_light_alpha = filled and 0.38 or 0.72,
+    })
+  end
+
+  -- Clean GtkSwitch, GtkCheckButton, radio, and dual-line button edges.
   local base_press = S.Press
   function S.Press(t, spec)
     if spec.widget == "switch" then
@@ -46,36 +125,55 @@ return function(S, theme, draw)
         width = K, height = K, radius = K / 2,
         color = function()
           local p = P()
-          return (t.checked or not p.strong) and morf.color("#ffffff") or p.knob
+          if p.strong then return t.checked and morf.color("#ffffff") or (p.knob or morf.color("#ffffff")) end
+          return morf.color("#fafafa")
         end,
-        border_width = function() return P().strong and 1 or 0 end,
-        border_color = function() return P().window_fg end,
+        border_width = 1,
+        border_color = function()
+          local p = P()
+          if p.strong then return p.window_fg or p.ink end
+          return shade(p.dark and 0.30 or 0.18)
+        end,
         shadow_color = function()
           local p = P()
-          return p.strong and shade(0) or shade(p.dark and 0.42 or 0.18)
+          return p.strong and shade(0) or shade(p.dark and 0.42 or 0.20)
         end,
-        shadow_blur = 3, shadow_offset_y = 1,
+        shadow_blur = 4, shadow_offset_y = 1,
         behavior = { x = slide, color = quick() },
       }
+      add_knob_specular(knob, K)
       local trough = ui.Rect {
         x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
         color = function()
           local p = P()
-          if t.checked then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.10) or p.accent_bg end
+          local ac = p.accent_bg or p.accent_fill
+          if t.checked then return t.hovered and ac:mix(p.accent_fg or p.accent_ink, 0.10) or ac end
           local off = p.dark and 0.18 or 0.16
-          return fade(p.window_fg, t.hovered and (off + 0.05) or off)
+          return fade(p.window_fg or p.ink, t.hovered and (off + 0.05) or off)
         end,
-        border_width = function() return P().strong and 1 or 0 end,
-        border_color = function() return P().border end,
-        behavior = { color = quick() },
+        border_width = 1,
+        border_color = function()
+          local p = P()
+          if p.strong then return p.border end
+          return shade(p.dark and (t.checked and 0.24 or 0.34) or (t.checked and 0.12 or 0.16))
+        end,
+        behavior = { color = quick(), border_color = quick() },
       }
+      draw.recess(trough, { radius = TH / 2, dark_alpha = 0.30, bottom_alpha = 0.07 })
       return {
         background = trough,
         indicator = ui.Item { anchors = { fill = true }, knob },
         badge = ring(t, TH / 2),
       }
     end
-    if spec.widget ~= "check_button" then return base_press(t, spec) end
+    if spec.widget ~= "check_button" then
+      local slots = base_press(t, spec)
+      local w = spec.widget
+      if slots and slots.background and w ~= "link_button" and w ~= "menu_item" and w ~= "tab_button" then
+        style_button_edge(t, spec, slots.background)
+      end
+      return slots
+    end
     local radio = spec.group ~= nil
     local S0 = 20
     local R0 = radio and S0 / 2 or math.min(6, R.small)

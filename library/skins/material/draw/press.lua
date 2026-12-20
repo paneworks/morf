@@ -180,26 +180,60 @@ return function(S, theme, draw)
       scaling = morf.animation.play { { node = content, property = "scale", to = down and 0.97 or 1,
         duration = 240, easing = SPATIAL }, on_finished = function() scaling = nil end }
     end, { owner = content })
+    local filled = not has(spec, "flat") and not has(spec, "toast")
+    local function is_primary()
+      return has(spec, "suggested") or has(spec, "opaque") or (t.checked == true and not has(spec, "flat"))
+    end
+    local function outer_edge()
+      if has(spec, "opaque") then return edge() end
+      if not filled then return morf.color("#00000000") end
+      local p = P()
+      if p.strong then return p.border end
+      return morf.color("#000000"):alpha(p.dark and 0.20 or 0.08)
+    end
+    local function inner_rim_color()
+      local p = P()
+      if p.strong or not filled then return morf.color("#00000000") end
+      if is_primary() then return morf.color("#ffffff"):alpha(p.dark and 0.12 or 0.24) end
+      return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.45)
+    end
     local pour = draw.motion.press(t, live_corners and function() return 0 end or radius,
       function() local g = look(t, spec, true) return g end, ground)
     local plate, background
     if live_corners then
+      local inner_rim = filled and ui.Rect {
+        anchors = { fill = true, margins = 1 }, z = 2,
+        top_left_radius = function() return math.max(0, live_corners[1]() - 1) end,
+        top_right_radius = function() return math.max(0, live_corners[2]() - 1) end,
+        bottom_right_radius = function() return math.max(0, live_corners[3]() - 1) end,
+        bottom_left_radius = function() return math.max(0, live_corners[4]() - 1) end,
+        color = "transparent", border_width = 1, border_color = inner_rim_color,
+        behavior = { top_left_radius = spring(320), top_right_radius = spring(320),
+          bottom_right_radius = spring(320), bottom_left_radius = spring(320),
+          border_color = standard(200) },
+      } or nil
       plate = ui.Rect { anchors = { fill = true }, clip = true,
         top_left_radius = live_corners[1], top_right_radius = live_corners[2],
         bottom_right_radius = live_corners[3], bottom_left_radius = live_corners[4],
-        color = ground, border_width = has(spec, "opaque") and 1 or 0, border_color = edge,
+        color = ground, border_width = filled and 1 or 0, border_color = outer_edge,
         behavior = { top_left_radius = spring(320), top_right_radius = spring(320),
           bottom_right_radius = spring(320), bottom_left_radius = spring(320),
           color = standard(200), border_color = standard(200) },
-        pour }
+        pour, inner_rim }
       background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
         scale = give, behavior = { scale = spring(240) }, plate }
     else
+      local inner_rim = filled and ui.Rect {
+        anchors = { fill = true, margins = 1 }, z = 2,
+        radius = function() return math.max(0, radius() - 1) end,
+        color = "transparent", border_width = 1, border_color = inner_rim_color,
+        behavior = { radius = spring(320), border_color = standard(200) },
+      } or nil
       plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground,
-        border_width = has(spec, "opaque") and 1 or 0, border_color = edge,
+        border_width = filled and 1 or 0, border_color = outer_edge,
         behavior = { radius = spring(320), color = standard(200), border_color = standard(200) } }
       background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
-        scale = give, behavior = { scale = spring(240) }, plate, pour }
+        scale = give, behavior = { scale = spring(240) }, plate, pour, inner_rim }
     end
     return { background = background, content = content, indicator = focus_ring(t, full, rest_corners) }
   end
@@ -228,7 +262,32 @@ return function(S, theme, draw)
         if on() then return p.accent_ink end
         return t.hovered and p.ink or p.ink_dim
       end,
+      border_width = 1,
+      border_color = function()
+        local p = P()
+        if p.strong then return p.border end
+        return morf.color("#000000"):alpha(p.dark and 0.18 or 0.10)
+      end,
+      shadow_color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.34 or 0.18)
+      end,
+      shadow_blur = 3,
+      shadow_offset_y = 1,
       behavior = { x = move, y = move, width = move, height = move, radius = move, color = tone },
+      ui.Rect {
+        anchors = { fill = true, margins = 1 },
+        radius = function() return math.max(0, size() / 2 - 1) end,
+        color = "transparent", border_width = 1,
+        border_color = function()
+          local p = P()
+          if p.strong then return morf.color("#00000000") end
+          if on() then return morf.color("#ffffff"):alpha(p.dark and 0.16 or 0.52) end
+          return morf.color("#ffffff"):alpha(p.dark and 0.22 or 0.45)
+        end,
+        behavior = { radius = move, border_color = tone },
+      },
     }
     local trough = ui.Rect { x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
       color = function()
@@ -237,13 +296,36 @@ return function(S, theme, draw)
         local base = p.highest or p.surface_side
         return t.hovered and base:mix(p.ink, 0.08) or base
       end,
-      border_width = function() return on() and (P().strong and 1 or 0) or 2 end,
+      border_width = function() return on() and 1 or 2 end,
       border_color = function()
         local p = P()
-        if on() then return p.accent_fill end
+        if on() then
+          if p.strong then return p.accent_fill end
+          return morf.color("#000000"):alpha(p.dark and 0.20 or 0.10)
+        end
         return p.strong and p.ink or p.ink_dim
       end,
       behavior = { color = tone, border_color = tone },
+      ui.Rect {
+        anchors = { fill = true, margins = 2 }, radius = TH / 2 - 2,
+        color = "transparent", clip = true,
+        ui.Rect {
+          anchors = { left = true, right = true, top = true }, height = 1,
+          color = function()
+            local p = P()
+            if p.strong then return morf.color("#00000000") end
+            return morf.color("#000000"):alpha(p.dark and 0.22 or 0.12)
+          end,
+        },
+        ui.Rect {
+          anchors = { left = true, right = true, bottom = true }, height = 1,
+          color = function()
+            local p = P()
+            if p.strong then return morf.color("#00000000") end
+            return morf.color("#ffffff"):alpha(p.dark and 0.07 or 0.40)
+          end,
+        },
+      },
     }
     return {
       background = trough,
