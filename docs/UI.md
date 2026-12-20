@@ -487,6 +487,20 @@ morf.effect("rows.rebuild", function()
 end)
 ```
 
+`morf.computed(name, fn, options)` (or `morf.computed(fn, options)`, named
+for you) is a read-only signal holding what `fn` returns, run again
+whenever what it read changes; `options.owner = node` ties it to a node as
+an effect's does. `morf.batch(fn)` runs `fn` and holds back the bindings
+and effects its writes wake until it returns, so each runs once; it
+returns what `fn` returns, and a batch inside another waits for the
+outermost.
+
+```lua
+local first, last = morf.signal("person.first", "Ada"), morf.signal("person.last", "Lovelace")
+local full = morf.computed("person.full", function() return first:get() .. " " .. last:get() end)
+morf.batch(function() first:set("Grace") last:set("Hopper") end)   -- full follows once
+```
+
 ### Signals and state tables
 
 `morf.signal(name, value)` holds one value with `get`/`set`: a scalar, a
@@ -1449,6 +1463,8 @@ morf.image.release(cover)
   sizes do not fit the bytes.
 - `morf.image.release(source)` lets a published picture go; whether it was
   held.
+- `morf.image.save(source, path)` writes a published picture to `path` as
+  a PNG, making its folder; `true`, or `nil, why`.
 
 What became of the source is on the node, as properties a binding
 follows, and in `on_status(status, error)` (given when the image is made):

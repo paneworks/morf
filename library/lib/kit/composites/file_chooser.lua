@@ -299,7 +299,7 @@ function M.make(spec)
     crumb_nodes = {}
     for i, c in ipairs(list) do
       if i > 1 then
-        local sep = widgets.image { icon = "chevron_right", pixel_size = 14, color = dim }
+        local sep = widgets.image { icon = "chevron_right", pixel_size = 14, color = dim() }
         crumb_nodes[#crumb_nodes + 1] = sep
         ui.reparent(sep, crumb_bar)
       end

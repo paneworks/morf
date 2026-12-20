@@ -1,6 +1,7 @@
 //! Dev helper example replacing legacy `morf-cli` for `tools/docs_check.py`:
-//! supports `types <dir>`, `check <file>`, `test <spec...>`, and `lua <file>`
-//! (prints the string the file returns, run with the kit).
+//! supports `types <dir>`, `check <file>`, `test [--no-dbus] <spec...>` (TAP on
+//! stdout), and `lua <file>` (prints the string the file returns, run with
+//! the kit).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -55,10 +56,25 @@ fn run(args: &[String]) -> Result<bool, String> {
                 .filter(|a| !a.starts_with('-'))
                 .map(PathBuf::from)
                 .collect();
-            let options = SpecOptions::default();
+            let options = SpecOptions {
+                no_dbus: args.iter().any(|a| a == "--no-dbus"),
+                ..SpecOptions::default()
+            };
             let mut ok = true;
+            let mut count = 0;
             for file in files {
                 let report = run_lua_spec(&file, &options)?;
+                for case in &report.cases {
+                    count += 1;
+                    match &case.skip {
+                        Some(why) => println!("ok {count} - {} # SKIP {why}", case.name),
+                        None if case.passed => println!("ok {count} - {}", case.name),
+                        None => println!("not ok {count} - {}", case.name),
+                    }
+                    for line in case.diagnostics.iter().flat_map(|d| d.lines()) {
+                        println!("#   {line}");
+                    }
+                }
                 if !report.is_ok() {
                     ok = false;
                     for failure in &report.failures {
@@ -66,6 +82,7 @@ fn run(args: &[String]) -> Result<bool, String> {
                     }
                 }
             }
+            println!("1..{count}");
             Ok(ok)
         }
         "lua" => {

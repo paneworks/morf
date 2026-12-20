@@ -62,6 +62,21 @@ pub struct SpecReport {
     pub skipped: usize,
     /// Failure diagnostics collected across cases.
     pub failures: Vec<String>,
+    /// Every case the filter kept, in the order the spec defines them.
+    pub cases: Vec<SpecCase>,
+}
+
+/// One test case's outcome.
+#[derive(Clone, Debug, Default)]
+pub struct SpecCase {
+    /// The case's name.
+    pub name: String,
+    /// Whether it passed; a skipped case did not run.
+    pub passed: bool,
+    /// Why it was skipped, when it was.
+    pub skip: Option<String>,
+    /// Its failure message and logs, then the notes it left (`test.note`).
+    pub diagnostics: Vec<String>,
 }
 
 impl SpecReport {
@@ -205,6 +220,11 @@ fn run_spec(path: &Path, options: &SpecOptions) -> Result<SpecReport, String> {
         }
         if case.skip.is_some() {
             report.skipped += 1;
+            report.cases.push(SpecCase {
+                name: case.name,
+                skip: case.skip,
+                ..SpecCase::default()
+            });
             continue;
         }
         host.borrow_mut().start_test();
@@ -228,19 +248,28 @@ fn run_spec(path: &Path, options: &SpecOptions) -> Result<SpecReport, String> {
         } else {
             (passed, message)
         };
+        let mut diagnostics = Vec::new();
         if passed {
             report.passed += 1;
         } else {
             report.failed += 1;
             let mut detail = format!("{} :: {}: {message}", path.display(), case.name);
             let problems = host.borrow().recent_problems(8);
+            diagnostics.push(message);
+            diagnostics.extend(problems.iter().cloned());
             if !problems.is_empty() {
                 detail.push_str("\n  logs:\n    ");
                 detail.push_str(&problems.join("\n    "));
             }
             report.failures.push(detail);
         }
-        let _ = std::mem::take(&mut host.borrow_mut().notes);
+        diagnostics.append(&mut host.borrow_mut().notes);
+        report.cases.push(SpecCase {
+            name: case.name,
+            passed,
+            skip: None,
+            diagnostics,
+        });
     }
 
     host.borrow_mut().subject = None;

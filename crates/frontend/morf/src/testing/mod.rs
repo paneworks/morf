@@ -18,7 +18,7 @@ use morf_value::IpcValue;
 
 pub use kit_lua::{run_kit_lua, run_kit_lua_file};
 pub use skin_check::{check_kit, check_skin};
-pub use spec_runner::{SpecOptions, SpecReport, run_lua_spec};
+pub use spec_runner::{SpecCase, SpecOptions, SpecReport, run_lua_spec};
 
 /// Result of checking a Morf Lua configuration, kit, or skin headlessly.
 #[derive(Clone, Debug, Default)]

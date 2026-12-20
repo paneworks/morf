@@ -45,3 +45,10 @@ jobs:
           FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
           export FONTCONFIG_FILE
           cargo test --all-targets --all-features
+      - name: Docs check
+        run: |
+          FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
+          export FONTCONFIG_FILE
+          cargo build -p morf --example morf_dev
+          MORF_BIN=target/debug/examples/morf_dev python3 tools/test_docs_check.py
+          MORF_BIN=target/debug/examples/morf_dev python3 tools/docs_check.py --strict

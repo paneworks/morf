@@ -189,6 +189,7 @@ ui.Inset	undocumented: constructor with no guide section yet
 +morf.lua	dynamic: the file a shell names the engine it needs in (docs/IO.md), not an API name
 +morf.capabilities.backdrop_blur	dynamic: compositor capability filled by the host (turn/start.rs), not a types field
 +morf.capabilities.hdr	dynamic: compositor capability filled by the host, not a types field
++morf.kit.native	dynamic: the kit's native module, preloaded by api/kit.rs, which the generated types do not walk
 +morf.capabilities.hdr_transfer	dynamic: compositor capability filled by the host, not a types field
 +morf.capabilities.idle_inhibit	dynamic: compositor capability filled by the host, not a types field
 +morf.capabilities.outputless	dynamic: compositor capability filled by the host, not a types field

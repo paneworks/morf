@@ -224,6 +224,7 @@ end
 
 -- Runs one fragment whose fence opens at `line` of `file`.
 function harness.run(code, file, line)
+  require("kit")
   local built = {}
   local env = setmetatable({}, { __index = function(_, name)
     local value = built[name]
