@@ -24,9 +24,14 @@ M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 44, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 44, header_height = 51 }
+-- Corners cut in one, two and three steps of 2 px blocks on a 2 px grid,
+-- joined by stairs, a 1 px outline, a hard shadow 2 px down and a bevel.
 M.shape = {
   window_radius = 7, dialog_radius = 7, card_radius = 7, button_radius = 5, popover_radius = 5,
   border_opacity = 0.21, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
+  corner = base.corners("steps", { small = 2, medium = 4, large = 6 }), edge = "grid", edge_grid = 2,
+  seam = { profile = "stairs", blend = 4 }, stroke = { width = 1 },
+  depth = { shadow = base.depth(2, 0, 0, 0.5), glow = base.depth(0, 0, 0, 0), inner = base.depth(2, 0, 0, 0.2) },
 }
 M.ease = { standard = "linear", decelerate = "linear", accelerate = "linear" }
 

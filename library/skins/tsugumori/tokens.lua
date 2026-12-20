@@ -25,9 +25,14 @@ M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 44, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 44, header_height = 51 }
+-- Chamfered corners, hard edges joined by chamfers, a hairline, a deep
+-- soft shade under what floats and the accent's glow.
 M.shape = {
   window_radius = 0, dialog_radius = 0, card_radius = 0, button_radius = 0, popover_radius = 0,
   border_opacity = 0.14, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
+  corner = base.corners("chamfer", { small = 3, medium = 5, large = 8 }), edge = "hard", edge_grid = 1,
+  seam = { profile = "chamfer", blend = 4 }, stroke = { width = 1 },
+  depth = { shadow = base.depth(8, 26, 0, 0.35), glow = base.depth(0, 6, 0, 0.6), inner = base.depth(0, 0, 0, 0) },
 }
 M.ease = {
   standard = { x1 = 0.33, y1 = 1, x2 = 0.68, y2 = 1 },

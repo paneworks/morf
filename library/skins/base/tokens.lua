@@ -92,10 +92,28 @@ M.extra = { destructive_tint = false, icon_weight = 400, spinner_ink = "accent_b
 M.space = { xxs = 2, xs = 4, s = 6, m = 12, l = 18, xl = 24, control_height = 34, row_height = 50,
   header_height = 47 }
 
+--- A `corner` token (contract.shape): `kind` at no radius, at `radius`'s
+--- small, medium and large, and in full.
+function M.corners(kind, radius)
+  local function at(r) return { kind = kind, radius = r } end
+  return { none = at(0), small = at(radius.small), medium = at(radius.medium), large = at(radius.large),
+    full = at(9999) }
+end
+
+--- A `depth` layer (contract.shape).
+function M.depth(offset_y, blur, spread, opacity)
+  return { offset_y = offset_y, blur = blur, spread = spread, opacity = opacity }
+end
+
+-- Round corners on the radii above, smooth edges, a soft seam, a hairline,
+-- and a card's soft shade.
 M.shape = {
   window_radius = M.radius.window, dialog_radius = M.radius.window, card_radius = M.radius.large,
   button_radius = M.radius.small, popover_radius = M.radius.large,
   border_opacity = 0.15, dim_opacity = 0.55, focus_ring_width = 2,
+  corner = M.corners("round", M.radius), edge = "smooth", edge_grid = 1,
+  seam = { profile = "quadratic", blend = 6 }, stroke = { width = 1 },
+  depth = { shadow = M.depth(1, 6, 0, 0.14), glow = M.depth(0, 0, 0, 0), inner = M.depth(0, 0, 0, 0) },
 }
 
 -- Ease-out cubic over short times, never overshooting.

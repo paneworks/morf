@@ -17,6 +17,7 @@ local HOST = [[
       kit.tokens[group] = {}
       for _, name in ipairs(names) do kit.tokens[group][name] = 1 end
     end
+    kit.tokens.shape = require("skins.base.tokens").shape
     for name in pairs(contract.archetypes()) do kit.skins[name] = function() end end
     for _, entry in ipairs(contract.widgets.display) do kit.skins[entry.name] = function() end end
     for _, entry in ipairs(contract.shell.controls) do kit.skins[entry.name] = function() end end

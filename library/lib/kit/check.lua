@@ -1,7 +1,8 @@
 -- Conformance: a theme against the contract (contract.lua).
 --
 -- `check.kit(kit)` lists what the theme lacks: a token of every group
--- (`kit.tokens.colors.<name>` and the type, shape and motion ones), a skin
+-- (`kit.tokens.colors.<name>` and the type, shape and motion ones, the
+-- structured shape ones as `contract.shape` says), a skin
 -- for every archetype (`kit.skins.<Archetype>`, a function of the state or
 -- a table of one per slot), for every display widget and every shell
 -- control (`kit.skins.<name>`, a function), and -- the library's own -- a
@@ -15,6 +16,63 @@ local contract = require("lib.kit.contract")
 local M = {}
 
 local function is_skin(v) return type(v) == "function" or type(v) == "table" end
+
+-- Whether `v` is a number from `least` to `most` (either nil: no bound).
+local function within(v, least, most)
+  return type(v) == "number" and (least == nil or v >= least) and (most == nil or v <= most)
+end
+
+local function one_of(list, v)
+  for _, x in ipairs(list) do if x == v then return true end end
+  return false
+end
+
+--- What `kit`'s structured shape tokens hold that the contract does not
+--- take (contract.shape), as messages; a missing token is `M.kit`'s.
+function M.shape(kit)
+  local S, problems = contract.shape, {}
+  local shape = type(kit) == "table" and type(kit.tokens) == "table" and kit.tokens.shape
+  if type(shape) ~= "table" then return problems end
+  local function wrong(name, want) problems[#problems + 1] = ("token shape.%s is not %s"):format(name, want) end
+  local function choice(name, v, list)
+    if not one_of(list, v) then wrong(name, "one of " .. table.concat(list, ", ")) end
+  end
+  if shape.corner ~= nil then
+    for _, size in ipairs(S.sizes) do
+      local corner = type(shape.corner) == "table" and shape.corner[size]
+      if type(corner) ~= "table" then wrong("corner." .. size, "a { kind, radius }")
+      else
+        choice("corner." .. size .. ".kind", corner.kind, S.corners)
+        if not within(corner.radius, 0) then wrong("corner." .. size .. ".radius", "a number of 0 or more") end
+      end
+    end
+  end
+  if shape.edge ~= nil then choice("edge", shape.edge, S.edges) end
+  if shape.edge_grid ~= nil and not within(shape.edge_grid, 1) then wrong("edge_grid", "a number of 1 or more") end
+  if shape.seam ~= nil then
+    if type(shape.seam) ~= "table" then wrong("seam", "a { profile, blend }")
+    else
+      choice("seam.profile", shape.seam.profile, S.seams)
+      if not within(shape.seam.blend, 0) then wrong("seam.blend", "a number of 0 or more") end
+    end
+  end
+  if shape.stroke ~= nil and not (type(shape.stroke) == "table" and within(shape.stroke.width, 0)) then
+    wrong("stroke", "a { width } of 0 or more")
+  end
+  if shape.depth ~= nil then
+    for _, layer in ipairs(S.depths) do
+      local d = type(shape.depth) == "table" and shape.depth[layer]
+      for _, field in ipairs(S.depth) do
+        local name, least, most = field[1], field[2], field[3]
+        if not within(type(d) == "table" and d[name] or nil, least, most) then
+          wrong(("depth.%s.%s"):format(layer, name), least and ("a number from " .. least .. (most and (" to " .. most) or " up"))
+            or "a number")
+        end
+      end
+    end
+  end
+  return problems
+end
 
 -- Each section's composites, by the name a problem gives the section.
 local COMPOSITES = { widgets = contract.widgets.composites, windows = contract.windows.composites,
@@ -48,6 +106,7 @@ function M.kit(kit, options)
       problems[#problems + 1] = ("shell %s: kit.skins.%s is missing"):format(entry.name, entry.name)
     end
   end
+  for _, problem in ipairs(M.shape(kit)) do problems[#problems + 1] = problem end
   if not options or options.composites ~= false then
     local composites = require("lib.kit.composites")
     for section, list in pairs(COMPOSITES) do

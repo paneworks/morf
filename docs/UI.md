@@ -3164,6 +3164,24 @@ a bar, `hatch` stripes' gap), `meter` (a level bar in cells: `block`,
 base skin's palette (`skins.base.palette`) grows every role from one seed
 colour.
 
+The `shape` tokens hold, beside the radii and opacities, how a skin's
+shapes are cut, edged, joined, outlined and lifted (`contract.shape`):
+`corner`, a `{ kind, radius }` for each size (`none`, `small`, `medium`,
+`large`, `full`, the last past half the shorter side), the kind `round`,
+`chamfer`, `notch`, `square` or `steps` (cut in steps of `edge_grid`);
+`edge`, `smooth`, `hard` or `grid`, and `edge_grid`, the grid in px a
+grid edge snaps to; `seam`, `{ profile, blend }` where shapes join
+(`quadratic`, `circular`, `chamfer`, `stairs` or `groove`, and its
+radius); `stroke`, `{ width }`; and `depth`, `shadow`, `glow` and `inner`,
+each `{ offset_y, blur, spread, opacity }`. Base's describe its look: round
+corners on its radii, smooth edges. Adwaita's are round with circular
+fillets, material's round with wide liquid (quadratic) seams, tsugumori's
+chamfered and hard, pixel's cut in steps on a 2 px grid.
+`skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
+blur, spread, opacity)` to write them; `check.kit` (and so `check.skin`)
+names a value the contract does not take, `check.shape(kit)` alone;
+`tokens.shape(name)` reads one.
+
 ### Focus, keys, popups, lists, channels
 
 The pieces controls stand on are documented where the engine provides

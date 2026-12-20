@@ -25,9 +25,14 @@ M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 48, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 48, header_height = 51 }
+-- Round corners (a field 10, a popover 14, a card 18), smooth edges joined
+-- by wide liquid seams, a hairline, an elevation shade and a soft bloom.
 M.shape = {
   window_radius = 18, dialog_radius = 28, card_radius = 18, button_radius = 17, popover_radius = 14,
   border_opacity = 0.10, dim_opacity = 0.6, disabled_opacity = 0.38, focus_ring_width = 2,
+  corner = base.corners("round", { small = M.radius.small, medium = M.radius.popover, large = M.radius.large }),
+  edge = "smooth", edge_grid = 1, seam = { profile = "quadratic", blend = 16 }, stroke = { width = 1 },
+  depth = { shadow = base.depth(1, 3, 1, 0.15), glow = base.depth(0, 12, 0, 0.12), inner = base.depth(0, 0, 0, 0) },
 }
 M.ease = {
   standard = { x1 = 0.2, y1 = 0, x2 = 0, y2 = 1 },

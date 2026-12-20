@@ -40,8 +40,9 @@ M.api = 1
 -- ----------------------------------------------------------------- tokens --
 --
 -- libadwaita's named colours, snake case without `_color`; its type
--- classes; the radii and opacities its stylesheet is written in; its
--- spring presets and easing names.
+-- classes; the radii and opacities its stylesheet is written in, and how a
+-- skin's shapes are cut, edged, joined, outlined and lifted (`M.shape`);
+-- its spring presets and easing names.
 
 M.tokens = {
   colors = {
@@ -65,7 +66,7 @@ M.tokens = {
   type = { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption_heading", "caption",
     "monospace", "numeric" },
   shape = { "window_radius", "dialog_radius", "card_radius", "button_radius", "popover_radius",
-    "border_opacity", "dim_opacity", "focus_ring_width" },
+    "border_opacity", "dim_opacity", "focus_ring_width", "corner", "edge", "edge_grid", "seam", "stroke", "depth" },
   motion = { "spring", "spring_snappy", "spring_gentle", "duration_short", "duration_normal", "duration_long",
     "easing" },
   -- The colours a skin's palette gives, by what each is for: the grounds
@@ -86,6 +87,23 @@ M.tokens = {
   },
   -- Spacing steps and the heights controls, rows and header bars stand.
   space = { "xxs", "xs", "s", "m", "l", "xl", "control_height", "row_height", "header_height" },
+}
+
+--- What the structured shape tokens hold: `corner`, a `{ kind, radius }`
+--- for each of `sizes` (`kind` one of `corners`; `steps` cuts a corner in
+--- steps of `edge_grid`; `full` takes a radius past half the shorter
+--- side); `edge`, one of `edges`, and `edge_grid`, the grid in px a
+--- `grid` edge snaps to; `seam`, `{ profile, blend }` where shapes join
+--- (`profile` one of `seams`, `blend` its radius); `stroke`, `{ width }`;
+--- `depth`, for each of `depths` (a drop shadow, a glow around, a shadow
+--- within) the fields `depth` names, each `{ name, least, most }`.
+M.shape = {
+  sizes = { "none", "small", "medium", "large", "full" },
+  corners = { "round", "chamfer", "notch", "square", "steps" },
+  edges = { "smooth", "hard", "grid" },
+  seams = { "quadratic", "circular", "chamfer", "stairs", "groove" },
+  depths = { "shadow", "glow", "inner" },
+  depth = { { "offset_y" }, { "blur", 0 }, { "spread" }, { "opacity", 0, 1 } },
 }
 
 -- ----------------------------------------------------------- vocabularies --

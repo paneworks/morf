@@ -131,9 +131,15 @@ M.extra = { destructive_tint = true, plain_initials = true, recessed_trough = tr
 M.control_height = 34
 M.heights = { control = 34, row = 50, header_bar = 47, toolbar = 46 }
 
+-- Round corners (a toggle 6, a button 9, a card 12), smooth edges joined
+-- by circular fillets, a hairline, and a card's three-layer shade at its
+-- strongest layer.
 M.shape = {
   window_radius = 15, dialog_radius = 15, alert_radius = 18, card_radius = 12, button_radius = 9,
   popover_radius = 15, border_opacity = 0.15, dim_opacity = 0.55, disabled_opacity = 0.5, focus_ring_width = 2,
+  corner = base.corners("round", { small = 6, medium = 9, large = 12 }), edge = "smooth", edge_grid = 1,
+  seam = { profile = "circular", blend = 6 }, stroke = { width = 1 },
+  depth = { shadow = base.depth(1, 3, 1, 0.07), glow = base.depth(0, 0, 0, 0), inner = base.depth(0, 0, 0, 0) },
 }
 
 return M
