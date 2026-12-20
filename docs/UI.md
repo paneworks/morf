@@ -3149,6 +3149,13 @@ field is refused), `native.signals(archetype)` the signals it raises,
 accessible role and its items' role, and `native.roles(archetype)` every
 role its widgets take, the default first.
 
+`library/types/kit.lua` holds the kit for LuaLS, written from the contract
+by `lib.kit.luals` whenever `morf types` runs: `Kit` (`tokens`, `skins`),
+each token group and the shape group's `Kit.Corners`, `Kit.Seam`,
+`Kit.Depth`, a `Kit.Spec.<Archetype>` per archetype (its settings and an
+`on_<signal>` per signal) and `Kit.Widgets`, every constructor of
+`lib.kit.widgets` (`---@type Kit.Widgets` on `require("lib.kit.widgets")`).
+
 Colours come two ways. A skin's palette gives the **roles**, named by what
 each colour is for: the grounds (`surface` the window's, `surface_content`
 lists' and fields', `surface_side`, `surface_raised` cards', `surface_float`

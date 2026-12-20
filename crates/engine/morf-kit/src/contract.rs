@@ -96,12 +96,12 @@ pub(crate) fn audit(archetype: &str, event: &str, arguments: &[IpcValue], effect
     for (signal, _) in &effects.signals {
         assert!(
             BASE_SIGNALS.contains(&signal.as_str()) || contract.signals.contains(&signal.as_str()),
-            "{archetype} raised `{signal}`, which its contract (contract/table.rs) does not list"
+            "{archetype} raised `{signal}`, which its contract (contract/table) does not list"
         );
     }
     assert!(
         event != "key" || !effects.handled || lists_key(contract, arguments),
-        "{archetype} used the key {arguments:?}, which its contract (contract/table.rs) does not list"
+        "{archetype} used the key {arguments:?}, which its contract (contract/table) does not list"
     );
 }
 

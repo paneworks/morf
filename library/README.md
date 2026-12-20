@@ -9,6 +9,8 @@ library/
   types/               the engine's API for LuaLS, written by `morf types` (do not edit)
     morf.lua           require("morf") and the global `morf`
     morf/ui.lua        require("morf.ui"): every element and its properties
+    kit.lua            the kit from lib.kit.contract: `Kit`, its tokens (the shape group's
+                       too), each archetype's spec, lib.kit.widgets' constructors, the skins
   luarc.template.json  a .luarc.json for a shell's own folder
   .luarc.json          for working on the library itself
 ```

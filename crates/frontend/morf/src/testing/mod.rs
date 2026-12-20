@@ -197,10 +197,17 @@ pub fn render_file_png(
     Ok(collect_report(&mut app))
 }
 
-/// Writes LuaLS type stub files (`morf.lua`, `morf/ui.lua`) into `dir`.
+/// Writes LuaLS type stub files (`morf.lua`, `morf/ui.lua`, and with the
+/// kit `kit.lua`, from `lib.kit.luals`) into `dir`.
 pub fn write_type_defs(dir: impl AsRef<Path>) -> Result<(), String> {
     let dir = dir.as_ref();
-    let files = morf_lua::generate_types();
+    #[cfg_attr(not(feature = "kit"), allow(unused_mut))]
+    let mut files = morf_lua::generate_types();
+    #[cfg(feature = "kit")]
+    files.push((
+        "kit.lua".to_owned(),
+        run_kit_lua("kit-types", "return require(\"lib.kit.luals\")()")?,
+    ));
     for (rel, content) in files {
         let dest = dir.join(rel);
         if let Some(parent) = dest.parent() {
