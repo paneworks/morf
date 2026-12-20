@@ -30,10 +30,11 @@ workspace's own Lua suites use, and what an application or shell built on
 |----------|--------------|
 | `check_file(path, options)`, `check_source(lua, options)` | loads a configuration, settles it (`settle_ms`, default 250) and returns a `CheckReport`: `errors` (a load that failed, a Lua error in a callback, binding or handler, a line logged at `error`), `warnings`, and the `surfaces` it declared |
 | `render_file_png(path, surface, out, options)` | the same, then draws a surface (`"screen"` for all of them) to a PNG with the GPU renderer |
-| `run_lua_spec(path, &SpecOptions)` | runs a `*_spec.lua` file (below) and returns a `SpecReport`: `passed`, `failed`, `skipped`, and each failure with the spec, the test's name, the message and the last warnings the configuration logged |
+| `run_lua_spec(path, &SpecOptions)` | runs a `*_spec.lua` file (below) and returns a `SpecReport`: `passed`, `failed`, `skipped`, each failure with the spec, the test's name, the message and the last warnings the configuration logged, and `cases`: every test with whether it passed, why it was skipped and its diagnostics |
 | `check_skin(id or dir)` | holds a skin package to `lib.kit.check.skin`: its manifest and chain, the widget contract in each variant, its colours' contrast, its motion verbs |
 | `check_kit(name or path)` | loads a kit's configuration (`lib/kit/skins/<name>/check.lua` for `default` and `adwaita`, or any file that installs a kit as `require("kit")`) and holds the kit to the contract, the editor group and every libadwaita row marked done; `notes` give the coverage |
-| `write_type_defs(dir)` | writes the LuaLS stubs (`morf.lua`, `morf/ui.lua`) |
+| `write_type_defs(dir)` | writes the LuaLS stubs (`morf.lua`, `morf/ui.lua`, and with the kit `kit.lua` from `lib.kit.luals`) |
+| `run_kit_lua(name, lua)`, `run_kit_lua_file(path)` | runs Lua as a function body in a headless host with the kit and the library, and returns the string it returns |
 
 `TestOptions` is a builder: `size`, `skin`, `variant`, `lua_dir`, `args`,
 `app_mode` (a windowed application rather than a shell), `signal` and
@@ -67,7 +68,12 @@ The `morf_dev` example is the same API from a shell:
 cargo run -p morf --example morf_dev -- types library/types
 cargo run -p morf --example morf_dev -- check examples/skins/desk.lua
 cargo run -p morf --example morf_dev -- test library/tests/kit_adwaita_spec.lua
+cargo run -p morf --example morf_dev -- lua tools/widgets_guide.lua
 ```
+
+`test` prints TAP (`ok N - name`, `not ok N - name` with `#` diagnostics,
+`# SKIP` for a skipped test) and takes `--no-dbus`; `lua` prints what a
+file run by `run_kit_lua_file` returns.
 
 ## Writing a spec
 
