@@ -4,6 +4,7 @@
 ---@class Morf
 ---@field animation Morf.Animation
 ---@field app_id string
+---@field appearance Morf.Appearance
 ---@field apps Morf.Apps
 ---@field args Morf.Args
 ---@field audio Morf.Audio
@@ -97,6 +98,8 @@
 ---@field set_enabled fun(...): any
 ---@field stop fun(...): any
 ---@field ticker fun(...): any
+
+---@class Morf.Appearance
 
 ---@class Morf.Apps
 ---@field appstream fun(...): any

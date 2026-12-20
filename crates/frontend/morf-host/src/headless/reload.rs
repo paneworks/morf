@@ -39,7 +39,7 @@ impl Headless {
             })
             .map_err(|_| "the reload could not be sent".to_owned())?;
         let links = Links {
-            policy: self.policy,
+            policy: &self.policy,
             tx: &tx,
             commands: &commands,
             screen: &screen,

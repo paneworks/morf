@@ -78,7 +78,7 @@ fn successful_reload_carries_opt_in_state() {
     let update = handle_worker_command(
         &mut runtime,
         Some(&screen),
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
         WorkerCommand::Reload {
             path: Arc::new(PathBuf::from("shell.lua")),
             source: Arc::from(&source[..]),
@@ -125,7 +125,7 @@ fn hard_reload_discards_opt_in_state() {
     let update = handle_worker_command(
         &mut runtime,
         Some(&screen),
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
         WorkerCommand::Reload {
             path: Arc::new(PathBuf::from("shell.lua")),
             source: Arc::from(&source[..]),
@@ -170,7 +170,7 @@ fn failed_reload_keeps_the_previous_runtime() {
     let update = handle_worker_command(
         &mut runtime,
         Some(&screen),
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
         WorkerCommand::Reload {
             path: Arc::new(PathBuf::from("shell.lua")),
             source: Arc::from(&b"local ="[..]),
@@ -216,7 +216,7 @@ fn failed_reload_without_a_handler_shows_the_engine_band() {
         let update = handle_worker_command(
             runtime,
             Some(&screen),
-            LoadPolicy::default(),
+            &LoadPolicy::default(),
             WorkerCommand::Reload {
                 path: Arc::new(PathBuf::from("shell.lua")),
                 source: Arc::from(source),
@@ -281,7 +281,7 @@ fn supervisor_dispatches_registered_ipc_handler() {
                         scale: 1,
                         ..Screen::default()
                     }),
-                    LoadPolicy::default(),
+                    &LoadPolicy::default(),
                     command,
                 );
             }

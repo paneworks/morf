@@ -227,28 +227,6 @@ pub struct RasterGlyph {
     pub data: Arc<Vec<u8>>,
 }
 
-pub(crate) fn system_database() -> &'static (String, cosmic_text::fontdb::Database) {
-    static SCANNED: std::sync::OnceLock<(String, cosmic_text::fontdb::Database)> =
-        std::sync::OnceLock::new();
-    SCANNED.get_or_init(|| {
-        let mut fonts = FontSystem::new();
-        for path in morf_value::env::paths("MORF_FONT_PATH") {
-            if path.is_dir() {
-                fonts.db_mut().load_fonts_dir(&path);
-            } else {
-                let _ = fonts.db_mut().load_font_file(&path);
-            }
-        }
-        configure_generic_families(&mut fonts);
-        fonts.into_locale_and_db()
-    })
-}
-
-fn system_fonts() -> FontSystem {
-    let (locale, db) = system_database();
-    FontSystem::new_with_locale_and_db(locale.clone(), db.clone())
-}
-
 /// Pre-warms the process font database, fontconfig preferences, and default UI faces.
 pub fn warm_fonts() {
     warm_font_preferences();
@@ -406,6 +384,9 @@ pub(crate) fn normalize_font_weight(weight: f64) -> u16 {
 }
 
 mod caret;
+mod database;
+pub use database::add_font_paths;
+pub(crate) use database::{system_database, system_fonts};
 mod edit;
 mod elide;
 mod families;

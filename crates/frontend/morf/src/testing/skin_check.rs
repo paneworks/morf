@@ -35,7 +35,7 @@ pub(super) fn load_check_host(
     {
         roots.push(lib_dir);
     }
-    options.runtime_path = roots;
+    options.policy.runtime_path = roots;
     Headless::load(&options).map_err(|failure| failure.error)
 }
 

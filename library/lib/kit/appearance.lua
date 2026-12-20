@@ -9,7 +9,9 @@
 --     appearance.save { skin = "adwaita" }      -- the user's file: every process
 --     appearance.on_change(function(changed) end)
 --
--- A field is the first of: this process's override; `MORF_SKIN`,
+-- A field is the first of: this process's override, which starts as what
+-- the program fixed in `morf.appearance` (`skin`, and `variant` as a
+-- scheme and contrast; Rust's `App::skin`, `App::variant`); `MORF_SKIN`,
 -- `MORF_SCHEME`, `MORF_CONTRAST`; the user's file
 -- (`$XDG_CONFIG_HOME/morf/appearance.json`, or the file `MORF_APPEARANCE`
 -- names, for a greeter with no home of its own); each
@@ -253,6 +255,23 @@ function M.reduced()
   local reduce = M.get("reduce_motion")
   if reduce ~= "auto" then return reduce == true end
   return prefers("reduced_motion") == true
+end
+
+-- A variant the program fixed, as the fields it stands for.
+local VARIANT = {
+  light = { scheme = "light", contrast = "normal" },
+  dark = { scheme = "dark", contrast = "normal" },
+  high_contrast = { contrast = "high" },
+}
+for name, value in pairs(morf.appearance or {}) do
+  local fields = { [name] = value }
+  if name == "variant" then
+    fields = VARIANT[value] or {}
+    if not VARIANT[value] then morf.log("warn", "appearance: morf.appearance has no variant " .. tostring(value)) end
+  end
+  for field, v in pairs(fields) do
+    if valid(field, v, "morf.appearance") then overrides[field] = v end
+  end
 end
 
 watch()

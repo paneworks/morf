@@ -24,7 +24,7 @@ fn load(config: &Path) -> (Runtime, Result<(), String>) {
         &mut runtime,
         config,
         b"ran = true; morf.ui.Item {}",
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
     );
     (runtime, result)
 }

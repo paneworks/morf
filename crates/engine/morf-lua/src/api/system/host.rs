@@ -281,6 +281,8 @@ pub(crate) fn install_host_service_api<'gc>(
     // Filled once the compositor connection is up; empty rather than absent so
     // a configuration can index it from its first line.
     morf.set_field(ctx, "capabilities", Table::new(&ctx));
+    // What the program fixed of the appearance; empty unless it fixed any.
+    morf.set_field(ctx, "appearance", Table::new(&ctx));
     crate::api::desktop::compositor::install_compositor_api(ctx, Rc::clone(&state), morf);
 
     // Empty rather than absent, so a configuration can hold it and watch it

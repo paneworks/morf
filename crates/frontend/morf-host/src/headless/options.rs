@@ -22,13 +22,13 @@ pub struct LoadOptions {
     pub scale: i32,
     /// The configuration's own arguments, what follows `--`.
     pub args: Vec<String>,
+    /// What it may load and from where, its fonts, and the appearance the
+    /// program fixed.
     pub policy: LoadPolicy,
     /// Lua run before the configuration, in the same runtime.
     pub prelude: Option<String>,
     /// Paint with the GPU, offscreen, rather than only lay out.
     pub gpu: bool,
-    /// Module roots searched after the configuration's folder.
-    pub runtime_path: Vec<PathBuf>,
 }
 
 impl LoadOptions {
@@ -44,7 +44,6 @@ impl LoadOptions {
             policy: LoadPolicy::default(),
             prelude: None,
             gpu: false,
-            runtime_path: Vec::new(),
         }
     }
 }

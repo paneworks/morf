@@ -2883,7 +2883,12 @@ a greeter. It is kept in `$XDG_CONFIG_HOME/morf/appearance.json`, over each
 defaults); every process watches those files, so a change reaches them all
 as it is written. `MORF_APPEARANCE` names a file to read in place of the
 user's (a greeter has no home of its own), and `MORF_SKIN`, `MORF_SCHEME`
-and `MORF_CONTRAST` set those fields for one process.
+and `MORF_CONTRAST` set those fields for one process. A Rust program fixes
+its own process's skin and variant with `App::skin` and `App::variant`
+(`Shell` has both too): the configuration finds them in `morf.appearance`,
+and they start as this process's override, the variant as the `scheme`
+and `contrast` it stands for (`dark`: dark and normal; `high_contrast`:
+high).
 
 | field | takes | default |
 |---|---|---|
@@ -2942,7 +2947,7 @@ wants and inherits the rest:
 3. Check it with `morf check --skin <id>`, or `--skin path/to/skins/<id>`
    for a folder not yet on a root.
 4. Choose it: `appearance.save { skin = "<id>" }` for every process,
-   `MORF_SKIN=<id>` for one.
+   `MORF_SKIN=<id>` for one, `App::new().skin("<id>")` for a Rust program.
 
 `examples/skins/probe` is one written outside the library, under 200
 lines: a fixed palette, square corners, one monospace face, its own
@@ -3265,10 +3270,11 @@ it. morf registers `core` and `windows`; a desktop registers its own.
 `check.fallbacks(kit)` lists the widgets of other vocabularies a package
 left to their defaults: information, not problems.
 
-**Fonts.** A package may carry its faces in `skins/<id>/fonts/`: the
-`morf` command puts every such folder on `MORF_FONT_PATH` before the
-configuration starts, so a skin's `tokens.font` resolves on a machine that
-lacks it. The Nix package puts the shipped skins' other faces there too.
+**Fonts.** A package may carry its faces in `skins/<id>/fonts/`: a Rust
+program built on morf hands every such folder of its module roots to the
+text engine before the configuration starts, so a skin's `tokens.font`
+resolves on a machine that lacks it. `MORF_FONT_PATH` adds more; the Nix
+package puts the shipped skins' other faces there.
 
 ### Shipped skins
 

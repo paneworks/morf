@@ -6,7 +6,7 @@ use std::time::Duration;
 use morf::{App, FromValue, IntoValue, Json, Value};
 use serde::{Deserialize, Serialize};
 
-// Serialize tests that touch process-global MORF_SKIN / shared signals.
+// Serialize tests that touch process-global shared signals.
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,6 +295,57 @@ fn shell_builder_and_custom_skin_extension_via_lua_dir() {
     assert!(shell.errors().is_empty(), "errors: {:?}", shell.errors());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn skin_and_variant_reach_the_appearance_of_apps_and_shells() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let ui = r#"
+        local morf = require("morf")
+        local ui = require("morf.ui")
+        local appearance = require("lib.kit.appearance")
+        morf.ipc.look = function()
+          return appearance.get("skin"), appearance.get("scheme"), appearance.get("contrast")
+        end
+        return ui.Item { width = 100, height = 100 }
+    "#;
+    let names = [
+        "MORF_SKIN",
+        "MORF_KIT_VARIANT",
+        "MORF_RUNTIME_PATH",
+        "MORF_FONT_PATH",
+    ];
+    let before = names.map(std::env::var_os);
+    let look = |mut app: morf::HeadlessApp| {
+        let values = app.call_ipc("look", &[]).expect("look ipc failed");
+        assert!(app.errors().is_empty(), "errors: {:?}", app.errors());
+        values
+            .iter()
+            .map(|value| String::from_value(value).unwrap())
+            .collect::<Vec<_>>()
+    };
+
+    let app = App::new()
+        .skin("material")
+        .variant("dark")
+        .ui_source(ui)
+        .run_headless(200, 200)
+        .expect("app headless load failed");
+    assert_eq!(look(app), ["material", "dark", "normal"]);
+
+    let shell = morf::Shell::new()
+        .skin("tsugumori")
+        .variant("high_contrast")
+        .ui_source(ui)
+        .run_headless(200, 200)
+        .expect("shell headless load failed");
+    assert_eq!(look(shell)[0], "tsugumori");
+
+    assert_eq!(
+        names.map(std::env::var_os),
+        before,
+        "the environment was written"
+    );
 }
 
 #[test]

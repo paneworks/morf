@@ -23,7 +23,7 @@ pub use crate::headless::options::LoadOptions;
 use crate::host::surfaces::PointerInput;
 use crate::host::turn::{Host, StartOptions, Turn};
 use crate::process::supervisor::LoadPolicy;
-use crate::process::supervisor::{execute_config_with, lua_screen, lua_screens, store_outputs};
+use crate::process::supervisor::{execute_config_on, lua_screen, lua_screens, store_outputs};
 
 /// One frame of a 60 Hz output, which is what time advances by between
 /// animation ticks.
@@ -188,15 +188,14 @@ impl Headless {
                 ))
             })?,
         };
-        if let Err(error) = execute_config_with(
+        if let Err(error) = execute_config_on(
             &mut runtime,
             &options.path,
             &source,
-            options.policy,
+            &options.policy,
             // Its own list rather than the recorded one another run may be
             // writing at the same moment.
             &lua_screens(&screens),
-            &options.runtime_path,
         ) {
             return Err(LoadFailure {
                 error,
@@ -283,7 +282,7 @@ impl Headless {
             idle_seat: VirtualSeat::default(),
             idle_input: PointerInput::default(),
             path: options.path.clone(),
-            policy: options.policy,
+            policy: options.policy.clone(),
             screen_model: own.as_ref().map(lua_screen),
         };
         // The first frame, at time zero: what the shell draws before any

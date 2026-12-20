@@ -75,8 +75,8 @@ pub fn fitting_socket_path(
 
 /// Makes `dir` a directory only this user can enter, or checks that it is
 /// one: `/tmp` is shared, and a directory someone else made there first
-/// must not be where the shell's control socket lives.
-fn private_dir(dir: &Path) -> io::Result<()> {
+/// must not be where the shell's control socket or its unpacked library lives.
+pub fn private_dir(dir: &Path) -> io::Result<()> {
     match fs::DirBuilder::new().mode(0o700).create(dir) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -92,7 +92,8 @@ fn private_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn uid() -> u32 {
+/// This process's real user id.
+pub fn uid() -> u32 {
     // SAFETY: getuid cannot fail and touches no memory.
     unsafe { libc::getuid() }
 }

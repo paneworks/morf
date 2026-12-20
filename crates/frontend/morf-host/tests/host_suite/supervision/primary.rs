@@ -230,7 +230,7 @@ fn logging_spawner<'a>(
                 &mut runtime,
                 &start.path,
                 &start.source,
-                start.policy,
+                &start.policy,
             )
             .unwrap();
             while !start.stop.load(Ordering::Acquire) {
@@ -241,7 +241,7 @@ fn logging_spawner<'a>(
                     handle_worker_command(
                         &mut runtime,
                         Some(&screen_for_lua),
-                        start.policy,
+                        &start.policy,
                         command,
                     );
                 }

@@ -75,7 +75,7 @@ fn a_hotplug_reaches_every_worker_runtime() {
     let update = handle_worker_command(
         &mut runtime,
         Some(&own),
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
         WorkerCommand::Screens(screens.to_vec()),
     );
 

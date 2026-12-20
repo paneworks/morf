@@ -10,7 +10,7 @@ use morf_lua::{Limits, Runtime};
 use morf_value::{IpcTable, IpcValue};
 
 use super::test_host::{TestHost, install};
-use crate::library::{carry_fonts, carry_skin_fonts, ensure_embedded_library};
+use crate::library::{ensure_embedded_library, font_dirs};
 
 const PRELUDE: &str = include_str!("test_prelude.lua");
 
@@ -172,14 +172,20 @@ fn run_spec(path: &Path, options: &SpecOptions) -> Result<SpecReport, String> {
         .to_path_buf();
 
     let mut effective_options = options.clone();
-    if let Ok(Some(lib_dir)) = ensure_embedded_library() {
-        carry_skin_fonts(&lib_dir);
-        if !effective_options.lua_dirs.contains(&lib_dir) {
-            effective_options.lua_dirs.push(lib_dir);
-        }
+    if let Ok(Some(lib_dir)) = ensure_embedded_library()
+        && !effective_options.lua_dirs.contains(&lib_dir)
+    {
+        effective_options.lua_dirs.push(lib_dir);
     }
-    for dir in &effective_options.lua_dirs {
-        carry_fonts(dir);
+    let fonts = effective_options
+        .lua_dirs
+        .iter()
+        .flat_map(|dir| font_dirs(dir));
+    let fonts: Vec<PathBuf> = fonts.collect();
+    for dir in fonts {
+        if !effective_options.policy.fonts.contains(&dir) {
+            effective_options.policy.fonts.push(dir);
+        }
     }
 
     let host = Rc::new(RefCell::new(TestHost::new(

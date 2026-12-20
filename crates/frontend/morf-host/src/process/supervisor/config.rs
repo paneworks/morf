@@ -13,9 +13,28 @@ pub fn execute_config(
     runtime: &mut Runtime,
     path: &Path,
     source: &[u8],
-    policy: LoadPolicy,
+    policy: &LoadPolicy,
 ) -> Result<(), String> {
     execute_config_on(runtime, path, source, policy, &known_outputs())
+}
+
+/// Where `require` looks for the configuration at `config`: its own
+/// folder, the policy's runtime path, then the roots of
+/// [`runtimepath_roots`].
+pub fn module_roots(config: &Path, policy: &LoadPolicy) -> Vec<PathBuf> {
+    let found = runtimepath_roots(config, policy.external_roots);
+    let own = found.len().min(1);
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for root in found[..own]
+        .iter()
+        .chain(&policy.runtime_path)
+        .chain(&found[own..])
+    {
+        if !roots.contains(root) {
+            roots.push(root.clone());
+        }
+    }
+    roots
 }
 
 /// As [`execute_config`], with `morf.screens` given `screens` rather than
@@ -24,26 +43,13 @@ pub fn execute_config_on(
     runtime: &mut Runtime,
     path: &Path,
     source: &[u8],
-    policy: LoadPolicy,
+    policy: &LoadPolicy,
     screens: &[Screen],
-) -> Result<(), String> {
-    execute_config_with(runtime, path, source, policy, screens, &[])
-}
-
-/// As [`execute_config_on`], with `runtime_path` searched after the
-/// configuration's own folder, as `MORF_RUNTIME_PATH` entries are.
-pub fn execute_config_with(
-    runtime: &mut Runtime,
-    path: &Path,
-    source: &[u8],
-    policy: LoadPolicy,
-    screens: &[Screen],
-    runtime_path: &[PathBuf],
 ) -> Result<(), String> {
     let canonical = canonical_path(path);
-    let mut roots = runtimepath_roots(&canonical, policy.external_roots);
-    let after_config = roots.len().min(1);
-    roots.splice(after_config..after_config, runtime_path.iter().cloned());
+    let roots = module_roots(&canonical, policy);
+    morf_text::add_font_paths(policy.fonts.iter().cloned());
+    runtime.set_appearance(&policy.appearance);
     // Applied before any Lua runs, so a configuration can measure itself
     // against the whole monitor layout while it loads. Index 1 of
     // `morf.screens` stays this runtime's own output.

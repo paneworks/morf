@@ -113,12 +113,12 @@ pub(super) fn stand_in(start: WorkerStart, screen: Screen) {
         &mut runtime,
         &start.path,
         &start.source,
-        start.policy,
+        &start.policy,
     )
     .unwrap();
     while !start.stop.load(Ordering::Acquire) {
         if let Ok(command) = start.commands.recv_timeout(Duration::from_millis(5)) {
-            handle_worker_command(&mut runtime, Some(&screen), start.policy, command);
+            handle_worker_command(&mut runtime, Some(&screen), &start.policy, command);
         }
     }
     start.handover.deposit(&mut runtime);

@@ -37,7 +37,7 @@ pub(super) fn load(host: &mut TestHost, arguments: &[IpcValue]) -> Result<Vec<Ip
     options.source = source.map(String::into_bytes);
     options.size = host.defaults.size;
     options.scale = host.defaults.scale as i32;
-    options.policy = host.defaults.policy;
+    options.policy = host.defaults.policy.clone();
     if let Some(IpcValue::Table(size)) = field(options_value, "size")
         && let IpcTable::List(items) = &**size
     {
@@ -54,16 +54,22 @@ pub(super) fn load(host: &mut TestHost, arguments: &[IpcValue]) -> Result<Vec<Ip
         .iter()
         .filter_map(text)
         .collect();
-    options.runtime_path = list(field(options_value, "runtime_path"))
+    let mut roots: Vec<PathBuf> = list(field(options_value, "runtime_path"))
         .iter()
         .filter_map(text)
         .map(|root| morf_host::headless::resolve(&root, Some(&host.spec_dir)))
         .collect();
-    for dir in &host.defaults.lua_dirs {
-        if !options.runtime_path.contains(dir) {
-            options.runtime_path.push(dir.clone());
+    for dir in host
+        .defaults
+        .lua_dirs
+        .iter()
+        .chain(&host.defaults.policy.runtime_path)
+    {
+        if !roots.contains(dir) {
+            roots.push(dir.clone());
         }
     }
+    options.policy.runtime_path = roots;
     let env = match field(options_value, "env") {
         Some(value) => value.to_json(),
         None => serde_json::json!({}),

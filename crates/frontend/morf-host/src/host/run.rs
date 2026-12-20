@@ -66,7 +66,7 @@ fn drive_surface(
     let (path, source, policy, tx, stop, commands) = (
         start.path.as_path(),
         &start.source[..],
-        start.policy,
+        &start.policy,
         &start.tx,
         &*start.stop,
         &start.commands,

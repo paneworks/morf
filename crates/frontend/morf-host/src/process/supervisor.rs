@@ -19,16 +19,24 @@ use crate::process::socket_path::socket_path;
 use crate::{lock::*, paint::outputless::*, process::services::*, process::workers::*};
 
 pub use config::{
-    collect_lua_scripts, execute_config, execute_config_on, execute_config_with, runtime_scripts,
+    collect_lua_scripts, execute_config, execute_config_on, module_roots, runtime_scripts,
 };
 pub use failure::{FailureStep, PANICKED, SURFACE_CLOSED, failure_step, is_panic};
 pub use follow::{RELOAD_SETTLE, follow_lua_files, lua_snapshot};
 pub use outputs::{OUTPUTS, known_outputs, lua_screen, lua_screens, named_screens, store_outputs};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// How a configuration is loaded: what it may load, where from, and what
+/// the program fixed of this process's appearance.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LoadPolicy {
     pub plugins: bool,
     pub external_roots: bool,
+    /// Module roots searched after the configuration's folder.
+    pub runtime_path: Vec<PathBuf>,
+    /// Font files and folders every text system draws from besides the system's.
+    pub fonts: Vec<PathBuf>,
+    /// `morf.appearance`: what the program fixed (`skin`, `variant`).
+    pub appearance: Vec<(String, String)>,
 }
 
 impl Default for LoadPolicy {
@@ -36,6 +44,9 @@ impl Default for LoadPolicy {
         Self {
             plugins: true,
             external_roots: true,
+            runtime_path: Vec::new(),
+            fonts: Vec::new(),
+            appearance: Vec::new(),
         }
     }
 }
@@ -100,7 +111,9 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
     let path = Arc::new(path);
     let mut source: Arc<[u8]> = source.into();
     let (tx, rx) = mpsc::channel();
-    let reload_roots = morf_lua::runtimepath_roots(&path, policy.external_roots);
+    let reload_roots = module_roots(&path, &policy);
+    // Before any worker warms the font database.
+    morf_text::add_font_paths(policy.fonts.iter().cloned());
     let watcher_enabled = Arc::new(AtomicBool::new(true));
     let reload_tx = tx.clone();
     thread::spawn(move || {
@@ -161,7 +174,7 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
                 &WorkerContext {
                     path: &path,
                     source: &source,
-                    policy,
+                    policy: &policy,
                     tx: &tx,
                     handover: &handover,
                     socket_taken: taken.is_some(),

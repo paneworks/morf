@@ -22,7 +22,7 @@ fn config_executes_plugins_before_shell_and_after_last() {
     let source = b"assert(plugin_value == 40); shell_value = 42; morf.ui.Item {}";
     let mut runtime = Runtime::default();
 
-    execute_config(&mut runtime, &shell, source, LoadPolicy::default()).unwrap();
+    execute_config(&mut runtime, &shell, source, &LoadPolicy::default()).unwrap();
 
     assert_eq!(runtime.scene().roots().len(), 1);
     fs::remove_dir_all(root).unwrap();
@@ -41,7 +41,7 @@ fn plugin_failures_do_not_stop_later_plugins() {
         &mut runtime,
         &shell,
         b"assert(plugin_value == 42); morf.ui.Item {}",
-        LoadPolicy::default(),
+        &LoadPolicy::default(),
     )
     .unwrap();
 
@@ -61,9 +61,9 @@ fn no_plugin_policy_skips_discovered_plugins() {
         &mut runtime,
         &shell,
         b"assert(plugin_loaded == nil); morf.ui.Item {}",
-        LoadPolicy {
+        &LoadPolicy {
             plugins: false,
-            external_roots: true,
+            ..LoadPolicy::default()
         },
     )
     .unwrap();

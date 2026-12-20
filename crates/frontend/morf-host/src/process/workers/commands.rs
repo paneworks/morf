@@ -178,7 +178,7 @@ pub struct WorkerUpdate {
 pub fn handle_worker_command(
     runtime: &mut Runtime,
     screen: Option<&Screen>,
-    policy: LoadPolicy,
+    policy: &LoadPolicy,
     command: WorkerCommand,
 ) -> WorkerUpdate {
     match command {
@@ -340,7 +340,7 @@ mod repaint_tests {
             let update = handle_worker_command(
                 &mut runtime,
                 None,
-                LoadPolicy::default(),
+                &LoadPolicy::default(),
                 WorkerCommand::Call {
                     target: verb.into(),
                     args: vec![],

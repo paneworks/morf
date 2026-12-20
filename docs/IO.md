@@ -17,7 +17,7 @@ the same table. This guide covers the system side, [UI.md](UI.md) the screen.
 
 | Namespace | Members | Guide |
 |---|---|---|
-| `morf` | `app_id`, `args`, `broadcast`, `capabilities`, `channel`, `effect`, `env`, `executable`, `instance_id`, `ipc`, `launch_time_ms`, `list_model`, `module_roots`, `on_reload`, `operands`, `options`, `prefers`, `process_id`, `quit`, `reload`, `reloadable`, `satisfies`, `screens`, `service`, `shared`, `shell_id`, `signal`, `state`, `surface`, `sync_view`, `theme`, `transform_watcher`, `version`, `windows` | both |
+| `morf` | `app_id`, `appearance`, `args`, `broadcast`, `capabilities`, `channel`, `effect`, `env`, `executable`, `instance_id`, `ipc`, `launch_time_ms`, `list_model`, `module_roots`, `on_reload`, `operands`, `options`, `prefers`, `process_id`, `quit`, `reload`, `reloadable`, `satisfies`, `screens`, `service`, `shared`, `shell_id`, `signal`, `state`, `surface`, `sync_view`, `theme`, `transform_watcher`, `version`, `windows` | both |
 | `morf.animation` | `active`, `finish`, `fling`, `impulse`, `pause`, `paused`, `play`, `progress`, `restart`, `resume`, `reverse`, `seek`, `set_enabled`, `stop` | [UI](UI.md) |
 | `morf.apps` | `appstream`, `entries` | [IO](IO.md) |
 | `morf.audio` | `available`, `default_sink`, `default_source`, `device`, `equalizer_curve`, `monitor`, `move_stream`, `on_changed`, `set_channel_volumes`, `set_default`, `set_mute`, `set_volume`, `spectrum_filter`, `spectrum_resample`, `stream` | [IO](IO.md) |
@@ -683,7 +683,12 @@ as zero. `morf.satisfies(">=0.4")` asks the same of the running engine from
 Lua, for a theme or a plugin that needs a newer one than the shell around
 it; `morf.version` is the engine's version. `morf.module_roots()` is the
 folders `require` looks in, in order: lib.kit.skin_package finds skin
-packages there.
+packages there. A Rust program that embeds morf hands its own module
+folders (`App::lua_dir`), the embedded library and their font folders to
+the engine directly, never through the environment. `morf.appearance` is
+what that program fixed of the look, `skin` and `variant` (`App::skin`,
+`App::variant`, and `Shell`'s), and is empty otherwise;
+`lib.kit.appearance` takes it as this process's override.
 
 ## Imported modules: declare, approve, hold
 

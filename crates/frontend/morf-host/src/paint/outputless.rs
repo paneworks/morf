@@ -91,7 +91,7 @@ fn drive_outputless(
         tx.send(SupervisorMessage::Worker(message))
             .map_err(|_| "output supervisor stopped".to_owned())
     };
-    let loaded = execute_config_on(runtime, &start.path, &start.source, start.policy, &[]);
+    let loaded = execute_config_on(runtime, &start.path, &start.source, &start.policy, &[]);
     let config = runtime.layer_surface_config();
     if let Err(error) = loaded {
         // A configuration written for a screen may well fail with none: that
@@ -189,7 +189,7 @@ fn drive_outputless(
         runtime.poll_services();
         while let Ok(command) = start.commands.try_recv() {
             follow_up = true;
-            let update = handle_worker_command(runtime, None, start.policy, command);
+            let update = handle_worker_command(runtime, None, &start.policy, command);
             if update.reloaded {
                 send(WorkerMessage::Outputless {
                     output: OUTPUTLESS.to_owned(),

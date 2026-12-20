@@ -45,7 +45,7 @@ pub use stats::{FrameReport, LATE, OVERRUN, OWNERS};
 /// What a host answers to: the supervisor of a live shell. A headless host
 /// has none, and its runner plays the supervisor's part itself.
 pub struct Links<'a> {
-    pub policy: LoadPolicy,
+    pub policy: &'a LoadPolicy,
     pub tx: &'a mpsc::Sender<SupervisorMessage>,
     pub commands: &'a mpsc::Receiver<WorkerCommand>,
     pub screen: &'a Screen,

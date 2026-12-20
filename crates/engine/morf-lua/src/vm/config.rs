@@ -219,6 +219,26 @@ impl Runtime {
         });
     }
 
+    /// Publishes what the program fixed of this process's appearance as
+    /// `morf.appearance` (`skin`, `variant`), which `lib.kit.appearance`
+    /// takes as this process's override.
+    pub fn set_appearance(&mut self, fields: &[(String, String)]) {
+        self.lua.enter(|ctx| {
+            let Ok(morf) = ctx.get_global::<luna::Table>("morf") else {
+                return;
+            };
+            let table = luna::Table::new(&ctx);
+            for (name, value) in fields {
+                let _ = table.set(
+                    ctx,
+                    ctx.intern(name.as_bytes()),
+                    ctx.intern(value.as_bytes()),
+                );
+            }
+            morf.set_field(ctx, "appearance", table);
+        });
+    }
+
     /// The list as it was recorded, for a runtime that replaces this one.
     pub fn capability_pairs(&self) -> Vec<(String, String)> {
         self.reactive.borrow().display().capabilities().to_vec()

@@ -60,7 +60,7 @@ fn a_condition_or_an_ask_over_ipc_drives_the_frames_that_move_it() {
     let (commands_tx, commands) = mpsc::channel();
     let screen = Screen::default();
     let links = Links {
-        policy: LoadPolicy::default(),
+        policy: &LoadPolicy::default(),
         tx: &tx,
         commands: &commands,
         screen: &screen,

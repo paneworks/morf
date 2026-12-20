@@ -98,7 +98,7 @@ pub fn desired_workers(
 pub struct WorkerContext<'a> {
     pub path: &'a Arc<PathBuf>,
     pub source: &'a Arc<[u8]>,
-    pub policy: LoadPolicy,
+    pub policy: &'a LoadPolicy,
     pub tx: &'a mpsc::Sender<SupervisorMessage>,
     pub handover: &'a Handover,
     pub socket_taken: bool,
@@ -139,7 +139,7 @@ pub fn reconcile_workers(
                 WorkerStart {
                     path: Arc::clone(context.path),
                     source: Arc::clone(context.source),
-                    policy: context.policy,
+                    policy: context.policy.clone(),
                     tx: context.tx.clone(),
                     stop: Arc::clone(&stop),
                     commands: command_rx,

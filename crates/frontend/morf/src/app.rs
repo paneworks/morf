@@ -13,9 +13,7 @@ use morf_lua::{ExtensionGuard, LogLevel, PollerGuard};
 use morf_value::IpcValue;
 
 use crate::handle::{ActionQueue, AppHandle};
-use crate::library::{
-    carry_fonts, carry_skin_fonts, ensure_embedded_library, prepend_env_path, stage_embedded_ui,
-};
+use crate::library::{ensure_embedded_library, font_dirs, stage_embedded_ui};
 use crate::module::{ModuleBuilder, SharedFn, to_host_functions};
 use crate::value::{FromValue, IntoValue};
 
@@ -78,35 +76,22 @@ impl LaunchConfig {
         if let Some(inst) = &self.instance {
             select_instance(inst)?;
         }
-        if !headless {
-            if let Some(skin) = &self.skin {
-                // SAFETY: configured during app startup before loading Lua.
-                unsafe { std::env::set_var("MORF_SKIN", skin) };
-            }
-            if let Some(variant) = &self.variant {
-                // SAFETY: configured during app startup before loading Lua.
-                unsafe { std::env::set_var("MORF_KIT_VARIANT", variant) };
-            }
-        }
-        let mut runtime_path = Vec::new();
-        for dir in &self.lua_dirs {
-            runtime_path.push(dir.clone());
-        }
-        if let Some(lib_dir) = ensure_embedded_library()? {
-            if !headless {
-                prepend_env_path("MORF_RUNTIME_PATH", &lib_dir);
-            }
-            carry_skin_fonts(&lib_dir);
-            runtime_path.push(lib_dir);
-        }
         // User Lua directories win over the embedded library so downstream shells
         // can extend skins, override palettes, and add custom widgets.
-        for dir in self.lua_dirs.iter().rev() {
-            if !headless {
-                prepend_env_path("MORF_RUNTIME_PATH", dir);
-            }
-            carry_fonts(dir);
+        let mut runtime_path = self.lua_dirs.clone();
+        let mut fonts: Vec<PathBuf> = self
+            .lua_dirs
+            .iter()
+            .flat_map(|dir| font_dirs(dir))
+            .collect();
+        if let Some(lib_dir) = ensure_embedded_library()? {
+            fonts.extend(font_dirs(&lib_dir));
+            runtime_path.push(lib_dir);
         }
+        let appearance = [("skin", self.skin), ("variant", self.variant)]
+            .into_iter()
+            .filter_map(|(field, value)| Some((field.to_owned(), value?)))
+            .collect();
         morf_lua::arguments::install(self.args);
 
         for (name, val) in self.initial_signals {
@@ -127,13 +112,10 @@ impl LaunchConfig {
                     let mod_path = stage_embedded_ui(b"", &self.lua_modules)?;
                     if let Some(dir) = mod_path.parent() {
                         runtime_path.insert(0, dir.to_path_buf());
-                        if !headless {
-                            prepend_env_path("MORF_RUNTIME_PATH", dir);
-                        }
                     }
                 }
                 if let Some(parent) = path.parent() {
-                    carry_fonts(parent);
+                    fonts.extend(font_dirs(parent));
                 }
                 let bytes = fs::read(&path)
                     .map_err(|e| format!("could not read {}: {e}", path.display()))?;
@@ -158,13 +140,15 @@ impl LaunchConfig {
             entry_path,
             source,
             in_memory,
-            runtime_path,
-            skin: self.skin,
-            variant: self.variant,
+            policy: LoadPolicy {
+                plugins: self.plugins,
+                external_roots: self.external_roots,
+                runtime_path,
+                fonts,
+                appearance,
+            },
             handle: AppHandle::new(queue),
             on_start: self.on_start,
-            plugins: self.plugins,
-            external_roots: self.external_roots,
             _ext_guard: ext_guard,
             _poll_guard: poll_guard,
         })
@@ -185,28 +169,18 @@ impl LaunchConfig {
         if let Some(hook) = prepared.on_start {
             hook(prepared.handle.clone());
         }
-        let policy = LoadPolicy {
-            plugins: prepared.plugins,
-            external_roots: prepared.external_roots,
-        };
         let _guards = (prepared._ext_guard, prepared._poll_guard);
-        supervise(prepared.entry_path, prepared.source, policy)
+        supervise(prepared.entry_path, prepared.source, prepared.policy)
     }
 
     pub(crate) fn run_headless(self, width: u32, height: u32) -> Result<HeadlessApp, String> {
         let prepared = self.prepare(true)?;
         let mut options = LoadOptions::new(prepared.entry_path);
         options.size = (width, height);
-        options.runtime_path = prepared.runtime_path;
         if prepared.in_memory {
             options.source = Some(prepared.source);
         }
-        options.prelude =
-            env_overlay_prelude(prepared.skin.as_deref(), prepared.variant.as_deref());
-        options.policy = LoadPolicy {
-            plugins: prepared.plugins,
-            external_roots: prepared.external_roots,
-        };
+        options.policy = prepared.policy;
         let mut headless = Headless::load(&options).map_err(|failure| failure.error)?;
         if let Some(hook) = prepared.on_start {
             hook(prepared.handle.clone());
@@ -225,32 +199,11 @@ pub(crate) struct Prepared {
     pub(crate) entry_path: PathBuf,
     pub(crate) source: Vec<u8>,
     pub(crate) in_memory: bool,
-    pub(crate) runtime_path: Vec<PathBuf>,
-    pub(crate) skin: Option<String>,
-    pub(crate) variant: Option<String>,
+    pub(crate) policy: LoadPolicy,
     pub(crate) handle: AppHandle,
     pub(crate) on_start: Option<StartHook>,
-    pub(crate) plugins: bool,
-    pub(crate) external_roots: bool,
     pub(crate) _ext_guard: ExtensionGuard,
     pub(crate) _poll_guard: PollerGuard,
-}
-
-fn env_overlay_prelude(skin: Option<&str>, variant: Option<&str>) -> Option<String> {
-    if skin.is_none() && variant.is_none() {
-        return None;
-    }
-    let mut entries = Vec::new();
-    if let Some(skin) = skin {
-        entries.push(format!("MORF_SKIN = {:?}", skin));
-    }
-    if let Some(variant) = variant {
-        entries.push(format!("MORF_KIT_VARIANT = {:?}", variant));
-    }
-    Some(format!(
-        "do local _m = require('morf'); local _orig = _m.env; local _ov = {{ {} }}; _m.env = function(k) if _ov[k] ~= nil then return _ov[k] end return _orig(k) end end",
-        entries.join(", ")
-    ))
 }
 
 /// Configures and launches an embedded Morf windowed application from Rust.
