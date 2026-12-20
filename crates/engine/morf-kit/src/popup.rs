@@ -187,10 +187,6 @@ impl Archetype for Popup {
                 effects.set("outside", self.outside);
                 return Ok(effects);
             }
-            "open" => {
-                let on = flag()?;
-                return self.handle(if on { "open" } else { "close" }, &["closed".into()]);
-            }
             _ => return Err(format!("Popup has no setting `{field}`")),
         }
         for (f, v) in self.state() {

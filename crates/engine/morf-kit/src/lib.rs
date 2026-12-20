@@ -18,6 +18,7 @@ mod breakpoint;
 mod canvas;
 mod carousel;
 mod collection;
+mod contract;
 mod control;
 mod disclosure;
 mod dock;
@@ -44,7 +45,10 @@ mod text_field;
 mod toasts;
 mod value;
 
-pub use access::{item_role, role_of, states_of};
+pub use access::{item_role, role_of, roles_of, states_of};
+pub use contract::{
+    BASE_SETTINGS, BASE_SIGNALS, Contract, contract_of, keys_of, settings_of, signals_of,
+};
 pub use control::{ControlState, implicit_size};
 pub use module::{NativeFunction, NativeKit, native_module};
 pub use slots::{ARCHETYPES, slots_of};

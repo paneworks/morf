@@ -8,74 +8,117 @@
 
 use morf_value::IpcValue;
 
+/// An archetype's roles: the one its widgets play unless named here, the
+/// one a checkable press plays, and each named widget's own.
+struct Roles {
+    default: &'static str,
+    checkable: Option<&'static str>,
+    widgets: &'static [(&'static str, &'static str)],
+}
+
+fn roles(archetype: &str) -> Roles {
+    let plain = |default| Roles {
+        default,
+        checkable: None,
+        widgets: &[],
+    };
+    let named = |default, widgets| Roles {
+        default,
+        checkable: None,
+        widgets,
+    };
+    match archetype {
+        "Press" => Roles {
+            default: "button",
+            checkable: Some("toggle_button"),
+            widgets: &[
+                ("switch", "switch"),
+                ("check_button", "check_box"),
+                ("link_button", "link"),
+                ("menu_item", "menu_item"),
+                ("toggle_button", "toggle_button"),
+            ],
+        },
+        "Range" => named(
+            "slider",
+            &[("spin_button", "spin_button"), ("scrollbar", "scroll_bar")],
+        ),
+        "Plane" => plain("slider"),
+        "Selection" => named(
+            "tab_list",
+            &[
+                ("toggle_group", "radio_group"),
+                ("day_grid", "grid"),
+                ("swatch_grid", "grid"),
+                ("emoji_grid", "grid"),
+                ("sidebar_list", "list_box"),
+            ],
+        ),
+        "Popup" => named(
+            "dialog",
+            &[
+                ("popover_menu", "menu"),
+                ("popover_menu_bar", "menu"),
+                ("tooltip", "tooltip"),
+                ("dropdown", "list_box"),
+                ("alert_dialog", "alert_dialog"),
+                ("toast", "status"),
+                ("notification", "status"),
+                ("banner", "alert"),
+            ],
+        ),
+        "TextField" => named(
+            "text_field",
+            &[
+                ("password_entry", "password_text"),
+                ("search_entry", "search_field"),
+                ("text_view", "text_area"),
+            ],
+        ),
+        "Scroll" => plain("scroll_pane"),
+        "Collection" => named(
+            "list",
+            &[
+                ("grid_view", "grid"),
+                ("flow_box", "grid"),
+                ("column_view", "table"),
+                ("tree_expander", "tree"),
+            ],
+        ),
+        "Disclosure" => named("button", &[("revealer", "group")]),
+        "Drag" => named("group", &[("paned", "splitter"), ("window_handle", "grip")]),
+        "Navigation" => named("group", &[("tab_view", "tab_panel")]),
+        "Shell" => plain("application"),
+        "Canvas" => named("group", &[("image_viewer", "image")]),
+        _ => plain("group"),
+    }
+}
+
 /// The role of a control of `archetype` drawn as `widget`; `checkable` makes
 /// a plain press a toggle button.
 pub fn role_of(archetype: &str, widget: &str, checkable: bool) -> &'static str {
-    match archetype {
-        "Press" => match widget {
-            "switch" => "switch",
-            "check_button" => "check_box",
-            "link_button" => "link",
-            "menu_item" => "menu_item",
-            "toggle_button" => "toggle_button",
-            _ if checkable => "toggle_button",
-            _ => "button",
-        },
-        "Range" => match widget {
-            "spin_button" => "spin_button",
-            "scrollbar" => "scroll_bar",
-            _ => "slider",
-        },
-        "Plane" => "slider",
-        "Selection" => match widget {
-            "toggle_group" => "radio_group",
-            "day_grid" | "swatch_grid" | "emoji_grid" => "grid",
-            "sidebar_list" => "list_box",
-            _ => "tab_list",
-        },
-        "Popup" => match widget {
-            "popover_menu" | "popover_menu_bar" => "menu",
-            "tooltip" => "tooltip",
-            "dropdown" => "list_box",
-            "alert_dialog" => "alert_dialog",
-            "toast" | "notification" => "status",
-            "banner" => "alert",
-            _ => "dialog",
-        },
-        "TextField" => match widget {
-            "password_entry" => "password_text",
-            "search_entry" => "search_field",
-            "text_view" => "text_area",
-            _ => "text_field",
-        },
-        "Scroll" => "scroll_pane",
-        "Collection" => match widget {
-            "grid_view" | "flow_box" => "grid",
-            "column_view" => "table",
-            "tree_expander" => "tree",
-            _ => "list",
-        },
-        "Disclosure" => match widget {
-            "revealer" => "group",
-            _ => "button",
-        },
-        "Drag" => match widget {
-            "paned" => "splitter",
-            "window_handle" => "grip",
-            _ => "group",
-        },
-        "Navigation" => match widget {
-            "tab_view" => "tab_panel",
-            _ => "group",
-        },
-        "Shell" => "application",
-        "Dock" => "group",
-        "Canvas" => match widget {
-            "image_viewer" => "image",
-            _ => "group",
-        },
-        _ => "group",
+    let roles = roles(archetype);
+    roles
+        .widgets
+        .iter()
+        .find(|(name, _)| *name == widget)
+        .map(|(_, role)| *role)
+        .or(roles.checkable.filter(|_| checkable))
+        .unwrap_or(roles.default)
+}
+
+/// Every role a control of `archetype` plays, whatever its widget: the
+/// default first.
+pub fn roles_of(archetype: &str) -> Vec<&'static str> {
+    let roles = roles(archetype);
+    let mut out = vec![roles.default];
+    let named = roles.widgets.iter().map(|(_, role)| *role);
+    for role in roles.checkable.into_iter().chain(named) {
+        if !out.contains(&role) {
+            out.push(role);
+        }
     }
+    out
 }
 
 /// The role of each item a control of `archetype` drawn as `widget` makes,
@@ -208,6 +251,18 @@ mod tests {
             role_of("TextField", "password_entry", false),
             "password_text"
         );
+        assert_eq!(
+            roles_of("Press"),
+            [
+                "button",
+                "toggle_button",
+                "switch",
+                "check_box",
+                "link",
+                "menu_item"
+            ]
+        );
+        assert_eq!(roles_of("Scroll"), ["scroll_pane"]);
     }
 
     #[test]

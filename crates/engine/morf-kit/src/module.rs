@@ -8,6 +8,7 @@ use std::sync::Arc;
 use morf_value::{IpcTable, IpcValue};
 
 use crate::collection::Collection;
+use crate::contract::takes;
 use crate::control::{Control, implicit_size};
 use crate::disclosure::Disclosure;
 use crate::drag::Drag;
@@ -19,7 +20,7 @@ use crate::press::Press;
 use crate::range::Range;
 use crate::scroll::Scroll;
 use crate::selection::Selection;
-use crate::slots::{ARCHETYPES, slots_of};
+use crate::slots::ARCHETYPES;
 use crate::text_field::TextField;
 use crate::value::{expect_number, number, text};
 use crate::{Archetype, Effects};
@@ -111,6 +112,15 @@ impl Registry {
         }
     }
 
+    /// Holds what an event did to the contracts of the controls it reached.
+    fn audit(&self, id: i64, event: &str, arguments: &[IpcValue], effects: &Effects) {
+        let name = |id: &i64| self.controls.get(id).map_or("", |c| c.name());
+        crate::contract::audit(name(&id), event, arguments, effects);
+        for (other, change) in &effects.others {
+            crate::contract::audit(name(other), "", &[], change);
+        }
+    }
+
     /// Moves check and focus to the next enabled member of `id`'s exclusive group.
     fn arrow_in_group(&mut self, id: i64, name: &str, effects: &mut Effects) {
         if !self.control_group.contains_key(&id) {
@@ -177,7 +187,7 @@ fn static_table(entries: Vec<(&'static str, IpcValue)>) -> IpcValue {
     )))
 }
 
-fn list(values: Vec<IpcValue>) -> IpcValue {
+pub(crate) fn list(values: Vec<IpcValue>) -> IpcValue {
     IpcValue::Table(Arc::new(IpcTable::List(values)))
 }
 
@@ -205,7 +215,7 @@ fn effects_value(effects: Effects) -> IpcValue {
 }
 
 /// Constructs an archetype instance by name.
-fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
+pub(crate) fn make(archetype: &str) -> Result<Box<dyn Archetype>, String> {
     match archetype {
         "Control" => Ok(Box::new(Control::default())),
         "Press" => Ok(Box::new(Press::new())),
@@ -275,6 +285,9 @@ impl NativeKit {
         settings: &mut [(String, IpcValue)],
     ) -> Result<(i64, StateFields, Effects), String> {
         let mut control = make(archetype)?;
+        if let Some((field, _)) = settings.iter().find(|(f, _)| !takes(archetype, f)) {
+            return Err(format!("{archetype} has no setting `{field}`"));
+        }
         let mut effects = Effects::default();
         if !settings.is_empty() {
             settings.sort_by_key(|(field, _)| setting_rank(field));
@@ -289,6 +302,7 @@ impl NativeKit {
         registry.controls.insert(id, control);
         registry.sync_group(id);
         registry.settle_group(id, &mut effects);
+        registry.audit(id, "", &[], &effects);
         Ok((id, state, effects))
     }
 
@@ -302,6 +316,7 @@ impl NativeKit {
             registry.arrow_in_group(id, &name, &mut effects);
         }
         registry.settle_group(id, &mut effects);
+        registry.audit(id, event, arguments, &effects);
         Ok(effects)
     }
 
@@ -309,11 +324,15 @@ impl NativeKit {
     pub fn configure(&self, id: i64, field: &str, value: &IpcValue) -> Result<Effects, String> {
         let mut registry = self.registry.borrow_mut();
         let control = registry.controls.get_mut(&id).ok_or("no such control")?;
+        if !takes(control.name(), field) {
+            return Err(format!("{} has no setting `{field}`", control.name()));
+        }
         let mut effects = control.configure(field, value)?;
         if matches!(field, "group" | "exclusive") {
             registry.sync_group(id);
         }
         registry.settle_group(id, &mut effects);
+        registry.audit(id, "", &[], &effects);
         Ok(effects)
     }
 
@@ -419,22 +438,6 @@ impl NativeKit {
             "count",
             Rc::new(move |_| Ok(vec![IpcValue::Integer(kit.count())])),
         ));
-        functions.push((
-            "role",
-            Rc::new(|arguments| {
-                let archetype =
-                    text(arguments.first()).ok_or("kit.role wants an archetype name")?;
-                let widget = text(arguments.get(1)).unwrap_or("");
-                let checkable = matches!(arguments.get(2), Some(IpcValue::Boolean(true)));
-                let item = crate::access::item_role(archetype, widget)
-                    .map(IpcValue::from)
-                    .unwrap_or(IpcValue::Nil);
-                Ok(vec![
-                    crate::access::role_of(archetype, widget, checkable).into(),
-                    item,
-                ])
-            }),
-        ));
         let kit = self.clone();
         functions.push((
             "accessible",
@@ -444,16 +447,7 @@ impl NativeKit {
                 Ok(vec![static_table(kit.accessible(id, role)?)])
             }),
         ));
-        functions.push((
-            "slots",
-            Rc::new(|arguments| {
-                let name = text(arguments.first()).ok_or("kit.slots wants an archetype name")?;
-                let slots = slots_of(name).ok_or_else(|| format!("no archetype {name}"))?;
-                Ok(vec![list(
-                    slots.iter().map(|s| IpcValue::from(*s)).collect(),
-                )])
-            }),
-        ));
+        functions.extend(crate::contract::functions());
         functions.extend(crate::style::functions());
         functions.extend(crate::motion::functions());
         functions.extend(crate::breakpoint::functions());

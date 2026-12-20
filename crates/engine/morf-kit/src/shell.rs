@@ -423,7 +423,7 @@ impl Archetype for Shell {
                 let on = expect_boolean(Some(value), field)?;
                 self.changing(|s| s.show_content = on)
             }
-            _ => Effects::default(),
+            _ => return Err(format!("Shell has no setting `{field}`")),
         })
     }
 }

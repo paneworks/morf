@@ -3114,6 +3114,16 @@ group a warning. The gallery draws every widget in each variant of the
 default kit and each shipped skin, and fails on anything that spills its
 cell or logs an error; `morf check --skin` (see "Skins") checks a package.
 
+The Rust kit (`morf.kit.native`) holds each archetype's lists beside the
+code that reads them: `native.settings(archetype)` the spec fields it takes
+(the base's `enabled`, `mirrored` and `highlighted` first; any other
+field is refused), `native.signals(archetype)` the signals it raises,
+`native.keys(archetype)` the keys it answers (a key name, a chord such as
+`ctrl+a`, `text` for typed text, `any` for every key),
+`native.slots(archetype)` its slots, `native.role(archetype)` its default
+accessible role and its items' role, and `native.roles(archetype)` every
+role its widgets take, the default first.
+
 Colours come two ways. A skin's palette gives the **roles**, named by what
 each colour is for: the grounds (`surface` the window's, `surface_content`
 lists' and fields', `surface_side`, `surface_raised` cards', `surface_float`
