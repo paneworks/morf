@@ -1630,8 +1630,39 @@ another and a seam between two can be smooth. Each `SdfShape` says
   polynomial seam that also swells where two shapes merely pass close;
   `"circular"` makes the seam a true arc of the blend radius tangent to
   both shapes and leaves them exact everywhere else — where an edge meets
-  another square on, a quarter-circle fillet. Both work for smooth unions
-  and smooth subtractions.
+  another square on, a quarter-circle fillet. Three hard looks join them:
+  `"chamfer"` fills the joint with a straight 45° cut meeting each edge one
+  blend radius from the corner; `"stairs"` fills it with `blend_steps`
+  steps (3 by default) climbing the same distance; `"groove"` meets with a
+  hard edge and cuts a channel a blend radius wide and deep along the line
+  where the two edges cross. All of them work for smooth unions, smooth
+  subtractions and smooth intersections. An `SdfShape` may name its own
+  `blend_profile` and `blend_steps` for the seam it makes; `""` and a
+  negative count (the defaults) take the field's.
+- `corner` on a `box` (or `capsule`) `SdfShape`, or a `Rect` in a field:
+  how each corner is cut within its radius. `"round"` (the default) is the
+  quarter circle; `"chamfer"` a straight 45° cut; `"notch"` an inverted
+  quarter circle bitten out; `"square"` no rounding at all; `"steps"` a
+  staircase of `corner_steps` steps (3 by default) whose outer corners sit
+  on the chamfer line. One name sets all four corners; a list of four sets
+  them from the top left clockwise: `corner = { "chamfer", "round",
+  "chamfer", "round" }`. `radius` takes a list the same way, `radius =
+  { 12, 0, 12, 0 }`, which sets the four `*_radius` properties.
+  `corner_mix` (0 to 1, 1 by default) blends the round corner into the
+  kind named. A `Rect` drawn on its own, outside a field, is always round.
+- `edge` on the `Sdf`: `"smooth"` (the default) antialiases the edge
+  over about a pixel; `"hard"` does not antialias at all, every pixel in
+  or out by the distance at its centre; `"grid"` snaps positions to the
+  centres of an `edge_grid`-pixel grid (2 by default, logical pixels,
+  aligned with the surface) before anything is evaluated, so the edge,
+  seams, stroke, shadow and gradient are drawn in whole cells: pixel art
+  from the same shapes. `ui.Sdf { edge = "grid", edge_grid = 3, … }`.
+- Hit testing reads the same corners and seams as the drawing, so a click
+  lands inside exactly where the shape is painted.
+- `radius`, `corner_steps`, `corner_mix`, `blend`, `blend_steps` and
+  `edge_grid` animate like any number (`behavior`, `enter`,
+  `morf.animation`); a fractional step count blends the two whole counts
+  either side of it.
 - `blend_group` on an `SdfShape`: two layers in different non-zero groups
   meet with a hard edge whatever their operation; group 0 (the default)
   blends with everything. Two panels in groups 1 and 2 each fillet into a

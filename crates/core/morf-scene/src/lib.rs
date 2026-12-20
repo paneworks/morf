@@ -31,6 +31,7 @@ pub mod overlay;
 mod path_style;
 mod playback;
 mod property_store;
+mod radii;
 /// The reactive signal graph the scene's properties live in.
 pub mod reactive;
 /// Retention: locks that keep something alive until they are let go.
@@ -70,6 +71,7 @@ pub use keyframes::*;
 pub use mask::*;
 pub use motion_scalar::ScalarMotion;
 pub use path_style::*;
+pub use radii::CORNER_RADII;
 pub use rich_text::{MAX_SPANS, RichSpan, RichText};
 pub use schema::{ELEMENTS, PropertyInfo, element_schemas};
 pub use spline::{MAX_SPLINE_SEGMENTS, MAX_SPLINES, intern_spline, spline_value};

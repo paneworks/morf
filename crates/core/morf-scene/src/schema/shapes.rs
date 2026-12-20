@@ -46,6 +46,12 @@ pub(super) fn sdf() -> Vec<PropertySpec> {
         // an arc of the blend radius and leaves both shapes exact
         // outside it — the concave fillet where a panel meets a frame.
         string("blend_profile", "quadratic"),
+        // The steps in a `stairs` seam.
+        number("blend_steps", 3.0),
+        // How the edge meets the pixels: `smooth`, `hard`, or `grid`,
+        // which snaps positions to an `edge_grid`-pixel grid first.
+        string("edge", "smooth"),
+        number("edge_grid", 2.0),
     ]
 }
 
@@ -113,6 +119,13 @@ pub(super) fn sdf_shape() -> Vec<PropertySpec> {
         number("top_right_radius", -1.0),
         number("bottom_right_radius", -1.0),
         number("bottom_left_radius", -1.0),
+        // How a box's corners are cut, as a Rect's are.
+        any("corner", Value::String("round".to_owned())),
+        number("corner_steps", 3.0),
+        number("corner_mix", 1.0),
+        // This layer's own seam; empty and negative take the field's.
+        string("blend_profile", ""),
+        number("blend_steps", -1.0),
         number("points", 5.0),
         number("inner_radius", 0.5),
         // A ring's or a cross's wall; for a letter or a drawing, how

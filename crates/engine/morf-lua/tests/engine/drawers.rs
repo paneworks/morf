@@ -103,8 +103,5 @@ fn a_transform_matrix_and_a_blend_profile_are_checked_where_they_are_written() {
             "#,
         )
         .unwrap_err();
-    assert!(
-        error.to_string().contains("quadratic or circular"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("quadratic, circular"), "{error}");
 }

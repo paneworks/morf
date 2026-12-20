@@ -91,7 +91,8 @@ pub(crate) fn retarget_scene_property(
     value: SceneValue,
     motion: Option<morf_scene::Motion>,
 ) -> Result<(), String> {
-    write_scene_property(state, node, property, &[], |scene| {
+    let named = glass_fields(state, node, property, &value);
+    write_scene_property(state, node, property, &named, |scene| {
         scene.retarget_checked(node, property, value, motion)
     })
 }
@@ -111,23 +112,28 @@ pub(crate) fn refuse_claimed(
     Ok(())
 }
 
-/// The flat properties a `glass` table written to `node` also sets.
+/// The flat properties a `glass` table or a `radius` list written to `node`
+/// also sets.
 fn glass_fields(
     state: &ReactiveState,
     node: NodeHandle,
     property: &str,
     value: &SceneValue,
 ) -> Vec<&'static str> {
-    if property != "glass" {
-        return Vec::new();
-    }
-    match value {
-        SceneValue::Map(fields) if state.scene().has_property(node, "glass") == Ok(true) => {
+    match (property, value) {
+        ("glass", SceneValue::Map(fields))
+            if state.scene().has_property(node, "glass") == Ok(true) =>
+        {
             morf_scene::GLASS_KEYS
                 .iter()
                 .filter(|(key, _)| fields.contains_key(*key))
                 .map(|(_, named)| *named)
                 .collect()
+        }
+        ("radius", SceneValue::List(_))
+            if state.scene().has_property(node, "top_left_radius") == Ok(true) =>
+        {
+            morf_scene::CORNER_RADII.to_vec()
         }
         _ => Vec::new(),
     }

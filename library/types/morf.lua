@@ -7,11 +7,13 @@
 ---@field apps Morf.Apps
 ---@field args Morf.Args
 ---@field audio Morf.Audio
+---@field batch fun(...): any
 ---@field broadcast fun(...): any
 ---@field capabilities Morf.Capabilities
 ---@field channel fun(...): any
 ---@field clipboard Morf.Clipboard
 ---@field color Morf.Color
+---@field computed fun(...): any
 ---@field dbus Morf.Dbus
 ---@field drag Morf.Drag
 ---@field easing Morf.Easing
@@ -249,6 +251,7 @@
 ---@field preview fun(...): any
 ---@field process fun(...): any
 ---@field release fun(...): any
+---@field save fun(...): any
 
 ---@class Morf.Image.Limits
 ---@field max_decoded_bytes integer

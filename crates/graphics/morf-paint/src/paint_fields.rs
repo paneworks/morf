@@ -1,8 +1,12 @@
 use morf_layout::{Geometry, Layout, Transform2D};
 use morf_scene::{Color, Element, NodeHandle, Scene, Value};
-use morf_value::region::{BlendProfile, Corners, Operation, Shape};
+use morf_value::region::{BlendProfile, Operation, Shape};
 
 use crate::{commands::*, effects::*, sdf::*};
+
+mod looks;
+
+use looks::{layer_corners, layer_seam};
 
 /// What a field hands down to every layer that does not speak for itself.
 ///
@@ -168,6 +172,7 @@ fn shape_layer(
     let operation = scene.string_value(node, "operation")?;
     let operation = Operation::parse(operation)
         .ok_or_else(|| RenderError::Scene(format!("unknown SdfShape operation `{operation}`")))?;
+    let (profile, blend_steps) = layer_seam(scene, node, defaults)?;
     Ok(Some(SdfLayer {
         glyph,
         glyph_morph_to,
@@ -212,9 +217,9 @@ fn shape_layer(
         rotation,
         matrix,
         blend_group: scene.number(node, "blend_group")?.clamp(0.0, 65_535.0) as u32,
-        profile: defaults.profile,
-        blend_steps: defaults.blend_steps,
-        corners: Corners::default(),
+        profile,
+        blend_steps,
+        corners: layer_corners(scene, node)?,
         radii,
         points: scene.number(node, "points")?.clamp(3.0, 64.0) as f32,
         inner_radius: scene.number(node, "inner_radius")?.clamp(0.01, 1.0) as f32,
@@ -275,7 +280,7 @@ fn rect_layer(
         blend_group: 0,
         profile: defaults.profile,
         blend_steps: defaults.blend_steps,
-        corners: Corners::default(),
+        corners: layer_corners(scene, node)?,
         // All four, so a rect rounded on one edge keeps that shape once it is
         // part of a fused surface instead of collapsing to a single radius.
         radii: rect_radii(scene, node)?.map(|radius| radius as f32),

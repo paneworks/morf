@@ -29,6 +29,10 @@ impl Scene {
         value: impl Into<Value>,
         motion: Option<Motion>,
     ) -> Result<(bool, bool), SceneError> {
+        let value = value.into();
+        if let Some(written) = self.split_radius(node, property, &value, motion) {
+            return written;
+        }
         let Some(motion) = motion else {
             return self.assign_checked(node, property, value);
         };
@@ -37,7 +41,7 @@ impl Scene {
         let (property_name, kind, value) = {
             let (name, slot) = self.lookup(id, property)?;
             let kind = slot.kind;
-            let value = coerce(element, property, kind, value.into())?;
+            let value = coerce(element, property, kind, value)?;
             if slot.value.target() == &value {
                 return Ok((false, false));
             }

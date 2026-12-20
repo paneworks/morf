@@ -5,6 +5,8 @@
 //! gradient, a decoration, a line height, a cursor — are refused where they
 //! are written rather than where they are painted.
 
+use morf_value::region::{BlendProfile, Corner, EdgeMode};
+
 use crate::{animation::*, decoration::TextDecoration, gradient::Gradient, types::*};
 
 /// Every shape a `MouseArea` may ask the pointer to take: the cursor-shape
@@ -151,11 +153,39 @@ pub(crate) fn coerce(
                 }
             }
         }
-        "blend_profile" if element == Element::Sdf => {
+        "blend_profile" if matches!(element, Element::Sdf | Element::SdfShape) => {
             if let Value::String(name) = &value
-                && !matches!(name.as_str(), "quadratic" | "circular")
+                && BlendProfile::parse(name).is_none()
+                && !(name.is_empty() && element == Element::SdfShape)
             {
-                return Err(invalid(format!("`{name}` is not quadratic or circular")));
+                return Err(invalid(format!(
+                    "`{name}` is not quadratic, circular, chamfer, stairs or groove"
+                )));
+            }
+        }
+        "edge" if element == Element::Sdf => {
+            if let Value::String(name) = &value
+                && EdgeMode::parse(name, 1.0).is_none()
+            {
+                return Err(invalid(format!("`{name}` is not smooth, hard or grid")));
+            }
+        }
+        "corner"
+            if matches!(
+                element,
+                Element::SdfShape | Element::Rect | Element::ClipRect
+            ) =>
+        {
+            let kind =
+                |item: &Value| matches!(item, Value::String(name) if Corner::parse(name).is_some());
+            let fits = match &value {
+                Value::List(items) => items.len() == 4 && items.iter().all(kind),
+                other => kind(other),
+            };
+            if !fits {
+                return Err(invalid(
+                    "round, chamfer, notch, square or steps, or a list of four".to_owned(),
+                ));
             }
         }
         "drag_axis" => {

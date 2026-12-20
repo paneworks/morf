@@ -58,6 +58,7 @@ mod fs_time;
 mod fs_watch;
 mod glass;
 mod gradients;
+mod hard_looks;
 mod harness;
 mod http;
 mod idle_input;

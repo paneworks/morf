@@ -165,6 +165,13 @@ pub(crate) fn schema(element: Element) -> Vec<PropertySpec> {
                 number("top_right_radius", -1.0),
                 number("bottom_right_radius", -1.0),
                 number("bottom_left_radius", -1.0),
+                // How each corner is cut inside a field: `round`, `chamfer`,
+                // `notch`, `square` or `steps`, one for all or four from the
+                // top left; the stairs in a stepped corner; and how far from
+                // round toward the kind.
+                any("corner", Value::String("round".to_owned())),
+                number("corner_steps", 3.0),
+                number("corner_mix", 1.0),
                 number("border_width", 0.0),
                 color("border_color", Color::rgba8(0, 0, 0, 0)),
                 number("blur", 0.0),
