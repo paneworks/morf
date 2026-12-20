@@ -45,9 +45,9 @@ make.alias("b", "build")
 
 make.recipe{
   name = "lua-test",
-  desc = "run library Lua specs and shipped skin/kit contract checks",
+  desc = "run library and example Lua specs and shipped skin/kit contract checks",
   run = function()
-    sh.cargo("test", "-p", "morf", "--test", "lua_specs", "--test", "skin_checks")
+    sh.cargo("test", "-p", "morf", "--test", "lua_specs", "--test", "example_specs", "--test", "skin_checks")
   end,
 }
 

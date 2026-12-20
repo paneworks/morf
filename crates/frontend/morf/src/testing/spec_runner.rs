@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use morf_host::headless::env::{empty_home, isolate_home, scratch_dir};
 use morf_host::process::supervisor::LoadPolicy;
 use morf_lua::{Limits, Runtime};
 use morf_value::{IpcTable, IpcValue};
@@ -30,6 +31,9 @@ pub struct SpecOptions {
     pub lua_dirs: Vec<PathBuf>,
     /// Disable session D-Bus connections before loading specs.
     pub no_dbus: bool,
+    /// Point the XDG folders at a scratch folder, emptied for each spec file
+    /// and removed after it.
+    pub isolate: bool,
 }
 
 impl Default for SpecOptions {
@@ -42,6 +46,7 @@ impl Default for SpecOptions {
             snapshots: None,
             lua_dirs: Vec::new(),
             no_dbus: true,
+            isolate: true,
         }
     }
 }
@@ -130,8 +135,19 @@ pub fn run_lua_spec(path: impl AsRef<Path>, options: &SpecOptions) -> Result<Spe
     if options.no_dbus {
         morf_host::headless::env::isolate_from_session(true);
     }
+    let scratch = options.isolate.then(scratch_dir);
+    if let Some(scratch) = &scratch {
+        empty_home(scratch);
+        isolate_home(scratch)?;
+    }
+    let report = run_spec(path.as_ref(), options);
+    if let Some(scratch) = scratch {
+        let _ = std::fs::remove_dir_all(scratch);
+    }
+    report
+}
 
-    let path = path.as_ref();
+fn run_spec(path: &Path, options: &SpecOptions) -> Result<SpecReport, String> {
     let source = std::fs::read(path)
         .map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let spec_dir = path

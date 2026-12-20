@@ -2,7 +2,7 @@
 -- the run's scratch site folder and chosen in the appearance file: the
 -- Adwaita gallery and a desktop's bar both change to it live, and back.
 --
---     morf test --no-dbus examples/skins/tests/probe_spec.lua
+--     MORF_SPEC_FILTER=probe_spec cargo test -p morf --test example_specs
 local test = morf.test
 
 local HERE = morf.paths.shell()
