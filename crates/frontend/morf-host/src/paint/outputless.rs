@@ -119,6 +119,9 @@ fn drive_outputless(
             &start.commands,
         );
     }
+    if start.socket_taken {
+        return Ok(());
+    }
     if !config.outputless {
         return Ok(());
     }

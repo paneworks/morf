@@ -108,6 +108,9 @@ fn drive_surface(
     if session_lock {
         return await_lock(std::mem::take(runtime), path, stop, commands);
     }
+    if start.socket_taken {
+        return Ok(());
+    }
     let has_primary = !crate::app::is_app();
     if has_primary {
         primary_surface_root(runtime)?;

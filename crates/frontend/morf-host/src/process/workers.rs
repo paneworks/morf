@@ -75,6 +75,8 @@ pub struct WorkerStart {
     pub handover: Handover,
     /// Whether its runtime starts as the primary one (`morf.window.primary()`).
     pub primary: bool,
+    /// True when another shell already holds the display's IPC socket.
+    pub socket_taken: bool,
     /// What its commands ring, claimed by the thread that runs it.
     pub alarm: crate::lock::WorkerAlarm,
 }
@@ -99,6 +101,7 @@ pub struct WorkerContext<'a> {
     pub policy: LoadPolicy,
     pub tx: &'a mpsc::Sender<SupervisorMessage>,
     pub handover: &'a Handover,
+    pub socket_taken: bool,
 }
 
 pub fn reconcile_workers(
@@ -143,6 +146,7 @@ pub fn reconcile_workers(
                     seed,
                     handover: context.handover.clone(),
                     primary: is_primary,
+                    socket_taken: context.socket_taken,
                     alarm: alarm.clone(),
                 },
             );

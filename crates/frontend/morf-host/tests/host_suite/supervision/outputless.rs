@@ -83,6 +83,7 @@ pub(super) fn spawner<'a>(
             seed,
             handover: handover.clone(),
             primary,
+            socket_taken: false,
             alarm: alarm.clone(),
         };
         let join = if name == OUTPUTLESS {
@@ -340,6 +341,7 @@ fn a_configuration_that_needs_a_screen_is_not_a_failed_shell() {
         seed: None,
         handover,
         primary: true,
+        socket_taken: false,
         alarm: WorkerAlarm::default(),
     };
     assert_eq!(run_outputless(start, false), Ok(()));

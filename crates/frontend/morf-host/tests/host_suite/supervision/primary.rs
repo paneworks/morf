@@ -218,6 +218,7 @@ fn logging_spawner<'a>(
             seed,
             handover: handover.clone(),
             primary,
+            socket_taken: false,
             alarm: WorkerAlarm::default(),
         };
         let (name, events) = (name.to_owned(), Arc::clone(events));

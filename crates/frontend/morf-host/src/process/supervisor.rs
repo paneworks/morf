@@ -164,6 +164,7 @@ pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(
                     policy,
                     tx: &tx,
                     handover: &handover,
+                    socket_taken: taken.is_some(),
                 },
             );
             if workers.is_empty() && !probing {
