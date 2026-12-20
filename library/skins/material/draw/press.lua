@@ -8,6 +8,14 @@ local ui = require("morf.ui")
 
 local SPATIAL = { 0.38, 1.21, 0.22, 1 }
 local STANDARD = { 0.2, 0, 0, 1 }
+local WHITE = morf.color("#ffffff")
+
+local function sheen(base, amount)
+  local c = type(base) == "string" and morf.color(base) or base
+  if not c or (c.a or 1) < 0.05 then return {} end
+  local top = amount and amount > 0 and c:mix(WHITE, amount) or c
+  return { angle = 180, stops = { { top, 0 }, { c, 1 } } }
+end
 
 return function(S, theme, draw)
   local parent = S.Press
@@ -197,6 +205,10 @@ return function(S, theme, draw)
       if is_primary() then return morf.color("#ffffff"):alpha(p.dark and 0.12 or 0.24) end
       return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.45)
     end
+    local function plate_gradient()
+      if P().strong or not filled then return {} end
+      return sheen(ground(), is_primary() and 0.035 or 0)
+    end
     local pour = draw.motion.press(t, live_corners and function() return 0 end or radius,
       function() local g = look(t, spec, true) return g end, ground)
     local plate, background
@@ -215,10 +227,10 @@ return function(S, theme, draw)
       plate = ui.Rect { anchors = { fill = true }, clip = true,
         top_left_radius = live_corners[1], top_right_radius = live_corners[2],
         bottom_right_radius = live_corners[3], bottom_left_radius = live_corners[4],
-        color = ground, border_width = filled and 1 or 0, border_color = outer_edge,
+        color = ground, gradient = plate_gradient, border_width = filled and 1 or 0, border_color = outer_edge,
         behavior = { top_left_radius = spring(320), top_right_radius = spring(320),
           bottom_right_radius = spring(320), bottom_left_radius = spring(320),
-          color = standard(200), border_color = standard(200) },
+          color = standard(200), gradient = standard(200), border_color = standard(200) },
         pour, inner_rim }
       background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
         scale = give, behavior = { scale = spring(240) }, plate }
@@ -229,9 +241,9 @@ return function(S, theme, draw)
         color = "transparent", border_width = 1, border_color = inner_rim_color,
         behavior = { radius = spring(320), border_color = standard(200) },
       } or nil
-      plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground,
+      plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground, gradient = plate_gradient,
         border_width = filled and 1 or 0, border_color = outer_edge,
-        behavior = { radius = spring(320), color = standard(200), border_color = standard(200) } }
+        behavior = { radius = spring(320), color = standard(200), gradient = standard(200), border_color = standard(200) } }
       background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
         scale = give, behavior = { scale = spring(240) }, plate, pour, inner_rim }
     end
@@ -249,6 +261,11 @@ return function(S, theme, draw)
     local function on() return t.checked == true end
     local function right() return on() ~= (t.mirrored == true) end
     local function size() return on() and 24 or 16 end
+    local function thumb_color()
+      local p = P()
+      if on() then return p.accent_ink end
+      return t.hovered and p.ink or p.ink_dim
+    end
     local thumb = ui.Rect {
       x = function()
         local s = size()
@@ -257,10 +274,10 @@ return function(S, theme, draw)
       end,
       y = function() return oy() + (TH - size()) / 2 end,
       width = size, height = size, radius = function() return size() / 2 end,
-      color = function()
-        local p = P()
-        if on() then return p.accent_ink end
-        return t.hovered and p.ink or p.ink_dim
+      color = thumb_color,
+      gradient = function()
+        if P().strong then return {} end
+        return sheen(thumb_color(), 0.06)
       end,
       border_width = 1,
       border_color = function()
@@ -271,11 +288,11 @@ return function(S, theme, draw)
       shadow_color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.34 or 0.18)
+        return morf.color("#000000"):alpha(p.dark and 0.36 or 0.20)
       end,
-      shadow_blur = 3,
-      shadow_offset_y = 1,
-      behavior = { x = move, y = move, width = move, height = move, radius = move, color = tone },
+      shadow_blur = 4,
+      shadow_offset_y = 1.5,
+      behavior = { x = move, y = move, width = move, height = move, radius = move, color = tone, gradient = tone },
       ui.Rect {
         anchors = { fill = true, margins = 1 },
         radius = function() return math.max(0, size() / 2 - 1) end,

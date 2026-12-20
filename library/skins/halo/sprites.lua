@@ -1,7 +1,5 @@
--- halo's pixel sprites (crates/halo-protocol/src/tokens.rs, and a dash for
--- a partial check): 12 x 12 pixel glyphs drawn for the icons they stand
--- for under `tokens.extra.halo.sprites`, at whole pixels; any other icon
--- is the face's.
+-- halo's pixel sprites: 12 x 12 base glyphs and 16 x 16 hero shell sprites
+-- drawn at whole pixels under `tokens.extra.halo.sprites`.
 local ui = require("morf.ui")
 
 local SPRITES = {
@@ -66,6 +64,45 @@ local SPRITES = {
   display = "M1 2h10v7H1V2zM2 3v5h8V3H2zM4 10h4v1H4v-1z",
   memory = "M3 3h6v6H3V3zM4 4v4h4V4H4zM4 1h1v2H4V1zM7 1h1v2H7V1zM4 9h1v2H4V9zM7 9h1v2H7V9zM1 4h2v1H1V4zM1 7h2v1H1V7zM9 4h2v1H9V4zM9 7h2v1H9V7z",
   speed = "M3 2h6v1h1v1h1v4h-1v1H2V8H1V4h1V3h1V2zM3 3v1H2v4h8V4H9V3H3zM6 5h2v2H6V5z",
+}
+
+-- 16 x 16 hero pixel-art sprites used when size >= 16.
+local SPRITES_16 = {
+  overview = "M2 2h5v5H2zM3 3v3h3V3zM9 2h5v5H9zM10 3v3h3V3zM2 9h5v5H2zM3 10v3h3v-3zM9 9h5v5H9zM10 10v3h3v-3z",
+  wifi = "M4 2h8v1H4zM2 3h3v1H2zM11 3h3v1h-3zM1 4h2v1H1zM13 4h2v1h-2zM5 6h6v1H5zM3 7h3v1H3zM10 7h3v1h-3zM6 9h4v1H6zM5 10h2v1H5zM9 10h2v1H9zM7 12h2v2H7z",
+  bluetooth = "M7 1h1v14H7zM8 1h1v1H8zM8 7h1v2H8zM8 14h1v1H8zM9 2h1v1H9zM9 6h1v1H9zM9 9h1v1H9zM9 13h1v1H9zM10 3h1v1h-1zM10 5h1v1h-1zM10 10h1v1h-1zM10 12h1v1h-1zM11 4h1v1h-1zM11 11h1v1h-1zM3 4h1v1H3zM4 5h1v1H4zM5 6h1v1H5zM6 7h1v2H6zM5 9h1v1H5zM4 10h1v1H4zM3 11h1v1H3z",
+  volume = "M1 5h7v6H1zM5 4h3v1H5zM6 3h2v1H6zM7 2h1v1H7zM5 11h3v1H5zM6 12h2v1H6zM7 13h1v1H7zM10 5h1v1h-1zM11 6h1v4h-1zM10 10h1v1h-1zM12 3h1v1h-1zM13 4h1v1h-1zM14 5h1v6h-1zM13 11h1v1h-1zM12 12h1v1h-1z",
+  volume_off = "M1 5h7v6H1zM5 4h3v1H5zM6 3h2v1H6zM7 2h1v1H7zM5 11h3v1H5zM6 12h2v1H6zM7 13h1v1H7zM10 5h1v1h-1zM14 5h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM12 7h1v2h-1zM11 9h1v1h-1zM13 9h1v1h-1zM10 10h1v1h-1zM14 10h1v1h-1z",
+  brightness = "M7 1h2v2H7zM7 13h2v2H7zM1 7h2v2H1zM13 7h2v2h-2zM3 3h1v1H3zM4 4h1v1H4zM12 3h1v1h-1zM11 4h1v1h-1zM3 12h1v1H3zM4 11h1v1H4zM12 12h1v1h-1zM11 11h1v1h-1zM6 5h4v1H6zM6 10h4v1H6zM5 6h1v4H5zM10 6h1v4h-1z",
+  bell = "M7 1h2v1H7zM5 2h6v1H5zM4 3h1v1H4zM11 3h1v1h-1zM3 4h1v6H3zM12 4h1v6h-1zM2 10h1v1H2zM13 10h1v1h-1zM1 11h14v1H1zM7 13h2v2H7z",
+  moon = "M6 1h3v1H6zM4 2h4v1H4zM3 3h3v1H3zM2 4h3v2H2zM1 6h3v3H1zM1 9h4v1H1zM2 10h4v1H2zM14 10h1v1h-1zM2 11h5v1H2zM12 11h3v1h-3zM3 12h11v1H3zM4 13h9v1H4zM6 14h5v1H6zM11 3h2v2h-2z",
+  battery = "M1 4h12v8H1zM2 5v6h10V5zM3 6h2v4H3zM6 6h2v4H6zM9 6h2v4H9zM13 6h2v4h-2z",
+  power = "M7 1h2v7H7zM3 3h2v1H3zM11 3h2v1h-2zM2 4h2v1H2zM12 4h2v1h-2zM1 5h2v6H1zM13 5h2v6h-2zM2 11h2v1H2zM12 11h2v1h-2zM3 12h2v1H3zM11 12h2v1h-2zM4 13h8v1H4zM5 14h6v1H5z",
+  mic = "M6 1h4v1H6zM5 2h6v6H5zM6 8h4v1H6zM2 7h1v3H2zM13 7h1v3h-1zM3 10h1v1H3zM12 10h1v1h-1zM4 11h8v1H4zM7 12h2v2H7zM4 14h8v1H4z",
+  headphones = "M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v1H2zM13 3h1v1h-1zM1 4h1v4H1zM14 4h1v4h-1zM1 8h3v1H1zM12 8h3v1h-3zM1 9h4v4H1zM11 9h4v4h-4zM1 13h3v1H1zM12 13h3v1h-3z",
+  settings = "M7 1h2v2H7zM3 3h2v1H3zM6 3h4v1H6zM11 3h2v1h-2zM3 4h10v1H3zM4 5h8v1H4zM3 6h3v1H3zM10 6h3v1h-3zM1 7h5v2H1zM10 7h5v2h-5zM3 9h3v1H3zM10 9h3v1h-3zM4 10h8v1H4zM3 11h10v1H3zM3 12h2v1H3zM6 12h4v1H6zM11 12h2v1h-2zM7 13h2v2H7z",
+  search = "M4 1h4v1H4zM2 2h2v1H2zM8 2h2v1H8zM2 3h1v1H2zM9 3h1v1H9zM1 4h1v4H1zM10 4h1v4h-1zM2 8h1v1H2zM9 8h1v1H9zM2 9h2v1H2zM8 9h3v1H8zM4 10h4v1H4zM10 10h2v1h-2zM11 11h2v1h-2zM12 12h2v1h-2zM13 13h2v1h-2zM14 14h1v1h-1z",
+  lock = "M5 1h6v1H5zM4 2h1v4H4zM11 2h1v4h-1zM2 6h12v9H2zM3 7v7h10V7zM7 9h2v3H7z",
+  private = "M5 1h6v1H5zM4 2h1v4H4zM11 2h1v4h-1zM2 6h12v9H2zM3 7v7h10V7zM7 9h2v3H7z",
+  terminal = "M1 2h14v12H1zM2 3v10h12V3zM4 5h1v1H4zM5 6h1v1H5zM6 7h1v2H6zM5 9h1v1H5zM4 10h1v1H4zM8 9h4v2H8z",
+  calendar = "M4 1h2v1H4zM10 1h2v1h-2zM1 2h14v13H1zM2 3v2h12V3zM2 6v8h12V6zM4 7h2v2H4zM7 7h2v2H7zM10 7h2v2h-2zM4 11h2v2H4zM7 11h2v2H7zM10 11h2v2h-2z",
+  bolt = "M10 1h2v1h-2zM8 2h3v1H8zM7 3h4v1H7zM6 4h4v1H6zM5 5h4v1H5zM4 6h5v1H4zM3 7h10v2H3zM7 9h5v1H7zM7 10h4v1H7zM6 11h4v1H6zM5 12h4v1H5zM5 13h3v1H5zM4 14h2v1H4z",
+  keyboard = "M1 3h14v10H1zM2 4v8h12V4zM3 5h2v1H3zM7 5h2v1H7zM11 5h2v1h-2zM3 7h1v1H3zM5 7h2v1H5zM9 7h2v1H9zM12 7h1v1h-1zM4 9h8v2H4z",
+  camera = "M5 2h6v1H5zM4 3h1v1H4zM11 3h1v1h-1zM1 4h4v1H1zM11 4h4v1h-4zM1 5h1v8H1zM14 5h1v8h-1zM1 13h14v1H1zM12 5h1v1h-1zM6 6h4v1H6zM6 11h4v1H6zM5 7h1v4H5zM10 7h1v4h-1zM7 8h2v2H7z",
+  tune = "M1 3h3v1H1zM7 3h8v1H7zM4 2h3v3H4zM5 3v1h1V3zM1 7h8v1H1zM12 7h3v1h-3zM9 6h3v3H9zM10 7v1h1V7zM1 11h4v1H1zM8 11h7v1H8zM5 10h3v3H5zM6 11v1h1v-1z",
+  palette = "M4 1h8v1H4zM2 2h2v1H2zM12 2h2v1h-2zM1 3h1v7H1zM14 3h1v6h-1zM9 9h6v1H9zM2 10h1v2H2zM9 10h1v3H9zM3 12h1v1H3zM4 13h5v1H4zM3 5h2v2H3zM6 3h2v2H6zM10 4h2v2h-2zM4 9h2v2H4z",
+  play = "M3 2h2v1H3zM3 3h4v1H3zM3 4h6v1H3zM3 5h8v1H3zM3 6h10v1H3zM3 7h11v2H3zM3 9h10v1H3zM3 10h8v1H3zM3 11h6v1H3zM3 12h4v1H3zM3 13h2v1H3z",
+  pause = "M3 2h3v12H3zM10 2h3v12h-3z",
+  skip_next = "M2 2h2v1H2zM2 3h3v1H2zM2 4h5v1H2zM2 5h6v1H2zM2 6h8v1H2zM2 7h9v2H2zM2 9h8v1H2zM2 10h6v1H2zM2 11h5v1H2zM2 12h3v1H2zM2 13h2v1H2zM12 2h2v12h-2z",
+  skip_prev = "M2 2h2v12H2zM12 2h2v1h-2zM11 3h3v1h-3zM9 4h5v1H9zM8 5h6v1H8zM6 6h8v1H6zM5 7h9v2H5zM6 9h8v1H6zM8 10h6v1H8zM9 11h5v1H9zM11 12h3v1h-3zM12 13h2v1h-2z",
+  chevron_right = "M5 2h2v1H5zM6 3h2v1H6zM7 4h2v1H7zM8 5h2v1H8zM9 6h2v1H9zM10 7h2v2h-2zM9 9h2v1H9zM8 10h2v1H8zM7 11h2v1H7zM6 12h2v1H6zM5 13h2v1H5z",
+  expand_more = "M2 5h1v2H2zM3 6h1v2H3zM4 7h1v2H4zM5 8h1v2H5zM6 9h1v2H6zM7 10h2v2H7zM9 9h1v2H9zM10 8h1v2h-1zM11 7h1v2h-1zM12 6h1v2h-1zM13 5h1v2h-1z",
+  dnd = "M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v2H2zM13 3h1v2h-1zM1 5h1v6H1zM14 5h1v6h-1zM2 11h1v2H2zM13 11h1v2h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM4 7h8v2H4z",
+  airplane = "M7 1h2v3H7zM6 4h4v1H6zM4 5h8v1H4zM2 6h12v1H2zM1 7h14v1H1zM1 8h4v1H1zM7 8h2v3H7zM11 8h4v1h-4zM6 11h4v1H6zM4 12h8v1H4zM4 13h2v1H4zM7 13h2v2H7zM10 13h2v1h-2z",
+  display = "M1 2h14v9H1zM2 3v7h12V3zM7 11h2v2H7zM4 13h8v1H4z",
+  memory = "M3 3h10v10H3zM4 4v8h8V4zM6 6h4v4H6zM4 1h2v2H4zM7 1h2v2H7zM10 1h2v2h-2zM4 13h2v2H4zM7 13h2v2H7zM10 13h2v2h-2zM1 4h2v2H1zM1 7h2v2H1zM1 10h2v2H1zM13 4h2v2h-2zM13 7h2v2h-2zM13 10h2v2h-2z",
+  speed = "M5 3h6v1H5zM3 4h2v1H3zM11 4h2v1h-2zM2 5h1v1H2zM13 5h1v1h-1zM1 6h1v5H1zM14 6h1v5h-1zM2 11h1v1H2zM13 11h1v1h-1zM3 12h10v1H3zM7 9h2v2H7zM9 8h1v1H9zM10 7h1v1h-1zM11 6h1v1h-1z",
+  check = "M12 3h2v1h-2zM11 4h3v1h-3zM10 5h3v1h-3zM9 6h3v1H9zM2 7h2v1H2zM8 7h3v1H8zM2 8h3v1H2zM7 8h3v1H7zM3 9h6v1H3zM4 10h4v1H4zM5 11h2v1H5z",
 }
 
 -- Material Symbols names to the sprite drawn for them.
@@ -182,24 +219,37 @@ return function(_, theme, draw)
   if not H.sprites then return end
   local P, icon = theme.P, draw.icon
 
-  local function sprite(name)
+  local function key_of(name)
     if type(name) == "function" then name = name() end
-    return SPRITES[NAMES[name] or ""]
+    return NAMES[name] or ""
   end
+
+  local function sprite12(name) return SPRITES[key_of(name)] end
+  local function sprite16(name) return SPRITES_16[key_of(name)] end
 
   function draw.icon(name, size, color, props)
     local dyn = type(name) == "function"
-    local static_d = not dyn and sprite(name) or nil
-    if not dyn and not static_d then return icon(name, size, color, props) end
-    props = props or {}
     size = size or 16
-    local cell = math.max(1, math.floor(size / 12))
-    local px = 12 * cell
+    local use16 = size >= 16
+    local static_d, grid
+    if not dyn then
+      local key = key_of(name)
+      if use16 and SPRITES_16[key] then
+        static_d, grid = SPRITES_16[key], 16
+      else
+        static_d, grid = SPRITES[key], 12
+      end
+      if not static_d then return icon(name, size, color, props) end
+    end
+    props = props or {}
     local w, h = props.width or size, props.height or size
     local fill = color or function() return P().window_fg end
     if not dyn then
+      local cell = math.max(1, math.floor(size / grid))
+      local px = grid * cell
+      local vb = { 0, 0, grid, grid }
       if w == px and h == px then
-        local p = { width = px, height = px, view_box = { 0, 0, 12, 12 }, d = static_d,
+        local p = { width = px, height = px, view_box = vb, d = static_d,
           fill_rule = "evenodd", fill_color = fill }
         for _, key in ipairs(PLACE) do p[key] = props[key] end
         if p.accessible_name == nil and p.accessible_hidden == nil then p.accessible_hidden = true end
@@ -213,7 +263,7 @@ return function(_, theme, draw)
         if draw.reink_with then draw.reink_with(path, function(c) path.fill_color = c end) end
         return path
       end
-      local p = { anchors = { center_in = true }, width = px, height = px, view_box = { 0, 0, 12, 12 },
+      local p = { anchors = { center_in = true }, width = px, height = px, view_box = vb,
         d = static_d, fill_rule = "evenodd", fill_color = fill }
       if props.behavior and props.behavior.color then p.behavior = { fill_color = props.behavior.color } end
       local path = ui.Path(p)
@@ -231,16 +281,30 @@ return function(_, theme, draw)
       if draw.reink_with then draw.reink_with(node, function(c) path.fill_color = c end) end
       return node
     end
+    local px12 = 12 * math.max(1, math.floor(size / 12))
     local face_props = { anchors = { center_in = true }, fill = props.fill,
-      visible = function() return sprite(name) == nil end }
+      visible = function()
+        return (not use16 or sprite16(name) == nil) and sprite12(name) == nil
+      end }
     if props.behavior and props.behavior.color then face_props.behavior = { color = props.behavior.color } end
     local face = icon(name, size, fill, face_props)
-    local path_props = { anchors = { center_in = true }, width = px, height = px, view_box = { 0, 0, 12, 12 },
-      d = function() return sprite(name) or "" end, fill_rule = "evenodd", fill_color = fill,
-      visible = function() return sprite(name) ~= nil end }
-    if props.behavior and props.behavior.color then path_props.behavior = { fill_color = props.behavior.color } end
-    local path = ui.Path(path_props)
-    local box = { width = w, height = h, face, path }
+    local p12_props = { anchors = { center_in = true }, width = px12, height = px12, view_box = { 0, 0, 12, 12 },
+      d = function() return sprite12(name) or "" end, fill_rule = "evenodd", fill_color = fill,
+      visible = function()
+        return (not use16 or sprite16(name) == nil) and sprite12(name) ~= nil
+      end }
+    if props.behavior and props.behavior.color then p12_props.behavior = { fill_color = props.behavior.color } end
+    local path12 = ui.Path(p12_props)
+    local path16
+    if use16 then
+      local px16 = 16 * math.max(1, math.floor(size / 16))
+      local p16_props = { anchors = { center_in = true }, width = px16, height = px16, view_box = { 0, 0, 16, 16 },
+        d = function() return sprite16(name) or "" end, fill_rule = "evenodd", fill_color = fill,
+        visible = function() return sprite16(name) ~= nil end }
+      if props.behavior and props.behavior.color then p16_props.behavior = { fill_color = props.behavior.color } end
+      path16 = ui.Path(p16_props)
+    end
+    local box = path16 and { width = w, height = h, face, path12, path16 } or { width = w, height = h, face, path12 }
     for _, key in ipairs(PLACE) do box[key] = props[key] end
     if box.accessible_name == nil and box.accessible_hidden == nil then box.accessible_hidden = true end
     if props.behavior then
@@ -252,7 +316,11 @@ return function(_, theme, draw)
     end
     local node = ui.Item(box)
     if draw.reink_with then
-      draw.reink_with(node, function(c) path.fill_color = c face.color = c end)
+      draw.reink_with(node, function(c)
+        path12.fill_color = c
+        if path16 then path16.fill_color = c end
+        face.color = c
+      end)
     end
     return node
   end

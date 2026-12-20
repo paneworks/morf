@@ -38,14 +38,14 @@ return function(S, theme, draw)
       anchors = { fill = true, margins = 1 }, z = 2, radius = size / 2 - 1,
       color = "transparent", border_width = 1,
       border_color = function()
-        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.85)
+        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.75)
       end,
     }, knob)
     ui.reparent(ui.Rect {
       anchors = { top = true, horizontal_center = true, top_margin = 2 }, z = 3,
-      width = 8, height = 2, radius = 1,
+      width = 6, height = 1.5, radius = 0.75,
       color = function()
-        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.95)
+        return P().strong and shade(0) or morf.color("#ffffff"):alpha(0.60)
       end,
     }, knob)
   end
@@ -66,6 +66,13 @@ return function(S, theme, draw)
       if p.strong then return shade(0) end
       return shade(p.dark and (filled and 0.26 or 0.28) or 0.12)
     end
+    local function sheen_grad()
+      local p = P()
+      if p.strong then return { angle = 180, stops = { shade(0), shade(0) } } end
+      local top_a = p.dark and (filled and 0.045 or 0.03) or (filled and 0.035 or 0.025)
+      local bot = p.dark and shade(0) or shade(0.015)
+      return { angle = 180, stops = { morf.color("#ffffff"):alpha(top_a), bot } }
+    end
     if corners ~= nil then
       local function corner(i, inset)
         return function()
@@ -74,6 +81,11 @@ return function(S, theme, draw)
           return math.max(0, v - (inset or 0))
         end
       end
+      ui.reparent(ui.Rect {
+        anchors = { fill = true, margins = 1 }, z = 3, gradient = sheen_grad,
+        top_left_radius = corner(1, 1), top_right_radius = corner(2, 1),
+        bottom_right_radius = corner(3, 1), bottom_left_radius = corner(4, 1),
+      }, bg)
       if not raised then
         ui.reparent(ui.Rect {
           anchors = { fill = true }, z = 4, color = "transparent", border_width = 1,
@@ -87,7 +99,7 @@ return function(S, theme, draw)
         border_color = function()
           local p = P()
           if p.strong then return shade(0) end
-          local a = p.dark and (filled and 0.16 or 0.07) or (filled and 0.26 or 0.55)
+          local a = p.dark and (filled and 0.16 or 0.075) or (filled and 0.26 or 0.55)
           return morf.color("#ffffff"):alpha(a)
         end,
         top_left_radius = corner(1, 1), top_right_radius = corner(2, 1),
@@ -95,6 +107,12 @@ return function(S, theme, draw)
       }, bg)
       return
     end
+    local inner_rad = type(rad) == "function"
+      and function() return math.max(0, (rad() or 0) - 1) end
+      or math.max(0, rad - 1)
+    ui.reparent(ui.Rect {
+      anchors = { fill = true, margins = 1 }, z = 3, radius = inner_rad, gradient = sheen_grad,
+    }, bg)
     if not raised then
       ui.reparent(ui.Rect {
         anchors = { fill = true }, z = 4, radius = rad,
@@ -102,11 +120,9 @@ return function(S, theme, draw)
       }, bg)
     end
     draw.bevel(bg, {
-      radius = rad, z = 5, top = not round,
-      dark_alpha = filled and 0.16 or 0.07,
-      top_alpha = filled and 0.24 or 0.12,
+      radius = rad, z = 5, top = false,
+      dark_alpha = filled and 0.16 or 0.075,
       light_alpha = filled and 0.26 or 0.55,
-      top_light_alpha = filled and 0.38 or 0.72,
     })
   end
 
@@ -128,17 +144,25 @@ return function(S, theme, draw)
           if p.strong then return t.checked and morf.color("#ffffff") or (p.knob or morf.color("#ffffff")) end
           return morf.color("#fafafa")
         end,
+        gradient = function()
+          local p = P()
+          if p.strong then
+            local c = t.checked and morf.color("#ffffff") or (p.knob or morf.color("#ffffff"))
+            return { angle = 180, stops = { c, c } }
+          end
+          return { angle = 180, stops = { morf.color("#ffffff"), morf.color(p.dark and "#e8e8ec" or "#f2f2f5") } }
+        end,
         border_width = 1,
         border_color = function()
           local p = P()
           if p.strong then return p.window_fg or p.ink end
-          return shade(p.dark and 0.30 or 0.18)
+          return shade(p.dark and 0.36 or 0.22)
         end,
         shadow_color = function()
           local p = P()
-          return p.strong and shade(0) or shade(p.dark and 0.42 or 0.20)
+          return p.strong and shade(0) or shade(p.dark and 0.48 or 0.22)
         end,
-        shadow_blur = 4, shadow_offset_y = 1,
+        shadow_blur = 5, shadow_offset_y = 1.5,
         behavior = { x = slide, color = quick() },
       }
       add_knob_specular(knob, K)
@@ -160,6 +184,25 @@ return function(S, theme, draw)
         behavior = { color = quick(), border_color = quick() },
       }
       draw.recess(trough, { radius = TH / 2, dark_alpha = 0.30, bottom_alpha = 0.07 })
+      ui.reparent(ui.Rect {
+        x = function() return t.mirrored and (TW - 11.5) or 10 end,
+        y = math.floor((TH - 8) / 2), width = 1.5, height = 8, radius = 0.75, z = 3,
+        color = function()
+          local p = P()
+          return (p.accent_fg or p.accent_ink):alpha(t.checked and 0.65 or 0)
+        end,
+        behavior = { color = quick() },
+      }, trough)
+      ui.reparent(ui.Rect {
+        x = function() return t.mirrored and 9 or (TW - 16) end,
+        y = math.floor((TH - 7) / 2), width = 7, height = 7, radius = 3.5, z = 3,
+        color = "transparent", border_width = 1.4,
+        border_color = function()
+          local p = P()
+          return (p.window_fg or p.ink):alpha(t.checked and 0 or 0.32)
+        end,
+        behavior = { border_color = quick() },
+      }, trough)
       return {
         background = trough,
         indicator = ui.Item { anchors = { fill = true }, knob },

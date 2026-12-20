@@ -7,6 +7,6 @@ return {
   motion = "skins.tsugumori.motion",
   -- halo mixes translucent colours as a browser does.
   blend = "srgb",
-  draw = { "skins.tsugumori.draw.press", "skins.tsugumori.draw.popup", "skins.tsugumori.draw.shell",
+  draw = { "skins.tsugumori.draw.icons", "skins.tsugumori.draw.press", "skins.tsugumori.draw.popup", "skins.tsugumori.draw.shell",
     "skins.tsugumori.draw.marks", "skins.halo.details" },
 }

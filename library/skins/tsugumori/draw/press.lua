@@ -15,6 +15,8 @@ return function(S, theme, draw)
   local P, fade, get, ring = theme.P, draw.fade, draw.get, draw.ring
   local press = require("lib.kit.archetypes.press")
   local has, caption = press.has, press.caption
+  local WHITE = morf.color("#ffffff")
+  local SHEEN = { angle = 180, stops = { WHITE:alpha(0.025), WHITE:alpha(0) } }
   local function eased(ms) return theme.reduced and { duration = 0 } or { duration = ms, easing = fx.EASE } end
   local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
 
@@ -174,11 +176,16 @@ return function(S, theme, draw)
     local destructive = not titlebutton and has(spec, "destructive")
     if not titlebutton and primary then
       ui.reparent(ui.Rect {
+        anchors = { fill = true, margins = 1 },
+        visible = function() return not P().strong end,
+        gradient = SHEEN,
+      }, plate)
+      ui.reparent(ui.Rect {
         anchors = { left = true, right = true, top = true, left_margin = 1, right_margin = 1, top_margin = 0 },
         height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(0.24)
+          return p.strong and morf.color("#00000000") or WHITE:alpha(0.24)
         end,
       }, plate)
       ui.reparent(ui.Rect {
@@ -190,6 +197,11 @@ return function(S, theme, draw)
         end,
       }, plate)
     elseif not titlebutton and not flat and not destructive then
+      ui.reparent(ui.Rect {
+        anchors = { fill = true, margins = 2 },
+        visible = function() return not P().strong end,
+        gradient = SHEEN,
+      }, plate)
       ui.reparent(ui.Rect {
         anchors = { fill = true, margins = 1 }, color = "transparent", border_width = 1,
         border_color = function()
@@ -204,7 +216,7 @@ return function(S, theme, draw)
         height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.55)
+          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.06 or 0.55)
         end,
       }, plate)
     end
@@ -235,12 +247,16 @@ return function(S, theme, draw)
     }
   end
 
-  --- GtkSwitch: a square trough, the panel off and the primary on, and a
-  --- square block that snaps across.
+  --- GtkSwitch: a square trough with divider and status pips, and a
+  --- beveled sliding block with twin grip lines.
   local function switch(t)
     local TW, TH, K = 44, 22, 14
     local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
     local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
+    local function grip_color()
+      local p = P()
+      return t.checked and p.accent_fill:alpha(0.55) or morf.color("#000000"):alpha(0.38)
+    end
     local knob = ui.Rect { width = K, height = K,
       color = function() local p = P() return t.checked and p.accent_ink or p.ink_dim end,
       behavior = { color = eased(140) },
@@ -248,7 +264,7 @@ return function(S, theme, draw)
         anchors = { left = true, right = true, top = true }, height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(t.checked and 0.22 or 0.10)
+          return p.strong and morf.color("#00000000") or WHITE:alpha(t.checked and 0.22 or 0.10)
         end,
       },
       ui.Rect {
@@ -258,13 +274,8 @@ return function(S, theme, draw)
           return p.strong and morf.color("#00000000") or morf.color("#000000"):alpha(0.28)
         end,
       },
-      ui.Rect {
-        anchors = { center_in = true }, width = 1, height = 6,
-        color = function()
-          local p = P()
-          return t.checked and p.accent_fill:alpha(0.55) or morf.color("#000000"):alpha(0.38)
-        end,
-      },
+      ui.Rect { x = 5, y = 4, width = 1, height = 6, color = grip_color },
+      ui.Rect { x = 8, y = 4, width = 1, height = 6, color = grip_color },
     }
     local was, running
     morf.effect("tsugumori.switch." .. tostring(knob), function()
@@ -297,8 +308,29 @@ return function(S, theme, draw)
         height = 1,
         color = function()
           local p = P()
-          return p.strong and morf.color("#00000000") or morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.45)
+          return p.strong and morf.color("#00000000") or WHITE:alpha(p.dark and 0.06 or 0.45)
         end,
+      },
+      ui.Rect {
+        x = math.floor(TW / 2), y = 4, width = 1, height = TH - 8,
+        color = function()
+          local p = P()
+          if p.strong then return morf.color("#00000000") end
+          return t.checked and fade(p.accent_ink, 0.35) or fade(p.line_strong, 0.35)
+        end,
+      },
+      ui.Rect {
+        x = 10, y = math.floor(TH / 2) - 3, width = 2, height = 6,
+        color = function() return fade(P().accent_ink, 0.55) end,
+        opacity = function() return (t.checked ~= (t.mirrored == true)) and 1 or 0 end,
+        behavior = { opacity = eased(120) },
+      },
+      ui.Rect {
+        x = TW - 13, y = math.floor(TH / 2) - 2, width = 4, height = 4,
+        color = "transparent", border_width = 1,
+        border_color = function() return fade(P().ink_dim, 0.45) end,
+        opacity = function() return (t.checked ~= (t.mirrored == true)) and 0 or 1 end,
+        behavior = { opacity = eased(120) },
       },
     }
     return {

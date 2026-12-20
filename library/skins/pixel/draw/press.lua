@@ -284,15 +284,18 @@ return function(S, theme, draw)
       end,
       behavior = { border_color = stepped(140, 3) },
     }, knob)
-    ui.reparent(ui.Rect {
-      anchors = { center_in = true }, z = 2, width = 2, height = 6, radius = 0,
-      color = function()
-        local p = P()
-        if t.checked then return fade(p.accent_fill or p.ink, p.dark and 0.42 or 0.30) end
-        return morf.color("#000000"):alpha(p.dark and 0.32 or 0.22)
-      end,
-      behavior = { color = stepped(140, 3) },
-    }, knob)
+    local function ridge_color()
+      local p = P()
+      if t.checked then return fade(p.accent_fill or p.ink, p.dark and 0.48 or 0.34) end
+      return morf.color("#000000"):alpha(p.dark and 0.36 or 0.24)
+    end
+    for _, rx in ipairs { 6, 9 } do
+      ui.reparent(ui.Rect {
+        x = rx, y = 5, z = 2, width = 1, height = 6, radius = 0,
+        color = ridge_color,
+        behavior = { color = stepped(140, 3) },
+      }, knob)
+    end
     local was, running
     morf.effect("pixel.switch." .. tostring(knob), function()
       local on = t.checked ~= (t.mirrored == true)
@@ -312,6 +315,20 @@ return function(S, theme, draw)
       border_color = function() local p = P() return t.checked and p.accent_fill or p.line_strong end,
       behavior = { color = stepped(140, 3), border_color = stepped(140, 3) } }
     draw.recess(trough, { radius = trough_r, z = 2, dark_alpha = 0.34, light_alpha = 0.16, bottom_alpha = 0.08 })
+    ui.reparent(ui.Rect {
+      x = function() return t.mirrored and (TW - 11 - 2) or 11 end,
+      y = math.floor((TH - 6) / 2), z = 1, width = 2, height = 6, radius = 0,
+      color = function() return P().accent_ink:alpha(0.35) end,
+      opacity = function() return t.checked and 1 or 0 end,
+      behavior = { opacity = stepped(120, 3), color = stepped(140, 3) },
+    }, trough)
+    ui.reparent(ui.Rect {
+      x = function() return t.mirrored and 10 or (TW - 10 - 3) end,
+      y = math.floor((TH - 3) / 2), z = 1, width = 3, height = 3, radius = 0,
+      color = function() return fade(P().ink, 0.20) end,
+      opacity = function() return t.checked and 0 or 1 end,
+      behavior = { opacity = stepped(120, 3), color = stepped(140, 3) },
+    }, trough)
     ui.reparent(ui.Rect {
       anchors = { left = true, right = true, top = true, left_margin = 2, right_margin = 2, top_margin = 1 },
       z = 2, height = 1,

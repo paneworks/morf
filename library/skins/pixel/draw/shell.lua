@@ -65,6 +65,15 @@ return function(S, theme, draw)
         return fade(hairline(p), p.dark and 0.82 or 0.75)
       end,
     })
+    ui.reparent(ui.Rect {
+      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 1 },
+      z = 3, height = 1,
+      color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.24 or 0.09)
+      end,
+    }, card)
     return card
   end
 
@@ -126,6 +135,27 @@ return function(S, theme, draw)
         return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.50)
       end,
     })
+    ui.reparent(ui.Rect {
+      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 1 },
+      z = 3, height = 1,
+      color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        if pressed() then return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.35) end
+        return morf.color("#000000"):alpha(p.dark and 0.24 or 0.10)
+      end,
+      behavior = { color = motion },
+    }, tile)
+    ui.reparent(ui.Rect {
+      anchors = { left = true, top = true, bottom = true, left_margin = 2, top_margin = 8, bottom_margin = 8 },
+      z = 4, width = 2, radius = 0,
+      color = function()
+        local p = P()
+        return (p.accent_fill or p.accent_bg):alpha(p.dark and 0.75 or 0.85)
+      end,
+      opacity = function() return on() and 1 or 0 end,
+      behavior = { opacity = motion, color = motion },
+    }, tile)
 
     local socket = ui.Rect {
       anchors = { right = true, top = true, right_margin = 6, top_margin = 6 },
@@ -193,16 +223,28 @@ return function(S, theme, draw)
       behavior = { x = motion, width = motion, color = motion },
     }
     ui.reparent(ui.Rect {
+      anchors = { fill = true, margins = 1 }, z = 1,
+      radius = math.max(0, rad - 1),
+      color = "transparent",
+      border_width = 1,
+      border_color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        if p.dark then return (p.accent_fill or p.accent_bg):alpha(0.16) end
+        return morf.color("#ffffff"):alpha(0.35)
+      end,
+    }, indicator)
+    ui.reparent(ui.Rect {
       anchors = { left = true, right = true, top = true, left_margin = rad, right_margin = rad, top_margin = 1 },
       z = 2, height = 1,
       color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#ffffff"):alpha(p.dark and 0.09 or 0.55)
+        return morf.color("#ffffff"):alpha(p.dark and 0.12 or 0.58)
       end,
     }, indicator)
     ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = 1, right_margin = 1, bottom_margin = 0 },
+      anchors = { left = true, right = true, bottom = true, left_margin = rad, right_margin = rad, bottom_margin = 1 },
       z = 3, height = 2,
       color = function() return P().accent_fill or P().accent_bg end,
     }, indicator)
@@ -214,6 +256,11 @@ return function(S, theme, draw)
       border_width = function() return P().strong and 2 or 1 end,
       border_color = function() return keyline(P(), 0.42, 0.16) end,
     }
+    ui.reparent(ui.Rect {
+      anchors = { left = true, right = true, bottom = true, left_margin = tray_rad, right_margin = tray_rad, bottom_margin = -1 },
+      z = 0, height = 1,
+      color = function() return keyline(P(), 0.34, 0.12) end,
+    }, bg)
     ui.reparent(ui.Rect {
       anchors = { fill = true, margins = 1 }, z = 1,
       radius = math.max(0, tray_rad - 1),
@@ -273,7 +320,7 @@ return function(S, theme, draw)
             ui.Item {
               width = 20, height = 20,
               entry.icon_build and entry.icon_build(s.current, name .. "-icon")
-                or draw.icon(entry.icon, 14, ink, { id = name .. "-icon", anchors = { center_in = true } }),
+                or draw.icon(entry.icon, 16, ink, { id = name .. "-icon", anchors = { center_in = true } }),
             },
             not spec.icons_only and draw.text {
               text = entry.name or "", font_size = theme.size.small,
@@ -285,7 +332,7 @@ return function(S, theme, draw)
     }
   end
 
-  -- Segmented pixel-block slider with 1px segment bevels and haloed vertical thumb.
+  -- Recessed segmented LED meter channel with beveled blocks and notched fader cap.
   function S.shell_slider(t, spec)
     local Hh = get(spec.height) or (spec.bar_height or 38)
     local ICON_W = spec.icon and 28 or 0
@@ -294,8 +341,9 @@ return function(S, theme, draw)
     local cy = math.floor(Hh / 2)
 
     local K = 6
-    local THUMB_W, THUMB_H = 4, 20
+    local THUMB_W, THUMB_H = 4, 22
     local HALO_W, HALO_H = THUMB_W + 2, THUMB_H + 2
+    local SLOT_PAD, SLOT_H = 2, 14
     local function rail_x() return ICON_W + math.floor(K / 2) end
     local function rail_w() return math.max(12, W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0)) end
     local function fill_w() return rail_w() * clamp01(t.visual_position) end
@@ -314,22 +362,46 @@ return function(S, theme, draw)
       return #parts > 0 and table.concat(parts, " ") or "M0 0"
     end
 
-    local bg_node = ui.Item {
-      x = rail_x, y = cy - math.floor(bh / 2), width = rail_w, height = bh,
-      ui.Path {
-        anchors = { fill = true },
-        d = function() return seg_path(rail_w(), 0, bh) end,
-        fill_color = function() return fade(P().ink or P().window_fg, 0.14) end,
-      },
-      ui.Path {
-        anchors = { fill = true },
-        d = function() return seg_path(rail_w(), bh - 1, 1) end,
-        fill_color = function()
-          local p = P()
-          return morf.color("#000000"):alpha(p.dark and 0.30 or 0.12)
-        end,
+    local bg_node = ui.Rect {
+      x = function() return rail_x() - SLOT_PAD end,
+      y = cy - math.floor(SLOT_H / 2),
+      width = function() return rail_w() + 2 * SLOT_PAD end,
+      height = SLOT_H,
+      radius = 2,
+      color = function()
+        local p = P()
+        local base = p.field or p.surface_side or p.card_bg
+        return base:mix(morf.color("#000000"), p.dark and 0.24 or 0.06)
+      end,
+      border_width = 1,
+      border_color = function() return keyline(P(), 0.48, 0.20) end,
+      ui.Item {
+        x = SLOT_PAD, y = math.floor((SLOT_H - bh) / 2), width = rail_w, height = bh,
+        ui.Path {
+          anchors = { fill = true },
+          d = function() return seg_path(rail_w(), 0, bh) end,
+          fill_color = function() return fade(P().ink or P().window_fg, 0.12) end,
+        },
+        ui.Path {
+          anchors = { fill = true },
+          d = function() return seg_path(rail_w(), bh - 1, 1) end,
+          fill_color = function()
+            local p = P()
+            return morf.color("#000000"):alpha(p.dark and 0.32 or 0.12)
+          end,
+        },
       },
     }
+    draw.recess(bg_node, { radius = 2, z = 2, dark_alpha = 0.38, light_alpha = 0.16, bottom_alpha = 0.08, bottom_light_alpha = 0.55 })
+    ui.reparent(ui.Rect {
+      anchors = { left = true, top = true, bottom = true, left_margin = 1, top_margin = 1, bottom_margin = 1 },
+      z = 2, width = 1,
+      color = function()
+        local p = P()
+        if p.strong then return morf.color("#00000000") end
+        return morf.color("#000000"):alpha(p.dark and 0.28 or 0.10)
+      end,
+    }, bg_node)
 
     local fill_node = ui.Item {
       id = spec.id and spec.id .. "-level",
@@ -344,7 +416,7 @@ return function(S, theme, draw)
         d = function() return seg_path(fill_w(), 0, 1) end,
         fill_color = function()
           local p = P()
-          return morf.color("#ffffff"):alpha(p.dark and 0.24 or 0.36)
+          return morf.color("#ffffff"):alpha(p.dark and 0.26 or 0.38)
         end,
       },
       ui.Path {
@@ -352,7 +424,7 @@ return function(S, theme, draw)
         d = function() return seg_path(fill_w(), bh - 1, 1) end,
         fill_color = function()
           local p = P()
-          return morf.color("#000000"):alpha(p.dark and 0.18 or 0.10)
+          return morf.color("#000000"):alpha(p.dark and 0.22 or 0.12)
         end,
       },
     }
@@ -362,8 +434,8 @@ return function(S, theme, draw)
       x = hx, y = cy - math.floor(HALO_H / 2), width = HALO_W, height = HALO_H, radius = 0,
       color = function()
         local p = P()
-        if p.dark then return morf.color("#000000"):alpha(0.62) end
-        return morf.color("#ffffff"):alpha(0.75)
+        if p.dark then return morf.color("#000000"):alpha(0.72) end
+        return morf.color("#ffffff"):alpha(0.82)
       end,
       ui.Rect {
         anchors = { fill = true, margins = 1 }, radius = 0,
@@ -371,6 +443,24 @@ return function(S, theme, draw)
           local p = P()
           return p.ink or p.window_fg
         end,
+        ui.Rect {
+          anchors = { left = true, right = true, top = true }, height = 1,
+          color = function()
+            local p = P()
+            return morf.color("#ffffff"):alpha(p.dark and 0.35 or 0.18)
+          end,
+        },
+        ui.Rect {
+          anchors = { left = true, right = true, bottom = true }, height = 1,
+          color = function() return morf.color("#000000"):alpha(0.24) end,
+        },
+        ui.Rect {
+          anchors = { center_in = true }, width = 2, height = 2, radius = 0,
+          color = function()
+            local p = P()
+            return p.dark and morf.color("#000000"):alpha(0.62) or morf.color("#ffffff"):alpha(0.70)
+          end,
+        },
       },
     }
 
@@ -382,9 +472,9 @@ return function(S, theme, draw)
       second_handle = ring(t, R.small or 5),
     }
     if spec.icon then
-      slots.ticks = draw.icon(spec.icon, 14, function() return P().dim_fg or P().window_fg end, {
+      slots.ticks = draw.icon(spec.icon, 16, function() return P().dim_fg or P().window_fg end, {
         id = spec.id and spec.id .. "-icon",
-        x = 0, y = cy - 9, width = 20, height = 20,
+        x = 0, y = cy - 10, width = 20, height = 20,
       })
     end
     if spec.label ~= false then

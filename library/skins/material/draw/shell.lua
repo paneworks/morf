@@ -7,9 +7,22 @@ return function(S, theme, draw)
   local R = theme.radius
   local quick = draw.quick
 
+  local WHITE = morf.color("#ffffff")
+
   local function clamp01(v)
     v = tonumber(v) or 0
     return v < 0 and 0 or (v > 1 and 1 or v)
+  end
+
+  local function to_color(c)
+    return type(c) == "string" and morf.color(c) or c
+  end
+
+  local function sheen(base, amount)
+    local c = to_color(base)
+    if not c or (c.a or 1) < 0.05 then return {} end
+    local top = amount and amount > 0 and c:mix(WHITE, amount) or c
+    return { angle = 180, stops = { { top, 0 }, { c, 1 } } }
   end
 
   local function dark_keyline(dark_a, light_a)
@@ -20,17 +33,22 @@ return function(S, theme, draw)
     end
   end
 
-  -- Elevated tonal card with outer dark keyline, inner light rim, and soft ambient shadow.
+  -- Elevated tonal card with subtle overhead sheen, dual-line rim, and ambient shadow.
   function S.shell_card(spec)
     spec = spec or {}
     local rad = spec.radius or R.large or 18
+    local function card_color()
+      local p = P()
+      if spec.color then return get(spec.color) end
+      return p.card_bg or p.surface_raised
+    end
     local card = ui.Rect {
       anchors = { fill = true }, z = -1,
       radius = rad,
-      color = function()
-        local p = P()
-        if spec.color then return get(spec.color) end
-        return p.card_bg or p.surface_raised
+      color = card_color,
+      gradient = function()
+        if P().strong then return {} end
+        return sheen(card_color(), 0.035)
       end,
       border_width = function() return P().strong and 2 or 1 end,
       border_color = dark_keyline(0.24, 0.08),
@@ -51,7 +69,7 @@ return function(S, theme, draw)
     return card
   end
 
-  -- Quick-settings toggle tile preserving M3 pill-to-squircle morph with dual-line cushion.
+  -- Quick-settings toggle tile with M3 pill-to-squircle morph, active sheen, and dual-line cushion.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -64,24 +82,29 @@ return function(S, theme, draw)
     end
     local motion = quick()
     local function rad() return on() and 16 or 28 end
+    local function tile_color()
+      local p = P()
+      if on() then
+        local c = p.accent_bg or p.accent_fill
+        if pressed() then return c:mix(p.shade or morf.color("#000000"), 0.20) end
+        return hovered() and c:mix(p.accent_fg or p.accent_ink, 0.08) or c
+      end
+      local base = p.highest or p.surface_side or p.card_bg
+      if pressed() then return base:mix(p.window_fg, 0.14) end
+      return hovered() and base:mix(p.window_fg, 0.06) or base
+    end
 
     local tile = ui.Rect {
       id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true },
       radius = rad,
-      color = function()
-        local p = P()
-        if on() then
-          local c = p.accent_bg or p.accent_fill
-          if pressed() then return c:mix(p.shade or morf.color("#000000"), 0.20) end
-          return hovered() and c:mix(p.accent_fg or p.accent_ink, 0.08) or c
-        end
-        local base = p.highest or p.surface_side or p.card_bg
-        if pressed() then return base:mix(p.window_fg, 0.14) end
-        return hovered() and base:mix(p.window_fg, 0.06) or base
+      color = tile_color,
+      gradient = function()
+        if P().strong then return {} end
+        return sheen(tile_color(), on() and 0.035 or 0)
       end,
       border_width = function() return P().strong and 2 or 1 end,
       border_color = dark_keyline(0.22, 0.08),
-      behavior = { color = motion, border_color = motion, radius = motion },
+      behavior = { color = motion, gradient = motion, border_color = motion, radius = motion },
     }
     ui.reparent(ui.Rect {
       anchors = { fill = true, margins = 1 }, z = 2,
@@ -193,8 +216,10 @@ return function(S, theme, draw)
           if s.current() then return p.accent_text or p.accent_fill end
           return p.dim_fg or fade(p.window_fg, 0.65)
         end
-        local icon_box_h = math.min(20, math.max(16, Hh - 32))
-        local col_y = math.max(3, math.floor((Hh - 5 - icon_box_h - 17) / 2))
+        local pill_h = math.min(24, math.max(20, Hh - 28))
+        local col_y = spec.icons_only
+          and math.max(2, math.floor((Hh - 5 - pill_h) / 2))
+          or math.max(2, math.floor((Hh - 5 - pill_h - 16) / 2))
         return ui.Item {
           anchors = { fill = true },
           ui.Rect {
@@ -208,7 +233,27 @@ return function(S, theme, draw)
           ui.Column {
             anchors = { horizontal_center = true }, y = col_y, gap = 2, align = "center",
             ui.Item {
-              width = 20, height = icon_box_h,
+              width = 48, height = pill_h,
+              ui.Rect {
+                anchors = { fill = true }, radius = pill_h / 2,
+                scale_x = function() return s.current() and 1 or 0.65 end,
+                color = function()
+                  local p = P()
+                  if not s.current() then return morf.color("#00000000") end
+                  return fade(p.accent_fill or p.accent_bg, p.dark and 0.16 or 0.14)
+                end,
+                behavior = { color = motion, scale_x = motion },
+                ui.Rect {
+                  anchors = { fill = true, margins = 1 }, radius = pill_h / 2 - 1,
+                  color = "transparent", border_width = 1,
+                  border_color = function()
+                    local p = P()
+                    if p.strong or not s.current() then return morf.color("#00000000") end
+                    return WHITE:alpha(p.dark and 0.07 or 0.30)
+                  end,
+                  behavior = { border_color = motion },
+                },
+              },
               entry.icon_build and entry.icon_build(s.current, name .. "-icon")
                 or draw.icon(entry.icon, 18, ink, { id = name .. "-icon", anchors = { center_in = true } }),
             },
@@ -273,6 +318,11 @@ return function(S, theme, draw)
       x = rail_x, y = cy - math.floor(TR / 2), width = fill_w, height = TR, radius = rad,
       visible = function() return fill_w() > 0.5 end,
       color = function() return P().accent_fill or P().accent_bg end,
+      gradient = function()
+        local p = P()
+        if p.strong then return {} end
+        return sheen(p.accent_fill or p.accent_bg, 0.035)
+      end,
       border_width = 1,
       border_color = dark_keyline(0.18, 0.08),
       ui.Rect {
@@ -310,6 +360,21 @@ return function(S, theme, draw)
       end,
       shadow_blur = 3,
       shadow_offset_y = 1,
+      ui.Rect {
+        anchors = { fill = true, margins = 1 }, radius = 1,
+        gradient = function()
+          local p = P()
+          if p.strong then return {} end
+          return {
+            angle = 180,
+            stops = {
+              { WHITE:alpha(p.dark and 0.24 or 0.42), 0 },
+              { WHITE:alpha(p.dark and 0.16 or 0.26), 0.48 },
+              { WHITE:alpha(0), 1 },
+            },
+          }
+        end,
+      },
     }
 
     local slots = {

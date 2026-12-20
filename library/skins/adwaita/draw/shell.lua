@@ -22,6 +22,41 @@ return function(S, theme, draw)
     return ok and type(a) == "number" and a <= 0
   end
 
+  local function as_color(c)
+    return type(c) == "string" and morf.color(c) or c
+  end
+
+  local function overhead_gradient(base, dark_mix, light_mix)
+    local p = P()
+    local c = as_color(base)
+    if p.strong or is_transparent(c) then
+      return { angle = 180, stops = { c, c } }
+    end
+    if p.dark then
+      return { angle = 180, stops = { c:mix(morf.color("#ffffff"), dark_mix or 0.03), c } }
+    end
+    return {
+      angle = 180,
+      stops = { c:mix(morf.color("#ffffff"), light_mix or 0.025), c:mix(morf.color("#000000"), 0.015) },
+    }
+  end
+
+  local function add_sheen(node, rad, top_alpha)
+    local ir = type(rad) == "function"
+      and function() return math.max(0, (rad() or 0) - 1) end
+      or math.max(0, (rad or 0) - 1)
+    ui.reparent(ui.Rect {
+      anchors = { fill = true, margins = 1 }, z = 1, radius = ir,
+      gradient = function()
+        local p = P()
+        if p.strong then return { angle = 180, stops = { clear(), clear() } } end
+        local a = type(top_alpha) == "function" and top_alpha(p) or (p.dark and 0.03 or 0.025)
+        local bot = p.dark and clear() or shade(0.015)
+        return { angle = 180, stops = { morf.color("#ffffff"):alpha(a), bot } }
+      end,
+    }, node)
+  end
+
   -- Ink on a toggle tile: accent_fg when active, window_fg when idle.
   function S.shell_state_ink(spec)
     local on = spec.on or function() return false end
@@ -47,6 +82,7 @@ return function(S, theme, draw)
       z = spec.z ~= nil and spec.z or -1,
       radius = rad,
       color = fill,
+      gradient = function() return overhead_gradient(fill(), 0.03, 0.025) end,
       border_width = function() return P().strong and 2 or 1 end,
       border_color = function()
         local p = P()
@@ -112,19 +148,18 @@ return function(S, theme, draw)
       shadow_offset_y = 1,
       behavior = { color = motion, border_color = motion },
     }
+    add_sheen(tile, rad, function(p)
+      if p.dark then return on() and 0.045 or 0.03 end
+      return on() and 0.035 or 0.025
+    end)
     draw.bevel(tile, {
       radius = rad,
+      top = false,
       light = function()
         local p = P()
         if p.strong then return clear() end
-        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.14 or 0.24) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.55)
-      end,
-      top_color = function()
-        local p = P()
-        if p.strong then return clear() end
-        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.22 or 0.36) end
-        return morf.color("#ffffff"):alpha(p.dark and 0.09 or 0.72)
+        if on() then return morf.color("#ffffff"):alpha(p.dark and 0.16 or 0.28) end
+        return morf.color("#ffffff"):alpha(p.dark and 0.075 or 0.55)
       end,
     })
     return tile
@@ -172,7 +207,8 @@ return function(S, theme, draw)
       shadow_offset_y = 1,
       behavior = { x = motion, width = motion, color = motion },
     }
-    draw.bevel(indicator, { radius = rad, dark_alpha = 0.07, top_alpha = 0.11 })
+    add_sheen(indicator, rad, function(p) return p.dark and 0.035 or 0.025 end)
+    draw.bevel(indicator, { radius = rad, dark_alpha = 0.085, light_alpha = 0.55, top = false })
 
     return {
       indicator = indicator,
@@ -265,23 +301,37 @@ return function(S, theme, draw)
     local function fill_w() return rail_w() * clamp01(t.visual_position) end
     local function hx() return rail_x() + fill_w() - math.floor(K / 2) end
 
+    local function rail_bg()
+      local p = P()
+      return fade(p.window_fg or p.ink, p.dark and 0.16 or 0.14)
+    end
     local bg_node = ui.Rect {
       x = rail_x, y = cy - math.floor(TR / 2), width = rail_w, height = TR, radius = TRR,
-      color = function()
+      color = rail_bg,
+      gradient = function()
         local p = P()
-        return fade(p.window_fg or p.ink, p.dark and 0.16 or 0.14)
+        local c = rail_bg()
+        if p.strong then return { angle = 180, stops = { c, c } } end
+        return { angle = 180, stops = { c:mix(morf.color("#000000"), p.dark and 0.14 or 0.08), c } }
       end,
       border_width = function() return P().strong and 1 or 0 end,
       border_color = function() return P().border end,
     }
-    draw.recess(bg_node, { radius = TRR, dark_alpha = 0.34, bottom_alpha = 0.08 })
+    draw.recess(bg_node, { radius = TRR, dark_alpha = 0.36, bottom_alpha = 0.08 })
 
+    local function fill_accent()
+      local p = P()
+      return p.accent_bg or p.accent_fill
+    end
     local fill_node = ui.Rect {
       id = spec.id and spec.id .. "-level",
       x = rail_x, y = cy - math.floor(TR / 2), width = fill_w, height = TR, radius = TRR,
-      color = function()
+      color = fill_accent,
+      gradient = function()
         local p = P()
-        return p.accent_bg or p.accent_fill
+        local c = fill_accent()
+        if p.strong then return { angle = 180, stops = { c, c } } end
+        return { angle = 180, stops = { c:mix(morf.color("#ffffff"), p.dark and 0.09 or 0.14), c } }
       end,
     }
     ui.reparent(ui.Rect {
@@ -301,32 +351,37 @@ return function(S, theme, draw)
       color = function()
         return P().strong and morf.color("#ffffff") or morf.color("#fafafa")
       end,
+      gradient = function()
+        local p = P()
+        if p.strong then return { angle = 180, stops = { morf.color("#ffffff"), morf.color("#ffffff") } } end
+        return { angle = 180, stops = { morf.color("#ffffff"), morf.color(p.dark and "#e8e8ec" or "#f2f2f5") } }
+      end,
       border_width = 1,
       border_color = function()
         local p = P()
         if p.strong then return p.window_fg or p.ink end
-        return shade(p.dark and 0.34 or 0.20)
+        return shade(p.dark and 0.36 or 0.22)
       end,
       shadow_color = function()
         local p = P()
         if p.strong then return clear() end
-        return shade(p.dark and 0.46 or 0.20)
+        return shade(p.dark and 0.48 or 0.22)
       end,
-      shadow_blur = 4,
-      shadow_offset_y = 1,
+      shadow_blur = 5,
+      shadow_offset_y = 1.5,
     }
     ui.reparent(ui.Rect {
       anchors = { fill = true, margins = 1 }, z = 2, radius = K / 2 - 1,
       color = "transparent", border_width = 1,
       border_color = function()
-        return P().strong and clear() or morf.color("#ffffff"):alpha(0.85)
+        return P().strong and clear() or morf.color("#ffffff"):alpha(0.75)
       end,
     }, handle)
     ui.reparent(ui.Rect {
       anchors = { top = true, horizontal_center = true, top_margin = 2 }, z = 3,
-      width = 8, height = 2, radius = 1,
+      width = 6, height = 1.5, radius = 0.75,
       color = function()
-        return P().strong and clear() or morf.color("#ffffff"):alpha(0.95)
+        return P().strong and clear() or morf.color("#ffffff"):alpha(0.60)
       end,
     }, handle)
 
