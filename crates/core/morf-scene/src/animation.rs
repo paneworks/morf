@@ -1,12 +1,13 @@
-use animato::{Spring, Tween};
+use animato::Tween;
 use std::time::Duration;
 
 use crate::{groups::*, types::*};
 
 pub use crate::error::SceneError;
 
+mod curves;
 mod easing;
-pub use easing::Easing;
+pub use easing::{Easing, NAMED_EASINGS};
 
 /// Frame-pipeline work invalidated by an animated property.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -259,10 +260,7 @@ pub(crate) struct Animation {
 #[derive(Clone, Debug)]
 pub(crate) enum PhysicsAnimation {
     Scroll(crate::scroll_fling::ScrollFling),
-    Spring {
-        target: f64,
-        motion: Spring,
-    },
+    Spring(crate::spring::Released),
     /// Free motion under friction, gravity and elastic bounds.
     ///
     /// Integrated here rather than by Animato's `Inertia`, which models
@@ -293,7 +291,8 @@ pub(crate) enum PhysicsAnimation {
 impl PhysicsAnimation {
     pub(crate) fn target(&self) -> f64 {
         match self {
-            Self::Spring { target, .. } | Self::Smoothed { target, .. } => *target,
+            Self::Spring(spring) => spring.target(),
+            Self::Smoothed { target, .. } => *target,
             // A fling is not going anywhere in particular, so where it has
             // reached is the only honest answer. Assigning a value mid-flight
             // hands this position, and the velocity below, to whatever takes
@@ -308,7 +307,7 @@ impl PhysicsAnimation {
 
     pub(crate) fn velocity(&self) -> f64 {
         match self {
-            Self::Spring { motion, .. } => f64::from(motion.velocity()),
+            Self::Spring(spring) => spring.velocity(),
             Self::Smoothed { velocity, .. } => *velocity,
             Self::Decay { velocity, .. } => *velocity,
             Self::Scroll(motion) => motion.velocity,

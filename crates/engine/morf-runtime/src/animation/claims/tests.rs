@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use morf_scene::{Behavior, Easing, Element, ExitSpec, Motion, NodeHandle, Scene, Value};
+use morf_scene::{Behavior, Easing, Element, ExitSpec, Motion, NodeHandle, Scene, Spring, Value};
 
 use super::*;
 use crate::animation::behaviors;
@@ -49,7 +49,14 @@ fn host() -> (Host, NodeHandle) {
 }
 
 fn spring() -> Motion {
-    Motion::Physics(behaviors::spring(1.0, 14.0, 170.0, 0.001))
+    Motion::Physics(behaviors::spring(
+        Spring {
+            mass: 1.0,
+            stiffness: 170.0,
+            damping: 14.0,
+        },
+        0.001,
+    ))
 }
 
 fn tween(milliseconds: u64, easing: Easing) -> Motion {
@@ -190,7 +197,14 @@ fn preempt(first: Motion, second: Motion) {
 fn preemption_hands_a_spring_to_a_spring_continuously() {
     preempt(
         spring(),
-        Motion::Physics(behaviors::spring(1.0, 26.0, 300.0, 0.001)),
+        Motion::Physics(behaviors::spring(
+            Spring {
+                mass: 1.0,
+                stiffness: 300.0,
+                damping: 26.0,
+            },
+            0.001,
+        )),
     );
 }
 

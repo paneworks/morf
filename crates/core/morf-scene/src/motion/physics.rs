@@ -1,10 +1,10 @@
 //! Motion under physics: checking a spring or a coast, starting one, and
 //! advancing it a tick.
 
-use animato::{Spring, SpringConfig, Update};
 use std::time::Duration;
 
 use crate::animation::*;
+use crate::spring::{Released, Spring};
 
 pub(crate) fn validate_physics(physics: Physics) -> Result<(), String> {
     match physics {
@@ -71,20 +71,17 @@ pub(crate) fn physics_animation(
             damping,
             stiffness,
             epsilon,
-        } => PhysicsAnimation::Spring {
+        } => PhysicsAnimation::Spring(Released::new(
+            Spring {
+                mass,
+                stiffness,
+                damping,
+            },
+            current,
             target,
-            motion: Spring::from_velocity(
-                current as f32,
-                velocity as f32,
-                target as f32,
-                SpringConfig {
-                    stiffness: stiffness as f32,
-                    damping: damping as f32,
-                    mass: mass as f32,
-                    epsilon: epsilon as f32,
-                },
-            ),
-        },
+            velocity,
+            epsilon,
+        )),
         Physics::Smoothed { velocity: limit } => PhysicsAnimation::Smoothed {
             target,
             velocity,
@@ -117,23 +114,14 @@ pub(crate) fn advance_physics(
             *current = scroll.position;
             finished
         }
-        PhysicsAnimation::Spring {
-            target,
-            motion: spring,
-        } => {
-            let steps = (seconds / (1.0 / 120.0)).ceil().max(1.0) as usize;
-            let step = (seconds / steps as f64) as f32;
-            let mut active = true;
-            for _ in 0..steps {
-                active = spring.update(step);
-            }
-            *current = f64::from(spring.position());
-            if !active {
-                *current = *target;
-                true
+        PhysicsAnimation::Spring(spring) => {
+            let active = spring.advance(seconds);
+            *current = if active {
+                spring.position()
             } else {
-                false
-            }
+                spring.target()
+            };
+            !active
         }
         PhysicsAnimation::Decay {
             position,

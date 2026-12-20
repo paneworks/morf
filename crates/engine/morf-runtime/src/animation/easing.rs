@@ -1,7 +1,10 @@
-//! Timing curves by name, or as a cubic Bezier or a spline given as a scene
-//! value: what a behaviour's, a loop's and a theme token's `easing` say.
+//! Timing curves given as a scene value: a name (morf-scene's
+//! [`Easing::named`]), a cubic Bezier, a spline, steps or a spring -- what a
+//! behaviour's, a loop's and a theme token's `easing` say.
 
-use morf_scene::Easing;
+use morf_scene::{Easing, SpringCurve, Value};
+
+use super::behaviors::*;
 
 /// A cubic Bezier timing curve; its x controls must stay in 0..1 so time
 /// runs one way.
@@ -12,74 +15,51 @@ pub fn cubic_bezier(x1: f64, y1: f64, x2: f64, y2: f64) -> Result<Easing, String
     Ok(Easing::CubicBezier { x1, y1, x2, y2 })
 }
 
-/// CSS's stepped timing: `steps(n)`, `steps(n, end)` or `steps(n, start)`
-/// (`jump-end` and `jump-start` too).
-fn steps_named(text: &str) -> Result<Easing, String> {
-    let inner = text
-        .strip_suffix(')')
-        .ok_or_else(|| format!("easing `{text}` is missing its `)`"))?;
-    let mut parts = inner.split(',').map(str::trim);
-    let count = parts
-        .next()
-        .and_then(|n| n.parse::<u32>().ok())
-        .filter(|n| *n > 0)
-        .ok_or_else(|| "easing steps() takes a whole number of steps above 0".to_owned())?;
-    let start = match parts.next() {
-        None | Some("end" | "jump-end") => false,
-        Some("start" | "jump-start") => true,
-        Some(other) => return Err(format!("easing steps() does not take `{other}`")),
+/// A spring's path as a curve: `{ mass, stiffness, damping | damping_ratio,
+/// velocity, epsilon, clamp }`, over the time it takes to settle.
+fn spring_curve(fields: &std::collections::BTreeMap<String, Value>) -> Result<Easing, String> {
+    let number = |field: &str, default: f64| match fields.get(field) {
+        None | Some(Value::Nil) => Ok(default),
+        Some(Value::Number(value)) if value.is_finite() => Ok(*value),
+        _ => Err(format!("easing spring {field} must be a finite number")),
     };
-    if parts.next().is_some() {
-        return Err("easing steps() takes a count and a side".to_owned());
+    let optional = |field: &str| match fields.get(field) {
+        None | Some(Value::Nil) => Ok(None),
+        _ => number(field, 0.0).map(Some),
+    };
+    let spring = spring_settings(
+        number("mass", SPRING_MASS)?,
+        number("stiffness", SPRING_STIFFNESS)?,
+        optional("damping")?,
+        optional("damping_ratio")?,
+    )?;
+    let epsilon = number("epsilon", SPRING_EPSILON)?;
+    if epsilon <= 0.0 {
+        return Err("easing spring epsilon must be greater than zero".to_owned());
     }
-    Ok(Easing::Steps { count, start })
-}
-
-/// A timing curve by the name a behavior's `easing` takes.
-pub fn easing_named(name: &str) -> Result<Easing, String> {
-    if let Some(rest) = name.strip_prefix("steps(") {
-        return steps_named(rest);
-    }
-    match name {
-        "linear" => Ok(Easing::Linear),
-        "in_quad" => Ok(Easing::InQuad),
-        "out_quad" => Ok(Easing::OutQuad),
-        "in_out_quad" => Ok(Easing::InOutQuad),
-        "in_cubic" => Ok(Easing::InCubic),
-        "out_cubic" => Ok(Easing::OutCubic),
-        "in_out_cubic" => Ok(Easing::InOutCubic),
-        "in_quart" => Ok(Easing::InQuart),
-        "out_quart" => Ok(Easing::OutQuart),
-        "in_out_quart" => Ok(Easing::InOutQuart),
-        "in_quint" => Ok(Easing::InQuint),
-        "out_quint" => Ok(Easing::OutQuint),
-        "in_out_quint" => Ok(Easing::InOutQuint),
-        "in_sine" => Ok(Easing::InSine),
-        "out_sine" => Ok(Easing::OutSine),
-        "in_out_sine" => Ok(Easing::InOutSine),
-        "in_expo" => Ok(Easing::InExpo),
-        "out_expo" => Ok(Easing::OutExpo),
-        "in_out_expo" => Ok(Easing::InOutExpo),
-        "in_circ" => Ok(Easing::InCirc),
-        "out_circ" => Ok(Easing::OutCirc),
-        "in_out_circ" => Ok(Easing::InOutCirc),
-        "in_back" => Ok(Easing::InBack),
-        "out_back" => Ok(Easing::OutBack),
-        "in_out_back" => Ok(Easing::InOutBack),
-        "in_bounce" => Ok(Easing::InBounce),
-        "out_bounce" => Ok(Easing::OutBounce),
-        "in_out_bounce" => Ok(Easing::InOutBounce),
-        name => Err(format!("unknown easing `{name}`")),
-    }
+    let clamp = match fields.get("clamp") {
+        None | Some(Value::Nil) => false,
+        Some(Value::Bool(clamp)) => *clamp,
+        _ => return Err("easing spring clamp must be boolean".to_owned()),
+    };
+    Ok(Easing::Spring(SpringCurve::settling(
+        spring,
+        number("velocity", 0.0)?,
+        epsilon,
+        clamp,
+    )))
 }
 
 /// A timing curve from a value a binding returned: a name, or a cubic Bezier
 /// as `{ x1 = .., y1 = .., x2 = .., y2 = .. }` or four numbers in that order.
-pub fn easing_from_scene(value: &morf_scene::Value) -> Result<Easing, String> {
-    use morf_scene::Value;
+pub fn easing_from_scene(value: &Value) -> Result<Easing, String> {
     match value {
         Value::Nil => Ok(Easing::Linear),
-        Value::String(name) => easing_named(name),
+        Value::String(name) => Easing::named(name),
+        Value::Map(fields) if fields.contains_key("spring") => match fields.get("spring") {
+            Some(Value::Map(spring)) => spring_curve(spring),
+            _ => Err("easing spring must be a table of its settings".to_owned()),
+        },
         Value::Map(fields) if fields.contains_key("steps") => {
             let count = match fields.get("steps") {
                 Some(Value::Number(n)) if n.is_finite() && *n >= 1.0 && n.fract() == 0.0 => {
@@ -131,7 +111,8 @@ pub fn easing_from_scene(value: &morf_scene::Value) -> Result<Easing, String> {
             )
         }
         _ => Err(
-            "easing must be a string, a cubic Bezier table, { spline = { ... } } or { steps = n }"
+            "easing must be a string, a cubic Bezier table, { spline = { ... } }, { steps = n } \
+             or { spring = { ... } }"
                 .to_owned(),
         ),
     }

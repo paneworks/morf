@@ -16,6 +16,7 @@
 //! A node at rest costs nothing: a resting spring asks for no frames, and a
 //! frame that happens anyway reads one position and finds it where it was.
 
+use crate::spring::Spring;
 use crate::{SceneError, types::*};
 
 /// How a node stretches with its motion.
@@ -131,13 +132,9 @@ pub(crate) struct StretchState {
 /// somewhere else a second ago jumped, and jumping is not speed.
 pub const STRETCH_MAX_GAP: f64 = 0.1;
 
-/// One step of a damped spring pulled towards `target`, solved exactly.
-///
-/// `x'' = -k (x - target) - c x'` with unit mass. With the target held for
-/// the step this has a closed form, so the step is exact whatever its length:
-/// a dropped frame does not make the spring gain energy, which an explicit
-/// integrator at 60 Hz and this stiffness would. Returns the new position and
-/// rate.
+/// One step of a damped spring of unit mass pulled towards `target`,
+/// solved exactly by [`Spring::at`], so one long step lands where several
+/// short ones do. Returns the new position and rate.
 pub fn spring_step(
     position: f64,
     rate: f64,
@@ -146,37 +143,12 @@ pub fn spring_step(
     damping: f64,
     seconds: f64,
 ) -> (f64, f64) {
-    let offset = position - target;
-    let omega = stiffness.max(1e-9).sqrt();
-    let zeta = damping / (2.0 * omega);
-    let t = seconds.max(0.0);
-    let (offset, rate) = if (zeta - 1.0).abs() < 1e-6 {
-        // Critically damped: the one repeated root.
-        let decay = (-omega * t).exp();
-        let coefficient = rate + omega * offset;
-        (
-            (offset + coefficient * t) * decay,
-            (rate - omega * coefficient * t) * decay,
-        )
-    } else if zeta < 1.0 {
-        let alpha = zeta * omega;
-        let damped = omega * (1.0 - zeta * zeta).sqrt();
-        let decay = (-alpha * t).exp();
-        let (sin, cos) = (damped * t).sin_cos();
-        (
-            decay * (offset * cos + (rate + alpha * offset) / damped * sin),
-            decay * (rate * cos - (alpha * rate + omega * omega * offset) / damped * sin),
-        )
-    } else {
-        let root = (zeta * zeta - 1.0).sqrt();
-        let fast = -omega * (zeta + root);
-        let slow = -omega * (zeta - root);
-        let a = (rate - fast * offset) / (slow - fast);
-        let b = offset - a;
-        let (ea, eb) = ((slow * t).exp(), (fast * t).exp());
-        (a * ea + b * eb, slow * a * ea + fast * b * eb)
+    let spring = Spring {
+        mass: 1.0,
+        stiffness: stiffness.max(1e-9),
+        damping,
     };
-    (target + offset, rate)
+    spring.at(position, target, rate, seconds.max(0.0))
 }
 
 impl StretchState {

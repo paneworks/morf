@@ -122,9 +122,9 @@ test.it("the default kit's menu grows out of its button and comes to rest", func
   test.ipc("open", "menu")
   samples("menu", {
     { 0, { s = 0.94, sx = 1, tx = 0, ty = -6, op = 0, ox = 0, oy = 0, box = { 20, 56, 150.4, 78.96 } } },
-    { 16, { s = 0.94523, ty = -5.47682, op = 0.31815 } },
-    { 48, { s = 0.96201, ty = -3.79941, op = 0.66948 } },
-    { 96, { s = 0.98182, ty = -1.81813, op = 0.92217, box = { 20, 60.1819, 157.0910, 82.4728 } } },
+    { 16, { s = 0.94318, ty = -5.68229, op = 0.31912 } },
+    { 48, { s = 0.95839, ty = -4.16127, op = 0.66948 } },
+    { 96, { s = 0.97978, ty = -2.02212, op = 0.92217, box = { 20, 59.9779, 156.7646, 82.3014 } } },
   })
   test.settle()
   expect("menu", { s = 1, sx = 1, tx = 0, ty = 0, op = 1, ox = 0, oy = 0, box = { 20, 62, 160, 84 } }, "at rest")
@@ -144,9 +144,9 @@ test.it("closed, it gives focus back at once and leaves as a ghost that takes no
   test.truthy(shown("menu"), "gone before its exit played")
   samples("menu", {
     { 0, { s = 1, ty = 0, op = 1 } },
-    { 16, { s = 0.99477, ty = -0.52318, op = 0.68185 } },
-    { 48, { s = 0.97799, ty = -2.20059, op = 0.33052 } },
-    { 96, { s = 0.95818, ty = -4.18187, op = 0.07783 } },
+    { 16, { s = 0.99682, ty = -0.31771, op = 0.68088 } },
+    { 48, { s = 0.98161, ty = -1.83873, op = 0.33052 } },
+    { 96, { s = 0.96022, ty = -3.97788, op = 0.07783 } },
   })
   -- A press on the ghost goes to what is under it.
   test.click(60, 80)
@@ -164,10 +164,10 @@ test.it("closed mid-flight, it turns back from where it is at the speed it had",
   test.advance(48)
   test.ipc("close", "menu")
   samples("menu", {
-    { 0, { s = 0.96201, ty = -3.79941, op = 0.66948 } },
-    { 16, { s = 0.96457, ty = -3.54265, op = 0.74971 } },
-    { 48, { s = 0.95981, ty = -4.01872, op = 0.68405 } },
-    { 96, { s = 0.95020, ty = -4.97967, op = 0.29668 } },
+    { 0, { s = 0.95839, ty = -4.16127, op = 0.66948 } },
+    { 16, { s = 0.96327, ty = -3.67255, op = 0.74972 } },
+    { 48, { s = 0.96139, ty = -3.86085, op = 0.68405 } },
+    { 96, { s = 0.95195, ty = -4.80484, op = 0.29668 } },
   })
   test.advance(124)
   test.falsy(shown("menu"))
@@ -179,14 +179,14 @@ test.it("opened again while it leaves, it is taken back from where it was", func
   test.ipc("open", "menu") test.settle()
   test.ipc("close", "menu")
   test.advance(64)
-  expect("menu", { s = 0.97019, ty = -2.98054, op = 0.22002 }, "leaving")
+  expect("menu", { s = 0.97355, ty = -2.64516, op = 0.22002 }, "leaving")
   test.ipc("open", "menu")
   test.truthy(test.ipc("is_open", "menu"))
   test.eq(focused(), "menu-item-1")
   samples("menu", {
-    { 0, { s = 0.97019, ty = -2.98054, op = 0.22002 } },
-    { 16, { s = 0.96881, ty = -3.11927, op = 0.16871 } },
-    { 48, { s = 0.97590, ty = -2.40964, op = 0.27633 } },
+    { 0, { s = 0.97355, ty = -2.64516, op = 0.22002 } },
+    { 16, { s = 0.96951, ty = -3.04924, op = 0.16870 } },
+    { 48, { s = 0.97363, ty = -2.63663, op = 0.27632 } },
   })
   test.settle()
   expect("menu", { s = 1, ty = 0, op = 1, box = { 20, 62, 160, 84 } }, "at rest again")
@@ -200,12 +200,12 @@ test.it("a bottom sheet rises from the root's foot by its own height and keeps i
   test.ipc("open", "sheet")
   samples("sheet", {
     { 0, { s = 1, ty = 248, op = 1, ox = 0.5, oy = 0.5, box = { 200, 648, 400, 200 } } },
-    { 48, { ty = 174.50682, op = 1 } },
+    { 48, { ty = 186.97699, op = 1 } },
   })
   test.settle()
   expect("sheet", { ty = 0, op = 1, box = { 200, 400, 400, 200 } }, "at rest")
   test.ipc("close", "sheet")
-  samples("sheet", { { 48, { ty = 73.49318, op = 1 } } })
+  samples("sheet", { { 48, { ty = 61.02301, op = 1 } } })
   test.advance(200)
   test.falsy(shown("sheet"))
 end)

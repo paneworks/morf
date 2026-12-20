@@ -236,10 +236,14 @@ pub(crate) fn parse_step_behavior<'gc>(
     ctx: Context<'gc>,
     table: Table<'gc>,
 ) -> Result<Behavior, String> {
-    let duration = match table.get_value(ctx, "duration") {
-        LuaValue::Integer(value) => value as f64,
-        LuaValue::Number(value) => value,
-        LuaValue::Nil => return Err("an animation group step must have a duration".to_owned()),
+    let easing = parse_easing(ctx, table.get_value(ctx, "easing"))?;
+    let duration = match (table.get_value(ctx, "duration"), easing.natural_duration()) {
+        (LuaValue::Integer(value), _) => milliseconds(value as f64, "duration")?,
+        (LuaValue::Number(value), _) => milliseconds(value, "duration")?,
+        (LuaValue::Nil, Some(natural)) => natural,
+        (LuaValue::Nil, None) => {
+            return Err("an animation group step must have a duration".to_owned());
+        }
         _ => return Err("animation group duration must be milliseconds".to_owned()),
     };
     let time_scale = table_number(ctx, table, "time_scale", 1.0)?;
@@ -247,8 +251,8 @@ pub(crate) fn parse_step_behavior<'gc>(
         return Err("animation group time_scale must be greater than zero".to_owned());
     }
     Ok(Behavior {
-        duration: milliseconds(duration, "duration")?,
-        easing: parse_easing(ctx, table.get_value(ctx, "easing"))?,
+        duration,
+        easing,
         rotation_direction: parse_rotation_direction(ctx, table)?,
         delay: milliseconds(table_number(ctx, table, "delay", 0.0)?, "delay")?,
         time_scale,

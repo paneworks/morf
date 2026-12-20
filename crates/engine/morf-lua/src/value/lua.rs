@@ -105,13 +105,14 @@ pub(crate) fn bounded_timeout(milliseconds: i64) -> Result<Duration, String> {
 pub(crate) fn parse_easing<'gc>(ctx: Context<'gc>, value: LuaValue<'gc>) -> Result<Easing, String> {
     match value {
         LuaValue::Nil => Ok(Easing::Linear),
-        LuaValue::String(value) => easing_named(&value.display_lossy().to_string()),
+        LuaValue::String(value) => Easing::named(&value.display_lossy().to_string()),
         // A spline is read through the scene value it becomes, so a curve
         // declared here and one a binding or a theme token hands back are
         // checked by the same code.
         LuaValue::Table(table)
-            if !matches!(table.get_value(ctx, "spline"), LuaValue::Nil)
-                || !matches!(table.get_value(ctx, "steps"), LuaValue::Nil) =>
+            if ["spline", "steps", "spring"]
+                .iter()
+                .any(|field| !matches!(table.get_value(ctx, *field), LuaValue::Nil)) =>
         {
             easing_from_scene(&lua_to_scene(ctx, value, 0)?)
         }
@@ -166,4 +167,4 @@ pub(crate) fn parse_easing<'gc>(ctx: Context<'gc>, value: LuaValue<'gc>) -> Resu
     }
 }
 
-pub(crate) use morf_runtime::animation::easing::{cubic_bezier, easing_from_scene, easing_named};
+pub(crate) use morf_runtime::animation::easing::{cubic_bezier, easing_from_scene};

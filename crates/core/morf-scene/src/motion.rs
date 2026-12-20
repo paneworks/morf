@@ -13,11 +13,11 @@ impl Animation {
         to: Value,
         initial_velocity: Velocity,
         preserve_velocity: bool,
-        behavior: Behavior,
+        mut behavior: Behavior,
     ) -> Self {
+        behavior.easing = behavior.easing.over(behavior.duration);
         let clock = Tween::new(0.0, 1.0)
             .duration(behavior.duration.as_secs_f32())
-            .easing(behavior.easing.animato())
             .delay(behavior.delay.as_secs_f32())
             .time_scale(behavior.time_scale.max(0.0) as f32)
             .looping(behavior.repeat.animato())
@@ -71,31 +71,20 @@ impl Animation {
 
     pub(crate) fn value(&self) -> Value {
         let stepped = matches!(self.behavior.easing, Easing::Steps { .. });
-        let progress = if stepped {
-            // Steps hold whatever the path; a retarget keeps no speed.
-            let held = self
+        let progress = if self.preserve_velocity && !stepped {
+            self.progress()
+        } else {
+            // The clock runs linear; the curve goes on its raw progress, and a
+            // backward pass mirrors the eased value.
+            let eased = self
                 .behavior
                 .easing
                 .value_at(f64::from(self.clock.progress()));
-            if self.clock.is_ping_pong_reversed() {
-                1.0 - held
-            } else {
-                held
-            }
-        } else if self.preserve_velocity {
-            self.progress()
-        } else if let Easing::Spline(points) = self.behavior.easing {
-            // The clock was built linear for a spline; the curve goes on here,
-            // on the raw progress and before a backward pass mirrors it, which
-            // is what the clock does with an easing of its own.
-            let eased = crate::spline::spline_value(points, f64::from(self.clock.progress()));
             if self.clock.is_ping_pong_reversed() {
                 1.0 - eased
             } else {
                 eased
             }
-        } else {
-            f64::from(self.clock.value())
         };
         if self.preserve_velocity && !stepped {
             interpolate_hermite(

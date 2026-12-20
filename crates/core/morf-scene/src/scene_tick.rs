@@ -27,6 +27,16 @@ impl Scene {
         self.motion_scale
     }
 
+    /// How far a tick of `delta` moves motion at this scale: scaled, and
+    /// long enough to finish anything timed when the scale is zero.
+    pub fn motion_delta(&self, delta: Duration) -> Duration {
+        if self.motion_scale == 0.0 {
+            Duration::from_secs(1 << 20)
+        } else {
+            delta.mul_f64(self.motion_scale)
+        }
+    }
+
     /// Whether an animation's clock starts on the first tick after it was
     /// asked for, rather than being charged that tick's whole delta.
     ///
@@ -95,13 +105,8 @@ impl Scene {
 
     pub fn tick_animations(&mut self, delta: Duration) -> Result<AnimationFrame, SceneError> {
         let snap = self.motion_scale == 0.0;
-        // A scale of zero is a tick long enough to finish anything timed. A
-        // spring is not timed, so it is landed by hand below.
-        let delta = if snap {
-            Duration::from_secs(1 << 20)
-        } else {
-            delta.mul_f64(self.motion_scale)
-        };
+        // At a scale of zero a spring is landed by hand below.
+        let delta = self.motion_delta(delta);
         // The stretch springs step when the frame's positions are seen, after
         // layout; here their clock only moves, so a second surface reporting
         // on the same tick is recognised as the same moment.

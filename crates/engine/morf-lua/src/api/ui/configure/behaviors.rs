@@ -63,11 +63,19 @@ pub(crate) fn parse_motion<'gc>(ctx: Context<'gc>, behavior: Table<'gc>) -> Resu
     };
     match kind.as_deref() {
         Some("spring") => {
+            let optional = |field: &str| match behavior.get_value(ctx, field) {
+                LuaValue::Nil => Ok(None),
+                _ => table_number(ctx, behavior, field, 0.0).map(Some),
+            };
+            let spring = behaviors::spring_settings(
+                table_number(ctx, behavior, "mass", behaviors::SPRING_MASS)?,
+                table_number(ctx, behavior, "stiffness", behaviors::SPRING_STIFFNESS)?,
+                optional("damping")?,
+                optional("damping_ratio")?,
+            )?;
             return Ok(Motion::Physics(behaviors::spring(
-                table_number(ctx, behavior, "mass", 1.0)?,
-                table_number(ctx, behavior, "damping", 18.0)?,
-                table_number(ctx, behavior, "stiffness", 180.0)?,
-                table_number(ctx, behavior, "epsilon", 0.001)?,
+                spring,
+                table_number(ctx, behavior, "epsilon", behaviors::SPRING_EPSILON)?,
             )));
         }
         Some("smoothed") => {
@@ -78,14 +86,19 @@ pub(crate) fn parse_motion<'gc>(ctx: Context<'gc>, behavior: Table<'gc>) -> Resu
         Some(kind) => return Err(format!("unknown behavior kind `{kind}`")),
         None => {}
     }
-    let duration = match behavior.get_value(ctx, "duration") {
-        LuaValue::Integer(value) => value as f64,
-        LuaValue::Number(value) if value.is_finite() => value,
+    let easing = parse_easing(ctx, behavior.get_value(ctx, "easing"))?;
+    let duration = match (
+        behavior.get_value(ctx, "duration"),
+        easing.natural_duration(),
+    ) {
+        (LuaValue::Integer(value), _) => behaviors::duration(value as f64)?,
+        (LuaValue::Number(value), _) if value.is_finite() => behaviors::duration(value)?,
+        (LuaValue::Nil, Some(natural)) => natural,
         _ => return Err("behavior duration must be milliseconds".to_owned()),
     };
     Ok(Motion::Tween(Behavior {
-        duration: behaviors::duration(duration)?,
-        easing: parse_easing(ctx, behavior.get_value(ctx, "easing"))?,
+        duration,
+        easing,
         rotation_direction: parse_rotation_direction(ctx, behavior)?,
         delay: behaviors::delay(table_number(ctx, behavior, "delay", 0.0)?)?,
         time_scale: behaviors::time_scale(table_number(ctx, behavior, "time_scale", 1.0)?)?,

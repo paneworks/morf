@@ -4,16 +4,50 @@
 
 use std::time::Duration;
 
-use morf_scene::{ColorSpace, HueDirection, Physics, Repeat, RotationDirection};
+use morf_scene::{ColorSpace, HueDirection, Physics, Repeat, RotationDirection, Spring};
 
 /// `kind = "spring"`.
-pub fn spring(mass: f64, damping: f64, stiffness: f64, epsilon: f64) -> Physics {
+pub fn spring(spring: Spring, epsilon: f64) -> Physics {
     Physics::Spring {
-        mass,
-        damping,
-        stiffness,
+        mass: spring.mass,
+        damping: spring.damping,
+        stiffness: spring.stiffness,
         epsilon,
     }
+}
+
+/// A spring's settings when a field is left out.
+pub const SPRING_MASS: f64 = 1.0;
+pub const SPRING_STIFFNESS: f64 = 180.0;
+pub const SPRING_DAMPING: f64 = 18.0;
+pub const SPRING_EPSILON: f64 = 0.001;
+
+/// A spring's settings, damped by `damping` or by `damping_ratio` (times
+/// critical damping), never both; [`SPRING_DAMPING`] when neither is given.
+pub fn spring_settings(
+    mass: f64,
+    stiffness: f64,
+    damping: Option<f64>,
+    damping_ratio: Option<f64>,
+) -> Result<Spring, String> {
+    if !(mass.is_finite() && mass > 0.0 && stiffness.is_finite() && stiffness > 0.0) {
+        return Err("a spring needs a mass and a stiffness above zero".to_owned());
+    }
+    let spring = match (damping, damping_ratio) {
+        (Some(_), Some(_)) => {
+            return Err("a spring takes damping or damping_ratio, not both".to_owned());
+        }
+        (damping, None) => Spring {
+            mass,
+            stiffness,
+            damping: damping.unwrap_or(SPRING_DAMPING),
+        },
+        (None, Some(ratio)) => Spring::with_damping_ratio(mass, stiffness, ratio),
+    };
+    if !(spring.damping.is_finite() && spring.damping >= 0.0) {
+        return Err("a spring's damping must not be negative".to_owned());
+    }
+    Ok(spring)
 }
 
 /// `kind = "smoothed"`: chases its target at up to `velocity` per second.

@@ -1,6 +1,11 @@
-//! Easing curves for property behaviours.
+//! Easing curves for property behaviours: the one table of named curves
+//! every caller reads, and their values.
 
+use std::time::Duration;
+
+use super::curves::*;
 use crate::color::{ColorSpace, HueDirection};
+use crate::spring::SpringCurve;
 use crate::{motion_values::*, types::*};
 
 /// Easing applied to a property behavior.
@@ -36,6 +41,9 @@ pub enum Easing {
     InBack,
     OutBack,
     InOutBack,
+    InElastic,
+    OutElastic,
+    InOutElastic,
     InBounce,
     OutBounce,
     InOutBounce,
@@ -65,7 +73,54 @@ pub enum Easing {
     /// [`crate::intern_spline`], so the curve is shared and `Easing` stays
     /// `Copy`.
     Spline(&'static [f64]),
+    /// A spring's path from 0 to 1 (see [`SpringCurve`]).
+    Spring(SpringCurve),
 }
+
+/// The CSS keyword curves as cubic Beziers.
+const fn css(x1: f64, y1: f64, x2: f64, y2: f64) -> Easing {
+    Easing::CubicBezier { x1, y1, x2, y2 }
+}
+
+/// Every named curve by the name an `easing` takes, in the order
+/// libadwaita's AdwEasing lists them.
+pub const NAMED_EASINGS: [(&str, Easing); 35] = [
+    ("linear", Easing::Linear),
+    ("in_quad", Easing::InQuad),
+    ("out_quad", Easing::OutQuad),
+    ("in_out_quad", Easing::InOutQuad),
+    ("in_cubic", Easing::InCubic),
+    ("out_cubic", Easing::OutCubic),
+    ("in_out_cubic", Easing::InOutCubic),
+    ("in_quart", Easing::InQuart),
+    ("out_quart", Easing::OutQuart),
+    ("in_out_quart", Easing::InOutQuart),
+    ("in_quint", Easing::InQuint),
+    ("out_quint", Easing::OutQuint),
+    ("in_out_quint", Easing::InOutQuint),
+    ("in_sine", Easing::InSine),
+    ("out_sine", Easing::OutSine),
+    ("in_out_sine", Easing::InOutSine),
+    ("in_expo", Easing::InExpo),
+    ("out_expo", Easing::OutExpo),
+    ("in_out_expo", Easing::InOutExpo),
+    ("in_circ", Easing::InCirc),
+    ("out_circ", Easing::OutCirc),
+    ("in_out_circ", Easing::InOutCirc),
+    ("in_elastic", Easing::InElastic),
+    ("out_elastic", Easing::OutElastic),
+    ("in_out_elastic", Easing::InOutElastic),
+    ("in_back", Easing::InBack),
+    ("out_back", Easing::OutBack),
+    ("in_out_back", Easing::InOutBack),
+    ("in_bounce", Easing::InBounce),
+    ("out_bounce", Easing::OutBounce),
+    ("in_out_bounce", Easing::InOutBounce),
+    ("ease", css(0.25, 0.1, 0.25, 1.0)),
+    ("ease_in", css(0.42, 0.0, 1.0, 1.0)),
+    ("ease_out", css(0.0, 0.0, 0.58, 1.0)),
+    ("ease_in_out", css(0.42, 0.0, 0.58, 1.0)),
+];
 
 impl Easing {
     /// A spline easing from its flat point list, checked and interned.
@@ -73,14 +128,81 @@ impl Easing {
         crate::spline::intern_spline(points).map(Self::Spline)
     }
 
+    /// A curve by the name an `easing` takes: one of [`NAMED_EASINGS`], or
+    /// CSS's `steps(n)`, `steps(n, start)` or `steps(n, end)` (`jump-start`
+    /// and `jump-end` too).
+    pub fn named(name: &str) -> Result<Self, String> {
+        if let Some(rest) = name.strip_prefix("steps(") {
+            return steps_named(rest);
+        }
+        NAMED_EASINGS
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, easing)| *easing)
+            .ok_or_else(|| format!("unknown easing `{name}`"))
+    }
+
     pub fn value_at(self, progress: f64) -> f64 {
-        if let Self::Spline(points) = self {
-            return crate::spline::spline_value(points, progress);
+        let t = progress.clamp(0.0, 1.0);
+        match self {
+            Self::Linear => t,
+            Self::InQuad => power(t, 2),
+            Self::OutQuad => out(t, |u| power(u, 2)),
+            Self::InOutQuad => in_out(t, |u| power(u, 2)),
+            Self::InCubic => power(t, 3),
+            Self::OutCubic => out(t, |u| power(u, 3)),
+            Self::InOutCubic => in_out(t, |u| power(u, 3)),
+            Self::InQuart => power(t, 4),
+            Self::OutQuart => out(t, |u| power(u, 4)),
+            Self::InOutQuart => in_out(t, |u| power(u, 4)),
+            Self::InQuint => power(t, 5),
+            Self::OutQuint => out(t, |u| power(u, 5)),
+            Self::InOutQuint => in_out(t, |u| power(u, 5)),
+            Self::InSine => sine(t),
+            Self::OutSine => out(t, sine),
+            Self::InOutSine => in_out_sine(t),
+            Self::InExpo => expo(t),
+            Self::OutExpo => out_expo(t),
+            Self::InOutExpo => in_out(t, expo),
+            Self::InCirc => circ(t),
+            Self::OutCirc => out(t, circ),
+            Self::InOutCirc => in_out(t, circ),
+            Self::InElastic => in_elastic(t),
+            Self::OutElastic => out(t, in_elastic),
+            Self::InOutElastic => in_out_elastic(t),
+            Self::InBack => in_back(t),
+            Self::OutBack => out(t, in_back),
+            Self::InOutBack => in_out_back(t),
+            Self::InBounce => in_bounce(t),
+            Self::OutBounce => out_bounce(t),
+            Self::InOutBounce => in_out(t, in_bounce),
+            Self::CubicBezier { x1, y1, x2, y2 } => cubic_bezier(x1, y1, x2, y2, t),
+            Self::Steps { count, start } => steps(count, start, progress),
+            Self::Spline(points) => crate::spline::spline_value(points, progress),
+            Self::Spring(curve) => curve.value_at(t),
         }
-        if let Self::Steps { count, start } = self {
-            return steps_value(count, start, progress);
+    }
+
+    /// The time a spring curve takes to settle; nothing for a curve that
+    /// takes whatever time it is given.
+    pub fn natural_duration(self) -> Option<Duration> {
+        match self {
+            Self::Spring(curve) => Some(Duration::from_secs_f64(curve.span)),
+            _ => None,
         }
-        f64::from(self.animato().apply(progress.clamp(0.0, 1.0) as f32))
+    }
+
+    /// This curve run over `duration`: a spring follows its path in real
+    /// time and rests on 1 when `duration` ends; any other curve is
+    /// stretched to it unchanged.
+    pub fn over(self, duration: Duration) -> Self {
+        match self {
+            Self::Spring(curve) => Self::Spring(SpringCurve {
+                span: duration.as_secs_f64(),
+                ..curve
+            }),
+            other => other,
+        }
     }
 
     pub fn interpolate(self, progress: f64, start: f64, end: f64) -> f64 {
@@ -117,54 +239,26 @@ impl Easing {
         };
         color
     }
-
-    pub(crate) fn animato(self) -> animato::Easing {
-        match self {
-            Self::Linear => animato::Easing::Linear,
-            Self::InQuad => animato::Easing::EaseInQuad,
-            Self::OutQuad => animato::Easing::EaseOutQuad,
-            Self::InOutQuad => animato::Easing::EaseInOutQuad,
-            Self::InCubic => animato::Easing::EaseInCubic,
-            Self::OutCubic => animato::Easing::EaseOutCubic,
-            Self::InOutCubic => animato::Easing::EaseInOutCubic,
-            Self::InQuart => animato::Easing::EaseInQuart,
-            Self::OutQuart => animato::Easing::EaseOutQuart,
-            Self::InOutQuart => animato::Easing::EaseInOutQuart,
-            Self::InQuint => animato::Easing::EaseInQuint,
-            Self::OutQuint => animato::Easing::EaseOutQuint,
-            Self::InOutQuint => animato::Easing::EaseInOutQuint,
-            Self::InSine => animato::Easing::EaseInSine,
-            Self::OutSine => animato::Easing::EaseOutSine,
-            Self::InOutSine => animato::Easing::EaseInOutSine,
-            Self::InExpo => animato::Easing::EaseInExpo,
-            Self::OutExpo => animato::Easing::EaseOutExpo,
-            Self::InOutExpo => animato::Easing::EaseInOutExpo,
-            Self::InCirc => animato::Easing::EaseInCirc,
-            Self::OutCirc => animato::Easing::EaseOutCirc,
-            Self::InOutCirc => animato::Easing::EaseInOutCirc,
-            Self::InBack => animato::Easing::EaseInBack,
-            Self::OutBack => animato::Easing::EaseOutBack,
-            Self::InOutBack => animato::Easing::EaseInOutBack,
-            Self::InBounce => animato::Easing::EaseInBounce,
-            Self::OutBounce => animato::Easing::EaseOutBounce,
-            Self::InOutBounce => animato::Easing::EaseInOutBounce,
-            Self::CubicBezier { x1, y1, x2, y2 } => {
-                animato::Easing::CubicBezier(x1 as f32, y1 as f32, x2 as f32, y2 as f32)
-            }
-            // The clock runs straight and the curve is applied on top of it:
-            // animato's own easings are function pointers and a spline is data.
-            Self::Spline(_) | Self::Steps { .. } => animato::Easing::Linear,
-        }
-    }
 }
 
-/// CSS `steps(count, start | end)` at `progress`.
-fn steps_value(count: u32, start: bool, progress: f64) -> f64 {
-    let p = progress.clamp(0.0, 1.0);
-    if p >= 1.0 {
-        return 1.0;
+/// CSS's stepped timing: what follows `steps(` in a curve's name.
+fn steps_named(text: &str) -> Result<Easing, String> {
+    let inner = text
+        .strip_suffix(')')
+        .ok_or_else(|| format!("easing `steps({text}` is missing its `)`"))?;
+    let mut parts = inner.split(',').map(str::trim);
+    let count = parts
+        .next()
+        .and_then(|n| n.parse::<u32>().ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "easing steps() takes a whole number of steps above 0".to_owned())?;
+    let start = match parts.next() {
+        None | Some("end" | "jump-end") => false,
+        Some("start" | "jump-start") => true,
+        Some(other) => return Err(format!("easing steps() does not take `{other}`")),
+    };
+    if parts.next().is_some() {
+        return Err("easing steps() takes a count and a side".to_owned());
     }
-    let n = f64::from(count.max(1));
-    let jumps = (p * n).floor() + if start { 1.0 } else { 0.0 };
-    (jumps / n).min(1.0)
+    Ok(Easing::Steps { count, start })
 }

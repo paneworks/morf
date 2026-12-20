@@ -599,7 +599,11 @@ node stays as it is.
 
 A `behavior = { property = { duration = 200, easing = "out_quad" } }`
 makes writes to that property animate; `ui.spring { stiffness = 300 }`
-and `ui.smoothed { velocity = 1000 }` are the other kinds. Behaviors are
+and `ui.smoothed { velocity = 1000 }` are the other kinds. A spring takes
+`mass` (1), `stiffness` (180), `epsilon` (0.001) and either `damping` (18)
+or `damping_ratio` (1 is critical, `damping = ratio * 2 * sqrt(mass *
+stiffness)`), and follows the closed-form path of that damped oscillator,
+libadwaita's `AdwSpringAnimation` too. Behaviors are
 installed after construction, so nothing animates its own creation;
 `enter` (section 6) says where a first frame starts instead.
 Animated *current* values do not re-run bindings; read `_target` for the
@@ -679,7 +683,13 @@ call with it. While its node leaves, the properties its `exit` moves are
 the exit's; taken back, they go where their claims say. `claims.open.remove()`
 takes a claim out, and a node's claims go with it.
 
-An `easing` is a name (`"out_cubic"`), a cubic Bézier `{ x1, y1, x2, y2 }` (four numbers in order, or those named fields),
+An `easing` is a name -- `linear`, `in_`, `out_` and `in_out_` each of
+`quad`, `cubic`, `quart`, `quint`, `sine`, `expo`, `circ`, `elastic`,
+`back` and `bounce`, and CSS's `ease`, `ease_in`, `ease_out` and
+`ease_in_out` --, a spring's path from 0 to 1, `{ spring = { mass,
+stiffness, damping | damping_ratio, velocity, epsilon, clamp } }`, whose
+step or behaviour lasts as long as the spring takes to settle unless given
+a `duration` (one that never settles, a minute), a cubic Bézier `{ x1, y1, x2, y2 }` (four numbers in order, or those named fields),
 `"steps(n)"` (`"steps(n, start)"`, or `{ steps = n, jump = "start" }`), which
 holds the value through `n` equal intervals and jumps between them as CSS's
 `steps()` does, or a spline of several: `{ spline = { x1, y1, x2, y2, x, y, ... } }`, each

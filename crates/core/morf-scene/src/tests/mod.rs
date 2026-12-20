@@ -271,6 +271,7 @@ mod playback;
 mod shown;
 mod slots;
 mod spline;
+mod spring;
 mod stretch;
 
 #[test]

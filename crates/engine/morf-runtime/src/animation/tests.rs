@@ -397,8 +397,8 @@ fn a_fling_takes_a_preset_and_both_bounds_or_neither() {
 
 #[test]
 fn an_easing_is_a_name_a_bezier_or_a_spline() {
-    assert_eq!(easing::easing_named("out_cubic"), Ok(Easing::OutCubic));
-    assert!(easing::easing_named("wobbly").is_err());
+    assert_eq!(Easing::named("out_cubic"), Ok(Easing::OutCubic));
+    assert!(Easing::named("wobbly").is_err());
     let bezier = Value::List(vec![
         Value::Number(0.2),
         Value::Number(0.0),
@@ -426,11 +426,11 @@ fn a_stepped_easing_holds_between_its_jumps() {
         count: 4,
         start: true,
     };
-    assert_eq!(easing::easing_named("steps(4)"), Ok(end));
-    assert_eq!(easing::easing_named("steps(4, jump-start)"), Ok(start));
-    assert!(easing::easing_named("steps(0)").is_err());
-    assert!(easing::easing_named("steps(2, sideways)").is_err());
-    assert!(easing::easing_named("steps(2").is_err());
+    assert_eq!(Easing::named("steps(4)"), Ok(end));
+    assert_eq!(Easing::named("steps(4, jump-start)"), Ok(start));
+    assert!(Easing::named("steps(0)").is_err());
+    assert!(Easing::named("steps(2, sideways)").is_err());
+    assert!(Easing::named("steps(2").is_err());
     for (at, held) in [
         (0.0, 0.0),
         (0.24, 0.0),

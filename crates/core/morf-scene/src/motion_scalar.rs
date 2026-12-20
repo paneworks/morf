@@ -108,11 +108,7 @@ impl Scene {
     /// Returns whether it still moves.
     pub fn advance_scalar(&self, motion: &mut ScalarMotion, delta: Duration) -> bool {
         let snap = self.motion_scale == 0.0;
-        let delta = if snap {
-            Duration::from_secs(1 << 20)
-        } else {
-            delta.mul_f64(self.motion_scale)
-        };
+        let delta = self.motion_delta(delta);
         let done = match &mut motion.running {
             None => return false,
             Some(Running::Tween(animation)) => {
