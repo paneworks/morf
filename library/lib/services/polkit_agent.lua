@@ -72,6 +72,9 @@ end
 --- `options.subject` chooses what the agent answers for: `"session"` (the
 --- default) is this login session, `"process"` is this process only, which is
 --- what a test wants when another agent already serves the session.
+---
+--- Returns the agent, or nil and why: no system bus, nothing served on it,
+--- or the authority refusing the agent.
 function polkit_agent.serve(options)
   options = options or {}
   local on_request = options.on_request or function() end
@@ -83,7 +86,10 @@ function polkit_agent.serve(options)
   local trace = options.trace or function() end
   local path = options.path or "/org/morf/PolkitAgent"
 
-  local service, outcome = morf.dbus.serve("system", "", path, false)
+  local reached, service, outcome = pcall(morf.dbus.serve, "system", "", path, false)
+  if not reached then
+    return nil, "the system bus cannot be reached: " .. tostring(service)
+  end
   if outcome ~= "owned" then
     return nil, "could not serve on the system bus: " .. tostring(outcome)
   end

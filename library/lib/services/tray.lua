@@ -28,11 +28,15 @@ local function typed(signature, value)
 end
 
 --- Starts the watcher. Returns it, or nil and why -- usually that another
---- panel already runs one, which is fine: the host will find that one.
+--- panel already runs one, which is fine: the host will find that one --
+--- or that there is no session bus to serve on.
 function tray_watcher.serve(options)
   options = options or {}
-  local service, outcome = morf.dbus.serve("session", BUS_NAME, PATH,
+  local reached, service, outcome = pcall(morf.dbus.serve, "session", BUS_NAME, PATH,
     options.replace == true)
+  if not reached then
+    return nil, "the session bus cannot be reached: " .. tostring(service)
+  end
   if outcome ~= "owned" then
     return nil, "the watcher name is " .. outcome
   end
