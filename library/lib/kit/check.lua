@@ -9,7 +9,9 @@
 -- below the contract's `stage` are due, unless `options.stage` says
 -- otherwise. `check.editor(kit)` lists what it lacks of the editor group,
 -- which a theme may skip. Both return a list of problems, empty when all
--- is well.
+-- is well. `check.adwaita(kit)` reports libadwaita's coverage
+-- (lib.kit.adwaita). `morf::testing::check_kit` runs them inside a loaded
+-- configuration.
 
 local contract = require("lib.kit.contract")
 local M = {}
@@ -94,6 +96,67 @@ function M.summary(kit, options)
     stage = stage }
 end
 
+-- Whether `path` (`module.field`) names something that is there.
+local function reachable(path)
+  local module, field = path:match("^(.*)%.([^.]+)$")
+  if not module then return false end
+  local ok, loaded = pcall(require, module)
+  return ok and type(loaded) == "table" and loaded[field] ~= nil
+end
+
+-- What a done row lacks: its name in the contract, drawn by `kit`.
+local function missing_for(row, kit)
+  if row.api then
+    return not reachable(row.api) and (row.api .. " is not there") or nil
+  end
+  local group, entry, archetype = contract.locate(row.name)
+  if not group then return "not in the contract" end
+  local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
+  if group == "archetypes" or group == "editor" then
+    if not (is_skin(skins[row.name]) or is_skin(skins[archetype])) then return "no skin draws it" end
+  elseif group == "display" then
+    if type(skins[row.name]) ~= "function" then return "no skin draws it" end
+  elseif not require("lib.kit.composites").has(entry.name) then
+    return "no composite builds it"
+  end
+end
+
+--- libadwaita's coverage (lib.kit.adwaita) against the contract and `kit`
+--- (default: the default kit): `counts` by status, the rows of each
+--- status, and `problems`, done rows the contract or the kit lacks.
+function M.adwaita(kit)
+  local adwaita = require("lib.kit.adwaita")
+  kit = kit or require("lib.kit.skins.default").make { use = false }
+  local report = { counts = { done = 0, partial = 0, missing = 0, excluded = #adwaita.excluded },
+    done = {}, partial = {}, missing = {}, problems = {}, reference = adwaita.reference }
+  for _, row in ipairs(adwaita.rows) do
+    report.counts[row.status] = report.counts[row.status] + 1
+    local list = report[row.status]
+    list[#list + 1] = row
+    if row.status == "done" then
+      local why = missing_for(row, kit)
+      if why then report.problems[#report.problems + 1] = ("%s (%s): %s"):format(row.class, row.name, why) end
+    end
+  end
+  return report
+end
+
+--- The report as lines: the counts, then each partial row with its gaps
+--- and each missing row, then the problems.
+function M.adwaita_lines(report)
+  report = report or M.adwaita()
+  local c = report.counts
+  local out = { ("adwaita: %d done, %d partial, %d missing, %d out of scope (libadwaita %s)"):format(c.done,
+    c.partial, c.missing, c.excluded, report.reference.version) }
+  for _, status in ipairs { "partial", "missing" } do
+    for _, row in ipairs(report[status]) do
+      out[#out + 1] = ("%s %s: %s"):format(status, row.class, table.concat(row.gaps, "; "))
+    end
+  end
+  for _, problem in ipairs(report.problems) do out[#out + 1] = "problem " .. problem end
+  return out
+end
+
 -- The pairs a skin's colours are held to (WCAG ratios): ink on each ground,
 -- the accent's and each status's ink on its fill, text colours on the
 -- window's ground.
@@ -157,7 +220,7 @@ function M.verbs(kit)
   return problems
 end
 
---- `morf check --skin`: package `id` in each variant -- its manifest and
+--- `morf::testing::check_skin`: package `id` in each variant -- its manifest and
 --- chain, the contract, its colours' contrast, its verbs. Returns problems
 --- and notes (its chain, faces this machine lacks, widgets left to a
 --- vocabulary's default).

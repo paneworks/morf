@@ -1991,8 +1991,8 @@ radii and springs), a drawing for every archetype and display widget -- so
 an application needs no skin of its own: `make { variant = "dark" | "light" |
 "high_contrast", reduced_motion }`, following the desktop's colour scheme,
 contrast and motion preferences when not told (`MORF_KIT_VARIANT`
-overrides for a run). `morf check --kit default` checks it against the
-contract. `lib.kit.tokens` reads the current kit's tokens from anywhere:
+overrides for a run). `morf::testing::check_kit("default")` checks it
+against the contract. `lib.kit.tokens` reads the current kit's tokens from anywhere:
 
 ```lua
 local ui = require("morf.ui")
@@ -2027,9 +2027,9 @@ Both draw in Adwaita Sans. The Nix package and the development shell put
 it on `MORF_FONT_PATH`, so it is there on machines that lack it.
 
 Its `blend = "srgb"`, which `lib.kit.app` windows take, mixes those inks
-as GTK does. `morf check --kit library/lib/kit/skins/adwaita/check.lua`
-checks it, and `examples/apps/adwaita` is a gallery after the Adwaita
-Demo.
+as GTK does. `morf::testing::check_kit("adwaita")` checks it, and
+`examples/apps/adwaita` (`cargo run -p morf --example gallery`) is a gallery
+after the Adwaita Demo.
 
 What moves between places moves as a liquid (the skins'
 `draw.liquid`). A selection's plate -- a toggle group's, a view

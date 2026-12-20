@@ -1,0 +1,232 @@
+-- libadwaita's API against morf: one row per class, interface, struct,
+-- enum, bitfield and function of the reference, reported on by
+-- `lib.kit.check.adwaita`.
+--
+-- A row: `class` (the Adw name), `kind`, `since` (the release it came
+-- in), `name` (the morf name: snake case, no prefix), `archetype` (the
+-- Rust archetype holding its logic), `api` (`module.field` it is reached
+-- by when the contract does not hold it), `status` ("done", "partial",
+-- "missing") and `gaps` (what a partial or missing row lacks).
+
+local M = {}
+
+M.reference = { version = "1.11.alpha", read = "2026-12-16",
+  url = "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/" }
+
+local rows = {}
+M.rows = rows
+
+local function row(kind, class, since, name, status, extra)
+  local r = { kind = kind, class = "Adw" .. class, since = since, name = name, status = status }
+  for k, v in pairs(extra or {}) do r[k] = v end
+  r.gaps = r.gaps or {}
+  rows[#rows + 1] = r
+  return r
+end
+local function class(...) return row("class", ...) end
+local function enum(...) return row("enum", ...) end
+
+-- Windows and chrome.
+class("Application", "1.0", "application", "done", { api = "lib.kit.app.application" })
+class("ApplicationWindow", "1.0", "application_window", "done", { archetype = "Shell" })
+class("Window", "1.0", "window", "done", { api = "lib.kit.app.window" })
+class("HeaderBar", "1.0", "header_bar", "done", { archetype = "Shell" })
+class("WindowTitle", "1.0", "window_title", "done")
+class("ToolbarView", "1.4", "toolbar_view", "done", { archetype = "Shell" })
+class("Bin", "1.0", "bin", "done", { api = "lib.kit.widgets.bin" })
+
+-- Adaptive layout.
+class("Breakpoint", "1.4", "breakpoint", "done", { api = "lib.kit.archetypes.adaptive.breakpoints" })
+class("BreakpointBin", "1.4", "breakpoint_bin", "done", { archetype = "Shell" })
+row("struct", "BreakpointCondition", "1.4", "breakpoint_condition", "done", { api = "lib.kit.archetypes.adaptive.condition" })
+class("Clamp", "1.0", "clamp", "done", { archetype = "Shell" })
+class("ClampLayout", "1.0", "clamp_layout", "done", { api = "lib.kit.archetypes.adaptive.clamp_layout" })
+class("ClampScrollable", "1.0", "clamp_scrollable", "done", { api = "lib.kit.widgets.clamp_scrollable" })
+class("MultiLayoutView", "1.6", "multi_layout_view", "done", { archetype = "Shell" })
+class("Layout", "1.6", "layout", "done", { api = "lib.kit.archetypes.adaptive.layout" })
+class("LayoutSlot", "1.6", "layout_slot", "done", { api = "lib.kit.archetypes.adaptive.layout_slot" })
+class("WrapBox", "1.7", "wrap_box", "done", { api = "lib.kit.widgets.wrap_box" })
+class("WrapLayout", "1.7", "wrap_layout", "done", { api = "lib.kit.archetypes.adaptive.wrap_layout" })
+class("NavigationSplitView", "1.4", "navigation_split_view", "done", { archetype = "Shell" })
+class("OverlaySplitView", "1.4", "overlay_split_view", "done", { archetype = "Shell" })
+
+-- Navigation.
+class("NavigationView", "1.4", "navigation_view", "done", { archetype = "Navigation" })
+class("NavigationPage", "1.4", "navigation_page", "done", { api = "lib.kit.archetypes.navigation.page" })
+class("ViewStack", "1.0", "view_stack", "done", { archetype = "Navigation" })
+class("ViewStackPage", "1.0", "view_stack_page", "done", { api = "lib.kit.archetypes.navigation.page" })
+class("ViewStackPages", "1.4", "view_stack_pages", "done", { api = "lib.kit.archetypes.navigation.stack_pages" })
+class("ViewSwitcher", "1.0", "view_switcher", "done", { archetype = "Selection" })
+class("InlineViewSwitcher", "1.7", "inline_view_switcher", "done", { archetype = "Selection" })
+class("ViewSwitcherBar", "1.0", "view_switcher_bar", "done", { archetype = "Selection" })
+class("ViewSwitcherSidebar", "1.9", "view_switcher_sidebar", "done", { archetype = "Selection" })
+class("Sidebar", "1.9", "sidebar", "done")
+class("SidebarItem", "1.9", "sidebar_item", "done", { api = "lib.kit.widgets.sidebar_item" })
+class("SidebarSection", "1.9", "sidebar_section", "done", { api = "lib.kit.widgets.sidebar_section" })
+class("Carousel", "1.0", "carousel", "done", { archetype = "Carousel" })
+class("CarouselIndicatorDots", "1.0", "carousel_indicator_dots", "done", { archetype = "Selection" })
+class("CarouselIndicatorLines", "1.0", "carousel_indicator_lines", "done", { archetype = "Selection" })
+class("TabView", "1.0", "tab_view", "done", { archetype = "Tabs" })
+class("TabPage", "1.0", "tab_page", "done", { api = "lib.kit.widgets.tab_page" })
+class("TabBar", "1.0", "tab_bar", "done", { archetype = "Tabs" })
+class("TabButton", "1.3", "tab_button", "done", { archetype = "Press" })
+class("TabOverview", "1.3", "tab_overview", "done", { archetype = "Tabs" })
+
+-- Rows and preferences.
+class("PreferencesRow", "1.0", "preferences_row", "done")
+class("ActionRow", "1.0", "action_row", "done", { archetype = "Press" })
+class("SwitchRow", "1.4", "switch_row", "done", { archetype = "Press" })
+class("ComboRow", "1.0", "combo_row", "done")
+class("EntryRow", "1.2", "entry_row", "done", { archetype = "TextField" })
+class("PasswordEntryRow", "1.2", "password_entry_row", "done", { archetype = "TextField" })
+class("SpinRow", "1.4", "spin_row", "done", { archetype = "Range" })
+class("ExpanderRow", "1.0", "expander_row", "done", { archetype = "Disclosure" })
+class("ButtonRow", "1.6", "button_row", "done", { archetype = "Press" })
+class("PreferencesGroup", "1.0", "preferences_group", "done")
+class("PreferencesPage", "1.0", "preferences_page", "done")
+class("PreferencesDialog", "1.5", "preferences_dialog", "done")
+
+-- Dialogs and sheets.
+class("Dialog", "1.5", "dialog", "done", { archetype = "Popup" })
+class("AlertDialog", "1.5", "alert_dialog", "done", { archetype = "Popup" })
+class("AboutDialog", "1.5", "about_dialog", "done")
+class("ShortcutsDialog", "1.8", "shortcuts_dialog", "done")
+class("ShortcutsSection", "1.8", "shortcuts_section", "done")
+class("ShortcutsItem", "1.8", "shortcuts_item", "done")
+class("ShortcutLabel", "1.8", "shortcut_label", "done")
+class("BottomSheet", "1.6", "bottom_sheet", "done", { archetype = "Popup" })
+
+-- Feedback.
+class("Toast", "1.0", "toast", "done", { api = "lib.kit.widgets.toast" })
+class("ToastOverlay", "1.0", "toast_overlay", "done", { archetype = "Toasts" })
+class("Banner", "1.3", "banner", "done")
+class("StatusPage", "1.0", "status_page", "done")
+class("Spinner", "1.6", "spinner", "done")
+class("SpinnerPaintable", "1.6", "spinner_paintable", "done", { api = "lib.kit.widgets.spinner_paintable" })
+class("Avatar", "1.0", "avatar", "done")
+
+-- Buttons.
+class("ButtonContent", "1.0", "button_content", "done")
+class("SplitButton", "1.0", "split_button", "done")
+class("Toggle", "1.7", "toggle", "done", { api = "lib.kit.widgets.toggle" })
+class("ToggleGroup", "1.7", "toggle_group", "done", { archetype = "Selection" })
+
+-- Style and motion.
+class("StyleManager", "1.0", "style_manager", "done", { api = "lib.kit.style.set_color_scheme" })
+class("Animation", "1.0", "animation", "done", { api = "lib.kit.animation.timed" })
+class("TimedAnimation", "1.0", "timed_animation", "done", { api = "lib.kit.animation.timed" })
+class("SpringAnimation", "1.0", "spring_animation", "done", { api = "lib.kit.animation.spring" })
+row("struct", "SpringParams", "1.0", "spring_params", "done", { api = "lib.kit.animation.spring_params" })
+class("AnimationTarget", "1.0", "animation_target", "done", { api = "lib.kit.animation.property_target" })
+class("CallbackAnimationTarget", "1.0", "callback_animation_target", "done", { api = "lib.kit.animation.callback_target" })
+class("PropertyAnimationTarget", "1.2", "property_animation_target", "done", { api = "lib.kit.animation.property_target" })
+class("NoneAnimationTarget", "1.9", "none_animation_target", "done", { api = "lib.kit.animation.none_target" })
+class("SwipeTracker", "1.0", "swipe_tracker", "done", { api = "lib.kit.swipe.track" })
+row("interface", "Swipeable", "1.0", "swipeable", "done", { api = "lib.kit.swipe.track" })
+
+-- Enumerations and bitfields.
+enum("AccentColor", "1.6", "accent_color", "done", { api = "lib.kit.style.accent_colors" })
+enum("AnimationState", "1.0", "animation_state", "done", { api = "lib.kit.animation.states" })
+enum("BannerButtonStyle", "1.7", "banner_button_style", "done", { api = "lib.kit.widgets.banner_button_styles" })
+enum("BreakpointConditionLengthType", "1.4", "breakpoint_condition_length_type", "done",
+  { api = "lib.kit.archetypes.adaptive.condition_length_types" })
+enum("BreakpointConditionRatioType", "1.4", "breakpoint_condition_ratio_type", "done",
+  { api = "lib.kit.archetypes.adaptive.condition_ratio_types" })
+enum("CenteringPolicy", "1.0", "centering_policy", "done", { api = "lib.kit.archetypes.shell.centering_policies" })
+enum("ColorScheme", "1.0", "color_scheme", "done", { api = "lib.kit.style.color_schemes" })
+enum("DialogPresentationMode", "1.5", "dialog_presentation_mode", "done",
+  { api = "lib.kit.archetypes.dialog.presentation_modes" })
+enum("Easing", "1.0", "easing", "done", { api = "lib.kit.animation.easings" })
+enum("InlineViewSwitcherDisplayMode", "1.7", "inline_view_switcher_display_mode", "done",
+  { api = "lib.kit.archetypes.selection.inline_display_modes" })
+enum("JustifyMode", "1.7", "justify_mode", "done", { api = "lib.kit.archetypes.adaptive.justify_modes" })
+enum("LengthUnit", "1.4", "length_unit", "done", { api = "lib.kit.archetypes.adaptive.length_units" })
+enum("NavigationDirection", "1.0", "navigation_direction", "done", { api = "lib.kit.swipe.navigation_directions" })
+enum("PackDirection", "1.7", "pack_direction", "done", { api = "lib.kit.archetypes.adaptive.pack_directions" })
+enum("ResponseAppearance", "1.2", "response_appearance", "done",
+  { api = "lib.kit.archetypes.dialog.response_appearances" })
+enum("SidebarMode", "1.9", "sidebar_mode", "done", { api = "lib.kit.widgets.sidebar_modes" })
+row("bitfield", "TabViewShortcuts", "1.2", "tab_view_shortcuts", "done", { api = "lib.kit.widgets.tab_view_shortcuts" })
+enum("ToastPriority", "1.0", "toast_priority", "done", { api = "lib.kit.widgets.toast_priorities" })
+enum("ToolbarStyle", "1.4", "toolbar_style", "done", { api = "lib.kit.widgets.toolbar_styles" })
+enum("ViewSwitcherPolicy", "1.0", "view_switcher_policy", "done",
+  { api = "lib.kit.archetypes.selection.view_switcher_policies" })
+enum("WrapPolicy", "1.7", "wrap_policy", "done", { api = "lib.kit.archetypes.adaptive.wrap_policies" })
+
+-- Functions.
+row("function", "_lerp", "1.0", "lerp", "done", { api = "lib.kit.animation.lerp" })
+row("function", "_rgba_to_standalone", "1.6", "rgba_to_standalone", "done", { api = "lib.kit.style.rgba_to_standalone" })
+class("CssClassBinding", "1.11", "css_class_binding", "done", { api = "lib.kit.widgets.bind_property_to_css_class" })
+-- Callbacks: a Lua function where libadwaita takes one.
+row("callback", "AnimationTargetFunc", "1.0", "animation_target_func", "done", { api = "lib.kit.animation.callback_target" })
+row("callback", "CssClassBindingMapToClassFunc", "1.11", "css_class_binding_map_to_class_func", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("callback", "CssClassBindingMapToPropertyFunc", "1.11", "css_class_binding_map_to_property_func", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("callback", "SidebarSectionCreateItemFunc", "1.9", "sidebar_section_create_item_func", "done",
+  { api = "lib.kit.widgets.sidebar_section" })
+row("function", "_bind_property_to_css_class", "1.11", "bind_property_to_css_class", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class" })
+row("function", "_bind_property_to_css_class_full", "1.11", "bind_property_to_css_class_full", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_full" })
+row("function", "_bind_property_to_css_class_with_closures", "1.11", "bind_property_to_css_class_with_closures", "done",
+  { api = "lib.kit.widgets.bind_property_to_css_class_with_closures" })
+row("function", "_get_enable_animations", "1.0", "get_enable_animations", "done",
+  { api = "lib.kit.style.enable_animations" })
+row("function", "_show_about_dialog", "1.5", "show_about_dialog", "done",
+  { api = "lib.kit.archetypes.dialog.show_about_dialog" })
+row("function", "_show_about_dialog_from_appdata", "1.5", "show_about_dialog_from_appdata", "done",
+  { api = "lib.kit.archetypes.dialog.show_about_dialog_from_appdata" })
+row("function", "_init", "1.0", "init", "done", { api = "lib.kit.app.init" })
+row("function", "_is_initialized", "1.0", "is_initialized", "done", { api = "lib.kit.app.is_initialized" })
+row("function", "_get_major_version", "1.0", "get_major_version", "done", { api = "lib.kit.adwaita.major_version" })
+row("function", "_get_minor_version", "1.0", "get_minor_version", "done", { api = "lib.kit.adwaita.minor_version" })
+row("function", "_get_micro_version", "1.0", "get_micro_version", "done", { api = "lib.kit.adwaita.micro_version" })
+
+--- What the plan leaves out (§0 rule 6), with why.
+M.excluded = {
+  { class = "AdwAboutWindow", why = "deprecated 1.6" },
+  { class = "AdwFlap", why = "deprecated 1.4" },
+  { class = "AdwLeaflet", why = "deprecated 1.4" },
+  { class = "AdwLeafletPage", why = "deprecated 1.4" },
+  { class = "AdwMessageDialog", why = "deprecated 1.6" },
+  { class = "AdwPreferencesWindow", why = "deprecated 1.6" },
+  { class = "AdwSqueezer", why = "deprecated 1.4" },
+  { class = "AdwSqueezerPage", why = "deprecated 1.4" },
+  { class = "AdwViewSwitcherTitle", why = "deprecated 1.4" },
+  { class = "AdwEnumListModel", why = "deprecated 1.10" },
+  { class = "AdwEnumListItem", why = "deprecated 1.10" },
+  { class = "AdwFlapFoldPolicy", why = "deprecated 1.4" },
+  { class = "AdwFlapTransitionType", why = "deprecated 1.4" },
+  { class = "AdwFoldThresholdPolicy", why = "deprecated 1.4" },
+  { class = "AdwLeafletTransitionType", why = "deprecated 1.4" },
+  { class = "AdwSqueezerTransitionType", why = "deprecated 1.4" },
+  { class = "adw_show_about_window", why = "deprecated 1.6" },
+  { class = "adw_show_about_window_from_appdata", why = "deprecated 1.6" },
+}
+
+for _, r in ipairs(rows) do
+  if r.kind == "function" then r.class = "adw" .. r.class:sub(4) end
+end
+
+--- The libadwaita release the inventory follows, as adw_get_*_version
+--- give it: a pre-release's micro version is 0.
+local function version()
+  local major, minor, micro = M.reference.version:match("^(%d+)%.(%d+)%.?(%w*)")
+  return tonumber(major), tonumber(minor), tonumber(micro) or 0
+end
+function M.major_version() return (version()) end
+function M.minor_version() return (select(2, version())) end
+function M.micro_version() return (select(3, version())) end
+--- ADW_MAJOR_VERSION, ADW_MINOR_VERSION, ADW_MICRO_VERSION and ADW_VERSION_S.
+M.MAJOR_VERSION, M.MINOR_VERSION, M.MICRO_VERSION = version()
+M.VERSION_S = M.reference.version
+
+--- The row of an Adw class (`AdwNavigationView`) or of a morf name.
+function M.find(key)
+  for _, r in ipairs(rows) do
+    if r.class == key or r.name == key then return r end
+  end
+end
+
+return M

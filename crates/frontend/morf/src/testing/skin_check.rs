@@ -17,13 +17,17 @@ morf.surface.height = 32
 return ui.Rect { color = "#000000" }
 "##;
 
-fn load_check_host(lua_dirs: Vec<PathBuf>, source: Vec<u8>) -> Result<Headless, String> {
+fn load_check_host(
+    lua_dirs: Vec<PathBuf>,
+    entry: PathBuf,
+    source: Option<Vec<u8>>,
+) -> Result<Headless, String> {
     #[cfg(feature = "kit")]
     morf_lua::register_kit();
     morf_host::headless::env::isolate_from_session(true);
 
-    let mut options = LoadOptions::new(PathBuf::from("morf-check.lua"));
-    options.source = Some(source);
+    let mut options = LoadOptions::new(entry);
+    options.source = source;
     options.size = (1920, 1080);
     let mut roots = lua_dirs;
     if let Ok(Some(lib_dir)) = ensure_embedded_library()
@@ -59,48 +63,24 @@ fn resolve_skin_target(value: &str) -> Result<(String, Vec<PathBuf>), String> {
     Ok((id, vec![root.to_path_buf()]))
 }
 
-/// Validates a shipped or custom skin package against `lib.kit.check.skin`.
-pub fn check_skin(skin_id_or_dir: &str) -> CheckReport {
-    let (id, roots) = match resolve_skin_target(skin_id_or_dir) {
-        Ok(resolved) => resolved,
-        Err(error) => {
-            return CheckReport {
-                errors: vec![error],
-                ..CheckReport::default()
-            };
-        }
-    };
-    let mut headless = match load_check_host(roots, EMPTY_CONFIG.to_vec()) {
-        Ok(h) => h,
-        Err(error) => {
-            return CheckReport {
-                errors: vec![error],
-                ..CheckReport::default()
-            };
-        }
-    };
+/// Runs a check `verb` that `script` installs and that returns the number
+/// of problems, the problems, then notes; each line is prefixed with `label`.
+fn run_check(
+    mut headless: Headless,
+    label: &str,
+    script: &[u8],
+    verb: &str,
+    args: &[IpcValue],
+) -> CheckReport {
     let mut report = CheckReport::default();
-    const CHECK: &[u8] = br#"
-        local morf = require("morf")
-        morf.ipc["morf-skin-check"] = function(id)
-          local problems, notes = require("lib.kit.check").skin(id)
-          local out = { #problems }
-          for _, problem in ipairs(problems) do out[#out + 1] = problem end
-          for _, note in ipairs(notes) do out[#out + 1] = note end
-          return table.unpack(out)
-        end
-    "#;
-    if let Err(error) = headless.runtime.execute("morf-skin-check", CHECK) {
-        report.errors.push(format!("skin {id}: {error}"));
+    if let Err(error) = headless.runtime.execute(verb, script) {
+        report.errors.push(format!("{label}: {error}"));
         return report;
     }
-    let lines = match headless
-        .runtime
-        .call_ipc("morf-skin-check", &[IpcValue::String(id.clone())])
-    {
+    let lines = match headless.runtime.call_ipc(verb, args) {
         Ok(values) => values,
         Err(error) => {
-            report.errors.push(format!("skin {id}: {error}"));
+            report.errors.push(format!("{label}: {error}"));
             return report;
         }
     };
@@ -110,7 +90,7 @@ pub fn check_skin(skin_id_or_dir: &str) -> CheckReport {
         other => {
             report
                 .errors
-                .push(format!("skin {id}: unexpected check result {other:?}"));
+                .push(format!("{label}: unexpected check result {other:?}"));
             return report;
         }
     };
@@ -123,10 +103,10 @@ pub fn check_skin(skin_id_or_dir: &str) -> CheckReport {
         })
         .collect();
     for problem in &strings[..count.min(strings.len())] {
-        report.errors.push(format!("skin {id}: {problem}"));
+        report.errors.push(format!("{label}: {problem}"));
     }
     for note in strings.iter().skip(count) {
-        report.notes.push(format!("skin {id}: {note}"));
+        report.notes.push(format!("{label}: {note}"));
     }
     for entry in headless.logs_at(morf_lua::LogLevel::Warn) {
         if is_error(entry) {
@@ -136,51 +116,96 @@ pub fn check_skin(skin_id_or_dir: &str) -> CheckReport {
     report
 }
 
-/// Validates a widget kit (`"default"` or `"adwaita"`) against `lib.kit.check`.
-pub fn check_kit(kit_name: &str) -> CheckReport {
-    let source = format!(
-        r##"
+fn failed(error: String) -> CheckReport {
+    CheckReport {
+        errors: vec![error],
+        ..CheckReport::default()
+    }
+}
+
+/// Validates a shipped or custom skin package against `lib.kit.check.skin`.
+pub fn check_skin(skin_id_or_dir: &str) -> CheckReport {
+    let (id, roots) = match resolve_skin_target(skin_id_or_dir) {
+        Ok(resolved) => resolved,
+        Err(error) => return failed(error),
+    };
+    let entry = PathBuf::from("morf-check.lua");
+    let headless = match load_check_host(roots, entry, Some(EMPTY_CONFIG.to_vec())) {
+        Ok(h) => h,
+        Err(error) => return failed(error),
+    };
+    const CHECK: &[u8] = br#"
         local morf = require("morf")
-        local ui = require("morf.ui")
-        local kit = require("lib.kit.skins.{kit_name}").make()
-        morf.surface.layer = "top"
-        morf.surface.anchors = {{ top = true, left = true, right = true }}
-        morf.surface.height = 32
+        morf.ipc["morf-skin-check"] = function(id)
+          local problems, notes = require("lib.kit.check").skin(id)
+          local out = { #problems }
+          for _, problem in ipairs(problems) do out[#out + 1] = problem end
+          for _, note in ipairs(notes) do out[#out + 1] = note end
+          return table.unpack(out)
+        end
+    "#;
+    let label = format!("skin {id}");
+    run_check(
+        headless,
+        &label,
+        CHECK,
+        "morf-skin-check",
+        &[IpcValue::String(id.clone())],
+    )
+}
+
+/// The configuration a kit is checked in: a shipped kit's
+/// `lib/kit/skins/<name>/check.lua`, or a configuration file's path.
+fn kit_config(kit: &str) -> Result<PathBuf, String> {
+    let path = if kit.contains('/') {
+        PathBuf::from(kit)
+    } else {
+        ensure_embedded_library()?
+            .ok_or_else(|| format!("kit {kit}: no library is embedded"))?
+            .join("lib/kit/skins")
+            .join(kit)
+            .join("check.lua")
+    };
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!("kit {kit}: no configuration at {}", path.display()))
+    }
+}
+
+/// Validates a widget kit against `lib.kit.check`: a shipped kit
+/// (`"default"` or `"adwaita"`), or the path of a configuration that installs
+/// its kit as `require("kit")`. A libadwaita row marked done that the kit
+/// lacks is a problem; the notes hold the contract's and libadwaita's coverage.
+pub fn check_kit(kit: &str) -> CheckReport {
+    let headless =
+        match kit_config(kit).and_then(|config| load_check_host(Vec::new(), config, None)) {
+            Ok(h) => h,
+            Err(error) => return failed(error),
+        };
+    const CHECK: &[u8] = br#"
+        local morf = require("morf")
         morf.ipc["morf-kit-check"] = function()
           local check = require("lib.kit.check")
+          local kit = require("kit")
+          local adwaita = check.adwaita(kit)
           local problems = check.kit(kit)
-          for _, p in ipairs(check.editor(kit)) do
-            problems[#problems + 1] = p
-          end
-          return table.unpack(problems)
+          for _, problem in ipairs(check.editor(kit)) do problems[#problems + 1] = problem end
+          for _, problem in ipairs(adwaita.problems) do problems[#problems + 1] = "adwaita " .. problem end
+          local summary = check.summary(kit)
+          local out = { #problems }
+          for _, problem in ipairs(problems) do out[#out + 1] = problem end
+          out[#out + 1] = ("contract: %d due, %d missing; editor: %d due, %d missing"):format(summary.due,
+            summary.missing, summary.editor, summary.editor_missing)
+          out[#out + 1] = check.adwaita_lines(adwaita)[1]
+          return table.unpack(out)
         end
-        return ui.Rect {{ color = "#000000" }}
-        "##
-    );
-    let mut headless = match load_check_host(Vec::new(), source.into_bytes()) {
-        Ok(h) => h,
-        Err(error) => {
-            return CheckReport {
-                errors: vec![error],
-                ..CheckReport::default()
-            };
-        }
-    };
-    let mut report = CheckReport::default();
-    match headless.runtime.call_ipc("morf-kit-check", &[]) {
-        Ok(values) => {
-            for value in values {
-                if let IpcValue::String(problem) = value {
-                    report.errors.push(format!("kit {kit_name}: {problem}"));
-                }
-            }
-        }
-        Err(error) => report.errors.push(format!("kit {kit_name}: {error}")),
-    }
-    for entry in headless.logs_at(morf_lua::LogLevel::Warn) {
-        if is_error(entry) {
-            report.errors.push(entry.message.clone());
-        }
-    }
-    report
+    "#;
+    run_check(
+        headless,
+        &format!("kit {kit}"),
+        CHECK,
+        "morf-kit-check",
+        &[],
+    )
 }
