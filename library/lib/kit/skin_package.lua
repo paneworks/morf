@@ -1,4 +1,4 @@
--- Skin packages (PLAN.md §3.2, §3.3): a folder `skins/<id>/` on any module
+-- Skin packages: a folder `skins/<id>/` on any module
 -- root, its manifest `skin.lua`, made into a kit by the base skin's maker.
 --
 --     local packages = require("lib.kit.skin_package")
@@ -150,7 +150,7 @@ function M.load(id)
     names = names, blend = blend }
 end
 
--- The drawings after base's (PLAN.md §3.7): each vocabulary's defaults,
+-- The drawings after base's: each vocabulary's defaults,
 -- then the chain's; a widget base alone drew yields to its archetype when
 -- the chain redraws that; `fallbacks` gets each vocabulary widget the
 -- chain left to its vocabulary's default.
@@ -164,7 +164,7 @@ local function drawings(loaded, fallbacks)
   steps[#steps + 1] = function(S) copy(after_vocabularies, S) end
   for _, file in ipairs(loaded.draw) do steps[#steps + 1] = file end
   steps[#steps + 1] = function(S)
-    for name, archetype in pairs(contract.archetypes) do
+    for name, archetype in pairs(contract.archetypes()) do
       if S[name] ~= after_vocabularies[name] then
         for _, entry in ipairs(archetype.widgets) do
           local widget = entry.name

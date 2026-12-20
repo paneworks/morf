@@ -14,16 +14,22 @@ function M.groups()
   local ORDER = { "Press", "Range", "Selection", "Popup", "TextField", "Scroll", "Collection", "Disclosure", "Drag",
     "Navigation", "Shell" }
   local FILE = { TextField = "text_field" }
-  local function names(list) local n = {} for i, w in ipairs(list) do n[i] = w.name end return n end
+  local function names(...)
+    local n = {}
+    for _, list in ipairs { ... } do for _, w in ipairs(list) do n[#n + 1] = w.name end end
+    return n
+  end
+  local archetypes = contract.archetypes()
   for _, archetype in ipairs(ORDER) do
     out[#out + 1] = { name = archetype, file = FILE[archetype] or archetype:lower(),
-      widgets = names(contract.archetypes[archetype].widgets) }
+      widgets = names(archetypes[archetype].widgets) }
   end
-  out[#out + 1] = { name = "display", file = "display", widgets = names(contract.display) }
-  out[#out + 1] = { name = "composites", file = "composites", widgets = names(contract.composites) }
-  out[#out + 1] = { name = "shell", file = "shell_group", widgets = names(contract.shell) }
-  out[#out + 1] = { name = "Canvas", file = "canvas", widgets = names(contract.editor.Canvas.widgets) }
-  out[#out + 1] = { name = "Dock", file = "dock", widgets = names(contract.editor.Dock.widgets) }
+  out[#out + 1] = { name = "display", file = "display", widgets = names(contract.widgets.display) }
+  out[#out + 1] = { name = "composites", file = "composites",
+    widgets = names(contract.widgets.composites, contract.windows.composites) }
+  out[#out + 1] = { name = "shell", file = "shell_group", widgets = names(contract.shell.composites) }
+  out[#out + 1] = { name = "Canvas", file = "canvas", widgets = names(contract.widgets.editor.Canvas.widgets) }
+  out[#out + 1] = { name = "Dock", file = "dock", widgets = names(contract.widgets.editor.Dock.widgets) }
   return out
 end
 

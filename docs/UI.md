@@ -3103,14 +3103,23 @@ once the last is done.
 
 ### The contract
 
-`library/lib/kit/contract.lua` is the contract every theme is held to:
-the tokens (colours, type, shape, motion), every archetype (its Adw or GTK
-model, roles, state, signals, keys, slots, widgets and their variants),
-every display widget, every composite and the shell and editor groups.
-`morf check --kit` checks a configuration's `require("kit")` against it
-(`morf check --kit default` checks the default look): a missing token,
-archetype skin, display skin or composite is an error, a gap in the editor
-group a warning. The gallery draws every widget in each variant of the
+`library/lib/kit/contract.lua` is the contract every theme is held to,
+versioned by `contract.api`: the tokens (colours, type, shape, motion) and
+three sections. `widgets` holds the `archetypes` with the widgets made
+from each (its Adw or GTK model, its widgets and their variants), the
+`display` widgets, the `composites` and the `editor` group; `windows`
+the `archetypes` and `composites` an application's windows, dialogs and
+popups are made of (Popup, Shell, the about, preferences and shortcuts
+dialogs, the toast overlay); `shell` the `composites` a desktop shell
+needs (`notification`, `osd`, `tray_item`) and its `controls`, the
+drawings every skin gives by name (`shell_card`, `shell_tile`,
+`shell_tabs`, ...). An archetype's `roles`, `settings`, `state`,
+`signals`, `keys` and `slots` are read from morf-kit when first asked
+for; `contract.archetypes()` and `contract.composites()` gather them
+across the sections. `morf check --kit` checks a configuration's
+`require("kit")` against it (`morf check --kit default` checks the default
+look): a missing token, archetype skin, display skin, shell control or
+composite is an error, a gap in the editor group a warning. The gallery draws every widget in each variant of the
 default kit and each shipped skin, and fails on anything that spills its
 cell or logs an error; `morf check --skin` (see "Skins") checks a package.
 
@@ -3181,19 +3190,21 @@ size `max(background + insets, content + padding)`; slots `background` and
 
 ### The archetypes
 
-Each archetype below: its accessible roles, its state (fields of `t`), the signals
-it raises, the keys it answers, the slots its skin fills and the widgets made from
-it, with their variants -- then how its module is used. Every widget is made
+Each archetype below, as morf-kit gives it: its accessible roles, the settings it
+takes, its state (fields of `t`), the signals it raises (each to the spec's
+`on_<signal>`), the keys it answers, the slots its skin fills and the widgets made
+from it, with their variants -- then how its module is used. Every widget is made
 through `lib.kit.widgets`: `widgets.<name> { ... }`.
 
 #### Press (GtkButton)
 
 | | |
 |---|---|
-| roles | button, toggle_button, check_box, radio_button, switch, link, menu_item |
-| state | checkable, checked, tristate, partial, auto_repeat, delay, interval, pressed_at, group |
-| signals | on_clicked, on_pressed, on_released, on_toggled, on_long_pressed, on_double_clicked |
-| keys | space, return, arrows_in_group |
+| roles | button, toggle_button, switch, check_box, link, menu_item |
+| settings | enabled, mirrored, highlighted, checkable, checked, tristate, partial, group, exclusive, allow_none, auto_repeat, repeat_delay, repeat_interval, hold |
+| state | checkable, checked, down, enabled, focused, highlighted, hold, holding, hovered, mirrored, partial, pressed_x, pressed_y, visual_focus |
+| signals | on_pressed, on_released, on_clicked, on_toggled, on_long_pressed, on_double_clicked, on_hold_canceled, on_schedule_hold, on_schedule_repeat, on_focus_request |
+| keys | space, Return, KP_Enter, Left, Right, Up, Down |
 | slots | background, content, indicator, icon, label, badge |
 | widgets | `button` (suggested, destructive, flat, raised, opaque, pill, circular, osd), `toggle_button` (flat), `check_button` (selection_mode), `switch`, `link_button`, `menu_item`, `tab_button` |
 
@@ -3224,10 +3235,11 @@ follow them.
 | | |
 |---|---|
 | roles | slider, spin_button, scroll_bar |
-| state | from, to, value, step, page_step, snap, live, orientation, inverted, logarithmic, position, visual_position, wrap, range, first, second |
-| signals | on_moved, on_value_changed, increase, decrease |
-| keys | arrows, page_up, page_down, home, end |
-| slots | background, content, track, fill, handle, second_handle, ticks, value_label, increase, decrease |
+| settings | enabled, mirrored, highlighted, from, to, value, first, second, step, page_step, handle_size, drag_mode, drag_travel, angle_from, angle_sweep, snap, orientation, live, inverted, logarithmic, wrap, wrap_mode, climb_rate, numeric, update_policy, range |
+| state | angle, down, dragging, enabled, first, first_position, first_visual_position, focused, from, highlighted, hovered, mirrored, position, pressed_x, pressed_y, second, second_position, second_visual_position, to, value, visual_focus, visual_position |
+| signals | on_pressed, on_released, on_moved, on_value_changed, on_wrapped, on_invalid |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down, Home, End |
+| slots | background, track, fill, ticks, handle, second_handle, value_label, increase, decrease, content |
 | widgets | `scale` (osd), `spin_button`, `scrollbar` (overlay) |
 
 The Range widgets (contract.lua): `scale` (a slider: `orientation`,
@@ -3247,10 +3259,11 @@ local node = range.make("scale", { value = function() return level:get() end, on
 | | |
 |---|---|
 | roles | slider |
-| state | x_from, x_to, y_from, y_to, x, y, step_x, step_y, visual_x, visual_y, constraint |
-| signals | on_moved, on_value_changed |
-| keys | arrows, page_up, page_down |
-| slots | background, content, field, handle, crosshair |
+| settings | enabled, mirrored, highlighted, x_from, x_to, y_from, y_to, step_x, step_y, x, y, y_up, spring, polar, rest_x, rest_y, constraint |
+| state | down, dragging, enabled, focused, highlighted, hovered, mirrored, position_x, position_y, pressed_x, pressed_y, visual_focus, visual_x, visual_y, x, y |
+| signals | on_pressed, on_released, on_moved, on_value_changed |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down |
+| slots | background, field, crosshair, handle, content |
 
 The Plane: a point moved over two ranges at once. It is a part of
 `color_chooser`, its saturation-value plane, and of nothing else.
@@ -3265,12 +3278,13 @@ local node = plane.make("color_plane", { x = 0.5, y = 0.5, hue = function() retu
 
 | | |
 |---|---|
-| roles | tab_list, list_box, radio_group, grid |
-| state | model, current, selected, mode, wrap, orientation, follow_focus |
-| signals | on_current_changed, on_selection_changed, on_activated |
-| keys | arrows, home, end, typeahead, space_toggles, ctrl_a |
-| slots | background, content, item, indicator, separator |
-| widgets | `toggle_group`, `view_switcher`, `inline_view_switcher`, `view_switcher_bar`, `stack_switcher`, `carousel_indicator_dots`, `carousel_indicator_lines` |
+| roles | tab_list, radio_group, grid, list_box |
+| settings | enabled, mirrored, highlighted, count, labels, current, selected, mode, orientation, wrap, follow_focus, reorderable, columns, page, disabled |
+| state | count, current, down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, selected, visual_focus |
+| signals | on_pressed, on_released, on_current_changed, on_selection_changed, on_activated, on_reorder |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down, Home, End, space, Return, KP_Enter, ctrl+a, alt+Left, alt+Right, alt+Up, alt+Down, text |
+| slots | background, indicator, item, place, container, separator, content |
+| widgets | `toggle_group`, `view_switcher`, `inline_view_switcher`, `view_switcher_bar`, `stack_switcher`, `carousel_indicator_dots`, `carousel_indicator_lines`, `view_switcher_sidebar` |
 
 Selections (the Selection archetype): toggle groups, view switchers,
 carousel indicators, and the grids and lists composites choose in (a
@@ -3325,11 +3339,12 @@ the same two.
 
 | | |
 |---|---|
-| roles | dialog, alert_dialog, menu, tooltip, list_box_popup |
-| state | open, modal, dim, close_policy, placement, anchor, side, align, flip, shift, focus_on_open, restore_focus |
-| signals | on_opened, on_closed, on_about_to_close |
-| keys | escape, tab_trap |
-| slots | background, content, dim, enter, exit |
+| roles | dialog, menu, tooltip, list_box, alert_dialog, status, alert |
+| settings | enabled, mirrored, highlighted, modal, dim, focus_on_open, restore_focus, can_close, presentation, placement, close_policy |
+| state | can_close, dim, down, enabled, escape, focus_on_open, focused, highlighted, hovered, mirrored, modal, open, outside, placement, presented, pressed_x, pressed_y, restore_focus, visual_focus |
+| signals | on_pressed, on_released, on_opened, on_closed, on_close_attempt |
+| keys | none |
+| slots | dim, background, content, enter, exit |
 | widgets | `popover`, `popover_menu`, `popover_menu_bar`, `tooltip`, `dialog`, `alert_dialog`, `bottom_sheet` |
 
 Popups (the Popup archetype) on the engine's overlay layer: popovers and
@@ -3377,11 +3392,12 @@ Escape, a press outside, the stack.
 
 | | |
 |---|---|
-| roles | text_field, password_text, text_area, search_field |
-| state | text, placeholder, echo, read_only, max_length, validator, acceptable, multiline, wrap, selected_text |
-| signals | on_edited, on_accepted, on_text_changed, on_invalid |
-| keys | editing, return_accepts, escape_reverts |
-| slots | background, content, field, leading, trailing, placeholder, counter, error |
+| roles | text_field, password_text, search_field, text_area |
+| settings | enabled, mirrored, highlighted, text, placeholder, echo, read_only, max_length, validator, minimum, maximum, required, revert_on_escape, capture, show_apply_button |
+| state | acceptable, can_apply, down, echo, empty, enabled, focused, highlighted, hovered, length, mirrored, placeholder, pressed_x, pressed_y, read_only, revealed, text, visual_focus |
+| signals | on_pressed, on_released, on_edited, on_accepted, on_invalid, on_text_changed, on_apply, on_set_text, on_captured |
+| keys | any |
+| slots | background, field, placeholder, leading, trailing, counter, error, content |
 | widgets | `entry`, `password_entry`, `search_entry`, `text_view`, `editable_label` |
 
 Text fields (the TextField archetype) around the engine's text input.
@@ -3409,10 +3425,11 @@ only when acceptable -- and `on_invalid(text)` follow it.
 | | |
 |---|---|
 | roles | scroll_pane |
-| state | content_x, content_y, content_width, content_height, scroll_policy, snap, at_start, at_end |
-| signals | on_scrolled, on_reached_start, on_reached_end |
-| keys | arrows, page_up, page_down, home, end, space |
-| slots | background, content, scroll_bar_x, scroll_bar_y, edge_fade, overscroll |
+| settings | enabled, mirrored, highlighted, scroll_policy_x, scroll_policy_y, snap, item_size, step |
+| state | at_end, at_start, bar_x, bar_y, content_height, content_width, content_x, content_y, down, enabled, focused, highlighted, hovered, mirrored, position_x, position_y, pressed_x, pressed_y, size_x, size_y, viewport_height, viewport_width, visual_focus |
+| signals | on_pressed, on_released, on_scrolled, on_scroll_to, on_reached_start, on_reached_end |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down, space, Home, End |
+| slots | background, content, edge_fade, overscroll, scroll_bar_x, scroll_bar_y |
 | widgets | `scrolled_window` (undershoot_top, undershoot_bottom) |
 
 GtkScrolledWindow (the Scroll archetype) around the engine's flickable.
@@ -3443,10 +3460,11 @@ the item or page, and the view glides there. A skin moves the view with
 | | |
 |---|---|
 | roles | list, grid, table, tree |
-| state | model, delegate, layout, columns, expanded, section, item_size |
-| signals | on_row_activated, on_sort_changed, on_expanded_changed, on_end_reached |
-| keys | selection_keys, left_right_tree |
-| slots | background, content, row, header, section_header, footer, empty, loading, placeholder_row |
+| settings | enabled, mirrored, highlighted, count, labels, current, selected, mode, orientation, wrap, follow_focus, reorderable, columns, page, disabled, layout, columns_spec, tree_rows, end_margin |
+| state | count, current, down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, selected, sort_ascending, sort_column, visual_focus, widths |
+| signals | on_pressed, on_released, on_current_changed, on_selection_changed, on_activated, on_reorder, on_end_reached, on_expanded_changed, on_sort_changed, on_column_resized |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down, Home, End, space, Return, KP_Enter, ctrl+a, alt+Left, alt+Right, alt+Up, alt+Down, text |
+| slots | background, header, section_header, row, cell, placeholder_row, footer, empty, loading, content |
 | widgets | `list_view` (navigation_sidebar, rich_list), `grid_view`, `column_view` (data_table), `list_box` (boxed_list, boxed_list_separate), `flow_box`, `tree_expander` |
 
 Collections (the Collection archetype): list and grid views, column
@@ -3482,11 +3500,12 @@ instead.
 
 | | |
 |---|---|
-| roles | button_expanded, group |
-| state | expanded, group, animated |
-| signals | on_expanded, on_collapsed |
-| keys | space, return, left_right_tree |
-| slots | background, content, header, indicator, content |
+| roles | button, group |
+| settings | enabled, mirrored, highlighted, expanded, enable_expansion, animated, group |
+| state | animated, checked, down, enable_expansion, enabled, expanded, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, visual_focus |
+| signals | on_pressed, on_released, on_toggled, on_expanded, on_collapsed, on_clicked, on_focus_request |
+| keys | space, Return, KP_Enter, Left, Right, Up, Down |
+| slots | background, header, indicator, content |
 | widgets | `expander`, `revealer` |
 
 Disclosures (the Disclosure archetype): GtkExpander, GtkRevealer, and
@@ -3516,11 +3535,12 @@ it drains back up the same way.
 
 | | |
 |---|---|
-| roles | splitter, grip, draggable |
-| state | axis, bounds, threshold, active, delta, target, mode |
-| signals | on_drag_started, on_dragged, on_dropped, on_swiped |
-| keys | arrows, alt_arrows_reorder |
-| slots | background, content, handle, ghost, drop_indicator |
+| roles | group, splitter, grip |
+| settings | enabled, mirrored, highlighted, mode, axis, threshold, minimum, maximum, extent, swipe_distance, swipe_speed, value |
+| state | active, delta_x, delta_y, down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, value, visual_focus |
+| signals | on_pressed, on_released, on_drag_started, on_dragged, on_moved, on_dropped, on_swiped, on_confirmed, on_reorder |
+| keys | Left, Right, Up, Down, alt+Left, alt+Right, alt+Up, alt+Down, Return, KP_Enter |
+| slots | background, handle, ghost, drop_indicator, content |
 | widgets | `paned` (wide), `window_handle`, `drag_source`, `drop_target` |
 
 Drags (the Drag archetype): GtkPaned, GtkWindowHandle, GtkDragSource,
@@ -3546,11 +3566,12 @@ otherwise.
 
 | | |
 |---|---|
-| roles | tab_panel, group |
-| state | pages, current, mode, can_go_back, history |
-| signals | on_pushed, on_popped, on_current_changed |
-| keys | alt_left, back, ctrl_tab, arrows_carousel |
-| slots | background, content, page, transition, back, indicator |
+| roles | group, tab_panel |
+| settings | enabled, mirrored, highlighted, mode, pages, current, wrap, next_page, records |
+| state | can_go_back, can_go_forward, can_pop, current, depth, direction, down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, previous, previous_title, stack, title, visual_focus |
+| signals | on_pressed, on_released, on_current_changed, on_pushed, on_popped, on_replaced, on_get_next_page |
+| keys | alt+Left, alt+Right, XF86Back, XF86Forward, Escape, ctrl+Tab, ctrl+ISO_Left_Tab, Left, Right |
+| slots | background, page, transition, back, indicator, content |
 | widgets | `navigation_view`, `view_stack`, `stack`, `carousel`, `tab_view` |
 
 Navigations (the Navigation archetype): AdwNavigationView's push and
@@ -3620,11 +3641,12 @@ one the new page slides in from its side.
 
 | | |
 |---|---|
-| roles | application, navigation, main, complementary |
-| state | breakpoints, collapsed, layout, sidebar_width, content_width, toolbar_style |
-| signals | on_breakpoint, on_collapsed |
-| keys | f9, ctrl_b, f6 |
-| slots | background, content, header_bar, sidebar, content, inspector, bottom_bar, toolbar_top, toolbar_bottom, banner, toasts |
+| roles | application |
+| settings | enabled, mirrored, highlighted, breakpoints, layouts, collapse_below, inspector_below, regions, width, sidebar, split, sidebar_width, sidebar_width_fraction, min_sidebar_width, max_sidebar_width, pin_sidebar, collapsed, show_sidebar, show_content, top_bar_style, bottom_bar_style, reveal_top_bars, reveal_bottom_bars, extend_content_to_top_edge, extend_content_to_bottom_edge |
+| state | bottom_bar, bottom_bar_style, collapsed, down, enabled, extend_content_to_bottom_edge, extend_content_to_top_edge, focused, highlighted, hovered, inspector_shown, layout, mirrored, pressed_x, pressed_y, region, reveal_bottom_bars, reveal_top_bars, show_content, sidebar_open, sidebar_width, top_bar_style, visual_focus, width |
+| signals | on_pressed, on_released, on_breakpoint, on_collapsed, on_sidebar_toggled, on_show_content, on_region |
+| keys | F9, ctrl+b, F6, Escape, XF86Back, alt+Left, alt+Right |
+| slots | background, header_bar, toolbar_top, banner, sidebar, content, inspector, toolbar_bottom, bottom_bar, toasts |
 | widgets | `application_window`, `header_bar` (flat), `toolbar_view` (raised, flat), `navigation_split_view`, `overlay_split_view`, `breakpoint_bin`, `clamp`, `multi_layout_view` |
 
 Application shells (the Shell archetype): AdwApplicationWindow, its
@@ -4561,6 +4583,22 @@ local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
 
 `size` (28) is the button's. Ids: `<id>`, `<id>-menu`.
 
+### Shell controls
+
+Drawings every skin gives by name, `kit.skins.<name>(...)`, for a shell's own
+controls (`t` a Press's state where a control has one, `spec` its settings):
+
+| control | called with | draws |
+|---|---|---|
+| `shell_icon` | name, size, color, props | an icon by name |
+| `shell_state_ink` | spec | a toggle tile's ink as a binding, by `spec.on` |
+| `shell_card` | spec | a card that holds a group of controls |
+| `shell_tile` | spec | a quick-settings toggle tile |
+| `shell_tabs` | t, spec | a tab bar |
+| `shell_button` | t, spec | a button, as the skin's Press draws one |
+| `shell_switch` | t, spec | a switch, as the skin's Press draws one |
+| `shell_slider` | t, spec | a slider with its icon and reading |
+
 ### The editor group
 
 The Canvas and Dock archetypes, for editor-like applications; a theme may
@@ -4571,11 +4609,12 @@ skip the group (`morf check --kit` warns of what it lacks).
 | | |
 |---|---|
 | roles | group, image |
-| state | view_x, view_y, zoom, tool, selection, hovered, pointer_x, pointer_y, gesture, band, draft, connect_from, connect_to |
+| settings | enabled, mirrored, highlighted, zoom, view_x, view_y, min_zoom, max_zoom, zoom_step, axes, bounds, grid, snap, tool, items, ports, port_radius, selection, multi_select, movable, wheel_zooms, fit_padding, resizable, min_item, hit_tolerance |
+| state | connect_from, connect_to, connect_x, connect_y, down, draft, enabled, focused, gesture, grid, highlighted, hovered, hovered_handle, hovered_port, mirrored, move_dx, move_dy, pointer_inside, pointer_x, pointer_y, pressed_x, pressed_y, resize_id, selected_count, selection, tool, view_x, view_y, viewport_height, viewport_width, visual_focus, zoom, zoom_x, zoom_y |
 | tools | select, pan, point, line, rect, ellipse, polyline, polygon, freehand, connect, brush, zoom |
-| signals | on_view_changed, on_selection_changed, on_moved, on_drawn, on_connected, on_activated, on_context, on_brushed, on_deleted |
-| keys | arrows_nudge, plus_minus_zoom, zero_reset, home_fit, ctrl_a, delete, escape, tab_items |
-| slots | background, content, grid, item, wires, selection, draft, band, crosshair, overlay |
+| signals | on_pressed, on_released, on_view_changed, on_selection_changed, on_hovered, on_moving, on_moved, on_resized, on_drawn, on_connected, on_connect_dropped, on_activated, on_context, on_brushed, on_deleted |
+| keys | Left, Right, Up, Down, plus, equal, KP_Add, minus, KP_Subtract, 0, KP_0, Home, ctrl+a, BackSpace, Delete, Return, KP_Enter, Escape, Tab, ISO_Left_Tab |
+| slots | background, grid, content, item, wires, selection, draft, band, crosshair, overlay, grip |
 | widgets | `zoomable_canvas`, `node_graph`, `whiteboard`, `diagram`, `map_view`, `image_viewer`, `chart_inspector`, `timeline_track`, `drawing_board` |
 
 Canvases (the Canvas archetype): a world a viewport looks into, panned
@@ -4620,11 +4659,12 @@ the outline round a selected item, in screen units), `draft`, `band`,
 
 | | |
 |---|---|
-| roles | group, tab_list, tab, tab_panel, splitter |
-| state | focused, focused_panel, maximized, dragging, drop_target, drop_zone, panel_count |
-| signals | on_layout_changed, on_activated, on_closed, on_maximized, on_focus_changed |
-| keys | ctrl_page, ctrl_w, ctrl_shift_m, f6, escape |
-| slots | background, content, tab, stack, divider, floating, drop_indicator |
+| roles | group |
+| settings | enabled, mirrored, highlighted, layout, floating, fixed, edge, min_ratio |
+| state | down, dragging, drop_target, drop_zone, enabled, focused, focused_panel, highlighted, hovered, maximized, mirrored, panel_count, pressed_x, pressed_y, visual_focus |
+| signals | on_pressed, on_released, on_layout_changed, on_focus_changed, on_maximized, on_activated, on_closed |
+| keys | ctrl+Page_Down, ctrl+Page_Up, ctrl+w, ctrl+shift+m, F6, Escape |
+| slots | background, tab, stack, divider, floating, drop_indicator, content |
 | widgets | `dock_area`, `shelf_dock`, `tabbed_container`, `document_tabs`, `tool_windows` |
 
 Docks (the Dock archetype): panels in a tree of splits and tab stacks

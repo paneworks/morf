@@ -8,7 +8,7 @@ use morf_value::IpcValue;
 use super::{CheckReport, is_error};
 use crate::library::ensure_embedded_library;
 
-const EMPTY_CONFIG: &[u8] = br##"
+pub(super) const EMPTY_CONFIG: &[u8] = br##"
 local morf = require("morf")
 local ui = require("morf.ui")
 morf.surface.layer = "top"
@@ -17,7 +17,7 @@ morf.surface.height = 32
 return ui.Rect { color = "#000000" }
 "##;
 
-fn load_check_host(
+pub(super) fn load_check_host(
     lua_dirs: Vec<PathBuf>,
     entry: PathBuf,
     source: Option<Vec<u8>>,

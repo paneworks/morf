@@ -1,4 +1,4 @@
--- The live skin (PLAN.md §3.9): the appearance's skin as `require("kit")`,
+-- The live skin: the appearance's skin as `require("kit")`,
 -- followed. A new skin is built first (a refused one leaves the current);
 -- each registered surface is held under its `change_skin` while controls
 -- rebuild a batch a timer apart, then the old look drains away.

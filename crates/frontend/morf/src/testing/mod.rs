@@ -1,6 +1,7 @@
 //! Headless `check`, GPU `render`, Lua spec runner, and skin/kit contract
 //! checks for testing Rust+Lua apps and shells without a Wayland compositor.
 
+mod kit_lua;
 mod skin_check;
 mod spec_runner;
 mod test_host;
@@ -15,6 +16,7 @@ use crate::shell::Shell;
 use crate::value::IntoValue;
 use morf_value::IpcValue;
 
+pub use kit_lua::{run_kit_lua, run_kit_lua_file};
 pub use skin_check::{check_kit, check_skin};
 pub use spec_runner::{SpecOptions, SpecReport, run_lua_spec};
 

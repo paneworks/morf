@@ -53,14 +53,14 @@ do
     end
     return out
   end
-  local core = names(contract.display)
-  for name, archetype in pairs(contract.archetypes) do
+  local core = names(contract.widgets.display)
+  for name, archetype in pairs(contract.archetypes()) do
     core[#core + 1] = name
     for _, entry in ipairs(archetype.widgets) do core[#core + 1] = entry.name end
   end
   table.sort(core)
   M.vocabulary("core", { widgets = core })
-  M.vocabulary("windows", { widgets = names(contract.composites, contract.shell),
+  M.vocabulary("windows", { widgets = names(contract.composites()),
     names = contract.vocabularies.windows.colors })
 end
 

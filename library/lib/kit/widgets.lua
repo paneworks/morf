@@ -55,8 +55,8 @@ local MAKE = {
   Dock = function(widget, spec) return archetype("dock").make(widget, spec) end,
 }
 
-for _, group in ipairs { "archetypes", "editor" } do
-  for name, entry in pairs(contract[group]) do
+for _, group in ipairs { contract.archetypes(), contract.widgets.editor } do
+  for name, entry in pairs(group) do
     for _, widget in ipairs(entry.widgets) do
       local make = MAKE[name]
       M[widget.name] = function(spec) return make(widget.name, spec) end
@@ -73,7 +73,7 @@ local SETTABLE = {
   window_title = { "title", "subtitle" },
   button_content = { "label", "icon_name", "use_underline", "can_shrink" },
 }
-for _, widget in ipairs(contract.display) do
+for _, widget in ipairs(contract.widgets.display) do
   local fields = SETTABLE[widget.name]
   M[widget.name] = function(spec)
     if not fields then return skin.draw(widget.name, spec) end
@@ -93,10 +93,8 @@ end
 --- The getters and setters of a widget made by the kit that returns only
 --- its node (an avatar's `set_text`, a status page's `set_title`), or nil.
 function M.handle(node) return props.handle(node) end
-for _, group in ipairs { "composites", "shell" } do
-  for _, widget in ipairs(contract[group]) do
-    M[widget.name] = function(spec) return require("lib.kit.composites")[widget.name](spec) end
-  end
+for _, widget in ipairs(contract.composites()) do
+  M[widget.name] = function(spec) return require("lib.kit.composites")[widget.name](spec) end
 end
 
 --- AdwBin: an item holding its child.

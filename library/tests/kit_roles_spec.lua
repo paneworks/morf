@@ -16,11 +16,11 @@ local HOST = [==[
   local function hex(c) return c:hex() end
   morf.ipc.problems = function(which)
     local kit = require("lib.kit.skins." .. which).make { use = false }
-    return table.concat(check.kit(kit, { stage = 24 }), "; ")
+    return table.concat(check.kit(kit), "; ")
   end
-  morf.ipc.stage23 = function()
-    local kit = require("lib.kit.skins.default").make { use = false }
-    return check.summary(kit).due
+  morf.ipc.summary = function()
+    local s = check.summary(require("lib.kit.skins.default").make { use = false })
+    return s.due, s.missing, s.api == contract.api
   end
   morf.ipc.read = function(which, name)
     package.loaded.kit = require("lib.kit.skins." .. which).make { variant = "light", use = false }
@@ -63,9 +63,9 @@ test.it("holds the default and adwaita kits to every role and space token", func
   test.eq(test.ipc("problems", "adwaita"), "")
 end)
 
-test.it("keeps what stage 23 holds a kit to as it was", function()
+test.it("sums what the contract holds a kit to, the default kit lacking none of it", function()
   load()
-  test.eq(test.ipc("stage23"), 131)
+  test.eq({ test.ipc("summary") }, { 183, 0, true })
 end)
 
 test.it("maps every windows colour name onto a role", function()

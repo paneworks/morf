@@ -3,52 +3,57 @@
 -- `check.kit(kit)` lists what the theme lacks: a token of every group
 -- (`kit.tokens.colors.<name>` and the type, shape and motion ones), a skin
 -- for every archetype (`kit.skins.<Archetype>`, a function of the state or
--- a table of one per slot) and for every display widget
--- (`kit.skins.<widget>`, a function of the spec), and -- the library's own
--- -- a module for every composite and shell widget. Only entries at or
--- below the contract's `stage` are due, unless `options.stage` says
--- otherwise. `check.editor(kit)` lists what it lacks of the editor group,
--- which a theme may skip. Both return a list of problems, empty when all
--- is well. `check.adwaita(kit)` reports libadwaita's coverage
--- (lib.kit.adwaita). `morf::testing::check_kit` runs them inside a loaded
--- configuration.
+-- a table of one per slot), for every display widget and every shell
+-- control (`kit.skins.<name>`, a function), and -- the library's own -- a
+-- module for every composite. `check.editor(kit)` lists what it lacks of
+-- the editor group, which a theme may skip. Both return a list of
+-- problems, empty when all is well. `check.adwaita(kit)` reports
+-- libadwaita's coverage (lib.kit.adwaita). `morf::testing::check_kit` runs
+-- them inside a loaded configuration.
 
 local contract = require("lib.kit.contract")
 local M = {}
 
 local function is_skin(v) return type(v) == "function" or type(v) == "table" end
 
---- What `kit` lacks, as messages. `options.stage`: the stage to hold it to.
+-- Each section's composites, by the name a problem gives the section.
+local COMPOSITES = { widgets = contract.widgets.composites, windows = contract.windows.composites,
+  shell = contract.shell.composites }
+
+--- What `kit` lacks, as messages. `options.composites = false` leaves out
+--- the composites' modules.
 function M.kit(kit, options)
   if type(kit) ~= "table" then
     return { "the kit is not a table (got " .. type(kit) .. ")" }
   end
-  local stage = options and options.stage or contract.stage
   local problems = {}
   local tokens = type(kit.tokens) == "table" and kit.tokens or {}
   for group, names in pairs(contract.tokens) do
     local have = type(tokens[group]) == "table" and tokens[group] or {}
     for _, name in ipairs(names) do
-      if have[name] == nil and contract.token_due(group, name, stage) then
-        problems[#problems + 1] = ("token %s.%s is missing"):format(group, name)
-      end
+      if have[name] == nil then problems[#problems + 1] = ("token %s.%s is missing"):format(group, name) end
     end
   end
   local skins = type(kit.skins) == "table" and kit.skins or {}
-  for name in pairs(contract.archetypes) do
+  for name in pairs(contract.archetypes()) do
     if not is_skin(skins[name]) then problems[#problems + 1] = ("archetype %s: kit.skins.%s is missing"):format(name, name) end
   end
-  for _, entry in ipairs(contract.display) do
-    if type(skins[entry.name]) ~= "function" and contract.due(entry, stage) then
+  for _, entry in ipairs(contract.widgets.display) do
+    if type(skins[entry.name]) ~= "function" then
       problems[#problems + 1] = ("display %s: kit.skins.%s is missing"):format(entry.name, entry.name)
+    end
+  end
+  for _, entry in ipairs(contract.shell.controls) do
+    if type(skins[entry.name]) ~= "function" then
+      problems[#problems + 1] = ("shell %s: kit.skins.%s is missing"):format(entry.name, entry.name)
     end
   end
   if not options or options.composites ~= false then
     local composites = require("lib.kit.composites")
-    for _, group in ipairs { "composites", "shell" } do
-      for _, entry in ipairs(contract[group]) do
-        if not composites.has(entry.name) and contract.due(entry, stage) then
-          problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(group, entry.name, entry.name)
+    for section, list in pairs(COMPOSITES) do
+      for _, entry in ipairs(list) do
+        if not composites.has(entry.name) then
+          problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(section, entry.name, entry.name)
         end
       end
     end
@@ -69,31 +74,23 @@ end
 function M.editor(kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
   local problems = {}
-  for name in pairs(contract.editor) do
+  for name in pairs(contract.widgets.editor) do
     if not is_skin(skins[name]) then problems[#problems + 1] = ("editor %s: kit.skins.%s is missing"):format(name, name) end
   end
   table.sort(problems)
   return problems
 end
 
---- How many names the contract has due, and how many of them `kit`
+--- How many names the contract holds a kit to, and how many of them `kit`
 --- lacks; the editor group's apart.
 function M.summary(kit, options)
-  local stage = options and options.stage or contract.stage
-  local due = 0
-  for _, group in ipairs { "display", "composites", "shell" } do
-    for _, entry in ipairs(contract[group]) do
-      if contract.due(entry, stage) then due = due + 1 end
-    end
-  end
-  for group, names in pairs(contract.tokens) do
-    for _, name in ipairs(names) do if contract.token_due(group, name, stage) then due = due + 1 end end
-  end
-  for _ in pairs(contract.archetypes) do due = due + 1 end
+  local due = #contract.widgets.display + #contract.composites() + #contract.shell.controls
+  for _, names in pairs(contract.tokens) do due = due + #names end
+  for _ in pairs(contract.archetypes()) do due = due + 1 end
   local editor = 0
-  for _ in pairs(contract.editor) do editor = editor + 1 end
+  for _ in pairs(contract.widgets.editor) do editor = editor + 1 end
   return { due = due, missing = #M.kit(kit, options), editor = editor, editor_missing = #M.editor(kit),
-    stage = stage }
+    api = contract.api }
 end
 
 -- Whether `path` (`module.field`) names something that is there.
@@ -114,7 +111,7 @@ local function missing_for(row, kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
   if group == "archetypes" or group == "editor" then
     if not (is_skin(skins[row.name]) or is_skin(skins[archetype])) then return "no skin draws it" end
-  elseif group == "display" then
+  elseif group == "display" or group == "controls" then
     if type(skins[row.name]) ~= "function" then return "no skin draws it" end
   elseif not require("lib.kit.composites").has(entry.name) then
     return "no composite builds it"

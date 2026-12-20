@@ -1,10 +1,13 @@
 //! Dev helper example replacing legacy `morf-cli` for `tools/docs_check.py`:
-//! supports `types <dir>`, `check <file>`, and `test <spec...>`.
+//! supports `types <dir>`, `check <file>`, `test <spec...>`, and `lua <file>`
+//! (prints the string the file returns, run with the kit).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use morf::testing::{SpecOptions, TestOptions, check_file, run_lua_spec, write_type_defs};
+use morf::testing::{
+    SpecOptions, TestOptions, check_file, run_kit_lua_file, run_lua_spec, write_type_defs,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,7 +23,9 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> Result<bool, String> {
     let Some(cmd) = args.first().map(String::as_str) else {
-        return Err("usage: morf_dev <types DIR | check FILE | test SPEC...>".to_owned());
+        return Err(
+            "usage: morf_dev <types DIR | check FILE | test SPEC... | lua FILE>".to_owned(),
+        );
     };
     match cmd {
         "types" => {
@@ -62,6 +67,11 @@ fn run(args: &[String]) -> Result<bool, String> {
                 }
             }
             Ok(ok)
+        }
+        "lua" => {
+            let file = args.get(1).ok_or("lua wants a Lua file")?;
+            println!("{}", run_kit_lua_file(file)?);
+            Ok(true)
         }
         other => Err(format!("unknown subcommand `{other}`")),
     }

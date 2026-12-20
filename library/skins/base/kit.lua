@@ -193,7 +193,7 @@ function M.make(options)
   end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
   local press = {}
-  for _, entry in ipairs(contract.archetypes.Press.widgets) do press[#press + 1] = entry.name end
+  for _, entry in ipairs(contract.widgets.archetypes.Press.widgets) do press[#press + 1] = entry.name end
   require("lib.kit.archetypes.press").fade(S, press, 0.5)
   for _, after in ipairs(options.after or {}) do after(S, theme, draw) end
 

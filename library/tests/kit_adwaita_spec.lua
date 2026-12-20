@@ -41,8 +41,10 @@ local HOST = [[
       if not row then wrong[#wrong + 1] = entry.name .. " has no row"
       elseif row.class ~= entry.adw then wrong[#wrong + 1] = entry.name .. ": " .. row.class .. " ~= " .. entry.adw end
     end
-    for _, a in pairs(contract.archetypes) do for _, w in ipairs(a.widgets) do see(w) end end
-    for _, group in ipairs { "display", "composites" } do for _, w in ipairs(contract[group]) do see(w) end end
+    for _, a in pairs(contract.archetypes()) do for _, w in ipairs(a.widgets) do see(w) end end
+    for _, list in ipairs { contract.widgets.display, contract.composites() } do
+      for _, w in ipairs(list) do see(w) end
+    end
     return join(wrong)
   end
   morf.ipc.report = function()
@@ -57,17 +59,8 @@ local HOST = [[
     row.name = "window_title"
     return join(problems)
   end
-  morf.ipc.rise = function(from, to)
-    return join(check.kit({}, { stage = from })) == join(check.kit({}, { stage = to }))
-  end
-  morf.ipc.staged = function()
-    local entry = select(2, contract.locate("window_title"))
-    entry.stage = contract.stage + 1
-    local kit = { tokens = {}, skins = {} }
-    local due = join(check.kit(kit))
-    local all = join(check.kit(kit, { stage = math.huge }))
-    entry.stage = nil
-    return due, all
+  morf.ipc.bare = function()
+    return join(check.kit({ tokens = {}, skins = {} })), contract.locate("window_title")
   end
 ]]
 
@@ -128,14 +121,11 @@ test.it("fails a done row whose name the contract lacks", function()
   test.contains(test.ipc("planted"), "AdwWindowTitle (window_tittle): not in the contract")
 end)
 
-test.it("asks nothing more of a kit at stage 23 than at 22", function()
+test.it("holds a kit to every entry of every section", function()
   load()
-  test.truthy(test.ipc("rise", 22, 23), "the same problems for a kit with nothing")
-end)
-
-test.it("holds a kit only to the entries at or below the contract's stage", function()
-  load()
-  local due, all = test.ipc("staged")
-  test.falsy(due:find("display window_title", 1, true))
-  test.contains(all, "display window_title: kit.skins.window_title is missing")
+  local problems, group = test.ipc("bare")
+  test.eq(group, "display")
+  test.contains(problems, "display window_title: kit.skins.window_title is missing")
+  test.contains(problems, "shell shell_tabs: kit.skins.shell_tabs is missing")
+  test.contains(problems, "windows about_dialog: lib.kit.composites.about_dialog is missing")
 end)

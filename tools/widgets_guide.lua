@@ -1,23 +1,23 @@
 -- Writes docs/UI.md's widgets chapter reference sections from the contract
--- (library/lib/kit/contract.lua) and the head comments of the archetype
--- modules and composites, so the guide says what the code does:
+-- (library/lib/kit/contract.lua, its archetypes' lists read from morf-kit)
+-- and the head comments of the archetype modules and composites, so the
+-- guide says what the code does:
 --
---     lua tools/widgets_guide.lua > /tmp/widgets.md
+--     cargo run -p morf --example morf_dev -- lua tools/widgets_guide.lua > /tmp/widgets.md
 --
 -- Run from the repository root.
-package.path = "library/?.lua;library/?/init.lua;" .. package.path
-local contract = dofile("library/lib/kit/contract.lua")
+local morf = require("morf")
+local contract = require("lib.kit.contract")
 
 local function head(path)
-  local f = io.open(path)
-  if not f then return "" end
+  local text = morf.fs.read(path)
+  if not text then return "" end
   local out = {}
-  for line in f:lines() do
-    local text = line:match("^%-%-%s?(.*)$")
-    if not text then break end
-    out[#out + 1] = text
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    local comment = line:match("^%-%-%s?(.*)$")
+    if not comment then break end
+    out[#out + 1] = comment
   end
-  f:close()
   -- An indented block (`--     code`) is a code example.
   local md, code = {}, false
   for _, line in ipairs(out) do
@@ -36,6 +36,12 @@ local function head(path)
 end
 
 local function list(t) return t and table.concat(t, ", ") or "" end
+
+local function handlers(signals)
+  local out = {}
+  for i, signal in ipairs(signals) do out[i] = "on_" .. signal end
+  return list(out)
+end
 
 local function names(entries)
   local out = {}
@@ -61,12 +67,13 @@ local function archetype(name, a)
   p()
   p("| | |")
   p("|---|---|")
-  p("| roles | " .. list(a.role) .. " |")
+  p("| roles | " .. list(a.roles) .. " |")
+  p("| settings | " .. list(a.settings) .. " |")
   p("| state | " .. list(a.state) .. " |")
   if a.tools then p("| tools | " .. list(a.tools) .. " |") end
-  p("| signals | " .. list(a.signals) .. " |")
-  p("| keys | " .. list(a.keys) .. " |")
-  p("| slots | background, content, " .. list(a.slots) .. " |")
+  p("| signals | " .. handlers(a.signals) .. " |")
+  p("| keys | " .. (#a.keys > 0 and list(a.keys) or "none") .. " |")
+  p("| slots | " .. list(a.slots) .. " |")
   if #a.widgets > 0 then p("| widgets | " .. names(a.widgets) .. " |") end
   p()
   p(head("library/lib/kit/archetypes/" .. (FILE[name] or name:lower()) .. ".lua"))
@@ -74,11 +81,13 @@ end
 
 p("### The archetypes")
 p()
-p("Each archetype below: its accessible roles, its state (fields of `t`), the signals")
-p("it raises, the keys it answers, the slots its skin fills and the widgets made from")
-p("it, with their variants -- then how its module is used. Every widget is made")
+p("Each archetype below, as morf-kit gives it: its accessible roles, the settings it")
+p("takes, its state (fields of `t`), the signals it raises (each to the spec's")
+p("`on_<signal>`), the keys it answers, the slots its skin fills and the widgets made")
+p("from it, with their variants -- then how its module is used. Every widget is made")
 p("through `lib.kit.widgets`: `widgets.<name> { ... }`.")
-for _, name in ipairs(ORDER) do archetype(name, contract.archetypes[name]) end
+local archetypes = contract.archetypes()
+for _, name in ipairs(ORDER) do archetype(name, archetypes[name]) end
 
 p()
 p("### Display widgets")
@@ -88,7 +97,7 @@ p("(`widgets.<name>(spec)`, through `lib.kit.skin.draw`):")
 p()
 p("| widget | class | variants |")
 p("|---|---|---|")
-for _, e in ipairs(contract.display) do p(("| `%s` | %s | %s |"):format(e.name, e.adw, list(e.variants))) end
+for _, e in ipairs(contract.widgets.display) do p(("| `%s` | %s | %s |"):format(e.name, e.adw, list(e.variants))) end
 
 p()
 p("### Composites")
@@ -96,7 +105,12 @@ p()
 p("Shared by every theme, built only from archetypes, in")
 p("`library/lib/kit/composites/` (`widgets.<name>(spec)`, or")
 p("`require(\"lib.kit.composites\").<name>(spec)`).")
-for _, c in ipairs(contract.composites) do
+local composites = {}
+for _, list in ipairs { contract.widgets.composites, contract.windows.composites } do
+  for _, c in ipairs(list) do composites[#composites + 1] = c end
+end
+table.sort(composites, function(a, b) return a.name < b.name end)
+for _, c in ipairs(composites) do
   p()
   p("#### " .. c.name .. " (" .. c.adw .. ")")
   p()
@@ -112,7 +126,7 @@ p("### Shell widgets")
 p()
 p("What a desktop shell needs that libadwaita lacks, each for the surface that")
 p("needs it.")
-for _, s in ipairs(contract.shell) do
+for _, s in ipairs(contract.shell.composites) do
   p()
   p("#### " .. s.name)
   p()
@@ -122,9 +136,19 @@ for _, s in ipairs(contract.shell) do
 end
 
 p()
+p("### Shell controls")
+p()
+p("Drawings every skin gives by name, `kit.skins.<name>(...)`, for a shell's own")
+p("controls (`t` a Press's state where a control has one, `spec` its settings):")
+p()
+p("| control | called with | draws |")
+p("|---|---|---|")
+for _, s in ipairs(contract.shell.controls) do p(("| `%s` | %s | %s |"):format(s.name, list(s.args), s.draws)) end
+
+p()
 p("### The editor group")
 p()
 p("The Canvas and Dock archetypes, for editor-like applications; a theme may")
 p("skip the group (`morf check --kit` warns of what it lacks).")
-for _, name in ipairs { "Canvas", "Dock" } do archetype(name, contract.editor[name]) end
-print(table.concat(out, "\n"))
+for _, name in ipairs { "Canvas", "Dock" } do archetype(name, contract.widgets.editor[name]) end
+return table.concat(out, "\n")
