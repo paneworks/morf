@@ -43,6 +43,9 @@ pub struct SdfFieldLayer {
     /// shape's frame from overstating the true one. The fade is one minus
     /// the layer's opacity.
     pub meta: [f32; 4],
+    /// `[corner kinds, corner steps, corner mix, seam steps]`: the kinds are
+    /// [`Corners::packed`], zero for the plain rounded box.
+    pub corners: [f32; 4],
 }
 
 /// Two masks over a field's layers, bit `i` for layer `i`: the ones with no
@@ -171,9 +174,10 @@ impl BorderAlignment {
 #[repr(C)]
 #[derive(bytemuck::Pod, bytemuck::Zeroable, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SdfFieldMaterial {
-    /// `[alignment, antialiased, union-only, unused]`. The width itself rides in
-    /// the instance's `style.x`, where the host already needs it to size the
-    /// quad the field is drawn into.
+    /// `[alignment, antialiased, union-only, edge grid]`. The width itself rides
+    /// in the instance's `style.x`, where the host already needs it to size the
+    /// quad the field is drawn into; the grid is the cell size positions snap
+    /// to, in physical pixels, and zero when they do not.
     pub border: [f32; 4],
     pub border_color: [f32; 4],
     /// `[offset x, offset y, inner, fade combination count]`.
@@ -279,6 +283,7 @@ impl SdfFieldInstance {
             stroke_width,
             stroke_alignment,
             softness,
+            edge,
             gradient,
             color_overlay,
             shadow_color,
@@ -338,6 +343,12 @@ impl SdfFieldInstance {
                 ],
                 color: color_array(layer.color),
                 radii: layer.radii.map(|radius| (f64::from(radius) * scale) as f32),
+                corners: [
+                    layer.corners.packed() as f32,
+                    layer.corners.steps.clamp(1.0, 64.0),
+                    layer.corners.mix.clamp(0.0, 1.0),
+                    layer.blend_steps.clamp(1.0, 64.0),
+                ],
             });
         }
         let GradientMaterial {
@@ -352,7 +363,7 @@ impl SdfFieldInstance {
         materials.push(SdfFieldMaterial {
             border: [
                 stroke_alignment.code(),
-                1.0,
+                if edge.antialiased() { 1.0 } else { 0.0 },
                 if sources.iter().enumerate().all(|(index, layer)| {
                     index == 0
                         || matches!(layer.operation, Operation::Union | Operation::SmoothUnion)
@@ -361,7 +372,7 @@ impl SdfFieldInstance {
                 } else {
                     0.0
                 },
-                0.0,
+                (f64::from(edge.grid()) * scale) as f32,
             ],
             border_color: color_array(*stroke_color),
             shadow: [
@@ -433,7 +444,7 @@ impl SdfFieldInstance {
                 field_area(
                     *bounds,
                     *stroke_width,
-                    *softness,
+                    softness + f64::from(edge.grid()),
                     sources,
                     scale,
                     // An inner shadow falls inside the surface, so it needs no room.

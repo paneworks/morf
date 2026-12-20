@@ -3,7 +3,9 @@ use morf_layout::Geometry;
 // star-shaped node is clickable as a star. Re-exported, so naming a shape does
 // not oblige a caller to depend on `morf-region` directly.
 use morf_scene::Color;
-pub use morf_value::region::{BlendProfile, Operation, Shape, ShapeParams};
+pub use morf_value::region::{
+    BlendProfile, Corner, Corners, EdgeMode, Operation, Shape, ShapeParams,
+};
 
 /// One analytic distance field, and how it joins the composition.
 ///
@@ -44,6 +46,10 @@ pub struct SdfLayer {
     pub blend_group: u32,
     /// The shape of this layer's smooth seam.
     pub profile: BlendProfile,
+    /// Steps in a `Stairs` seam.
+    pub blend_steps: f32,
+    /// How each corner of a `Box` or `Capsule` is cut.
+    pub corners: Corners,
     /// Corner radii — top-left, top-right, bottom-right, bottom-left — for the
     /// shapes that have corners. A rect absorbed into a field keeps all four.
     pub radii: [f32; 4],

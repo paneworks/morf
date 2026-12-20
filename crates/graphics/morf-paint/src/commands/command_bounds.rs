@@ -100,6 +100,7 @@ impl DrawCommand {
                 transform,
                 stroke_width,
                 softness,
+                edge,
                 layers: sources,
                 ..
             } => {
@@ -107,7 +108,8 @@ impl DrawCommand {
                 // Written out separately here, the two drifted: this copy took
                 // the layer rectangles unrotated, so a rotated shape was drawn
                 // whole and damaged as though it were not.
-                let Some(reach) = field_reach(*stroke_width, *softness, sources) else {
+                let softness = softness + f64::from(edge.grid());
+                let Some(reach) = field_reach(*stroke_width, softness, sources) else {
                     return Geometry::default();
                 };
                 transform.bounds(reach)

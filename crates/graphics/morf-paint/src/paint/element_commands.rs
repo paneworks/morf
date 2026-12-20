@@ -145,6 +145,7 @@ pub(super) fn field_command(
         overlay: color_overlay,
         profile: BlendProfile::parse(scene.string_value(node, "blend_profile")?)
             .unwrap_or_default(),
+        blend_steps: 3.0,
         transform,
         opacity: 1.0,
     };
@@ -164,6 +165,7 @@ pub(super) fn field_command(
         stroke_width: scene.number(node, "stroke_width")?.max(0.0),
         stroke_alignment: stroke_alignment(scene.string_value(node, "stroke_alignment")?)?,
         softness: scene.number(node, "softness")?.max(0.0),
+        edge: EdgeMode::Smooth,
         gradient: scene_gradient(scene, node)?,
         color_overlay,
         shadow_color: scene.color_value(node, "shadow_color")?,

@@ -29,6 +29,8 @@ fn layer(x: f64, y: f64, width: f64, height: f64, operation: Operation) -> SdfLa
         matrix: [1.0, 0.0, 0.0, 1.0],
         blend_group: 0,
         profile: BlendProfile::Circular,
+        blend_steps: 3.0,
+        corners: Default::default(),
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,

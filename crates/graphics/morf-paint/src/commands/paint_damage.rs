@@ -19,6 +19,7 @@ impl DrawCommand {
                 clip,
                 stroke_width,
                 softness,
+                edge,
                 shadow_color,
                 shadow_blur,
                 shadow_spread,
@@ -42,7 +43,9 @@ impl DrawCommand {
         if repainted(old, self)? != *self {
             return None;
         }
-        let margin = crate::field::field_spread(*stroke_width, *softness, layers) + 2.0;
+        let margin =
+            crate::field::field_spread(*stroke_width, softness + f64::from(edge.grid()), layers)
+                + 2.0;
         let mut covered = coverage(layers, margin)?;
         if shadow_color.alpha > 0.0 || old_shadow.alpha > 0.0 {
             let grown = shadow_blur.max(0.0) + shadow_spread.abs();

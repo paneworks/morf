@@ -13,6 +13,7 @@ struct Layer {
     radii: vec4<f32>,
     frame: vec4<f32>,
     extras: vec4<f32>,
+    corners: vec4<f32>,
 };
 
 struct Material {

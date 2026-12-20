@@ -1,6 +1,6 @@
 use morf_layout::{Geometry, Layout, Transform2D};
 use morf_scene::{Color, Element, NodeHandle, Scene, Value};
-use morf_value::region::{BlendProfile, Operation, Shape};
+use morf_value::region::{BlendProfile, Corners, Operation, Shape};
 
 use crate::{commands::*, effects::*, sdf::*};
 
@@ -22,6 +22,8 @@ pub(crate) struct FieldDefaults {
     pub(crate) overlay: Color,
     /// The shape of every smooth seam in the field.
     pub(crate) profile: BlendProfile,
+    /// Steps in every `Stairs` seam in the field.
+    pub(crate) blend_steps: f32,
     /// Where the field itself is drawn: its node and every ancestor
     /// transform. A layer that tracks another node is placed relative to it.
     pub(crate) transform: Transform2D,
@@ -211,6 +213,8 @@ fn shape_layer(
         matrix,
         blend_group: scene.number(node, "blend_group")?.clamp(0.0, 65_535.0) as u32,
         profile: defaults.profile,
+        blend_steps: defaults.blend_steps,
+        corners: Corners::default(),
         radii,
         points: scene.number(node, "points")?.clamp(3.0, 64.0) as f32,
         inner_radius: scene.number(node, "inner_radius")?.clamp(0.01, 1.0) as f32,
@@ -270,6 +274,8 @@ fn rect_layer(
         matrix: IDENTITY_LINEAR,
         blend_group: 0,
         profile: defaults.profile,
+        blend_steps: defaults.blend_steps,
+        corners: Corners::default(),
         // All four, so a rect rounded on one edge keeps that shape once it is
         // part of a fused surface instead of collapsing to a single radius.
         radii: rect_radii(scene, node)?.map(|radius| radius as f32),

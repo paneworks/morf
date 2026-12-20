@@ -202,6 +202,8 @@ pub enum DrawCommand {
         stroke_alignment: BorderAlignment,
         /// Extra edge softness in logical pixels.
         softness: f64,
+        /// How the edge meets the pixels: antialiased, hard, or on a grid.
+        edge: EdgeMode,
         /// Gradient across the node's own rectangle, if any.
         gradient: Option<Gradient>,
         /// Multiplied over the finished surface.

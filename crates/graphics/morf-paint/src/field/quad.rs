@@ -51,6 +51,7 @@ impl SdfFieldInstance {
             radii: radii.map(|radius| (radius.max(0.0) * scale) as f32),
             frame: [1.0, 0.0, 0.0, 1.0],
             meta: [0.0, 1.0, 0.0, 0.0],
+            corners: [0.0; 4],
         });
         let GradientMaterial {
             gradient,

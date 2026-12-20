@@ -110,6 +110,8 @@ pub(super) fn field_layer(x: f64, y: f64, size: f64, shape: Shape) -> SdfLayer {
         matrix: [1.0, 0.0, 0.0, 1.0],
         blend_group: 0,
         profile: BlendProfile::Quadratic,
+        blend_steps: 3.0,
+        corners: Default::default(),
         radii: [0.0; 4],
         points: 5.0,
         inner_radius: 0.5,
@@ -134,6 +136,7 @@ pub(super) fn field_command(node: NodeHandle, layers: Vec<SdfLayer>) -> DrawComm
         stroke_width: 0.0,
         stroke_alignment: BorderAlignment::Centred,
         softness: 0.0,
+        edge: EdgeMode::Smooth,
         gradient: None,
         color_overlay: Color::rgba8(0, 0, 0, 0),
         shadow_color: Color::rgba8(0, 0, 0, 0),
@@ -428,6 +431,7 @@ pub(crate) fn a_layer_reaching_outside_its_node_is_drawn_whole() {
         // No blend and no outline, so nothing else widens the quad: if the
         // layers are not accounted for, the overhang is simply gone.
         softness: 0.0,
+        edge: EdgeMode::Smooth,
         gradient: None,
         color_overlay: Color::rgba8(0, 0, 0, 0),
         shadow_color: Color::rgba8(0, 0, 0, 0),

@@ -99,13 +99,18 @@ pub(crate) enum FieldVariant {
 impl FieldVariant {
     pub(crate) fn for_command(command: &crate::DrawCommand) -> Self {
         use crate::DrawCommand;
-        use morf_value::region::Shape;
+        use morf_value::region::{BlendProfile, Shape};
         match command {
             DrawCommand::Quad { .. } => Self::Quad,
             DrawCommand::Field { layers, .. } => {
+                // Box-only pipelines draw round corners alone.
+                let plain_box = |layer: &crate::SdfLayer| {
+                    layer.shape == Shape::Box
+                        && (layer.morph <= 0.0 || layer.morph_to == Shape::Box)
+                        && layer.corners.is_round()
+                };
                 if let [layer] = layers.as_slice()
-                    && layer.shape == Shape::Box
-                    && (layer.morph <= 0.0 || layer.morph_to == Shape::Box)
+                    && plain_box(layer)
                     && layer.opacity >= 1.0
                 {
                     return Self::OneBox;
@@ -113,16 +118,16 @@ impl FieldVariant {
                 let fading = layers
                     .iter()
                     .any(|layer| layer.opacity > 0.0 && layer.opacity < 1.0);
-                if layers.iter().all(|layer| {
-                    layer.shape == Shape::Box
-                        && (layer.morph <= 0.0 || layer.morph_to == Shape::Box)
-                }) {
+                if layers.iter().all(plain_box) {
                     return if fading
                         && morf_paint::field::same_fill(layers)
-                        && layers
-                            .iter()
-                            .all(|layer| layer.opacity <= 0.0 || layer.blend_group == 0)
-                    {
+                        && layers.iter().all(|layer| {
+                            (layer.opacity <= 0.0 || layer.blend_group == 0)
+                                && matches!(
+                                    layer.profile,
+                                    BlendProfile::Quadratic | BlendProfile::Circular
+                                )
+                        }) {
                         Self::BoxesUniform
                     } else if fading {
                         Self::Boxes

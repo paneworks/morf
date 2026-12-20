@@ -244,6 +244,8 @@ fn a_blend_widens_the_area_a_field_may_reach() {
             matrix: [1.0, 0.0, 0.0, 1.0],
             blend_group: 0,
             profile: BlendProfile::Quadratic,
+            blend_steps: 3.0,
+            corners: Default::default(),
             radii: [0.0; 4],
             points: 5.0,
             inner_radius: 0.5,

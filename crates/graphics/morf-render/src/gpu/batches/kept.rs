@@ -330,6 +330,7 @@ fn translation_patch(
                 stroke_width: prev_sw,
                 stroke_alignment: prev_sa,
                 softness: prev_soft,
+                edge: prev_edge,
                 gradient: prev_gradient,
                 color_overlay: prev_overlay,
                 shadow_color: prev_sc,
@@ -350,6 +351,7 @@ fn translation_patch(
                 stroke_width,
                 stroke_alignment,
                 softness,
+                edge,
                 gradient,
                 color_overlay,
                 shadow_color,
@@ -371,6 +373,7 @@ fn translation_patch(
                 || prev_sw != stroke_width
                 || prev_sa != stroke_alignment
                 || prev_soft != softness
+                || prev_edge != edge
                 || prev_gradient != gradient
                 || prev_overlay != color_overlay
                 || prev_sc != shadow_color
@@ -430,6 +433,8 @@ fn same_layer_shifted(
         && prev.matrix == next.matrix
         && prev.blend_group == next.blend_group
         && prev.profile == next.profile
+        && prev.blend_steps == next.blend_steps
+        && prev.corners == next.corners
         && prev.radii == next.radii
         && prev.points == next.points
         && prev.inner_radius == next.inner_radius

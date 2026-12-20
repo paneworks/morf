@@ -31,6 +31,10 @@ struct Layer {
     // [blend group, distance scale, blend profile, fade]. The fade is one
     // minus the layer's opacity, so a zeroed layer is a whole one.
     extras: vec4<f32>,
+    // [corner kinds, corner steps, corner mix, seam steps]. The kinds are
+    // three bits a corner, top-left lowest: 0 round, 1 chamfer, 2 notch,
+    // 3 square, 4 steps. All zero is the plain rounded box.
+    corners: vec4<f32>,
 };
 
 /// Everything about a field's surface that is not its shape.
@@ -41,9 +45,10 @@ struct Layer {
 /// storage buffer rather than in attributes because the quad pipeline this
 /// pass absorbed already used sixteen of them, and sixteen is the limit.
 struct Material {
-    // [alignment, antialiased, union-only composition, unused]. Alignment is 0 inside, 1
-    // centred, 2 outside; the width itself rides in `style.x`, where the host
-    // already needs it to size the quad.
+    // [alignment, antialiased, union-only composition, edge grid]. Alignment is
+    // 0 inside, 1 centred, 2 outside; the width itself rides in `style.x`,
+    // where the host already needs it to size the quad. The grid is the cell
+    // size positions snap to, zero for none.
     border: vec4<f32>,
     border_color: vec4<f32>,
     // [offset x, offset y, inner, fade combination count]
@@ -96,6 +101,9 @@ struct VertexOutput {
     // [stroke width, softness, first layer, layer count]
     @location(3) @interpolate(flat) style: vec4<f32>,
     @location(4) @interpolate(flat) material: u32,
+    // Where the node's own origin lands on the surface, which the edge grid
+    // is aligned to.
+    @location(5) @interpolate(flat) origin: vec2<f32>,
 };
 
 /// Where a configuration's own shader gets to move a corner.
@@ -155,6 +163,10 @@ fn vs_main(
         1.0,
     );
     output.local = local;
+    output.origin = vec2<f32>(
+        transform.x * bounds.x + transform.z * bounds.y + transform_offset.x,
+        transform.y * bounds.x + transform.w * bounds.y + transform_offset.y,
+    );
     output.fill = fill;
     output.outline = outline;
     output.style = style;
@@ -180,9 +192,71 @@ fn sd_circle(point: vec2<f32>, radius: f32) -> f32 {
 
 /// A box with a radius per corner, so an ordinary rect keeps its own shape when
 /// a field absorbs it. `y` grows downwards here, as it does on the surface.
-fn sd_capsule(point: vec2<f32>, half: vec2<f32>) -> f32 {
+fn sd_capsule(point: vec2<f32>, half: vec2<f32>, corners: vec4<f32>) -> f32 {
     // The stadium is a box whose corner radius is its own short half-extent.
-    return sd_box_uniform(point, half, min(half.x, half.y));
+    let radius = min(half.x, half.y);
+    return sd_box_cut(point, half, vec4<f32>(radius, radius, radius, radius), corners);
+}
+
+const SQRT_HALF: f32 = 0.7071067811865476;
+
+/// A box with a radius and a kind per corner. The CPU twin is
+/// `morf_value::region::sd_box_cut`: every cut is the square box intersected
+/// with what the corner keeps, so the sign is exact.
+fn sd_box_cut(point: vec2<f32>, half: vec2<f32>, radii: vec4<f32>, corners: vec4<f32>) -> f32 {
+    let round = sd_box(point, half, radii);
+    if corners.x == 0.0 {
+        return round;
+    }
+    let corner = select(
+        select(0u, 3u, point.y >= 0.0),
+        select(1u, 2u, point.y >= 0.0),
+        point.x >= 0.0,
+    );
+    let kind = (u32(corners.x) >> (corner * 3u)) & 7u;
+    if kind == 0u {
+        return round;
+    }
+    let r = min(max(radii[corner], 0.0), min(half.x, half.y));
+    let w = abs(point) - half;
+    let square = length(max(w, vec2<f32>(0.0))) + min(max(w.x, w.y), 0.0);
+    var cut = square;
+    switch kind {
+        case 1u: { cut = max(square, (w.x + w.y + r) * SQRT_HALF); }
+        case 2u: { cut = max(square, r - length(w)); }
+        case 4u: { cut = max(square, staircase(w, r, corners.y)); }
+        default: {}
+    }
+    return mix(round, cut, min(corners.z, 1.0));
+}
+
+/// What a stepped corner keeps, blending the whole counts either side of a
+/// fractional one.
+fn staircase(w: vec2<f32>, r: f32, steps: f32) -> f32 {
+    let n = max(steps, 1.0);
+    let lower = floor(n);
+    let fraction = n - lower;
+    let whole = staircase_n(w, r, lower);
+    if fraction <= 0.0001 {
+        return whole;
+    }
+    return mix(whole, staircase_n(w, r, lower + 1.0), fraction);
+}
+
+/// The distance to a staircase of `n` steps whose outer corners sit on the
+/// chamfer line, folded into one step along the diagonal.
+fn staircase_n(w: vec2<f32>, r: f32, n: f32) -> f32 {
+    let s = r / n;
+    if s <= 0.0001 {
+        return -1e20;
+    }
+    let a = w.x + r;
+    let b = -w.y;
+    let across = (b - a) * SQRT_HALF;
+    let along = (a + b) * SQRT_HALF;
+    let period = s * 1.4142135623730951;
+    let folded = along - period * floor(along / period) - period * 0.5;
+    return (s * SQRT_HALF - across - abs(folded)) * SQRT_HALF;
 }
 
 fn sd_triangle(point: vec2<f32>, half: vec2<f32>) -> f32 {
@@ -437,8 +511,8 @@ fn shape_distance(kind: u32, point: vec2<f32>, layer: Layer) -> f32 {
     let radius = min(half.x, half.y);
     switch kind {
         case 0u: { return sd_circle(point, radius); }
-        case 1u: { return sd_box(point, half, layer.radii); }
-        case 2u: { return sd_capsule(point, half); }
+        case 1u: { return sd_box_cut(point, half, layer.radii, layer.corners); }
+        case 2u: { return sd_capsule(point, half, layer.corners); }
         case 3u: { return sd_triangle(point, half); }
         case 4u: { return sd_hexagon(point, radius); }
         case 5u: { return sd_star(point, radius, layer.params.y, layer.params.z); }
@@ -512,19 +586,80 @@ fn round_intersect(a: f32, b: f32, r: f32) -> f32 {
     return min(-r, max(a, b)) + length(max(vec2<f32>(r + a, r + b), vec2<f32>(0.0)));
 }
 
-fn combine(accumulated: f32, layer_distance: f32, operation: u32, blend: f32, profile: u32) -> f32 {
+/// A union whose inside corner is filled by a straight line meeting each
+/// edge `r` from where they cross.
+fn chamfer_union(a: f32, b: f32, r: f32) -> f32 {
+    return min(min(a, b), (a + b - r) * SQRT_HALF);
+}
+
+/// A union whose inside corner is filled by a staircase reaching `r` up each
+/// edge, blending the whole counts either side of a fractional one.
+fn stairs_union(a: f32, b: f32, r: f32, steps: f32) -> f32 {
+    let n = max(steps, 1.0);
+    let lower = floor(n);
+    let fraction = n - lower;
+    let whole = stairs_union_n(a, b, r, lower);
+    if fraction <= 0.0001 {
+        return whole;
+    }
+    return mix(whole, stairs_union_n(a, b, r, lower + 1.0), fraction);
+}
+
+fn stairs_union_n(a: f32, b: f32, r: f32, n: f32) -> f32 {
+    let s = r / n;
+    let t = b - a - r;
+    let period = 2.0 * s;
+    let folded = t - period * floor(t / period);
+    return min(min(a, b), 0.5 * (a + b - r - s + abs(folded - s)));
+}
+
+/// The hard union (or intersection) with a channel `r` wide and `r` deep
+/// cut along the line where the two edges meet.
+fn groove(a: f32, b: f32, r: f32, adds: bool) -> f32 {
+    let hard = select(max(a, b), min(a, b), adds);
+    return max(hard, min(hard + r, r * 0.5 - abs(a - b) * SQRT_HALF));
+}
+
+/// A smooth operator with a seam other than the quadratic one. The CPU twin
+/// is `morf_value::region::combine_profiled`.
+fn seam(a: f32, b: f32, operation: u32, r: f32, profile: u32, steps: f32) -> f32 {
+    let adds = operation == 3u;
+    let other = select(b, -b, operation == 4u);
+    switch profile {
+        case 1u: {
+            if adds {
+                return round_union(a, b, r);
+            }
+            return round_intersect(a, other, r);
+        }
+        case 4u: { return groove(a, other, r, adds); }
+        default: {
+            // An intersection is the union of the outsides, turned inside out.
+            let flip = select(-1.0, 1.0, adds);
+            var joined = 0.0;
+            if profile == 2u {
+                joined = chamfer_union(a * flip, other * flip, r);
+            } else {
+                joined = stairs_union(a * flip, other * flip, r, steps);
+            }
+            return joined * flip;
+        }
+    }
+}
+
+fn combine(
+    accumulated: f32,
+    layer_distance: f32,
+    operation: u32,
+    blend: f32,
+    profile: u32,
+    steps: f32,
+) -> f32 {
     // A smooth operator divides by its radius, so a zero radius is the hard
     // boolean rather than a division by zero.
     let k = max(blend, 0.0001);
-    // The circular profile: the same three smooth operators, with the seam an
-    // arc rather than a polynomial swell. `morf_value::region::combine_profiled` is
-    // its CPU twin.
-    if profile == 1u && operation >= 3u && operation <= 5u {
-        switch operation {
-            case 3u: { return round_union(accumulated, layer_distance, k); }
-            case 4u: { return round_intersect(accumulated, -layer_distance, k); }
-            default: { return round_intersect(accumulated, layer_distance, k); }
-        }
+    if profile != 0u && operation >= 3u && operation <= 5u {
+        return seam(accumulated, layer_distance, operation, k, profile, steps);
     }
     switch operation {
         case 0u: { return min(accumulated, layer_distance); }
@@ -636,7 +771,14 @@ fn compose(local: vec2<f32>, base: vec4<f32>, first: u32, count: u32, omit: u32)
                 out.fill = mix(out.fill, layer.color, weight);
             }
             let before = out.distance;
-            out.distance = combine(before, value, operation, layer.extra.z, u32(layer.extras.z));
+            out.distance = combine(
+                before,
+                value,
+                operation,
+                layer.extra.z,
+                u32(layer.extras.z),
+                layer.corners.w,
+            );
             // Only an operator that adds surface can make it this layer's.
             let adds = operation == 0u || operation == 3u || operation == 6u;
             if !MORF_UNIFORM_COLOR && adds && value < before {
@@ -924,6 +1066,18 @@ fn gradient_fill(material: u32, local: vec2<f32>, flat_color: vec4<f32>) -> vec4
     return gradient_sample(material, clamp(amount, 0.0, 1.0));
 }
 
+/// Where a fragment is evaluated: the centre of its `grid`-sized cell, the
+/// grid aligned to the surface through the node's own origin, or the fragment
+/// itself when there is no grid. The CPU twin is
+/// `morf_value::region::snap_to_grid`.
+fn snap_to_grid(local: vec2<f32>, origin: vec2<f32>, grid: f32) -> vec2<f32> {
+    if grid <= 0.0 {
+        return local;
+    }
+    let at = local + origin;
+    return (floor(at / grid) + vec2<f32>(0.5)) * grid - origin;
+}
+
 // The fade mask, subset count and weights come from flat instance attributes
 // and their storage records. They are uniform within each primitive's quad,
 // although WGSL's analysis cannot infer that through storage-buffer reads.
@@ -939,12 +1093,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let material_index = input.material & 0x7fffffffu;
     let solid = (input.material & 0x80000000u) != 0u;
     let material = materials[material_index];
+    let local = snap_to_grid(input.local, input.origin, material.border.w);
     // Layers with no opacity are left out; layers partly there are mixed in
     // further down. Both masks are empty for almost every field.
     let absent = u32(material.effects.x + 0.5);
     let fading = select(u32(material.effects.w + 0.5), 0u, solid);
     if MORF_UNIFORM_COLOR && fading != 0u && material.border.z > 0.5 && material.shadow_color.a == 0.0 {
-        let nearby = nearest_union(input.local,first,count,absent);
+        let nearby = nearest_union(local,first,count,absent);
         let antialiased = material.border.y > 0.5;
         let ramp = select(0.0001,max(input.style.y,max(fwidth(nearby.x),0.0001)*0.5),antialiased);
         let width = max(input.style.x,0.0);
@@ -958,7 +1113,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let opacity = select(1.0,1.0-layers[first+index].extras.w,mixes);
             let coverage = smoothstep(ramp,-ramp,nearby.x-outset)*opacity;
             let filled = smoothstep(ramp,-ramp,nearby.x+width-outset)*opacity;
-            let fill = gradient_fill(material_index,input.local,layers[first].color);
+            let fill = gradient_fill(material_index,local,layers[first].color);
             let fill_alpha = fill.a*filled;
             let outline_alpha = input.outline.a*max(coverage-filled,0.0);
             let alpha = fill_alpha+outline_alpha;
@@ -972,7 +1127,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         surface.fill = layers[first].color;
         surface.group = 0u;
     } else {
-        surface = compose(input.local, input.fill, first, count, absent);
+        surface = compose(local, input.fill, first, count, absent);
     }
     let distance = surface.distance;
 
@@ -1006,7 +1161,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let spread = material.effects.z;
     let shadow_softness = max(material.effects.y, edge);
     let inner = material.shadow.z > 0.5;
-    let offset_point = input.local - material.shadow.xy;
+    let offset_point = local - material.shadow.xy;
     var shadowed = 0.0;
     if casts && fading == 0u {
         // A centred shadow has the same distance field as the surface.
@@ -1043,7 +1198,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let omit_hi = vec4<u32>(vec4<f32>(c4.y,c5.y,c6.y,c7.y));
         let weights_lo = vec4<f32>(c0.x,c1.x,c2.x,c3.x);
         let weights_hi = vec4<f32>(c4.x,c5.x,c6.x,c7.x);
-        let parts = compose_fades(input.local,first,count,omit_lo,omit_hi);
+        let parts = compose_fades(local,first,count,omit_lo,omit_hi);
         let ramps_lo = select(vec4<f32>(0.0001),max(vec4<f32>(input.style.y),max(fwidth(parts.lo),vec4<f32>(0.0001))*0.5),antialiased);
         let ramps_hi = select(vec4<f32>(0.0001),max(vec4<f32>(input.style.y),max(fwidth(parts.hi),vec4<f32>(0.0001))*0.5),antialiased);
         let covers_lo = smoothstep(ramps_lo,-ramps_lo,parts.lo-vec4<f32>(outset));
@@ -1074,7 +1229,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let combination = materials[material_index].fade_combinations[subset];
             let weight = combination.x;
             let omit = u32(combination.y);
-            let part = compose(input.local, input.fill, first, count, omit);
+            let part = compose(local, input.fill, first, count, omit);
             let part_edge = fwidth(part.distance);
             // The same ramp the whole path takes, from this combination's
             // own derivative.
@@ -1110,11 +1265,11 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    var fill_color = gradient_fill(material_index, input.local, flat_fill);
+    var fill_color = gradient_fill(material_index, local, flat_fill);
     // Normalised across the node's own rectangle, which is what a shader means
     // by `uv` and what makes one read the same at any size.
-    let shader_uv = (input.local - material.shape.xy) / max(material.shape.zw, vec2<f32>(0.000001));
-    fill_color = morf_shader_hook(shader_uv, input.local, coverage, fill_color);
+    let shader_uv = (local - material.shape.xy) / max(material.shape.zw, vec2<f32>(0.000001));
+    fill_color = morf_shader_hook(shader_uv, local, coverage, fill_color);
     let fill_alpha = fill_color.a * morf_coverage_hook(fill_color.a, filled);
     let outline_alpha = input.outline.a * max(coverage - filled, 0.0);
     let shape = vec4<f32>(
