@@ -16,6 +16,20 @@ return function(S, theme, draw)
     return p.line or fade(p.accent_fill or p.ink or p.window_fg, 0.16)
   end
 
+  local function ruler_d(len, size)
+    local w = math.max(1, math.floor((tonumber(len) or 1) + 0.5))
+    local h = math.max(1, math.floor((tonumber(size) or 4) + 0.5))
+    local minor = math.max(1, math.floor(h * 0.5))
+    local n = math.max(4, math.floor(w / 8))
+    local out = {}
+    for k = 0, n do
+      local xi = math.floor((w - 1) * k / n + 0.5)
+      local tall = (k % 5 == 0) and h or minor
+      out[#out + 1] = ("M%d 0 h1 v%d h-1 Z "):format(xi, tall)
+    end
+    return table.concat(out)
+  end
+
   local function corner_marks(l, color, opacity, motion)
     local d = ("M0 0 H%g V1 H1 V%g H0 Z"):format(l, l)
     return ui.Item {
@@ -42,7 +56,7 @@ return function(S, theme, draw)
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return morf.color("#000000"):alpha(p.dark and 0.36 or 0.20)
+        return morf.color("#000000"):alpha(p.dark and 0.42 or 0.20)
       end,
       ui.Rect {
         anchors = { fill = true, margins = 1 }, z = 1, radius = 0, color = "transparent",
@@ -151,12 +165,18 @@ return function(S, theme, draw)
       local w = get(spec.width_of) or t.width
       return w > 0 and w or 360
     end
-    local function slot() return math.max(1, (width() - 2 * PAD) / math.max(1, #list)) end
+    local function span() return math.max(1, width() - 2 * PAD) end
+    local function tab_left(i)
+      return math.floor((i - 1) * span() / math.max(1, #list) + 0.5)
+    end
+    local function tab_width(i)
+      return math.max(1, tab_left(i + 1) - tab_left(i))
+    end
     local function ix()
       local c = math.max(1, t.current)
-      return (growing and 0 or PAD) + (c - 1) * slot() + 2
+      return (growing and 0 or PAD) + tab_left(c) + 2
     end
-    local function iw() return math.max(8, slot() - 4) end
+    local function iw() return math.max(8, tab_width(math.max(1, t.current)) - 4) end
 
     local indicator = ui.Rect {
       id = spec.tab_id and spec.tab_id .. "-tab-indicator",
@@ -182,7 +202,8 @@ return function(S, theme, draw)
       end,
       place = function(i)
         if growing then return { width = 10, height = Hh, layout = { grow = 1 } } end
-        return { y = 0, height = Hh, width = slot, x = function() return PAD + (i - 1) * slot() end }
+        return { y = 0, height = Hh, width = function() return tab_width(i) end,
+          x = function() return PAD + tab_left(i) end }
       end,
       item = function(i, entry, s)
         local name = spec.item_id and spec.item_id(i, entry) or ("tab-" .. i)
@@ -239,8 +260,8 @@ return function(S, theme, draw)
     local K, bh = 6, 12
     local THUMB_W, THUMB_H = 5, 20
     local function rail_x() return ICON_W + math.floor(K / 2) end
-    local function rail_w() return math.max(12, W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0)) end
-    local function fill_w() return rail_w() * clamp01(t.visual_position) end
+    local function rail_w() return math.max(12, math.floor(W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0) + 0.5)) end
+    local function fill_w() return math.floor(rail_w() * clamp01(t.visual_position) + 0.5) end
     local function hx() return rail_x() + fill_w() - math.floor(THUMB_W / 2) end
     local by = cy - math.floor(bh / 2)
 
@@ -268,9 +289,10 @@ return function(S, theme, draw)
         },
       },
       ui.Path {
-        y = bh + 2, width = rail_w, height = 4, fill_color = "transparent", stroke_width = 1,
-        stroke_color = function() return fade(P().accent_fill or P().accent_bg, 0.35) end,
-        d = function() return morf.geometry.ruler(rail_w(), 4, { pitch = 8, major = 5, min_count = 4 }) end,
+        y = bh + 2, width = rail_w, height = 4,
+        view_box = function() return { 0, 0, math.max(1, rail_w()), 4 } end,
+        fill_color = function() return fade(P().accent_fill or P().accent_bg, 0.38) end,
+        d = function() return ruler_d(rail_w(), 4) end,
       },
     }
 
@@ -279,9 +301,11 @@ return function(S, theme, draw)
       x = rail_x, y = by + 1, width = fill_w, height = bh - 2,
       ui.Rect { anchors = { fill = true }, color = function() return fade(P().accent_fill or P().accent_bg, 0.18) end },
       ui.Path {
-        width = rail_w, height = bh - 2, fill_color = "transparent", stroke_width = 1.5,
+        width = rail_w, height = bh - 2,
+        view_box = function() return { 0, 0, math.max(1, rail_w()), bh - 2 } end,
+        fill_color = "transparent", stroke_width = 2, stroke_cap = "butt",
         stroke_color = function() return P().accent_fill or P().accent_bg end,
-        d = function() return morf.geometry.hatch(rail_w(), bh - 2, 5) end,
+        d = function() return morf.geometry.hatch(rail_w(), bh - 2, 6) end,
       },
       ui.Rect {
         anchors = { left = true, right = true, top = true }, z = 2, height = 1,
@@ -296,23 +320,23 @@ return function(S, theme, draw)
       id = spec.id and spec.id .. "-handle",
       x = hx, y = cy - math.floor(THUMB_H / 2), width = THUMB_W, height = THUMB_H,
       ui.Rect {
-        x = 0, y = 2, width = 1, height = THUMB_H - 4,
+        x = 0, y = 1, width = 1, height = THUMB_H - 2,
         color = function() return morf.color("#000000"):alpha(P().dark and 0.34 or 0.18) end,
       },
       ui.Rect {
-        x = THUMB_W - 1, y = 2, width = 1, height = THUMB_H - 4,
+        x = THUMB_W - 1, y = 1, width = 1, height = THUMB_H - 2,
         color = function() return morf.color("#000000"):alpha(P().dark and 0.34 or 0.18) end,
       },
       ui.Rect {
-        x = 1, y = 1.5, width = THUMB_W - 2, height = THUMB_H - 3,
+        x = 1, y = 1, width = THUMB_W - 2, height = THUMB_H - 2,
         color = function() return P().accent_fill or P().accent_bg end,
       },
       ui.Rect {
-        x = 0, y = 0, width = THUMB_W, height = 1.5,
+        x = 0, y = 0, width = THUMB_W, height = 1,
         color = function() return P().accent_fill or P().accent_bg end,
       },
       ui.Rect {
-        x = 0, y = THUMB_H - 1.5, width = THUMB_W, height = 1.5,
+        x = 0, y = THUMB_H - 1, width = THUMB_W, height = 1,
         color = function() return P().accent_fill or P().accent_bg end,
       },
     }

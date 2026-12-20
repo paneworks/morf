@@ -137,13 +137,15 @@ return function(S, theme, draw)
       radius = rad,
       color = function()
         local p = P()
-        return fade(p.window_fg or p.ink, p.dark and 0.12 or 0.08)
+        local accent = p.accent_bg or p.accent_fill
+        return accent:alpha(p.dark and 0.16 or 0.12)
       end,
       border_width = 1,
       border_color = function()
         local p = P()
         if p.strong then return p.border end
-        return p.dark and morf.color("#ffffff0d") or morf.color("#0000060f")
+        local accent = p.accent_bg or p.accent_fill
+        return accent:alpha(p.dark and 0.30 or 0.22)
       end,
       behavior = { x = motion, width = motion, color = motion },
     }
@@ -164,7 +166,7 @@ return function(S, theme, draw)
         local function ink()
           local p = P()
           local fg = p.window_fg or p.ink
-          if s.current() then return fg end
+          if s.current() then return p.accent or p.accent_text or p.accent_bg or fg end
           return p.dim_fg or fade(fg, 0.65)
         end
         return ui.Item {
