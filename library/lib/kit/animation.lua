@@ -1,12 +1,13 @@
 -- AdwAnimation, AdwTimedAnimation and AdwSpringAnimation, by their Adw
--- names, over morf.animation (a property target moves on the engine's
--- frames) and a timer (a callback target is called each tick). The curves
--- and the spring are morf-kit's (motion.rs).
+-- names, on the engine's motion. A property target is moved by
+-- morf.animation.play with the engine's curve, or its spring as a curve; a
+-- callback target is called from one shared morf.animation.ticker with the
+-- same curves and spring (morf-kit's motion.rs over morf-scene).
 --
 --     local animation = require("lib.kit.animation")
 --     local fade = animation.timed {
 --       target = animation.property_target(node, "opacity"),
---       value_from = 0, value_to = 1, duration = 250, easing = "ease_out_cubic",
+--       value_from = 0, value_to = 1, duration = 250, easing = "out_cubic",
 --       repeat_count = 1, reverse = false, alternate = false,
 --       on_done = function() end,
 --     }
@@ -21,6 +22,8 @@
 --       epsilon = 0.001, clamp = false,
 --     }
 --
+-- `easing` is an engine curve name (`M.easings`, AdwEasing's members in its
+-- order); AdwEasing's own names (`ease_out_cubic`) are aliases of them.
 -- `repeat_count` 0 repeats for ever. With animations off (lib.kit.style),
 -- `play` skips to the end, as libadwaita does, unless
 -- `follow_enable_animations_setting = false`. Each property has `get_` and
@@ -32,20 +35,41 @@ local style = require("lib.kit.style")
 
 local M = {}
 
-M.easings = native.adw_easings()
+M.easings = native.easings()
 M.states = { "idle", "paused", "playing", "finished" }
 M.duration_infinite = -1
-local TICK = 16
+-- How long a spring that never settles runs on a node, in ms.
+local FOREVER = 2 ^ 31
 
-local CSS = { ease = { 0.25, 0.1, 0.25, 1 }, ease_in = { 0.42, 0, 1, 1 }, ease_out = { 0, 0, 0.58, 1 },
-  ease_in_out = { 0.42, 0, 0.58, 1 } }
+local known = {}
+for _, name in ipairs(M.easings) do known[name] = true end
 
--- The engine's curve for an Adw easing, or nil when only samples draw it.
-local function engine_curve(name)
-  if name == "linear" then return "linear" end
-  if CSS[name] then return CSS[name] end
-  if name:find("elastic", 1, true) then return nil end
-  return (name:gsub("^ease_", ""))
+-- The engine's name for a curve, given it or AdwEasing's.
+local function curve(name)
+  if known[name] then return name end
+  local engine = name:match("^ease_(.+)$")
+  return engine and known[engine] and engine or name
+end
+
+-- The callback animations under way, and the one ticker that moves them.
+local running, ticker = {}, nil
+local function on_tick(ms)
+  local now = {}
+  for advance in pairs(running) do now[#now + 1] = advance end
+  for _, advance in ipairs(now) do
+    if running[advance] then advance(ms) end
+  end
+end
+local function run(advance)
+  running[advance] = true
+  if not ticker then ticker = morf.animation.ticker(on_tick) end
+end
+local function halt(advance)
+  running[advance] = nil
+  if ticker and next(running) == nil then
+    ticker:stop()
+    ticker = nil
+  end
 end
 
 function M.property_target(node, property)
@@ -83,8 +107,8 @@ function M.spring_new(widget, value_from, value_to, spring_params, target)
     target = target }
 end
 
---- AdwEasing's curve `name` at `t`.
-function M.ease(name, t) return native.adw_ease(name, t) end
+--- The curve `name` (the engine's, or AdwEasing's) at `t`.
+function M.ease(name, t) return native.ease(curve(name), t) end
 
 --- libadwaita's lerp.
 function M.lerp(a, b, t) return a + (b - a) * t end
@@ -102,7 +126,7 @@ local function make(kind, spec)
   -- What the spec says, read again after a setter changes it.
   local function recompute()
     from, to = spec.value_from or 0, spec.value_to or 1
-    easing, duration, count = spec.easing or "ease_out_cubic", spec.duration or 250, spec.repeat_count or 1
+    easing, duration, count = curve(spec.easing or "out_cubic"), spec.duration or 250, spec.repeat_count or 1
     springy = kind == "spring" and spring_spec(spec) or nil
     if springy then
       total = native.spring_duration(springy)
@@ -113,7 +137,7 @@ local function make(kind, spec)
   end
   recompute()
   local st = morf.state { state = "idle", value = from }
-  local elapsed, ticker, group = 0, nil, nil
+  local elapsed, group, advance = 0, nil, nil
   local a = { t = st }
 
   local function value_at(ms)
@@ -123,14 +147,21 @@ local function make(kind, spec)
     local t = finished and 1 or (ms - iteration * duration) / duration
     if spec.alternate and iteration % 2 == 1 then t = 1 - t end
     if spec.reverse then t = 1 - t end
-    return from + (to - from) * native.adw_ease(easing, t)
+    return from + (to - from) * native.ease(easing, t)
+  end
+  local function on_node() return target.kind == "property" end
+  -- How far a node target's engine animation has gone, in ms.
+  local function node_elapsed()
+    local progress = morf.animation.progress(target.node, target.property)
+    if not progress then return elapsed end
+    return progress * (springy and total or duration)
   end
   local function deliver(v)
     st.value = v
     if target.kind == "callback" then target.callback(v) end
   end
   local function stop_driving()
-    if ticker then ticker:cancel() ticker = nil end
+    halt(advance)
     if group then local g = group group = nil g:stop() end
   end
   local function finish()
@@ -139,56 +170,35 @@ local function make(kind, spec)
     local v = total == math.huge and to or value_at(total)
     if springy and total ~= math.huge then v = springy.value_to end
     deliver(v)
-    if target.kind == "property" then target.node[target.property] = v end
+    if on_node() then target.node[target.property] = v end
     st.state = "finished"
     if spec.on_done then spec.on_done() end
   end
-  local function keyframes()
-    local frames, length = {}, 0
-    if springy then
-      local values
-      length, values = native.spring_curve(springy, TICK)
-      for i, v in ipairs(values) do frames[i] = { at = math.min(1, (i - 1) * TICK / math.max(length, 1)), value = v } end
-    else
-      length = duration
-      local n = math.max(2, math.ceil(duration / TICK))
-      for i = 0, n do frames[#frames + 1] = { at = i / n, value = from + (to - from) * native.adw_ease(easing, i / n) } end
-    end
-    return frames, length
+  advance = function(ms)
+    elapsed = elapsed + ms
+    if elapsed >= total then return finish() end
+    deliver(value_at(elapsed))
   end
-  local function tick()
-    ticker = morf.time.timer(TICK, function()
-      elapsed = elapsed + TICK
-      if elapsed >= total then
-        if target.kind ~= "property" then finish() end
-        return
-      end
-      deliver(value_at(elapsed))
-    end, true)
-  end
-  local function drive()
-    tick()
-    if target.kind ~= "property" then return end
+  -- The engine moves a node target: the curve, or the spring as a curve.
+  local function drive_node()
     local step = { node = target.node, property = target.property }
-    local options = { on_finished = function(reason) if reason == "completed" and group then group = nil finish() end end }
-    local curve = not springy and engine_curve(easing)
-    if curve then
+    local options = { step, on_finished = function(reason)
+      if reason == "completed" and group then group = nil finish() end
+    end }
+    if springy then
+      local distance = springy.value_to - springy.value_from
+      step.from, step.to = springy.value_from, springy.value_to
+      step.duration = total == math.huge and FOREVER or total
+      step.easing = { spring = { mass = springy.mass, stiffness = springy.stiffness,
+        damping_ratio = springy.damping_ratio,
+        velocity = distance ~= 0 and springy.initial_velocity / distance or 0 } }
+    else
       local forward = not spec.reverse
       step.from, step.to = forward and from or to, forward and to or from
-      step.duration, step.easing = duration, curve
+      step.duration, step.easing = duration, easing
       options.loops = count == 0 and "forever" or count
       options.alternate = spec.alternate == true
-    else
-      step.keyframes, step.duration = keyframes()
-      if not springy then
-        options.loops = count == 0 and "forever" or count
-        options.alternate = spec.alternate == true
-        if spec.reverse then
-          for _, frame in ipairs(step.keyframes) do frame.value = from + to - frame.value end
-        end
-      end
     end
-    options[1] = step
     group = morf.animation.play(options)
   end
 
@@ -201,19 +211,28 @@ local function make(kind, spec)
       return finish()
     end
     st.state = "playing"
-    drive()
+    if on_node() then drive_node() else run(advance) end
   end
   function a.pause()
     if st.state ~= "playing" then return end
-    if ticker then ticker:cancel() ticker = nil end
-    if group then group:pause() end
+    halt(advance)
+    if group then
+      elapsed = node_elapsed()
+      group:pause()
+      morf.animation.pause(target.node, target.property)
+      st.value = target.node[target.property]
+    end
     st.state = "paused"
   end
   function a.resume()
     if st.state ~= "paused" then return end
     st.state = "playing"
-    if group then group:resume() end
-    tick()
+    if group then
+      group:resume()
+      morf.animation.resume(target.node, target.property)
+    else
+      run(advance)
+    end
   end
   --- Jumps to the end and says it is done.
   function a.skip() if st.state ~= "finished" then finish() end end
@@ -222,16 +241,22 @@ local function make(kind, spec)
     stop_driving()
     elapsed = 0
     deliver(from)
-    if target.kind == "property" then target.node[target.property] = from end
+    if on_node() then target.node[target.property] = from end
     st.state = "idle"
   end
   function a.state() return st.state end
-  function a.value() return st.value end
-  function a.elapsed() return elapsed end
+  function a.value()
+    if group and st.state == "playing" then return target.node[target.property] end
+    return st.value
+  end
+  function a.elapsed()
+    if group and st.state == "playing" then return node_elapsed() end
+    return elapsed
+  end
   function a.estimated_duration() return total == math.huge and M.duration_infinite or total end
   a.get_estimated_duration = a.estimated_duration
   if springy then
-    function a.velocity() return select(2, native.spring_value(springy, math.min(elapsed, total))) end
+    function a.velocity() return select(2, native.spring_value(springy, math.min(a.elapsed(), total))) end
     a.get_velocity = a.velocity
     --- adw_spring_animation_calculate_value and _velocity: where the spring is, and how fast, at `ms`.
     function a.calculate_value(ms) return (native.spring_value(springy, ms)) end

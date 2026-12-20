@@ -44,7 +44,7 @@ ALLOWED = {
     "morf-system": {"morf-io", "morf-image", "morf-value"},
     "morf-runtime": {"morf-scene", "morf-layout", "morf-text", "morf-app", "morf-value"},
     "morf-shader": {"morf-value"},
-    "morf-kit": {"morf-value"},
+    "morf-kit": {"morf-scene", "morf-value"},
     "morf-lua": {"morf-runtime", "morf-kit", "morf-scene", "morf-layout", "morf-text", "morf-vector",
                  "morf-image", "morf-render", "morf-shader", "morf-app", "morf-desktop", "morf-io", "morf-audio",
                  "morf-terminal", "morf-system", "morf-value"},

@@ -36,7 +36,8 @@ engine     morf-runtime   what the engine does with no Lua: handlers,       scen
                           timers, the reactive scheduler, events, gestures,
                           shortcuts, focus, wake causes, window
                           declarations and platform requests
-engine     morf-kit       the widget archetypes                             value
+engine     morf-kit       the widget archetypes, and motion by libadwaita's scene value
+                          names on morf-scene's curves and spring
 engine     morf-lua       the Lua bindings (the morf.* tables) and the VM   everything above
 frontend   morf-host      running a configuration: live windows, the loop,  everything above
                           the lock screen, the supervisor and workers,

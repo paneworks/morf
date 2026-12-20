@@ -144,7 +144,7 @@ function M.make(spec)
   local function reveal(slot, to, on_done)
     local duration = t.reveal_duration or 0
     if duration <= 0 then slot.size:set(to) bump() if on_done then on_done() end return end
-    animation.timed { value_from = slot.size:get(), value_to = to, duration = duration, easing = "ease_out_cubic",
+    animation.timed { value_from = slot.size:get(), value_to = to, duration = duration, easing = "out_cubic",
       target = animation.callback_target(function(v) slot.size:set(v) bump() end), on_done = on_done }.play()
   end
   -- Built as they come near the view.

@@ -1,7 +1,8 @@
 -- Motion by libadwaita's names (lib.kit.animation over morf-kit's
--- motion.rs) and the swipe tracker (lib.kit.swipe over swipe.rs): timed and
--- spring animations on a callback and a property, and a navigation view
--- swiped back on the default skin.
+-- motion.rs, on the engine's curves and spring) and the swipe tracker
+-- (lib.kit.swipe over swipe.rs): timed and spring animations on a callback
+-- and a property, a kit spring against an engine spring, and a navigation
+-- view swiped back on the default skin.
 --
 --     morf test --no-dbus library/tests/kit_motion_spec.lua
 
@@ -17,12 +18,24 @@ local HOST = [[
   local nav_node, nav = w.navigation_view { id = "nav", x = 0, y = 60, width = 300, height = 200, current = "home",
     pages = { home = function() return w.button { id = "home-button", width = 100, height = 30, label = "Home" } end,
       sound = function() return w.button { id = "sound-button", width = 100, height = 30, label = "Sound" } end } }
-  ui.Item { width = 400, height = 300, box, nav_node }
+  local engine_box = ui.Rect { id = "engine-box", x = 0, y = 280, width = 10, height = 10,
+    behavior = { rotation = ui.spring { stiffness = 400, damping_ratio = 0.5 } } }
+  local kit_box = ui.Rect { id = "kit-box", x = 20, y = 280, width = 10, height = 10 }
+  local curve_box = ui.Rect { id = "curve-box", x = 40, y = 280, width = 10, height = 10 }
+  ui.Item { width = 400, height = 300, box, nav_node, engine_box, kit_box, curve_box }
   local seen, done = {}, 0
   local timed = animation.timed { target = animation.callback_target(function(v) seen[#seen + 1] = v end),
-    value_from = 0, value_to = 10, duration = 200, easing = "ease_in_out_cubic", on_done = function() done = done + 1 end }
+    value_from = 0, value_to = 10, duration = 200, easing = "in_out_cubic", on_done = function() done = done + 1 end }
   local fade = animation.timed { target = animation.property_target(box, "opacity"), value_from = 0, value_to = 1,
-    duration = 160, easing = "ease_out_elastic" }
+    duration = 160, easing = "out_elastic" }
+  local kit_spring = animation.spring { target = animation.property_target(kit_box, "rotation"), value_from = 0,
+    value_to = 100, spring_params = animation.spring_params(0.5, 1, 400) }
+  local kit_curve = animation.timed { target = animation.property_target(curve_box, "rotation"), value_from = 0,
+    value_to = 100, duration = 400, easing = "out_back" }
+  local timers, tickers = 0, 0
+  local timer, ticker = morf.time.timer, morf.animation.ticker
+  morf.time.timer = function(...) timers = timers + 1 return timer(...) end
+  morf.animation.ticker = function(...) tickers = tickers + 1 return ticker(...) end
   local looped = animation.timed { value_from = 0, value_to = 1, duration = 100, repeat_count = 3, alternate = true }
   local spring = animation.spring { value_from = 0, value_to = 100, spring_params = animation.spring_params(1, 1, 400) }
   local wobbly = animation.spring { value_from = 0, value_to = 1, spring_params = animation.spring_params(0.2, 1, 400) }
@@ -32,7 +45,11 @@ local HOST = [[
   morf.ipc.resume = function() timed.resume() return timed.state() end
   morf.ipc.skip = function() timed.skip() return timed.state(), timed.value(), done end
   morf.ipc.reset = function() timed.reset() return timed.state(), timed.value() end
-  morf.ipc.fade = function() fade.play() end
+  morf.ipc.fade = function() timers, tickers = 0, 0 fade.play() end
+  morf.ipc.clocks = function() return timers, tickers end
+  morf.ipc.both = function() tickers = 0 timed.play() spring.play() return tickers end
+  morf.ipc.springs = function() kit_spring.play() engine_box.rotation = 100 end
+  morf.ipc.curve = function() kit_curve.play() end
   morf.ipc.looped = function() looped.play() return looped.estimated_duration() end
   morf.ipc.looped_state = function() return looped.state(), looped.value() end
   morf.ipc.spring = function() spring.play() return spring.estimated_duration() end
@@ -80,11 +97,39 @@ test.it("pause holds the value, resume goes on, skip ends it, reset starts over"
   test.eq(start, 0)
 end)
 
-test.it("a property target moves the node, elastic easing included", function()
+test.it("a property target moves the node, elastic easing included, with no Lua clock", function()
   load()
   test.ipc("fade")
   test.advance(400) test.settle(50)
   test.truthy(math.abs(test.get("box").opacity - 1) < 1e-6, tostring(test.get("box").opacity))
+  local timers, tickers = test.ipc("clocks")
+  test.eq(timers, 0)
+  test.eq(tickers, 0)
+end)
+
+test.it("callback animations share one ticker", function()
+  load()
+  test.eq(test.ipc("both"), 1)
+end)
+
+test.it("a property target follows the engine's curve frame by frame", function()
+  load()
+  test.ipc("curve")
+  for frame = 1, 6 do
+    test.advance(16)
+    test.near(test.get("curve-box").rotation, 100 * test.ipc("ease", "out_back", frame * 16 / 400), 1e-3)
+  end
+end)
+
+test.it("a kit spring on a node and an engine spring with its settings trace one path", function()
+  load()
+  test.ipc("springs")
+  for _ = 1, 15 do
+    test.advance(16)
+    test.near(test.get("kit-box").rotation, test.get("engine-box").rotation, 1e-2)
+  end
+  test.settle(1000)
+  test.near(test.get("kit-box").rotation, 100, 1e-9)
 end)
 
 test.it("repeats count in the duration and an odd alternate count ends at value_to", function()
@@ -111,7 +156,8 @@ test.it("easings carry Adw's names and lerp is a straight line", function()
   load()
   test.eq(test.ipc("easings"), 35)
   test.eq(test.ipc("ease", "linear", 0.25), 0.25)
-  test.truthy(test.ipc("ease", "ease_out_back", 0.6) > 1)
+  test.truthy(test.ipc("ease", "out_back", 0.6) > 1)
+  test.eq(test.ipc("ease", "ease_out_back", 0.6), test.ipc("ease", "out_back", 0.6))
   test.truthy(math.abs(test.ipc("ease", "ease", 0.5) - 0.8024) < 0.01)
   test.eq(test.ipc("lerp", 10, 20, 0.5), 15)
 end)
