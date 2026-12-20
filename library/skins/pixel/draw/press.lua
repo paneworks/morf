@@ -230,15 +230,25 @@ return function(S, theme, draw)
       return morf.color("#000000"):alpha(p.dark and 0.22 or 0.12)
     end
 
+    local function corner_color()
+      local p = P()
+      if flat and not (t.hovered or t.visual_focus or t.down == true or t.checked == true) then
+        return morf.color("#00000000")
+      end
+      if primary then return p.accent_ink end
+      return p.accent_fill or p.accent_bg
+    end
+
     local plate, btn_shadow
     if titlebutton then
       plate = geom.surface {
         anchors = { center_in = true }, width = 24, height = 24,
         tier = 1,
-        fill = ground, fill_behavior = { fill_color = stepped(140, 3) },
-        border = edge, border_behavior = { fill_color = stepped(140, 3) },
+        fill = ground, fill_behavior = { color = stepped(140, 3), border_color = stepped(140, 3) },
+        border = edge,
         top_bevel = top_bevel_color, bottom_bevel = bottom_bevel_color,
         bevel_behavior = { fill_color = stepped(140, 3) },
+        corners = corner_color, corners_behavior = { fill_color = stepped(140, 3) },
       }
     elseif corners then
       plate = ui.Rect { anchors = { fill = true },
@@ -250,25 +260,27 @@ return function(S, theme, draw)
       plate = geom.surface {
         anchors = { fill = true },
         tier = 2,
-        fill = ground, fill_behavior = { fill_color = stepped(140, 3) },
-        border = edge, border_behavior = { fill_color = stepped(140, 3) },
+        fill = ground, fill_behavior = { color = stepped(140, 3), border_color = stepped(140, 3) },
+        border = edge,
         top_bevel = top_bevel_color, bottom_bevel = bottom_bevel_color,
         bevel_behavior = { fill_color = stepped(140, 3) },
+        corners = corner_color, corners_behavior = { fill_color = stepped(140, 3) },
       }
       if not flat then
-        btn_shadow = geom.sized_path({
+        btn_shadow = ui.Rect {
           z = -1,
           anchors = { fill = true },
+          radius = 0,
           translate_x = 2,
           translate_y = 2,
-          fill_color = function()
+          color = function()
             local p = P()
             if p.strong then return morf.color("#00000000") end
             return morf.color("#000000"):alpha(p.dark and 0.42 or 0.16)
           end,
           opacity = function() return t.down == true and 0 or 1 end,
           behavior = { opacity = stepped(100, 2) },
-        }, function(w, h) return geom.fill_d(w, h, 2) end)
+        }
       end
     end
     local ink_of = feedback_ink(spec)
@@ -283,8 +295,8 @@ return function(S, theme, draw)
     }
   end
 
-  --- GtkSwitch: a 1-step pixel-notched trough and a 1-pixel notched block
-  --- that steps across it in four.
+  --- GtkSwitch: a full-square trough with accent-filled corner pixels and a
+  --- square pixel block that steps across it in four.
   local function switch(t)
     local TW, TH, K = 44, 24, 16
     local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
@@ -300,7 +312,7 @@ return function(S, theme, draw)
       shadow_x = 1,
       shadow_y = 1,
       fill = function() local p = P() return t.checked and p.accent_ink or p.line_strong end,
-      fill_behavior = { fill_color = stepped(140, 3) },
+      fill_behavior = { color = stepped(140, 3) },
       top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
@@ -312,6 +324,11 @@ return function(S, theme, draw)
         return morf.color("#000000"):alpha(p.dark and 0.24 or 0.16)
       end,
       bevel_behavior = { fill_color = stepped(140, 3) },
+      corners = function()
+        local p = P()
+        return t.checked and (p.accent_fill or p.accent_bg) or p.accent_ink
+      end,
+      corners_behavior = { fill_color = stepped(140, 3) },
     }
     ui.reparent(ui.Rect {
       x = 7, y = 5, z = 5, width = 2, height = 6, radius = 0,
@@ -340,7 +357,7 @@ return function(S, theme, draw)
         if t.checked then return t.hovered and p.accent_fill:mix(p.ink, 0.1) or p.accent_fill end
         return t.hovered and p.accent_soft or p.field or p.surface_side
       end,
-      fill_behavior = { fill_color = stepped(140, 3) },
+      fill_behavior = { color = stepped(140, 3), border_color = stepped(140, 3) },
       top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
@@ -352,7 +369,11 @@ return function(S, theme, draw)
         return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.40)
       end,
       border = function() local p = P() return t.checked and p.accent_fill or p.line_strong end,
-      border_behavior = { fill_color = stepped(140, 3) },
+      corners = function()
+        local p = P()
+        return t.checked and p.accent_ink or (p.accent_fill or p.accent_bg)
+      end,
+      corners_behavior = { fill_color = stepped(140, 3) },
     }
     ui.reparent(ui.Rect {
       x = function() return t.mirrored and (TW - 11 - 2) or 11 end,

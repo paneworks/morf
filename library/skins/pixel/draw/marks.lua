@@ -3,9 +3,10 @@
 -- cells drop down it in held steps and turn the ink. The header bar is
 -- ruled in the ink.
 local ui = require("morf.ui")
+local geom = require("skins.pixel.geom")
 
 -- Each cell: right margin, top margin, size, the drop under the pointer.
-local CELLS = { { 8, 6, 4, 4 }, { 16, 6, 2, 10 }, { 8, 14, 2, 7 }, { 20, 14, 2, 11 } }
+local CELLS = { { 10, 6, 2, 10 }, { 16, 6, 2, 7 }, { 6, 10, 2, 9 }, { 12, 12, 2, 11 } }
 local STEP = { duration = 140, easing = "steps(3)" }
 
 return function(S, theme, draw)
@@ -34,7 +35,13 @@ return function(S, theme, draw)
   local box = S.box
   function S.box(spec)
     local node = box(spec)
-    if press.has(spec, "card") then blocks(node) end
+    if press.has(spec, "card") then
+      ui.reparent(geom.sized_path({
+        z = 5,
+        fill_color = function() return P().accent_fill or P().accent_bg end,
+      }, function(w, h) return geom.corner_d(w, h, 2) end), node)
+      blocks(node)
+    end
     return node
   end
 

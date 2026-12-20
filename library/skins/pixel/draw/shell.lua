@@ -1,5 +1,6 @@
--- Pixel desktop shell control skins with stair-stepped pixel corners, hard
--- offset pixel shadows, subtle checkerboard dither accents, and 16x16 sprites.
+-- Pixel desktop shell control skins: full-square pixel surfaces with
+-- accent-filled corner pixel blocks, hard pixel shadows, subtle Bayer
+-- checkerboard dither accents, and 16x16 pixel-art sprites.
 local morf = require("morf")
 local ui = require("morf.ui")
 local geom = require("skins.pixel.geom")
@@ -33,8 +34,8 @@ return function(S, theme, draw)
     end
   end
 
-  -- Card surface with 6-row stepped pixel corners, hard 2px pixel shadow,
-  -- crisp 1px stepped outline, and subtle inner top/bottom pixel bevels.
+  -- Full-square card with hard 2px pixel shadow, crisp 1px border, subtle
+  -- inner bevels, and 3-block accent-filled corner pixels.
   function S.shell_card(spec)
     spec = spec or {}
     if spec.color == "transparent" then
@@ -42,11 +43,11 @@ return function(S, theme, draw)
     end
     return geom.surface {
       z = -1,
-      tier = 3,
+      tier = 2,
       shadow = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.38 or 0.14)
+        return morf.color("#000000"):alpha(p.dark and 0.40 or 0.14)
       end,
       shadow_x = 2,
       shadow_y = 2,
@@ -66,11 +67,13 @@ return function(S, theme, draw)
         return morf.color("#000000"):alpha(p.dark and 0.24 or 0.10)
       end,
       border = function() return hairline(P()) end,
+      corners = function() return P().accent_fill or P().accent_bg end,
     }
   end
 
-  -- Quick-settings toggle tile with 3-step pixel corners, collapsible hard
-  -- 2px pixel shadow, subtle right-edge dither band, accent tick, and 4x4 LED.
+  -- Full-square quick-settings tile with collapsible hard 2px pixel shadow,
+  -- accent-filled corner pixel blocks (3-block when active, 1-block when
+  -- idle), subtle right-edge dither band, and 4x4 status LED.
   function S.shell_tile(spec)
     local on = spec.on or function() return false end
     local function pressed()
@@ -85,7 +88,7 @@ return function(S, theme, draw)
 
     local body = geom.surface {
       z = 1,
-      tier = 2,
+      tier = 1,
       translate_y = function() return pressed() and 2 or 0 end,
       behavior = { translate_y = motion },
       fill = function()
@@ -101,7 +104,7 @@ return function(S, theme, draw)
         if hovered() then return base:mix(p.ink or p.window_fg, 0.05) end
         return base
       end,
-      fill_behavior = { fill_color = motion },
+      fill_behavior = { color = motion, border_color = motion },
       dither = function() return (P().accent_fill or P().accent_bg):alpha(0.14) end,
       dither_opacity = function() return on() and 1 or 0 end,
       dither_behavior = { opacity = motion },
@@ -120,12 +123,24 @@ return function(S, theme, draw)
       bevel_behavior = { fill_color = motion },
       border = function()
         local p = P()
-        if on() then return (p.accent_fill or p.accent_bg):alpha(0.84) end
-        if hovered() or pressed() then return (p.accent_fill or p.accent_bg):alpha(0.50) end
+        if on() then return (p.accent_fill or p.accent_bg):alpha(0.86) end
+        if hovered() or pressed() then return (p.accent_fill or p.accent_bg):alpha(0.55) end
         return hairline(p)
       end,
-      border_behavior = { fill_color = motion },
+      corners = function()
+        local p = P()
+        return p.accent_fill or p.accent_bg
+      end,
+      corners_behavior = { fill_color = motion },
     }
+
+    -- Extra 2-step accent corner blocks revealed when active.
+    ui.reparent(geom.sized_path({
+      z = 5,
+      fill_color = function() return P().accent_fill or P().accent_bg end,
+      opacity = function() return on() and 1 or 0 end,
+      behavior = { opacity = motion },
+    }, function(w, h) return geom.corner_d(w, h, 2) end), body)
 
     ui.reparent(ui.Rect {
       anchors = { left = true, top = true, bottom = true, left_margin = 2, top_margin = 8, bottom_margin = 8 },
@@ -139,8 +154,8 @@ return function(S, theme, draw)
     }, body)
 
     ui.reparent(ui.Rect {
-      anchors = { right = true, top = true, right_margin = 7, top_margin = 7 },
-      z = 5, width = 4, height = 4, radius = 0,
+      anchors = { right = true, top = true, right_margin = 8, top_margin = 8 },
+      z = 6, width = 4, height = 4, radius = 0,
       color = function()
         local p = P()
         return on() and (p.accent_fill or p.accent_bg) or fade(p.ink or p.window_fg, 0.20)
@@ -148,19 +163,20 @@ return function(S, theme, draw)
       behavior = { color = motion },
     }, body)
 
-    local shadow = geom.sized_path({
+    local shadow = ui.Rect {
       z = 0,
       anchors = { fill = true },
+      radius = 0,
       translate_x = 2,
       translate_y = 2,
-      fill_color = function()
+      color = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
         return morf.color("#000000"):alpha(p.dark and 0.42 or 0.16)
       end,
       opacity = function() return pressed() and 0 or 1 end,
       behavior = { opacity = motion },
-    }, function(w, h) return geom.fill_d(w, h, 2) end)
+    }
 
     return ui.Item {
       id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true },
@@ -168,8 +184,8 @@ return function(S, theme, draw)
     }
   end
 
-  -- Recessed stepped pixel tab tray with 1px pixel dividers, raised 1-step
-  -- pixel active plate, and 16x16 pixel-art sprites.
+  -- Full-square recessed pixel tab tray with accent-filled corner pixels,
+  -- 1px dividers, raised square active tab plate, and 16x16 sprites.
   function S.shell_tabs(t, spec)
     local list = type(spec.items) == "function" and spec.items() or (spec.items or {})
     local growing = spec.growing == true
@@ -198,23 +214,23 @@ return function(S, theme, draw)
         local p = P()
         return p.accent_soft or (p.surface_side or p.card_bg):mix(p.accent_fill or p.accent_bg, 0.15)
       end,
-      fill_behavior = { fill_color = motion },
+      fill_behavior = { color = motion, border_color = motion },
       top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
         return morf.color("#ffffff"):alpha(p.dark and 0.11 or 0.45)
       end,
       border = function() return (P().accent_fill or P().accent_bg):alpha(0.84) end,
-      border_behavior = { fill_color = motion },
+      corners = function() return P().accent_fill or P().accent_bg end,
     }
     ui.reparent(ui.Rect {
-      anchors = { left = true, right = true, bottom = true, left_margin = 3, right_margin = 3, bottom_margin = 1 },
+      anchors = { left = true, right = true, bottom = true, left_margin = 2, right_margin = 2, bottom_margin = 1 },
       z = 5, height = 2, radius = 0,
       color = function() return P().accent_fill or P().accent_bg end,
     }, indicator)
 
     local bg = geom.surface {
-      tier = 2,
+      tier = 1,
       fill = function() return P().surface_side or P().card_bg end,
       top_bevel = function()
         local p = P()
@@ -227,6 +243,7 @@ return function(S, theme, draw)
         return morf.color("#ffffff"):alpha(p.dark and 0.06 or 0.40)
       end,
       border = function() return hairline(P()) end,
+      corners = function() return P().accent_fill or P().accent_bg end,
     }
 
     return {
@@ -279,7 +296,7 @@ return function(S, theme, draw)
   end
 
   -- Floating segmented LED slider with individually beveled pixel blocks and
-  -- a 1-pixel notched fader cap with crisp pixel shadow.
+  -- a full-square vertical fader cap with accent corner pixels.
   function S.shell_slider(t, spec)
     local Hh = get(spec.height) or (spec.bar_height or 38)
     local ICON_W = spec.icon and 28 or 0
@@ -287,8 +304,8 @@ return function(S, theme, draw)
     local function W() return math.max(1, get(spec.width) or t.width) end
     local cy = math.floor(Hh / 2)
 
-    local K = 6
-    local THUMB_W, THUMB_H = 6, 20
+    local K = 8
+    local THUMB_W, THUMB_H = 8, 20
     local function rail_x() return ICON_W + math.floor(K / 2) end
     local function rail_w() return math.max(12, math.floor(W() - ICON_W - READ_W - K - (READ_W > 0 and 10 or 0))) end
     local function fill_w() return math.floor(rail_w() * clamp01(t.visual_position) + 0.5) end
@@ -376,30 +393,35 @@ return function(S, theme, draw)
       shadow = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.42 or 0.18)
+        return morf.color("#000000"):alpha(p.dark and 0.48 or 0.20)
       end,
       shadow_x = 2,
-      shadow_y = 1,
+      shadow_y = 2,
       fill = function()
         local p = P()
-        return p.ink or p.window_fg
+        return p.surface_side or p.card_bg
       end,
       top_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#ffffff"):alpha(p.dark and 0.30 or 0.45)
+        return morf.color("#ffffff"):alpha(p.dark and 0.14 or 0.45)
       end,
       bottom_bevel = function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
-        return morf.color("#000000"):alpha(p.dark and 0.25 or 0.20)
+        return morf.color("#000000"):alpha(p.dark and 0.30 or 0.20)
       end,
       border = function()
         local p = P()
-        if p.dark then return morf.color("#000000"):alpha(0.55) end
-        return morf.color("#000000"):alpha(0.28)
+        return (p.ink or p.window_fg):alpha(0.78)
       end,
+      corners = function() return P().accent_fill or P().accent_bg end,
     }
+    ui.reparent(ui.Rect {
+      anchors = { center_in = true },
+      z = 6, width = 2, height = 10, radius = 0,
+      color = function() return P().ink or P().window_fg end,
+    }, handle)
 
     local slots = {
       track = ui.Item { id = spec.id and spec.id .. "-track", x = rail_x, y = 0, width = rail_w, height = Hh },

@@ -1,24 +1,24 @@
--- Integer stair-stepped pixel geometry primitives (fill polygons, 1px
--- stepped outlines, inner bevel spans, and 2px checkerboard dither bands)
--- so Pixel controls use authentic stepped pixel corners instead of smooth radii.
+-- Integer pixel-art geometry primitives: full-square surfaces with crisp 1px
+-- pixel outlines, accent-filled stepped corner blocks (the exact pixels cut
+-- from a stepped corner, filled solid in the accent), hard pixel shadows,
+-- inner top/bottom bevel spans, and 2px Bayer checkerboard dither bands.
 local ui = require("morf.ui")
 
 local M = {}
 
--- Row-inset profiles (pixels trimmed from left/right at each row from the
--- top/bottom edge):
---   1 (notch):   1 chunky 2x2 pixel missing per corner (switches, knobs, fader)
---   2 (medium):  Playdate/System-7 3-step pixel round (buttons, tiles, tabs)
---   3 (large):   6-row stepped pixel round (cards, panels, popups)
+-- Row-inset profiles (pixels per row from top/bottom at each corner):
+--   1 (notch):  one 2x2 pixel block per corner (switches, knobs, tabs, fader)
+--   2 (medium): three 2x2 pixel blocks per corner (buttons, tiles, cards)
+--   3 (large):  six 2x2 pixel blocks per corner (hero panels)
 local PROFILES = {
   [1] = { 2, 2 },
   [2] = { 4, 4, 2, 2 },
   [3] = { 6, 6, 4, 4, 2, 2 },
-  notch1 = { 2, 2 },
+  notch1 = { 1 },
 }
 
 local function resolve_cuts(tier, w, h)
-  local raw = type(tier) == "table" and tier or (PROFILES[tier] or PROFILES[2])
+  local raw = type(tier) == "table" and tier or (PROFILES[tier] or PROFILES[1])
   local max_rows = math.floor(math.max(0, h - 2) / 2)
   local max_inset = math.floor(math.max(0, w - 2) / 2)
   local cuts = {}
@@ -30,83 +30,44 @@ local function resolve_cuts(tier, w, h)
   return cuts
 end
 
---- Filled integer staircase polygon for a `w` x `h` box with stepped corners.
-function M.fill_d(w, h, tier)
+--- Full sharp integer rectangle path for `w` x `h`.
+function M.square_d(w, h)
   w, h = math.floor(w or 0), math.floor(h or 0)
-  if w < 2 or h < 2 then return "M0 0" end
-  local cuts = resolve_cuts(tier, w, h)
-  local n = #cuts
-  if n == 0 then return ("M0 0H%dV%dH0Z"):format(w, h) end
-  local p = {}
-  -- Top edge and top-right staircase.
-  p[#p + 1] = ("M%d 0H%d"):format(cuts[1], w - cuts[1])
-  for i = 1, n do
-    local next_c = i < n and cuts[i + 1] or 0
-    p[#p + 1] = ("V%dH%d"):format(i, w - next_c)
-  end
-  -- Right edge and bottom-right staircase.
-  p[#p + 1] = ("V%d"):format(h - n)
-  for i = n, 1, -1 do
-    p[#p + 1] = ("H%dV%d"):format(w - cuts[i], h - i + 1)
-  end
-  -- Bottom edge and bottom-left staircase.
-  p[#p + 1] = ("H%d"):format(cuts[1])
-  for i = 1, n do
-    local next_c = i < n and cuts[i + 1] or 0
-    p[#p + 1] = ("V%dH%d"):format(h - i, next_c)
-  end
-  -- Left edge and top-left staircase.
-  p[#p + 1] = ("V%d"):format(n)
-  for i = n, 1, -1 do
-    p[#p + 1] = ("H%dV%d"):format(cuts[i], i - 1)
-  end
-  p[#p + 1] = "Z"
-  return table.concat(p)
+  if w < 1 or h < 1 then return "M0 0" end
+  return ("M0 0H%dV%dH0Z"):format(w, h)
 end
 
---- Exact 1px-thick pixel-art staircase outline hugging `M.fill_d(w, h, tier)`.
-function M.border_d(w, h, tier)
+--- Exact 1px integer square border path for `w` x `h`.
+function M.square_border_d(w, h)
   w, h = math.floor(w or 0), math.floor(h or 0)
-  if w < 3 or h < 3 then return "M0 0" end
+  if w < 2 or h < 2 then return "M0 0" end
+  return ("M0 0H%dV1H0ZM0 %dH%dV%dH0ZM0 1H1V%dH0ZM%d 1H%dV%dH%dZ"):format(
+    w, h - 1, w, h, h - 1, w - 1, w, h - 1, w - 1)
+end
+
+--- Accent-filled corner pixel blocks: the exact stepped pixel blocks that
+--- occupy the four corners of a `w` x `h` square for `tier`.
+function M.corner_d(w, h, tier)
+  w, h = math.floor(w or 0), math.floor(h or 0)
+  if w < 4 or h < 4 then return "M0 0" end
   local cuts = resolve_cuts(tier, w, h)
   local n = #cuts
-  if n == 0 then
-    return ("M0 0H%dV1H0ZM0 %dH%dV%dH0ZM0 1H1V%dH0ZM%d 1H%dV%dH%dZ"):format(
-      w, h - 1, w, h, h - 1, w - 1, w, h - 1, w - 1)
-  end
+  if n == 0 then return "M0 0" end
   local p = {}
   local function rect(x, y, rw, rh)
     if rw > 0 and rh > 0 then p[#p + 1] = ("M%d %dh%dv%dh%dZ"):format(x, y, rw, rh, -rw) end
   end
-  -- Top and bottom horizontal straight bars.
-  rect(cuts[1], 0, w - 2 * cuts[1], 1)
-  rect(cuts[1], h - 1, w - 2 * cuts[1], 1)
-  -- Left and right vertical straight bars.
-  rect(0, n, 1, h - 2 * n)
-  rect(w - 1, n, 1, h - 2 * n)
-  -- Four 4-connected staircase corners hugging `fill_d` cleanly at every 2px step.
   for i = 1, n do
-    local cur = cuts[i]
-    local next_c = i < n and cuts[i + 1] or 0
-    if i > 1 then
-      rect(cur, i - 1, 1, 1)
-      rect(w - cur - 1, i - 1, 1, 1)
-      rect(cur, h - i, 1, 1)
-      rect(w - cur - 1, h - i, 1, 1)
-    end
-    if next_c < cur then
-      local span = cur - next_c + 1
-      rect(next_c, i, span, 1)
-      rect(w - cur - 1, i, span, 1)
-      rect(next_c, h - i - 1, span, 1)
-      rect(w - cur - 1, h - i - 1, span, 1)
-    end
+    local c = cuts[i]
+    rect(0, i - 1, c, 1)
+    rect(w - c, i - 1, c, 1)
+    rect(0, h - i, c, 1)
+    rect(w - c, h - i, c, 1)
   end
   return table.concat(p)
 end
 
---- Inner 1px top catch-light and 1px bottom shade paths inset inside the
---- stepped pixel border.
+--- Inner 1px top catch-light and bottom shade spans seated between the corners.
 function M.bevel_top_d(w, h, tier)
   w, h = math.floor(w or 0), math.floor(h or 0)
   if w < 6 or h < 4 then return "M0 0" end
@@ -125,8 +86,7 @@ function M.bevel_bottom_d(w, h, tier)
   return ("M%d %dh%dv1h%dZ"):format(inset, h - 2, w - 2 * inset, -(w - 2 * inset))
 end
 
---- Crisp 2px Bayer checkerboard dither band along the right edge of a box
---- (e.g. subtle retro texture on active tiles or cards).
+--- Crisp 2px Bayer checkerboard dither band along the right edge of a box.
 function M.dither_right_d(w, h, band, cell)
   w, h = math.floor(w or 0), math.floor(h or 0)
   cell = cell or 2
@@ -134,7 +94,7 @@ function M.dither_right_d(w, h, band, cell)
   if w < 8 or h < 8 or band < cell then return "M0 0" end
   local p = {}
   local x0 = w - band
-  for y = 14, h - 6 - cell, cell do
+  for y = 14, h - 8 - cell, cell do
     local row = math.floor(y / cell)
     for x = x0, w - 4 - cell, cell do
       local col = math.floor((x - x0) / cell)
@@ -153,7 +113,7 @@ function M.dither_right_d(w, h, band, cell)
   return #p > 0 and table.concat(p) or "M0 0"
 end
 
---- Builds a reactive `ui.Path` following its own `layout_width` x `layout_height`
+--- Reactive `ui.Path` following its own `layout_width` x `layout_height`
 --- with an exact 1:1 integer `view_box`.
 function M.sized_path(props, build)
   props = props or {}
@@ -178,29 +138,34 @@ function M.sized_path(props, build)
   return node
 end
 
---- Builds a complete pixelated surface (`ui.Item`) with optional hard offset
---- pixel shadow, stepped pixel fill, crisp 1px stepped outline, and subtle
---- 1px inner top/bottom pixel bevels.
+--- Builds a full-square pixelated surface (`ui.Item`) with optional hard
+--- pixel shadow, square fill, 1px square border, inner top/bottom pixel
+--- bevels, optional Bayer dither band, and accent-filled stepped corner blocks.
 function M.surface(o)
-  local tier = o.tier or 2
+  local tier = o.tier or 1
   local children = {}
   if o.shadow then
     local dx, dy = o.shadow_x or 2, o.shadow_y or 2
-    children[#children + 1] = M.sized_path({
+    children[#children + 1] = ui.Rect {
       z = 0,
       anchors = { fill = true },
+      radius = 0,
       translate_x = dx,
       translate_y = dy,
-      fill_color = o.shadow,
+      color = o.shadow,
       opacity = o.shadow_opacity,
       behavior = o.shadow_behavior,
-    }, function(w, h) return M.fill_d(w, h, tier) end)
+    }
   end
-  children[#children + 1] = M.sized_path({
+  children[#children + 1] = ui.Rect {
     z = 1,
-    fill_color = o.fill,
+    anchors = { fill = true },
+    radius = 0,
+    color = o.fill,
+    border_width = o.border and 1 or 0,
+    border_color = o.border or "transparent",
     behavior = o.fill_behavior,
-  }, function(w, h) return M.fill_d(w, h, tier) end)
+  }
   if o.dither then
     children[#children + 1] = M.sized_path({
       z = 2,
@@ -223,12 +188,13 @@ function M.surface(o)
       behavior = o.bevel_behavior,
     }, function(w, h) return M.bevel_bottom_d(w, h, tier) end)
   end
-  if o.border then
+  if o.corners then
     children[#children + 1] = M.sized_path({
-      z = 4,
-      fill_color = o.border,
-      behavior = o.border_behavior,
-    }, function(w, h) return M.border_d(w, h, tier) end)
+      z = 5,
+      fill_color = o.corners,
+      opacity = o.corners_opacity,
+      behavior = o.corners_behavior,
+    }, function(w, h) return M.corner_d(w, h, tier) end)
   end
   local item = {
     id = o.id,
