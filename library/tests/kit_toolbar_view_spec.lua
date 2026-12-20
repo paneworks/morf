@@ -2,7 +2,7 @@
 -- default, their style by edge, shown and hidden with the content taking
 -- their room, and the content reaching under them.
 --
---     morf test --no-dbus library/tests/kit_toolbar_view_spec.lua
+--     MORF_SPEC_FILTER=kit_toolbar_view_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

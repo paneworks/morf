@@ -2,7 +2,7 @@
 -- §2): a bin, a view switcher sidebar, a shortcuts section and item, and
 -- a shortcuts dialog filled with Adw sections.
 --
---     morf test --no-dbus library/tests/kit_adwaita_names_spec.lua
+--     MORF_SPEC_FILTER=kit_adwaita_names_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

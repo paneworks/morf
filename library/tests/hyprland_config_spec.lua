@@ -1,8 +1,8 @@
 -- lib.compositor.hyprland_config: what it would send, and what it sends to a fake
--- Hyprland. Never the real one: `morf test` removes the session's
+-- Hyprland. Never the real one: the spec runner removes the session's
 -- HYPRLAND_INSTANCE_SIGNATURE, and the configuration is pointed at the fake.
 --
---     morf test library/tests/hyprland_config_spec.lua
+--     MORF_SPEC_FILTER=hyprland_config_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 local fake_hyprland = require("lib.testing.hyprland")

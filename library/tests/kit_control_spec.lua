@@ -2,7 +2,7 @@
 -- drawn by a skin, slot inheritance between themes, lazy defaults, and a
 -- theme switch that rebuilds in place with no node left behind.
 --
---     morf test library/tests/kit_control_spec.lua
+--     MORF_SPEC_FILTER=kit_control_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

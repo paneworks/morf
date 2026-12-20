@@ -5,7 +5,7 @@
 -- as what they show; a switch drawn as one, and an entry's text in the
 -- kit's ink.
 --
---     morf test --no-dbus library/tests/kit_buttons_spec.lua
+--     MORF_SPEC_FILTER=kit_buttons_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

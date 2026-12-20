@@ -6,7 +6,7 @@
 -- the expander row's enable switch (disclosure.rs), prefixes and rows; the
 -- preferences group's rows stacked or separate; the button row's icons.
 --
---     morf test --no-dbus library/tests/kit_rows_spec.lua
+--     MORF_SPEC_FILTER=kit_rows_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

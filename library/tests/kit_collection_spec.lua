@@ -3,7 +3,7 @@
 -- built after the first screen, rows of mixed heights, a sortable table and
 -- a tree the arrows open.
 --
---     morf test library/tests/kit_collection_spec.lua
+--     MORF_SPEC_FILTER=kit_collection_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

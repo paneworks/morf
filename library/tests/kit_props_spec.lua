@@ -2,7 +2,7 @@
 -- set shows -- an avatar resized, a status page's words and child, a
 -- shortcut label's keys, a window title's subtitle, a button's label.
 --
---     morf test --no-dbus library/tests/kit_props_spec.lua
+--     MORF_SPEC_FILTER=kit_props_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

@@ -3,7 +3,7 @@
 -- by Ctrl and the wheel; a wire pulled between ports; a polygon drawn; a
 -- dock's tab dragged onto another stack's edge, closed, and walked by keys.
 --
---     morf test --no-dbus library/tests/kit_canvas_dock_spec.lua
+--     MORF_SPEC_FILTER=kit_canvas_dock_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

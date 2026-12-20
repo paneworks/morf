@@ -3,7 +3,7 @@
 -- desktop's preference followed when none is fixed, motion that stops when
 -- it is reduced, and a label's type classes read off the type tokens.
 --
---     morf test --no-dbus library/tests/default_kit_spec.lua
+--     MORF_SPEC_FILTER=default_kit_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

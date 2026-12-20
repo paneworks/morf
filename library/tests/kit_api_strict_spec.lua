@@ -4,7 +4,7 @@
 -- getters, a status page's and a bin's child, a carousel indicator and a
 -- view switcher following a handle given later, a button's activate signal.
 --
---     morf test --no-dbus library/tests/kit_api_strict_spec.lua
+--     MORF_SPEC_FILTER=kit_api_strict_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

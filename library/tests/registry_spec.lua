@@ -3,7 +3,7 @@
 -- against the shared stand-in for `morf.dbus` (lib.testing.dbus), whose
 -- tokens close only as methods, like the engine's.
 --
---     morf test --no-dbus library/tests/registry_spec.lua
+--     MORF_SPEC_FILTER=registry_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

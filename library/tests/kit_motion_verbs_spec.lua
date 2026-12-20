@@ -2,7 +2,7 @@
 -- what that verb moves, a verb no skin brings is the kit's own (and a
 -- switch rebuilds with the new one), and reduced, a travel lands at once.
 --
---     morf test --no-dbus library/tests/kit_motion_verbs_spec.lua
+--     MORF_SPEC_FILTER=kit_motion_verbs_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

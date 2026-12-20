@@ -4,7 +4,7 @@
 -- moving its children between layouts, a clamp easing to its maximum and a
 -- wrap box wrapping.
 --
---     morf test --no-dbus library/tests/kit_adaptive_spec.lua
+--     MORF_SPEC_FILTER=kit_adaptive_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

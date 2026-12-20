@@ -3,7 +3,7 @@
 -- paned dragged and keyed, a card swiped away, and a navigation view pushed
 -- and popped with Alt+Left.
 --
---     morf test library/tests/kit_disclose_drag_nav_spec.lua
+--     MORF_SPEC_FILTER=kit_disclose_drag_nav_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

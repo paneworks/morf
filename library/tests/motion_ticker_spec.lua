@@ -1,7 +1,7 @@
 -- morf.animation.ticker: a handler called on every frame with the
 -- milliseconds the frame moved, until it is stopped or fails.
 --
---     morf test --no-dbus library/tests/motion_ticker_spec.lua
+--     MORF_SPEC_FILTER=motion_ticker_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

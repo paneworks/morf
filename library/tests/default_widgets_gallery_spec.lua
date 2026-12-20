@@ -7,9 +7,9 @@
 -- GALLERY="Press display" draws only those groups; GALLERY_SKIN=<id> only
 -- that package (MORF_RUNTIME_PATH reaching it).
 --
---     morf test --no-dbus library/tests/default_widgets_gallery_spec.lua
---     GALLERY=Canvas KIT_GALLERY_SNAPSHOTS=1 nixVulkanIntel morf test --no-dbus --snapshots DIR \
---       library/tests/default_widgets_gallery_spec.lua
+--     MORF_SPEC_FILTER=default_widgets_gallery_spec cargo test -p morf --test lua_specs
+--     GALLERY=Canvas KIT_GALLERY_SNAPSHOTS=1 MORF_SPEC_FILTER=default_widgets_gallery_spec \
+--       nixVulkan cargo test -p morf --test lua_specs
 
 local test = morf.test
 local function env(name) local v = morf.env(name) if v == false or v == "" then return nil end return v end

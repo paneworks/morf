@@ -4,7 +4,7 @@
 -- it; a view stack's page metadata driving a view switcher, its policy and
 -- badges, and a switcher bar's reveal.
 --
---     morf test --no-dbus library/tests/kit_navigation_pages_spec.lua
+--     MORF_SPEC_FILTER=kit_navigation_pages_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

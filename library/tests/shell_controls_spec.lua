@@ -1,7 +1,7 @@
 -- Shell control skins (card, tile, state ink, tabs, button, switch, slider,
 -- icon) across every shipped skin package.
 --
---     morf test --no-dbus library/tests/shell_controls_spec.lua
+--     MORF_SPEC_FILTER=shell_controls_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

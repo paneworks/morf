@@ -4,7 +4,7 @@
 -- and choose, the preferences dialog's search, subpages and toasts, the
 -- about dialog's pages, and the persistent bottom sheet.
 --
---     morf test --no-dbus library/tests/kit_dialogs_spec.lua
+--     MORF_SPEC_FILTER=kit_dialogs_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

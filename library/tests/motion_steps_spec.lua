@@ -1,7 +1,7 @@
 -- A stepped easing (CSS steps()) holds its value between equal jumps, in a
 -- group, with `jump = "start"`, and in a behavior.
 --
---     morf test --no-dbus library/tests/motion_steps_spec.lua
+--     MORF_SPEC_FILTER=motion_steps_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

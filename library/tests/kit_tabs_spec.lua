@@ -7,7 +7,7 @@
 -- compositor answers a drag here: `morf.drag.start` is stood in for, and
 -- the drop is played through the bar's `drop`.
 --
---     morf test --no-dbus library/tests/kit_tabs_spec.lua
+--     MORF_SPEC_FILTER=kit_tabs_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

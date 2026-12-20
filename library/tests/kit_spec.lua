@@ -1,6 +1,6 @@
 -- `library/lib/kit/`: the widget contract and the check.
 --
---     morf test library/tests/kit_spec.lua
+--     MORF_SPEC_FILTER=tests/kit_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

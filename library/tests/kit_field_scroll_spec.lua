@@ -3,7 +3,7 @@
 -- revert on Escape, a clear button, and a page the keys scroll with a
 -- scroll bar that is a kit Range.
 --
---     morf test library/tests/kit_field_scroll_spec.lua
+--     MORF_SPEC_FILTER=kit_field_scroll_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

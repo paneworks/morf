@@ -2,7 +2,7 @@
 -- control's role, name and live states; morf builds the tree), and what it
 -- may do: press, toggle, set a value, step it, open and shut, pick a tab.
 --
---     morf test library/tests/kit_accessible_spec.lua
+--     MORF_SPEC_FILTER=kit_accessible_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

@@ -2,7 +2,7 @@
 -- skin: a menu beside its button, a modal dialog, a toast that times out,
 -- and a panel tracked where it is.
 --
---     morf test library/tests/kit_popup_spec.lua
+--     MORF_SPEC_FILTER=kit_popup_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

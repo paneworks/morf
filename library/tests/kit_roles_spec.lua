@@ -2,7 +2,7 @@
 -- give every one, `lib.kit.tokens` reads a role or a vocabulary's name for
 -- one, and the base skin's palette grows every role from a seed.
 --
---     morf test --no-dbus library/tests/kit_roles_spec.lua
+--     MORF_SPEC_FILTER=kit_roles_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

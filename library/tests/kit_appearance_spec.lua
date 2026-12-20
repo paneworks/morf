@@ -2,7 +2,7 @@
 -- for every process in a file each watches, layered under the process's
 -- own override and over the system's defaults.
 --
---     morf test --no-dbus library/tests/kit_appearance_spec.lua
+--     MORF_SPEC_FILTER=kit_appearance_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

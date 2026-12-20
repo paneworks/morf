@@ -4,7 +4,7 @@
 -- on a view stack with sections, following pages added and taken away;
 -- AdwViewStack's add, remove and get_child_by_name, and its pages' sections.
 --
---     morf test --no-dbus library/tests/kit_sidebar_api_spec.lua
+--     MORF_SPEC_FILTER=kit_sidebar_api_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

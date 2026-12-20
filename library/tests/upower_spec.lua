@@ -1,7 +1,7 @@
 -- Characterization of lib.services.upower against a fake client
 -- (PLAN item 7): the behaviour a registry migration must keep.
 --
---     morf test library/tests/upower_spec.lua
+--     MORF_SPEC_FILTER=upower_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

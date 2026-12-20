@@ -4,7 +4,7 @@
 -- fading those inks by their own alpha, and AdwAvatar's colour classes
 -- and initials.
 --
---     morf test --no-dbus library/tests/kit_adwaita_skin_spec.lua
+--     MORF_SPEC_FILTER=kit_adwaita_skin_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

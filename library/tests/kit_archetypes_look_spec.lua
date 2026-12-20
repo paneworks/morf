@@ -1,7 +1,7 @@
 -- The archetypes are behaviour only: none names a colour or draws a
 -- distance field; colours come from tokens, motion from the kit's verbs.
 --
---     morf test --no-dbus library/tests/kit_archetypes_look_spec.lua
+--     MORF_SPEC_FILTER=kit_archetypes_look_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

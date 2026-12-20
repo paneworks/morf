@@ -2,7 +2,7 @@
 -- properties and swipeable, the style manager's accent colour and display,
 -- an avatar drawn again as a picture, a CSS class bound to a state.
 --
---     morf test --no-dbus library/tests/kit_api_misc_spec.lua
+--     MORF_SPEC_FILTER=kit_api_misc_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

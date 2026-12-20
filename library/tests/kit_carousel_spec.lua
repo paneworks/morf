@@ -3,7 +3,7 @@
 -- page, a swipe, the wheel with its pause, the arrows and keys, and pages
 -- added and removed with the shown one kept in view.
 --
---     morf test --no-dbus library/tests/kit_carousel_spec.lua
+--     MORF_SPEC_FILTER=kit_carousel_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

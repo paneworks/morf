@@ -7,7 +7,7 @@
 -- add_layout and remove_layout; a tab view's pinned inserts, next and
 -- previous and shortcuts; the tab overview's thumbnails and close buttons.
 --
---     morf test --no-dbus library/tests/kit_api_more_spec.lua
+--     MORF_SPEC_FILTER=kit_api_more_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

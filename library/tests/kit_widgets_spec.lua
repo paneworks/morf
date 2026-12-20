@@ -3,7 +3,7 @@
 -- pointer, the keys and the wheel, auto-repeat, and keys a control does
 -- not use going on to what is around it.
 --
---     morf test library/tests/kit_widgets_spec.lua
+--     MORF_SPEC_FILTER=kit_widgets_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

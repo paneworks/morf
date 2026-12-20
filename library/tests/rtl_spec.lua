@@ -3,7 +3,7 @@
 -- `ltr` subtree inside stays left to right, and a slider's handle and
 -- arrow keys mirror.
 --
---     morf test library/tests/rtl_spec.lua
+--     MORF_SPEC_FILTER=rtl_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

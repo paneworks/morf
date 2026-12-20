@@ -6,7 +6,7 @@
 -- with motion reduced, and a theme of the configuration's own whose targets
 -- follow a signal.
 --
---     morf test --no-dbus library/tests/kit_popup_motion_spec.lua
+--     MORF_SPEC_FILTER=kit_popup_motion_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

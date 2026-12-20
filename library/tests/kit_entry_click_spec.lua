@@ -3,7 +3,7 @@
 -- starts on one chooses nothing, while the press still shows it down; the
 -- keys and a reorder drag still choose.
 --
---     morf test library/tests/kit_entry_click_spec.lua
+--     MORF_SPEC_FILTER=kit_entry_click_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

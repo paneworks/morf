@@ -3,7 +3,7 @@
 -- plain containers in it and dim ones at the dim opacity, and a window
 -- title centred in the width it is given.
 --
---     morf test --no-dbus library/tests/kit_display_spec.lua
+--     MORF_SPEC_FILTER=kit_display_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

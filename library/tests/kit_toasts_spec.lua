@@ -4,7 +4,7 @@
 -- pointer is over the toast; the button, dismiss and dismiss_all; and a
 -- banner's button style.
 --
---     morf test --no-dbus library/tests/kit_toasts_spec.lua
+--     MORF_SPEC_FILTER=kit_toasts_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

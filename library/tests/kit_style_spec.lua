@@ -2,7 +2,7 @@
 -- application asks for against the desktop's, the named accents and their
 -- standalone form, and the default kit's skins following both live.
 --
---     morf test --no-dbus library/tests/kit_style_spec.lua
+--     MORF_SPEC_FILTER=kit_style_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

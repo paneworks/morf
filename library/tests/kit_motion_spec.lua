@@ -4,7 +4,7 @@
 -- and a property, a kit spring against an engine spring, and a navigation
 -- view swiped back on the default skin.
 --
---     morf test --no-dbus library/tests/kit_motion_spec.lua
+--     MORF_SPEC_FILTER=kit_motion_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

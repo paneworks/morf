@@ -2,7 +2,7 @@
 -- AdwWindow's dialogs, visible dialog, breakpoints and adaptive preview
 -- (lib.kit.app).
 --
---     morf test --no-dbus library/tests/kit_dialog_window_api_spec.lua
+--     MORF_SPEC_FILTER=kit_dialog_window_api_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

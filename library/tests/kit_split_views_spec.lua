@@ -4,7 +4,7 @@
 -- and a sidebar whose arrows walk across its sections (morf-kit's
 -- shell.rs and sidebar.rs).
 --
---     morf test --no-dbus library/tests/kit_split_views_spec.lua
+--     MORF_SPEC_FILTER=kit_split_views_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

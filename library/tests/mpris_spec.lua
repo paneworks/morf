@@ -3,7 +3,7 @@
 -- dynamic set of bus names, an active-player choice, and a position
 -- clock are not the registry's fixed-service pattern.
 --
---     morf test library/tests/mpris_spec.lua
+--     MORF_SPEC_FILTER=mpris_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

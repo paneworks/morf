@@ -2,7 +2,7 @@
 -- switcher the arrows walk, a list typed into, a grid moved by rows, a
 -- multi selection, an indicator that follows the current item, and a plane.
 --
---     morf test library/tests/kit_selection_spec.lua
+--     MORF_SPEC_FILTER=kit_selection_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

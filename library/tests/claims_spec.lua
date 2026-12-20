@@ -1,7 +1,7 @@
 -- ui.claims: a presence is a signal a binding paints with, eased as its
 -- claim's property is, read-only; an asked claim comes and goes by hand.
 --
---     morf test --no-dbus library/tests/claims_spec.lua
+--     MORF_SPEC_FILTER=claims_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

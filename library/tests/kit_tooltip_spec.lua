@@ -1,7 +1,7 @@
 -- lib.kit.archetypes.popup.tooltip on a plain node and on a MouseArea: the tip opens
 -- after the pointer rests on its target and closes when it leaves.
 --
---     morf test library/tests/kit_tooltip_spec.lua
+--     MORF_SPEC_FILTER=kit_tooltip_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

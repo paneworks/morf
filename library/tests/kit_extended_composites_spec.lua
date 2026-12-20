@@ -5,7 +5,7 @@
 -- pagination, bar_chart, donut_chart, sparkline, code_view, pin_input,
 -- time_picker, drop_zone, accordion, activity_timeline, and kanban.
 --
---     morf test --no-dbus library/tests/kit_extended_composites_spec.lua
+--     MORF_SPEC_FILTER=kit_extended_composites_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

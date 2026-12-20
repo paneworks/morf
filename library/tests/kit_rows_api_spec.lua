@@ -4,7 +4,7 @@
 -- preferences dialog's pages, a toast overlay's child, a bottom sheet's
 -- bar, a shortcuts section's items.
 --
---     morf test --no-dbus library/tests/kit_rows_api_spec.lua
+--     MORF_SPEC_FILTER=kit_rows_api_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 

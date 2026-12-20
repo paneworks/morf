@@ -1,7 +1,7 @@
 -- Data channels (morf.channel) read reactively and drawn by a Path with
 -- `series`, and the marks morf.geometry draws with.
 --
---     morf test library/tests/channel_geometry_spec.lua
+--     MORF_SPEC_FILTER=channel_geometry_spec cargo test -p morf --test lua_specs
 
 local test = morf.test
 
