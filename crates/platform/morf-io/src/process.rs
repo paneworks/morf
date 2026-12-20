@@ -71,10 +71,10 @@ impl Process {
             // Not the wrapper's libraries; a caller that wants a path
             // names it in `environment`, which is applied next.
             command
-            .env_remove("LD_LIBRARY_PATH")
-            .env_remove("NOTIFY_SOCKET")
-            .env_remove("WATCHDOG_USEC")
-            .env_remove("WATCHDOG_PID");
+                .env_remove("LD_LIBRARY_PATH")
+                .env_remove("NOTIFY_SOCKET")
+                .env_remove("WATCHDOG_USEC")
+                .env_remove("WATCHDOG_PID");
         }
         command.envs(&config.environment);
         if let Some(directory) = &config.working_directory {

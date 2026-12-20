@@ -39,6 +39,8 @@ local LAZY_FILES = {
   canvas = { "Canvas", "node_graph", "whiteboard", "diagram", "map_view", "image_viewer", "chart_inspector",
     "timeline_track", "drawing_board" },
   dock = { "Dock", "document_tabs", "tool_windows", "shelf_dock", "tabbed_container" },
+  shell_controls = { "shell_card", "shell_tile", "shell_state_ink", "shell_tabs", "shell_button", "shell_switch",
+    "shell_slider", "shell_icon" },
 }
 local TABLE_FILES = { collection = true }
 local palette_seq = 0
@@ -151,6 +153,7 @@ function M.make(options)
   end
 
   local S, draw = {}, {}
+  draw.skins = S
   for _, file in ipairs(HELPERS) do require("skins.base.draw." .. file)(S, theme, draw) end
   require("lib.kit.motion").attach(theme, draw)
   -- Lazy-load each base draw module on first use while preserving stub identity.
@@ -203,7 +206,7 @@ function M.make(options)
     roles[name] = function() return role_in(tok, theme.P(), name) end
   end
   local kit = {
-    skins = S, theme = theme, variant = fixed or "auto", palette = palette, motion = draw.motion,
+    skins = S, draw = draw, theme = theme, variant = fixed or "auto", palette = palette, motion = draw.motion,
     tokens = { colors = colors, roles = roles, space = tok.space, type = tok.type, shape = tok.shape,
       motion = theme.motion, extra = theme.extra },
     blend = options.blend,

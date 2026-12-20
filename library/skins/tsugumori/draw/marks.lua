@@ -20,6 +20,15 @@ return function(S, theme, draw)
     return node
   end
 
+  local shell_card = S.shell_card
+  if type(shell_card) == "function" then
+    function S.shell_card(spec)
+      local node = shell_card(spec)
+      fx.ticks(node, function() return fade(P().accent_fill, 0.55) end, 8, 41)
+      return node
+    end
+  end
+
   --- The header bar's mark, over its ground: a ruler along its top.
   function S.header_mark(spec)
     local function w() return get(spec.width) or 600 end

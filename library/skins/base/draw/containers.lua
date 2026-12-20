@@ -68,7 +68,7 @@ return function(S, theme, draw)
       props.border_color = function()
         local p = P()
         if p.strong then return p.border end
-        if X.halo and X.halo.lines then return p.line_strong or p.border end
+        if X.halo and X.halo.lines then return p.line or p.border end
         return (p.shade or morf.color("#000006")):alpha(0.10)
       end
       -- Lifted off the page by a soft shade, as libadwaita's card is.

@@ -31,9 +31,50 @@ return function(S, theme, draw)
       behavior = { color = { duration = theme.duration.small } } }, o.depth or 1))
   end
 
-  -- Clean GtkCheckButton / radio without SDF smooth_intersect circle flood.
+  -- Clean GtkSwitch and GtkCheckButton / radio without liquid SDF morphs.
   local base_press = S.Press
   function S.Press(t, spec)
+    if spec.widget == "switch" then
+      local TW, TH, K = 46, 24, 20
+      local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
+      local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
+      local slide = theme.reduced and { duration = 0 } or { duration = 170, easing = "out_cubic" }
+      local function right() return (t.checked == true) ~= (t.mirrored == true) end
+      local knob = ui.Rect {
+        x = function() return ox() + (right() and (TW - K - 2) or 2) end,
+        y = function() return oy() + math.floor((TH - K) / 2) end,
+        width = K, height = K, radius = K / 2,
+        color = function()
+          local p = P()
+          return (t.checked or not p.strong) and morf.color("#ffffff") or p.knob
+        end,
+        border_width = function() return P().strong and 1 or 0 end,
+        border_color = function() return P().window_fg end,
+        shadow_color = function()
+          local p = P()
+          return p.strong and shade(0) or shade(p.dark and 0.42 or 0.18)
+        end,
+        shadow_blur = 3, shadow_offset_y = 1,
+        behavior = { x = slide, color = quick() },
+      }
+      local trough = ui.Rect {
+        x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
+        color = function()
+          local p = P()
+          if t.checked then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.10) or p.accent_bg end
+          local off = p.dark and 0.18 or 0.16
+          return fade(p.window_fg, t.hovered and (off + 0.05) or off)
+        end,
+        border_width = function() return P().strong and 1 or 0 end,
+        border_color = function() return P().border end,
+        behavior = { color = quick() },
+      }
+      return {
+        background = trough,
+        indicator = ui.Item { anchors = { fill = true }, knob },
+        badge = ring(t, TH / 2),
+      }
+    end
     if spec.widget ~= "check_button" then return base_press(t, spec) end
     local radio = spec.group ~= nil
     local S0 = 20

@@ -15,16 +15,18 @@ return function(S, theme, draw)
   local function blocks(node)
     local function hot() return node.contains_pointer == true end
     ui.reparent(ui.Rect { z = 40, anchors = { right = true, top = true },
-      width = function() return math.min(100, math.floor((node.layout_width or 200) * 0.48)) end, height = 48,
+      width = function() return math.min(92, math.floor((node.layout_width or 200) * 0.42)) end, height = 42,
+      opacity = function() return hot() and 1 or 0 end,
+      behavior = { opacity = STEP },
       gradient = function()
         local ink = P().accent_fill
-        return { kind = "radial", at = { 1, 0 }, radius = 1, stops = { fade(ink, 0.1), fade(ink, 0) } }
+        return { kind = "radial", at = { 1, 0 }, radius = 1, stops = { fade(ink, 0.07), fade(ink, 0) } }
       end }, node)
     for _, c in ipairs(CELLS) do
       ui.reparent(ui.Rect { z = 41, width = c[3], height = c[3],
         anchors = { right = true, top = true, right_margin = c[1], top_margin = c[2] },
         translate_y = function() return hot() and c[4] or 0 end,
-        color = function() return hot() and P().accent_fill or fade(P().accent_fill, 0.28) end,
+        color = function() return hot() and P().accent_fill or fade(P().accent_fill, 0.38) end,
         behavior = { translate_y = STEP, color = STEP } }, node)
     end
   end
@@ -34,6 +36,15 @@ return function(S, theme, draw)
     local node = box(spec)
     if press.has(spec, "card") then blocks(node) end
     return node
+  end
+
+  local shell_card = S.shell_card
+  if type(shell_card) == "function" then
+    function S.shell_card(spec)
+      local node = shell_card(spec)
+      blocks(node)
+      return node
+    end
   end
 
   --- The header bar's mark: a rule of the ink along its bottom.
