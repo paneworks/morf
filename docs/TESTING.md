@@ -1,181 +1,83 @@
-# Running a configuration without a compositor
+# Testing without a compositor
 
-`morf` normally runs a configuration on a Wayland compositor: its loop is
-the compositor's frame callbacks, its sizes come from configure events, and
-its input is the seat's. Three commands run one with none of that, for CI,
-for whoever is writing a configuration, and for tests that have to give the
-same answer every time:
+`morf::testing` runs a configuration *headless*: no Wayland, no GPU unless
+a picture is asked for, and the same answer every run. It is what the
+workspace's own Lua suites use, and what an application or shell built on
+`morf` uses for its own tests.
 
-| command       | what it does |
-|---------------|--------------|
-| `morf check`  | loads it, runs it briefly, lays out every surface, and reports what went wrong |
-| `morf render` | draws a surface (or the whole screen) to a PNG with the real GPU renderer |
-| `morf test`   | runs spec files that load configurations and drive them: clicks, keys, time, IPC |
+- **Nothing connects to Wayland.** `WAYLAND_DISPLAY`, `WAYLAND_SOCKET`,
+  `HYPRLAND_INSTANCE_SIGNATURE`, `NIRI_SOCKET` and `SWAYSOCK` are removed
+  from the process before anything runs, so neither the configuration nor a
+  program it starts finds the session. With `no_dbus` (the default) the bus
+  addresses point nowhere and every bus call fails at once.
+- **Screens are made up.** The size given (default `1920x1080` for specs,
+  `1280x800` for checks) is every screen's logical size;
+  `morf.capabilities.headless` is `true`. Surfaces are sized and placed as
+  a compositor would from `morf.surface` and each window's settings.
+- **Time is virtual.** Timers and animations run on a clock that moves only
+  when the runner moves it, a frame per 16 ms. Things outside the process --
+  a child's output, a D-Bus reply, a file -- still arrive on the wall clock.
+- **Input goes through the shell's own paths**, hit-tested against the
+  layout the surface was last laid out with.
+- **A spec's home is a scratch one.** `run_lua_spec` points
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
+  `XDG_CACHE_HOME` at a folder under `$TMPDIR`, emptied for each spec file
+  and removed after it (`SpecOptions::isolate`, on by default).
 
-All three share one way of running a configuration, *headless*:
+## `morf::testing`
 
-- **Nothing connects to Wayland.** There is no client at all. The runners
-  also remove `WAYLAND_DISPLAY`, `WAYLAND_SOCKET`,
-  `HYPRLAND_INSTANCE_SIGNATURE`, `NIRI_SOCKET` and `SWAYSOCK` from their own
-  environment before anything runs, so neither the configuration nor a
-  program it starts can find the session they were launched from.
-- **Screens are made up.** `--size WxH` (default `1920x1080`) is every
-  screen's logical size; `morf.screens` lists `HEADLESS-1`, `HEADLESS-2`, …
-  side by side. `morf.capabilities.headless` is `true`.
-- **Surfaces are sized as a compositor would size them**, from
-  `morf.surface` (and each `morf.window` surface's settings): anchored to
-  both edges of an axis is the screen's extent, otherwise the size asked
-  for, or the root's own `width`/`height` when it asked for none. A layer
-  surface is placed by its anchors and margins, centred on an axis it is
-  anchored to neither or both ends of.
-- **Time is virtual.** Every `morf.time.timer` and `ui.Timer` runs on a clock
-  that starts at zero and moves only when the runner moves it; animations
-  advance by the frames the runner steps (16 ms each). Ten seconds of a
-  configuration's time take as long as the work in them, and fire the same
-  timers in the same order every run. Things outside the process -- a
-  child's output, a D-Bus reply, a file -- still arrive on the wall clock.
-- **Input goes through the shell's own paths.** A click is the same
-  `LayerEvent` the pointer code handles in a running shell, hit-tested
-  against the layout the surface was last laid out with; a key goes to the
-  focused node of the surface exactly as it would from a keyboard.
+| function | what it does |
+|----------|--------------|
+| `check_file(path, options)`, `check_source(lua, options)` | loads a configuration, settles it (`settle_ms`, default 250) and returns a `CheckReport`: `errors` (a load that failed, a Lua error in a callback, binding or handler, a line logged at `error`), `warnings`, and the `surfaces` it declared |
+| `render_file_png(path, surface, out, options)` | the same, then draws a surface (`"screen"` for all of them) to a PNG with the GPU renderer |
+| `run_lua_spec(path, &SpecOptions)` | runs a `*_spec.lua` file (below) and returns a `SpecReport`: `passed`, `failed`, `skipped`, and each failure with the spec, the test's name, the message and the last warnings the configuration logged |
+| `check_skin(id or dir)` | holds a skin package to `lib.kit.check.skin`: its manifest and chain, the widget contract in each variant, its colours' contrast, its motion verbs |
+| `check_kit(name or path)` | loads a kit's configuration (`lib/kit/skins/<name>/check.lua` for `default` and `adwaita`, or any file that installs a kit as `require("kit")`) and holds the kit to the contract, the editor group and every libadwaita row marked done; `notes` give the coverage |
+| `write_type_defs(dir)` | writes the LuaLS stubs (`morf.lua`, `morf/ui.lua`) |
 
-## Keeping away from the session
+`TestOptions` is a builder: `size`, `skin`, `variant`, `lua_dir`, `args`,
+`app_mode` (a windowed application rather than a shell), `signal` and
+`module` (a native Rust module, as `App::module` registers it).
+`SpecOptions` holds `size`, `scale`, `filter` (test names), `snapshots`,
+`lua_dirs`, `no_dbus` and `isolate`.
 
-A configuration may talk to the session bus, write its settings, and start
-programs. The runners have three switches for how much of that reaches the
-machine:
+`App::run_headless(w, h)` and `Shell::run_headless(w, h)` give a
+`HeadlessApp` built exactly as `run()` would build it: `settle(ms)`,
+`call_ipc(verb, args)`, `errors()`, `surface_labels()` and `render_png`.
 
-| option          | effect |
-|-----------------|--------|
-| `--no-dbus`     | the session and system bus addresses point nowhere: every bus call fails at once, as on a machine with no bus |
-| `--private-bus` | starts a `dbus-daemon` of the run's own, with no services, as the session bus (the system bus points nowhere); stopped when the run ends. For a configuration that owns a name -- a notification server, a tray watcher -- without taking it from the real one |
-| `--isolate`     | points `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` at a scratch folder under `$TMPDIR`, removed afterwards. **On by default for `morf test`** (`--no-isolate` turns it off) |
-
-`morf check` reaches no bus unless it is given one of its own: `--no-dbus`
-is its default and `--private-bus` replaces it. `morf render` and `morf
-test` without either get the real bus, which a test never should. Programs
-started with `morf.process.run` and `morf.process.spawn` are real; `morf test` can stub
-`morf.process.run` (see below).
-
-## `morf check`
+## The suites
 
 ```sh
-morf check shell.lua [--size WxH] [--screens N] [--ipc 'VERB ARGS']...
-                     [--after MS] [--wait MS] [--strict] [--kit [default]] [--a11y]
-                     [--skin ID|DIR]
-                     [--frames [--paced] [--gpu]]
-                     [--private-bus] [--isolate] [-- args...]
+cargo test -p morf --test lua_specs          # library/tests/*_spec.lua
+cargo test -p morf --test example_specs      # examples/**/tests/*_spec.lua
+cargo test -p morf --test skin_checks        # check_skin and check_kit on what ships
+cargo test -p morf --test example_programs   # the gallery and chillpill examples, headless
+MORF_SPEC_FILTER=gallery_spec cargo test -p morf --test example_specs
 ```
 
-Loads the configuration once per screen, makes any `--ipc` calls (each
-followed by a settle), advances `--after` milliseconds of virtual time
-(default 500), and prints:
+`MORF_SPEC_FILTER` keeps the spec files whose path contains it. A spec
+that calls `test.snapshot` writes its pictures to `tests/snapshots` beside
+it when there is a GPU (run under `nixVulkan` in the development shell) and
+skips them otherwise. `oslo make lua-test` runs `lua_specs`,
+`example_specs` and `skin_checks`.
 
-- each surface: its label, size, position, whether it is shown, and how
-  many nodes it holds -- hidden surfaces are laid out too, so a panel's
-  problems are found before anyone opens it;
-- the IPC verbs the configuration registered;
-- each imported module and plugin it loaded, with where it stands
-  (`approved`, `not approved`, `changed since it was approved`) and what it
-  declares, in the words `morf approve` uses. A check holds every imported
-  module while it loads, approved or not (see "Imported modules" in
-  `docs/IO.md`), and each call it refuses is a warning;
-- **errors**: the load failing (with `file:line`, including the line of a
-  `require` that found nothing), a Lua error in any callback, binding or
-  handler that ran, a line the configuration logged at `error` level, a
-  layout that failed, a surface that could not be worked out;
-- **warnings**: everything else logged at `warn` -- lint such as
-  `lint: Rect > Column laid out to nothing and has 3 children that will
-  never be seen` among it --, a layout whose bindings never settle, and
-  bindings that read a property while it animates.
-
-`--kit` checks the configuration's `kit` module -- what `require("kit")`
-answers once it has loaded -- against the widget contract
-(`library/lib/kit/contract.lua`): every token, archetype skin, display
-widget skin and composite. It prints `contract: D due, M missing; editor:
-D due, M missing`, each contract problem as an error and each gap in the
-editor group (Canvas, Dock) as a warning.
-
-`--skin ID` checks a skin package by id, `--skin DIR` the one in a
-`skins/<id>/` folder, whose root goes first on the module path; without a
-configuration it loads nothing else. In each of the package's three
-variants it checks the manifest and chain, the contract (as `--kit`), the
-contrast of its inks on their grounds and its motion verbs (see "Skins" in
-`docs/UI.md`). It prints `skin ID: passes` or `fails`, each problem as
-an error and the chain, missing faces, accepted ratios and default
-drawings as notes.
-
-`--frames` prints the host's frame accounting over the `--after` run (as
-`test.frames()` returns it): how many frames, how many late and over 2.4x
-the refresh interval and which stage held each of those, and the wall time
-charged to each stage. `--paced` runs `--after` on the wall clock instead,
-a refresh every 16.7 ms with the frame callbacks held to it as a
-compositor holds them, and `--gpu` paints with the GPU, offscreen: together
-they are the frame-stall rehearsal's GPU run where no compositor can be
-started (`examples/demos/motion/frame-stall.lua`, `docs/baseline.md`).
-
-`--a11y` builds the tree a screen reader would be given for every shown
-surface and fails each control it could land on -- one that takes focus,
-or plays a role read by name (a button, switch, slider, tab, field, ...)
--- that has no name. It prints `a11y N accessible nodes, M unnamed`.
-
-An imported module whose manifest cannot be read is an error, and under
-`--strict` so is an imported integration (`lib.integrations.*`) with no
-manifest.
-
-The exit status is 1 when there are errors, and with `--strict` when there
-are warnings too, or when any binding or effect raised an error. `--wait MS` spreads that much real time over the run, for
-a configuration whose first screen depends on a process or a bus answering.
-
-```
-$ IMPASTO_DRY_RUN=1 morf check examples/shells/impasto/shell/init.lua --private-bus --isolate --size 1280x720
-examples/shells/impasto/shell/init.lua on HEADLESS-1 (1280x720, 1 screen)
-  surface primary                   1280x720   at 0,0  157 nodes
-  surface layer:impasto-dock        1280x131   at 0,589  32 nodes
-  surface layer:impasto-picker      1280x720   at 0,0  hidden  13 nodes
-  ...
-  ipc     appearance bluetooth board ...
-0 errors, 0 warnings
-```
-
-## `morf render`
+The `morf_dev` example is the same API from a shell:
 
 ```sh
-morf render shell.lua -o out.png [--size WxH] [--scale S]
-                      [--surface NAME|INDEX|screen] [--ipc 'VERB ARGS']...
-                      [--after MS] [--wait MS] [--no-dbus | --private-bus] [--isolate] [-- args...]
+cargo run -p morf --example morf_dev -- types library/types
+cargo run -p morf --example morf_dev -- check examples/skins/desk.lua
+cargo run -p morf --example morf_dev -- test library/tests/kit_adwaita_spec.lua
 ```
 
-Draws with the same `RenderEngine` and `WgpuBackend` the shell paints with,
-on an offscreen target: the configuration's shaders are built, the frame is
-drawn twice (the second one incremental, as every frame after the first
-is), and the pixels are written as a PNG with straight alpha.
+## Writing a spec
 
-- `--surface` picks what is drawn: `primary` (the default), an index into
-  the list `morf check` prints, a kind (`floating`), a namespace or title,
-  or a label (`layer:impasto-dock`, with `#id` added when two share one).
-  `screen` draws the primary and every shown layer surface where their
-  anchors put them, composed as a compositor would.
-- `--scale S` draws at S times the logical size.
-- `--after MS` (default 250) is virtual time run before the picture, so a
-  timer or an animation can be caught finished -- or halfway.
-
-It needs a Vulkan driver. From the Nix shell that means one of the wrappers:
-
-```sh
-nixVulkanIntel morf render examples/demos/text/terminal.lua -o terminal.png
-```
-
-With no adapter it stops with `no GPU to render with (...)` and exit status 1.
-
-## `morf test`
-
-```sh
-morf test spec.lua... [--filter PATTERN] [--size WxH] [--scale S]
-                      [--snapshots DIR] [--no-dbus | --private-bus] [--no-isolate]
-```
-
-A spec file is Lua with `morf.test` in it (also `require("morf.test")`):
+A spec file is Lua with `morf.test` in it. It runs in a runtime of its own;
+the configuration it loads runs in another, exactly as the shell would run
+it. Running the file registers its tests; each is then run on its own, so
+one that fails -- an assertion, a Lua error, a configuration that would not
+load, a loop that never ends -- fails alone. A test also fails when one of
+the configuration's bindings or effects raised an error during it, unless
+the spec read past it with `test.clear_logs()`.
 
 ```lua
 local test = morf.test
@@ -202,39 +104,30 @@ test.describe("counter", function()
 end)
 ```
 
-The spec runs in a runtime of its own; the configuration it loads runs in
-another, exactly as the shell would run it. Running the file registers its
-tests; each is then run on its own, so one that fails -- an assertion, a
-Lua error, a configuration that would not load, a loop that never ends --
-fails alone and the rest still run. Output is TAP:
-
-```
-TAP version 13
-# examples/demos/tests/counter_spec.lua
-ok 1 - counter counts clicks on the button (100 ms)
-not ok 2 - counter is ready after a second of its own time (104 ms)
-#   examples/demos/tests/counter_spec.lua:58: expected "ready", got "starting"
-#   the configuration said:
-#     warn: timer callback: runtime error: counter.lua:21: ...
-1..2
-# 1 passed, 1 failed, 0 skipped in 0.31 s
-```
-
-A failure prints the assertion with its `file:line` and the warnings and
-errors the configuration logged during that test. A test also fails when
-one of the configuration's bindings or effects raised an error during it,
-unless the spec read past it with `test.clear_logs()`. The exit status is 1
-when any test failed. `--filter PATTERN` runs only tests whose full name (the
-`describe` names and the test's, joined by spaces) contains `PATTERN`.
-
 ### Structure
 
 | call | |
 |------|---|
 | `test.describe(name, fn)` | a group; its name prefixes its tests' |
 | `test.it(name, fn)` | a test |
-| `test.skip(name, reason)` | a test written down and not run (`# SKIP` in the output) |
+| `test.skip(name, reason)` | a test written down and not run, counted as skipped |
 | `test.before_each(fn)`, `test.after_each(fn)` | run around every test in the enclosing `describe` (and those nested in it) |
+
+### Assertions
+
+Each raises an error at the spec's line when it fails, with both values
+shown; `message` is put in front.
+
+| call | passes when |
+|------|-------------|
+| `test.eq(actual, expected, message)` | equal; tables compared deeply |
+| `test.ne(actual, other, message)` | not equal |
+| `test.truthy(value, message)`, `test.falsy(value, message)` | |
+| `test.near(actual, expected, tolerance, message)` | within `tolerance` (default `1e-6`) |
+| `test.contains(haystack, needle, message)` | a string containing a substring, or a table containing a value (compared deeply) |
+| `test.matches(text, pattern, message)` | a Lua pattern matches |
+| `test.raises(fn, pattern, message)` | `fn` errors, with a message matching `pattern` if given |
+| `test.fail(message)` | never |
 
 ### Assertions
 
@@ -270,9 +163,6 @@ by the configuration only, not by programs it starts. `runtime_path = {
 "dir", ... }` adds module roots after the configuration's folder, as
 `MORF_RUNTIME_PATH` entries are: what `require` finds there is imported.
 
-`test.approve(name)` approves the imported module the configuration loaded
-as `name`, in the run's own approvals (a test's state folder is a scratch
-one); the next `test.load` runs it approved.
 
 ### Time
 
@@ -291,7 +181,7 @@ as the shell runs them, once per handler.
 ### Input
 
 Points are surface-local logical pixels on the primary surface unless
-`options.surface` names another (as `morf render --surface` does). Where a
+`options.surface` names another. Where a
 point is taken, a node or a query for one may be given instead, meaning its
 centre and its surface. Keys go where a compositor would send them: to the
 surface a button was last pressed on (a settings window clicked into), or
@@ -366,52 +256,13 @@ or an exact `text`), or a function of the node returning true.
 | `test.stub_run(program, result)` | from now on, `morf.process.run` of `program` (its `argv[1]`, or that path's last part) does not start anything: the callback gets `result` -- `{ ok, code, stdout, stderr }`, missing fields filled in (`ok` from `code`), or a string meaning `stdout` -- on a later turn of the loop, as a real run's would come. Stubs outlast `test.load` within a spec file |
 | `test.clear_stubs()` | |
 | `test.runs()` | the argv of every `morf.process.run` since load, stubbed or not |
+| `test.io()` | what the configuration waits on from outside: `pending` socket requests and connects, and `synced`, by path, the last `__morf_test.sync>>` line each connection read |
+| `test.drain(serve, predicate, timeout_ms)` | calls `serve` (a fake living in the spec) until nothing is pending and `predicate(test.io())`, if given, holds; fails after `timeout_ms` (default 30000) of wall time |
 | `test.resources()` | what the configuration holds open, as the engine counts it: `{ dbus_subscriptions, dbus_calls, timers, processes, connections, file_watches, owned_hooks }` -- compare with a baseline to prove a teardown gave everything back |
-| `test.snapshot(name [, { surface }])` | renders to `name` under `--snapshots DIR` (default `snapshots/` beside the spec); returns `true, path`, or `false, reason` when there is no GPU -- the test goes on, with the reason noted in the output |
+| `test.snapshot(name [, { surface }])` | renders to `name` in `SpecOptions::snapshots` (default `snapshots/` beside the spec, which git ignores); returns `true, path`, or `false, reason` when there is no GPU -- the test goes on |
 | `test.frame([{ surface }])` | renders the surface now (`"screen"` for all of them) and keeps the picture to read back, or returns `nil, reason` when there is no GPU: `frame.width`, `frame.height` in pixels at the runner's scale, `frame.pixel(x, y)` the straight colour there as `"#rrggbbaa"`, and `frame.region { x, y, width, height }` the region summed up -- its `mean` colour and its luma's `luma` (mean), `variance`, `min` and `max`, from 0 to 1 |
-| `test.note(text)`, `test.log(...)` | a line printed under the test's result |
-| `test.frames()` | the host's frame accounting since the last call (or load), and a new window begun: `{ frames, late, overruns, turns, motion_turns, worst_ms, mean_ms, refresh_ms, stages, owners, summary }`. `stages` is the wall time charged to `services`, `handlers`, `flush`, `motion`, `layout`, `paint` and `waiting` (no stage: between turns), `owners` how many overruns -- frames over 2.4x the refresh interval -- each held the most of, and `summary` the line `MORF_LOG=wake` prints. Times are the wall clock's, not the virtual one's |
-
-## Examples
-
-`examples/tests/` holds specs for configurations in `examples/`:
-
-- `counter.lua` and `counter_spec.lua`: a small configuration and a spec
-  that uses every kind of call -- clicks, the wheel, keys, typed text, a
-  timer, a stubbed command, IPC, finding by id, text and predicate.
-- `terminal_spec.lua`: `examples/demos/text/terminal.lua`, with btop (or top) really
-  running on its pseudo-terminal, waited for on the wall clock.
-- `watch_destroy_spec.lua`: `morf.fs.watch` hearing a file in the run's
-  scratch state directory (waited for on the wall clock), and
-  `window:destroy()` taking a floating window's surface and tree.
-- `impasto_terminal_spec.lua`: a `Terminal=true` desktop entry written into
-  the run's scratch data folder and started through impasto's launcher: a
-  window per program, destroyed when it exits, kept up (with the exit code)
-  when it fails.
-- `frame_stall_spec.lua`: `examples/demos/motion/frame-stall.lua`, a spring
-  swung beside a timer that burns a Lua budget every frame: the spring's
-  path matches the unstalled run frame for frame, and `test.frames()`
-  charges the stall to the handlers stage, never to paint.
-- `contains_pointer_spec.lua`: a configuration written in the spec, and a
-  panel's `contains_pointer` through pointer moves, a leave, a clip, and a
-  binding made while the pointer was already there.
-- `layout_reads_spec.lua`: a `ui.Layout` whose `place` reads another
-  node's `contains_pointer` and width, placed again by a pointer move and
-  by a write with nothing else changed.
-- `reload_band_spec.lua`: `test.reload` with a broken file and a fixed one:
-  the old scene keeps painting under the engine's error band, which names
-  the file, the line and the error, survives every kind of root, and goes
-  on a fixed reload, a press, or the configuration's own `on_reload`.
-- `impasto_spec.lua`: loads `examples/shells/impasto/shell/init.lua` with
-  `IMPASTO_DRY_RUN`, opens every panel over IPC and closes it, and checks
-  that nothing landed in `morf ipc call failed`. Run it with
-  `--private-bus`: impasto's notification server owns a bus name.
-
-```sh
-morf test examples/demos/tests/counter_spec.lua examples/demos/tests/terminal_spec.lua
-morf test --private-bus examples/shells/impasto/tests/impasto_spec.lua
-nixVulkanIntel morf test examples/demos/tests/counter_spec.lua   # with snapshots
-```
+| `test.note(text)`, `test.log(...)` | a line kept with the test's result (`run_lua_spec` does not report them; put what a failure should say in its assertion's message) |
+| `test.frames()` | the host's frame accounting since the last call (or load), and a new window begun: `{ frames, late, overruns, turns, motion_turns, worst_ms, mean_ms, refresh_ms, stages, owners, summary }`. `stages` is the wall time charged to `services`, `handlers`, `flush`, `motion`, `layout`, `paint` and `waiting` (no stage: between turns), `owners` how many overruns -- frames over 2.4x the refresh interval -- each held the most of, and `summary` a one-line account of it. Times are the wall clock's, not the virtual one's |
 
 ## What is not simulated
 
@@ -421,8 +272,8 @@ nixVulkanIntel morf test examples/demos/tests/counter_spec.lua   # with snapshot
   `xdg_positioner` would place it; a floating window has no position.
 - Timers are virtual; `morf.time.elapsed`, the text caret's blink and the
   wall-clock time of day (`morf.time.clock`, `os.time`) are not.
-- One runtime is driven: `morf test` loads the configuration for the first
+- One runtime is driven: a spec loads the configuration for the first
   screen (the rest are in `morf.screens`), where a shell runs one per
-  screen. `morf check --screens N` does load it once per screen.
+  screen.
 - Keys are keysyms with the text they type; there is no keymap, so a
   configuration that reads raw keycodes sees none.

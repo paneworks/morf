@@ -28,12 +28,29 @@ Depend on `crates/frontend/morf` (`morf`), write UI layouts and custom skin exte
 - `morf::IpcClient` — typed control-socket client for calling IPC verbs, reading logs, and managing running shell/app instances.
 - `morf::testing` — headless `check_file`, `check_source`, `render_file_png`, `run_lua_spec`, `check_skin`, `check_kit`, and `write_type_defs` helpers.
 
-Run the embedded Rust examples:
+## Examples
+
+Rust programs in [`crates/frontend/morf/examples`](crates/frontend/morf/examples):
 
 ```sh
-cargo run -p morf --example task_studio
-cargo run -p morf --example shell_demo
+cargo run -p morf --example task_studio            # an App over a Rust task store
+cargo run -p morf --example shell_demo             # a Shell top bar
+cargo run -p morf --example gallery [SKIN]         # the Adwaita gallery, in SKIN or the appearance's skin
+cargo run -p morf --example chillpill              # the ChillPill shell for Hyprland
+cargo run -p morf --example chillpill -- launcher  # one of its IPC verbs, on the running shell
 ```
+
+Lua they and the tests run, in [`examples`](examples):
+
+- `apps/adwaita`: the gallery after libadwaita's demo, every kit widget page
+  for page, with a header switch that restyles its window in another skin live;
+- `apps/editor`, `apps/settings`, `apps/skins`: applications on the kit's dock
+  and canvases, its preference rows and dialogs, and the shipped skins side by side;
+- `shells/chillpill`: a port of ChillPill-Shell, the pill bar for Hyprland;
+- `skins/probe`: a skin package written outside the library.
+
+Their specs (`examples/**/tests/*_spec.lua`) run headless with
+`cargo test -p morf --test example_specs`; see [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Development & Verification
 
