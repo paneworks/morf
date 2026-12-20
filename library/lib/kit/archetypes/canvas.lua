@@ -348,6 +348,7 @@ function M.make(widget, spec)
   full.content, full.overlay = nil, nil
   local rebuilt
   root, t, ctl = control.make("Canvas", widget, full, {
+    keeps = { items = true, ports = true },
     props = { clip = true, accepted_buttons = { "left", "middle", "right" },
       -- Over a handle, the way it resizes.
       cursor = function()

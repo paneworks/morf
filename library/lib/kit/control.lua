@@ -34,46 +34,6 @@ function M.activate(node)
   return done ~= nil and done.handled == true
 end
 
--- Spec fields that are the archetype's settings, not the node's.
-local BASE = { "enabled", "mirrored", "highlighted" }
-local SETTINGS = {
-  Control = {},
-  Press = { "checkable", "checked", "tristate", "partial", "group", "exclusive", "allow_none", "auto_repeat",
-    "repeat_delay", "repeat_interval", "hold" },
-  Range = { "from", "to", "value", "step", "page_step", "snap", "live", "orientation", "inverted", "logarithmic",
-    "wrap", "wrap_mode", "climb_rate", "numeric", "update_policy", "range", "first", "second", "handle_size", "drag_mode", "drag_travel", "angle_from", "angle_sweep" },
-  Plane = { "x_from", "x_to", "y_from", "y_to", "x", "y", "step_x", "step_y", "constraint", "y_up", "spring", "polar",
-    "rest_x", "rest_y" },
-  Selection = { "count", "labels", "current", "selected", "mode", "wrap", "orientation", "columns", "page",
-    "disabled", "follow_focus", "reorderable" },
-  Popup = { "modal", "dim", "close_policy", "placement", "focus_on_open", "restore_focus", "presentation", "can_close" },
-  AlertResponses = { "responses", "default_response", "close_response" },
-  SplitButton = { "direction" },
-  TextField = { "text", "placeholder", "echo", "read_only", "max_length", "validator", "minimum", "maximum",
-    "required", "revert_on_escape", "show_apply_button" },
-  Scroll = { "scroll_policy_x", "scroll_policy_y", "snap", "item_size", "step" },
-  Collection = { "count", "labels", "current", "selected", "mode", "wrap", "orientation", "columns", "page",
-    "disabled", "follow_focus", "layout", "columns_spec", "tree_rows", "end_margin" },
-  Disclosure = { "expanded", "group", "animated", "enable_expansion" },
-  Drag = { "mode", "axis", "threshold", "minimum", "maximum", "value", "extent", "swipe_distance", "swipe_speed" },
-  Navigation = { "mode", "pages", "current", "wrap", "records", "next_page" },
-  Shell = { "breakpoints", "layouts", "collapse_below", "inspector_below", "regions", "width", "sidebar", "split",
-    "sidebar_width", "sidebar_width_fraction", "min_sidebar_width", "max_sidebar_width", "pin_sidebar", "show_sidebar",
-    "show_content", "top_bar_style", "bottom_bar_style", "reveal_top_bars", "reveal_bottom_bars",
-    "extend_content_to_top_edge", "extend_content_to_bottom_edge", "collapsed" },
-  Sidebar = { "items", "mode", "selected" },
-  Tabs = { "shortcuts", "confirm_close" },
-  Carousel = { "n_pages", "position", "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel",
-    "spacing", "reveal_duration", "scroll_params", "orientation", "wrap" },
-  -- (`items` and `ports` are lib.kit.archetypes.canvas's to send: it keeps them by id.)
-  Canvas = { "zoom", "view_x", "view_y", "min_zoom", "max_zoom", "zoom_step", "axes", "bounds", "grid", "snap",
-    "tool", "port_radius", "selection", "multi_select", "movable", "wheel_zooms", "fit_padding", "hit_tolerance", "resizable", "min_item" },
-  -- (`layout` and `floating` are lib.kit.archetypes.dock's to send and keep.)
-  Dock = { "fixed", "edge", "min_ratio" },
-  Breakpoint = { "conditions", "width", "height", "text_scale" },
-  SwipeTracker = { "snap_points", "progress", "distance", "cancel_progress", "orientation", "reversed", "allow_mouse_drag",
-    "allow_long_swipes", "lower_overshoot", "upper_overshoot" },
-}
 -- How each archetype takes focus by default: a press by Tab only, so a click
 -- leaves a search field typing; a range by click too, so the arrows move
 -- what was just dragged.
@@ -124,15 +84,14 @@ local SPOKEN = { checked = true, partial = true, expanded = true, value = true, 
 
 local function value(v) if type(v) == "function" then return v() end return v end
 
--- An archetype's settings, as a list and a set, and its slot names, made
--- once per archetype.
+-- An archetype's settings (the spec fields that are the archetype's, not
+-- the node's), as a list and a set, and its slot names, made once per
+-- archetype.
 local FIELDS, SLOT_NAMES = {}, {}
 local function fields_of(archetype)
   local kept = FIELDS[archetype]
   if kept then return kept[1], kept[2] end
-  local list, set = {}, {}
-  for _, field in ipairs(BASE) do list[#list + 1] = field end
-  for _, field in ipairs(SETTINGS[archetype] or {}) do list[#list + 1] = field end
+  local list, set = native.settings(archetype), {}
   for _, field in ipairs(list) do set[field] = true end
   FIELDS[archetype] = { list, set }
   return list, set
@@ -229,10 +188,12 @@ function M.make(archetype, widget, spec, extra)
   local slot_names = SLOT_NAMES[archetype] or native.slots(archetype)
   SLOT_NAMES[archetype] = slot_names
   local fields, is_setting = fields_of(archetype)
+  -- (`extra.keeps`: settings the caller sends itself, in its own form.)
+  local keeps = extra.keeps or {}
   local settings = {}
   for _, field in ipairs(fields) do
     local v = spec[field]
-    if v ~= nil and type(v) ~= "function" then settings[field] = v end
+    if v ~= nil and type(v) ~= "function" and not keeps[field] then settings[field] = v end
   end
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
@@ -507,7 +468,7 @@ function M.make(archetype, widget, spec, extra)
   apply(made)
   -- Settings given as bindings follow them.
   for _, field in ipairs(fields) do
-    if type(spec[field]) == "function" then
+    if type(spec[field]) == "function" and not keeps[field] then
       morf.effect("kit.control." .. field .. "." .. id, function()
         apply(native.configure(id, field, spec[field]()))
       end, { owner = root })

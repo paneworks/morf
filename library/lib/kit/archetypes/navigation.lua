@@ -249,17 +249,15 @@ function M.make(widget, spec)
   local function key(name, modifiers)
     return function() return t ~= nil and ctl.send("key", name, modifiers or "", "", 0).handled end
   end
+  local escape = key("Escape")
   props.shortcuts = {
     ["alt+Left"] = key("Left", "alt"),
     ["alt+Right"] = key("Right", "alt"),
     ["back"] = key("XF86Back"),
     ["forward"] = key("XF86Forward"),
-    ["Escape"] = function()
-      if t == nil or full.mode ~= "stack" or get(spec.pop_on_escape) == false then return false end
-      return ctl.send("key", "Escape", "", "", 0).handled
-    end,
-    ["ctrl+Tab"] = function() if t and full.mode == "switcher" then ctl.send("next") return true end return false end,
-    ["ctrl+shift+Tab"] = function() if t and full.mode == "switcher" then ctl.send("previous") return true end return false end,
+    ["Escape"] = function() return get(spec.pop_on_escape) ~= false and escape() end,
+    ["ctrl+Tab"] = key("Tab", "ctrl"),
+    ["ctrl+shift+Tab"] = key("Tab", "ctrl+shift"),
   }
   root, t, ctl = control.make("Navigation", widget, full, { children = { area }, props = props,
     builders = { transition = true } })

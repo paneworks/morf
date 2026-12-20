@@ -41,7 +41,8 @@ local HOST = [[
   local switcher = w.view_switcher { id = "switcher", y = 420, stack = stack, policy = "wide",
     item_id = function(i) return "view-" .. i end }
   local bar = w.view_switcher_bar { id = "bar", y = 480, stack = stack, reveal = function() return revealed:get() end }
-  ui.Item { width = 400, height = 600, header, nav_node, stack_node, switcher, bar }
+  ui.Item { width = 400, height = 600, header, nav_node, stack_node, switcher, bar,
+    shortcuts = { ["Escape"] = function() log[#log + 1] = "escape" end } }
   morf.ipc.push = function(tag) nav.push(tag) end
   morf.ipc.state = function() return nav.t.current, nav.t.title, nav.t.can_pop, #nav.navigation_stack() end
   morf.ipc.log = function() local s = table.concat(log, ",") log = {} return s end
@@ -151,6 +152,15 @@ test.it("Ctrl+Tab cycles a view stack and its pages are a selection model", func
   test.eq(test.ipc("shown"), "mail")
   local count, first, chose, now = test.ipc("model")
   test.eq(count, 3) test.truthy(first) test.truthy(chose) test.eq(now, "calendar")
+end)
+
+test.it("Escape pops only a navigation view, and goes on from a view stack", function()
+  load()
+  focus("mail-page")
+  test.ipc("log")
+  test.key("Escape") test.settle(100)
+  test.eq(test.ipc("log"), "escape")
+  test.eq(test.ipc("shown"), "mail")
 end)
 
 test.it("a switcher bar shows only while it is revealed", function()

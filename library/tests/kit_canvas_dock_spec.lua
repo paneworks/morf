@@ -53,7 +53,7 @@ local HOST = [[
     layout = { orientation = "horizontal", ratios = { 0.4, 0.6 }, children = {
       { id = "left", panels = { "files", "search" } }, { id = "main", panels = { "editor" } } } },
     on_closed = function(p) note("closed:" .. p) end }
-  ui.Item { width = 840, height = 320, canvas, dock_node }
+  ui.Item { width = 840, height = 320, canvas, dock_node, shortcuts = { ["Escape"] = function() note("escape") end } }
   morf.ipc.log = function() local s = table.concat(log, ","); log = {}; return s end
   morf.ipc.view = function() return ("%.3f,%.3f,%.3f"):format(view.t.view_x, view.t.view_y, view.t.zoom) end
   morf.ipc.selection = function() return table.concat(view.selection(), "+") end
@@ -72,6 +72,7 @@ local HOST = [[
   end
   morf.ipc.state = function() return ("%s|%s|%s"):format(view.t.tool, view.t.gesture, tostring(view.t.draft)) end
   morf.ipc.focused = function() return dock.t.focused_panel end
+  morf.ipc.maximized = function() return dock.t.maximized end
 ]]
 
 local function load() test.load { source = HOST, size = { 840, 320 } } test.settle(100) end
@@ -150,4 +151,17 @@ test.it("a closable tab closes by the middle button and the keys walk the tabs",
   test.click(420 + 100, 17, { button = "middle" }) test.settle(30)
   test.eq(test.ipc("log"), "closed:search")
   test.eq(test.ipc("layout"), "H([files],[editor])")
+end)
+
+test.it("Ctrl+Shift+M maximizes a panel, Escape restores it, and an idle Escape goes on", function()
+  load()
+  test.click(420 + 30, 17) test.settle(30)
+  test.key("m", { "ctrl", "shift" }) test.settle(30)
+  test.eq(test.ipc("maximized"), "files")
+  test.click(420 + 30, 17) test.settle(30)
+  test.key("Escape") test.settle(30)
+  test.eq(test.ipc("maximized"), "")
+  test.eq(test.ipc("log"), "", "the dock took the first Escape")
+  test.key("Escape") test.settle(30)
+  test.eq(test.ipc("log"), "escape", "with nothing to undo, Escape goes on")
 end)

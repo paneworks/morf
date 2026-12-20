@@ -86,16 +86,12 @@ function M.make(widget, spec)
   send = ctl.send
   -- The keys, while focus is anywhere in the dock.
   local function shortcut(name, modifiers)
-    return function() send("key", name, modifiers or "", "", 0) end
+    return function() return send("key", name, modifiers or "", "", 0).handled end
   end
   root.shortcuts = {
     ["ctrl+Page_Down"] = shortcut("Page_Down", "ctrl"), ["ctrl+Page_Up"] = shortcut("Page_Up", "ctrl"),
     ["ctrl+w"] = shortcut("w", "ctrl"), ["ctrl+shift+m"] = shortcut("m", "ctrl+shift"),
-    ["F6"] = shortcut("F6"), ["shift+F6"] = shortcut("F6", "shift"),
-    ["Escape"] = function()
-      if t.dragging == "" and t.maximized == "" then return false end
-      send("key", "Escape", "", "", 0)
-    end,
+    ["F6"] = shortcut("F6"), ["shift+F6"] = shortcut("F6", "shift"), ["Escape"] = shortcut("Escape"),
   }
 
   -- Panels: their content, made once, parked while not shown.
