@@ -48,6 +48,10 @@ pub struct Animation {
     /// Nodes registered with retention only for their exit, so taking the
     /// exit back unregisters them rather than unlocking someone else's hold.
     pub exit_registered: HashSet<NodeHandle>,
+    /// Handlers called on every frame while they run
+    /// (`morf.animation.ticker`), by id, with the next id to hand out.
+    pub tickers: BTreeMap<u64, Handler>,
+    pub next_ticker: u64,
     /// Whether the clock has moved at all. Before the first tick nothing has
     /// been shown, so a theme colour set then (a scheme read while the
     /// configuration loads) has nothing to ease from and is set at once.
@@ -121,6 +125,36 @@ impl Animation {
     pub fn fading(&self) -> bool {
         !self.fades.is_empty()
     }
+
+    /// Starts calling `handler` on every frame; the id that stops it.
+    pub fn start_ticker(&mut self, handler: Handler) -> u64 {
+        self.next_ticker += 1;
+        self.tickers.insert(self.next_ticker, handler);
+        self.next_ticker
+    }
+
+    /// Whether any ticker runs, which keeps the frames coming.
+    pub fn ticking(&self) -> bool {
+        !self.tickers.is_empty()
+    }
+}
+
+/// Calls every ticker with the milliseconds the frame moved motion by. One
+/// that fails is reported and stopped: the warnings come back, one each.
+pub fn tick_tickers(
+    handlers: &mut dyn Handlers,
+    tickers: Vec<(u64, Handler)>,
+    ms: f64,
+) -> (Vec<u64>, Vec<String>) {
+    let mut failed = Vec::new();
+    let mut warnings = Vec::new();
+    for (id, handler) in tickers {
+        if let Err(message) = handlers.notify(&handler, &[IpcValue::from(ms)]) {
+            failed.push(id);
+            warnings.push(format!("animation ticker: {message}"));
+        }
+    }
+    (failed, warnings)
 }
 
 /// Calls each owed `on_finished` handler. A failing one is reported, not

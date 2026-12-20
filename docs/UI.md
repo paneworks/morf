@@ -616,7 +616,10 @@ does. On the display, an animation starts on the first frame after it was
 asked for: a frame that came late -- the turn that asked also built a
 panel -- is not charged to it, so its first frame is its first value
 rather than a jump part of the way.
-`morf.animation.fling` coasts a property.
+`morf.animation.fling` coasts a property. `morf.animation.ticker(fn)`
+calls `fn(ms)` on every frame the motion clock runs, with the
+milliseconds it moved (none while motion is off), and keeps frames coming
+while it runs; its handle has `:stop()` and `:active()`.
 
 When several states want the same property -- a panel open, peeked at,
 or at rest -- `ui.claims(node, { ... })` says who owns it instead of

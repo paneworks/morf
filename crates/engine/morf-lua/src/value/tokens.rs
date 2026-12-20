@@ -149,3 +149,8 @@ pub(crate) struct MenuToken {
 pub(crate) struct TimerToken {
     pub(crate) id: u64,
 }
+
+/// A handle to a `morf.animation.ticker`.
+pub(crate) struct TickerToken {
+    pub(crate) id: u64,
+}

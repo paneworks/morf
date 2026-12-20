@@ -96,6 +96,7 @@
 ---@field seek fun(...): any
 ---@field set_enabled fun(...): any
 ---@field stop fun(...): any
+---@field ticker fun(...): any
 
 ---@class Morf.Apps
 ---@field appstream fun(...): any

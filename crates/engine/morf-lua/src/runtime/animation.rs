@@ -82,6 +82,37 @@ impl Runtime {
         })
     }
 
+    /// Calls every `morf.animation.ticker` with the milliseconds this frame
+    /// moved motion by; a failing one is logged and stopped. Whether any
+    /// still runs.
+    fn tick_tickers(&mut self, delta: Duration) -> bool {
+        let (tickers, ms) = {
+            let state = self.reactive.borrow();
+            let tickers = state
+                .animation()
+                .tickers
+                .clone()
+                .into_iter()
+                .collect::<Vec<_>>();
+            (
+                tickers,
+                state.scene().motion_delta(delta).as_secs_f64() * 1000.0,
+            )
+        };
+        if tickers.is_empty() {
+            return false;
+        }
+        let (failed, warnings) = morf_runtime::animation::tick_tickers(self, tickers, ms);
+        let mut state = self.reactive.borrow_mut();
+        for id in failed {
+            state.animation_mut().tickers.remove(&id);
+        }
+        for warning in warnings {
+            state.log(LogLevel::Warn, warning);
+        }
+        state.animation().ticking()
+    }
+
     /// [`Self::tick_animations`] for a loop driven by a display's frames:
     /// an animation asked for since the last frame starts on this one, its
     /// first frame drawn at its start however long the gap before it was
@@ -128,6 +159,7 @@ impl Runtime {
         frame.changed += claims.presences.len();
         // Whatever follows a node that just moved moves with it, this tick.
         frame.changed += crate::runtime::state::apply_follows(&mut self.reactive.borrow_mut());
+        frame.active |= self.tick_tickers(delta);
         // Nodes whose exit has ended go now, with their `on_destroyed` hooks.
         for &node in &frame.exited {
             self.lua.enter(|ctx| {

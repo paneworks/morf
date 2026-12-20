@@ -75,6 +75,7 @@ pub(crate) fn install_reactive_api(
         install_animation_api(ctx, Rc::clone(&state), morf);
         install_easing_api(ctx, morf);
         install_group_api(ctx, Rc::clone(&state), morf);
+        crate::api::motion::ticker::install_ticker_api(ctx, Rc::clone(&state), morf);
         install_fling_api(ctx, Rc::clone(&state), morf);
         install_host_service_api(ctx, Rc::clone(&state), morf, screen);
         install_view_api(ctx, Rc::clone(&state), morf, limits);
