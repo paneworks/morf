@@ -312,6 +312,7 @@ pub(crate) fn parse_region<'gc>(
         inner_radius: number("inner_radius", defaults.inner_radius)?,
         thickness: number("thickness", defaults.thickness)?,
         angle: number("angle", defaults.angle)?,
+        ..defaults
     };
     let operation = match table.get_value(ctx, "intersection") {
         LuaValue::Nil => RegionOperation::Union,

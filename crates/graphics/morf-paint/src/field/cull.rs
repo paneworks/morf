@@ -78,6 +78,7 @@ fn prepare(layers: &[SdfLayer]) -> Vec<Prepared<'_>> {
                     inner_radius: layer.inner_radius,
                     thickness: layer.thickness,
                     angle: layer.angle,
+                    ..ShapeParams::default()
                 },
             }
         })
@@ -163,7 +164,7 @@ fn compose(layers: &[Prepared<'_>], point: [f32; 2], take: Take) -> f32 {
             operation = operation.hard();
         }
         let before = accumulated;
-        accumulated = combine_profiled(operation, layer.profile, before, value, layer.blend);
+        accumulated = combine_profiled(operation, layer.profile, before, value, layer.blend, 3.0);
         let adds = matches!(
             operation,
             Operation::Union | Operation::SmoothUnion | Operation::Xor

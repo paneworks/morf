@@ -80,6 +80,7 @@ fn ellipse_and_xor_are_composable() {
 
 #[cfg(test)]
 mod equivalence;
+mod hard_looks;
 
 #[test]
 fn a_star_region_is_not_the_rectangle_around_it() {
@@ -257,7 +258,7 @@ fn a_circular_blend_is_a_quarter_circle_fillet() {
     let r = 10.0;
     let joint = |x: f32, y: f32| {
         let (a, b) = corner(x, y);
-        combine_profiled(Operation::SmoothUnion, BlendProfile::Circular, a, b, r)
+        combine_profiled(Operation::SmoothUnion, BlendProfile::Circular, a, b, r, 3.0)
     };
     // The fillet is the circle of radius r centred at (-r, -r): every point
     // on it is on the surface, and the arc's midpoint sits r(√2 - 1) out
@@ -281,7 +282,14 @@ fn a_circular_blend_is_a_quarter_circle_fillet() {
     // surface crosses the diagonal nearer the corner than the arc does.
     let quadratic = |x: f32, y: f32| {
         let (a, b) = corner(x, y);
-        combine_profiled(Operation::SmoothUnion, BlendProfile::Quadratic, a, b, r)
+        combine_profiled(
+            Operation::SmoothUnion,
+            BlendProfile::Quadratic,
+            a,
+            b,
+            r,
+            3.0,
+        )
     };
     assert!(
         quadratic(-bulge, -bulge) > 0.0,
@@ -303,6 +311,7 @@ fn a_circular_subtraction_rounds_the_cut_edge() {
             everywhere,
             y,
             0.0,
+            3.0,
         );
         combine_profiled(
             Operation::SmoothSubtract,
@@ -310,6 +319,7 @@ fn a_circular_subtraction_rounds_the_cut_edge() {
             without_floor,
             x,
             r,
+            3.0,
         )
     };
     // The corner itself is outside now; the arc centred at (r, r) is the edge.
@@ -330,11 +340,18 @@ fn the_profiles_agree_outside_the_seam_and_on_hard_operations() {
     // Outside the band: at least one shape further than the radius.
     for (a, b) in [(-3.0, 40.0), (25.0, 70.0), (-50.0, 20.0)] {
         assert_eq!(
-            combine_profiled(Operation::SmoothUnion, BlendProfile::Circular, a, b, 8.0),
+            combine_profiled(
+                Operation::SmoothUnion,
+                BlendProfile::Circular,
+                a,
+                b,
+                8.0,
+                3.0
+            ),
             a.min(b)
         );
         assert_eq!(
-            combine_profiled(Operation::Union, BlendProfile::Circular, a, b, 8.0),
+            combine_profiled(Operation::Union, BlendProfile::Circular, a, b, 8.0, 3.0),
             combine(Operation::Union, a, b, 8.0)
         );
     }

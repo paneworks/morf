@@ -16,6 +16,8 @@
 //! arithmetic, and the discriminants are the ones the shader switches on — so
 //! the order of these variants is load-bearing and new families append.
 
+use super::corners::{Corners, sd_box, sd_box_cut};
+
 /// A family of shape.
 ///
 /// The discriminant is what `field.wgsl`'s `shape_distance` switches on, so
@@ -109,7 +111,7 @@ impl Shape {
     /// every pixel, which is the difference between a bar costing its own area
     /// in integer writes and costing it in distance evaluations.
     pub fn fills_box(self, params: &ShapeParams) -> bool {
-        matches!(self, Self::Box) && params.radii == [0.0; 4]
+        matches!(self, Self::Box) && params.radii == [0.0; 4] && params.corners.is_round()
     }
 }
 
@@ -202,6 +204,8 @@ pub struct ShapeParams {
     pub thickness: f32,
     /// Sector sweep in degrees, for `Pie`.
     pub angle: f32,
+    /// How each corner is cut, for `Box` and `Capsule`.
+    pub corners: Corners,
 }
 
 impl Default for ShapeParams {
@@ -212,6 +216,7 @@ impl Default for ShapeParams {
             inner_radius: 0.5,
             thickness: 4.0,
             angle: 90.0,
+            corners: Corners::default(),
         }
     }
 }
@@ -237,8 +242,8 @@ pub fn distance(shape: Shape, params: &ShapeParams, half: [f32; 2], point: [f32;
     let radius = half[0].min(half[1]);
     match shape {
         Shape::Circle => sd_circle(point, radius),
-        Shape::Box => sd_box(point, half, params.radii),
-        Shape::Capsule => sd_box_uniform(point, half, half[0].min(half[1])),
+        Shape::Box => sd_box_cut(point, half, params.radii, &params.corners),
+        Shape::Capsule => sd_box_cut(point, half, [radius; 4], &params.corners),
         Shape::Triangle => sd_triangle(point, half),
         Shape::Hexagon => sd_hexagon(point, radius),
         Shape::Star => sd_star(point, radius, params.points, params.inner_radius),
@@ -254,127 +259,8 @@ pub fn distance(shape: Shape, params: &ShapeParams, half: [f32; 2], point: [f32;
     }
 }
 
-/// Combines a layer's distance into the composition so far.
-///
-/// `blend` is the seam radius in pixels, and is ignored by the hard operations.
-pub fn combine(operation: Operation, accumulated: f32, layer: f32, blend: f32) -> f32 {
-    let k = blend.max(0.0001);
-    match operation {
-        Operation::Union => accumulated.min(layer),
-        Operation::Subtract => accumulated.max(-layer),
-        Operation::Intersect => accumulated.max(layer),
-        Operation::SmoothUnion => smooth_union(accumulated, layer, k),
-        Operation::SmoothSubtract => -smooth_union(-accumulated, layer, k),
-        Operation::SmoothIntersect => -smooth_union(-accumulated, -layer, k),
-        // In one or the other but not both: outside their union, or inside
-        // their intersection, whichever boundary is nearer.
-        Operation::Xor => accumulated.min(layer).max(-accumulated.max(layer)),
-    }
-}
-
-/// The shape of a smooth seam.
-///
-/// Both profiles leave the two shapes exactly as they were outside a band the
-/// width of the blend radius around where they meet; they differ in what they
-/// put inside it.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum BlendProfile {
-    /// The polynomial smooth minimum: a soft joint that also swells where two
-    /// shapes merely pass close to one another. What a field has always done.
-    #[default]
-    Quadratic,
-    /// A circular fillet: where two edges meet, the joint is an arc of the
-    /// blend radius tangent to both — a true quarter circle where they meet at
-    /// a right angle, the inverted corner of a panel growing out of a frame.
-    Circular,
-}
-
-impl BlendProfile {
-    /// Parses the name a configuration uses.
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "quadratic" => Some(Self::Quadratic),
-            "circular" => Some(Self::Circular),
-            _ => None,
-        }
-    }
-
-    /// The name a configuration reads back.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Quadratic => "quadratic",
-            Self::Circular => "circular",
-        }
-    }
-
-    /// The discriminant the shader switches on.
-    pub fn code(self) -> u32 {
-        self as u32
-    }
-}
-
-/// [`combine`] with a choice of seam: the CPU twin of the shader's profiled
-/// operators, and what the numbers in its tests are checked against.
-pub fn combine_profiled(
-    operation: Operation,
-    profile: BlendProfile,
-    accumulated: f32,
-    layer: f32,
-    blend: f32,
-) -> f32 {
-    if profile == BlendProfile::Quadratic {
-        return combine(operation, accumulated, layer, blend);
-    }
-    let r = blend.max(0.0001);
-    match operation {
-        Operation::SmoothUnion => round_union(accumulated, layer, r),
-        Operation::SmoothSubtract => round_intersect(accumulated, -layer, r),
-        Operation::SmoothIntersect => round_intersect(accumulated, layer, r),
-        other => combine(other, accumulated, layer, blend),
-    }
-}
-
-/// A union whose inside corner is an arc of radius `r`.
-///
-/// Outside the band where both shapes are nearer than `r` it is the plain
-/// minimum. Inside it the surface is the circle of radius `r` whose centre is
-/// `r` away from both — the fillet — which is why the joint of two
-/// perpendicular edges comes out as an exact quarter circle.
-fn round_union(a: f32, b: f32, r: f32) -> f32 {
-    r.max(a.min(b)) - length([(r - a).max(0.0), (r - b).max(0.0)])
-}
-
-/// The intersection twin of [`round_union`], and with the second shape
-/// negated, a subtraction whose cut edge is rounded the same way.
-fn round_intersect(a: f32, b: f32, r: f32) -> f32 {
-    (-r).min(a.max(b)) + length([(r + a).max(0.0), (r + b).max(0.0)])
-}
-
-fn smooth_union(a: f32, b: f32, k: f32) -> f32 {
-    let h = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
-    b * (1.0 - h) + a * h - k * h * (1.0 - h)
-}
-
 fn sd_circle(point: [f32; 2], radius: f32) -> f32 {
     length(point) - radius
-}
-
-/// A box with a radius per corner.
-///
-/// The radius is clamped to the box's own half-extent, so asking for a corner
-/// larger than the box can hold gives the largest one it can — a capsule, then
-/// a circle — rather than a shape that inverts.
-pub fn sd_box(point: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
-    let r = if point[0] >= 0.0 {
-        if point[1] >= 0.0 { radii[2] } else { radii[1] }
-    } else if point[1] >= 0.0 {
-        radii[3]
-    } else {
-        radii[0]
-    };
-    let r = r.max(0.0).min(half[0].min(half[1]));
-    let q = [point[0].abs() - half[0] + r, point[1].abs() - half[1] + r];
-    length([q[0].max(0.0), q[1].max(0.0)]) + q[0].max(q[1]).min(0.0) - r
 }
 
 fn sd_box_uniform(point: [f32; 2], half: [f32; 2], radius: f32) -> f32 {
@@ -489,6 +375,6 @@ fn sd_ellipse(point: [f32; 2], half: [f32; 2]) -> f32 {
     (length([point[0] / rx, point[1] / ry]) - 1.0) * rx.min(ry)
 }
 
-fn length(point: [f32; 2]) -> f32 {
+pub(super) fn length(point: [f32; 2]) -> f32 {
     (point[0] * point[0] + point[1] * point[1]).sqrt()
 }

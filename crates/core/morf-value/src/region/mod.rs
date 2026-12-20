@@ -7,13 +7,17 @@
 use std::error::Error;
 use std::fmt;
 
+mod corners;
+mod edges;
 pub mod scaled;
+mod seams;
 mod shapes;
 
+pub use corners::{Corner, Corners, sd_box_cut};
+pub use edges::{EdgeMode, snap_to_grid};
 pub use scaled::{COVERED_EDGE_GRID, build_scaled};
-pub use shapes::{
-    BlendProfile, Operation, Shape, ShapeParams, combine, combine_profiled, distance,
-};
+pub use seams::{BlendProfile, combine, combine_profiled};
+pub use shapes::{Operation, Shape, ShapeParams, distance};
 
 const MAX_PIXELS: usize = 16_777_216;
 const MAX_RECTS: usize = 65_536;
