@@ -9,12 +9,14 @@ use std::fmt;
 
 mod corners;
 mod edges;
+mod modifiers;
 pub mod scaled;
 mod seams;
 mod shapes;
 
 pub use corners::{Corner, Corners, sd_box_cut};
 pub use edges::{EdgeMode, snap_to_grid};
+pub use modifiers::{Modifiers, NOISE_PERIOD, hash3, jitter, noise_phase, noise3};
 pub use scaled::{COVERED_EDGE_GRID, build_scaled};
 pub use seams::{BlendProfile, combine, combine_profiled};
 pub use shapes::{Operation, Shape, ShapeParams, distance};

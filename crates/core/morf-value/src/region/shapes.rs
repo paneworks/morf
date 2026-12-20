@@ -17,6 +17,7 @@
 //! the order of these variants is load-bearing and new families append.
 
 use super::corners::{Corners, sd_box, sd_box_cut};
+use super::modifiers::Modifiers;
 
 /// A family of shape.
 ///
@@ -111,7 +112,10 @@ impl Shape {
     /// every pixel, which is the difference between a bar costing its own area
     /// in integer writes and costing it in distance evaluations.
     pub fn fills_box(self, params: &ShapeParams) -> bool {
-        matches!(self, Self::Box) && params.radii == [0.0; 4] && params.corners.is_round()
+        matches!(self, Self::Box)
+            && params.radii == [0.0; 4]
+            && params.corners.is_round()
+            && params.modifiers.is_empty()
     }
 }
 
@@ -206,6 +210,8 @@ pub struct ShapeParams {
     pub angle: f32,
     /// How each corner is cut, for `Box` and `Capsule`.
     pub corners: Corners,
+    /// Noise displacement and grid repetition, for every family.
+    pub modifiers: Modifiers,
 }
 
 impl Default for ShapeParams {
@@ -217,6 +223,7 @@ impl Default for ShapeParams {
             thickness: 4.0,
             angle: 90.0,
             corners: Corners::default(),
+            modifiers: Modifiers::default(),
         }
     }
 }
@@ -237,8 +244,14 @@ impl ShapeParams {
 /// This is the CPU twin of `field.wgsl`'s `shape_distance`, and the agreement
 /// tests exist to keep it that way. Where the shader is approximate — the
 /// ellipse — the approximation is chosen so the *sign* stays exact, because
-/// the sign is what decides whether a click lands.
+/// the sign is what decides whether a click lands. A repeated shape is
+/// measured in the copy nearest the point, and noise moves the edge after.
 pub fn distance(shape: Shape, params: &ShapeParams, half: [f32; 2], point: [f32; 2]) -> f32 {
+    let (local, copy) = params.modifiers.repeat(point, half);
+    shape_distance(shape, params, copy, local) + params.modifiers.displacement(point)
+}
+
+fn shape_distance(shape: Shape, params: &ShapeParams, half: [f32; 2], point: [f32; 2]) -> f32 {
     let radius = half[0].min(half[1]);
     match shape {
         Shape::Circle => sd_circle(point, radius),

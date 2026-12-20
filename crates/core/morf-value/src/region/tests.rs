@@ -81,6 +81,7 @@ fn ellipse_and_xor_are_composable() {
 #[cfg(test)]
 mod equivalence;
 mod hard_looks;
+mod modifiers;
 
 #[test]
 fn a_star_region_is_not_the_rectangle_around_it() {
