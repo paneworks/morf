@@ -2,9 +2,11 @@
 -- as a control grows or shrinks to it. `reveal(t, node, o)`: with
 -- `o.edge = "top"` the content pours down from its top edge in drops;
 -- otherwise it fades under a header `o.header` px tall. `edge(node, o)`: a
--- drawer's leading edge bowing as it slides.
+-- drawer's leading edge bowing as it slides. `arrive(parts, o)`: parts
+-- coming in from where they hide, one after another.
 local morf = require("morf")
 local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
 
 return function(theme, draw, verbs)
   local seq = 0
@@ -128,5 +130,28 @@ return function(theme, draw, verbs)
     pcall(morf.animation.play, { { parallel = steps }, on_finished = function()
       if lips[node] == mine then node.mask = nil end
     end })
+  end
+
+  --- Parts `{ node, hidden, rest, order }` standing `o.progress` of the way
+  --- from hidden to rest; with `o.release` carried there, each `o.lead` +
+  --- `order` * `o.stagger` ms late, `on_done` once the last has landed.
+  function verbs.arrive(parts, o)
+    local progress, release = o.progress or 1, o.release
+    local left = #parts
+    local function landed()
+      left = left - 1
+      if left == 0 and release.on_done then release.on_done() end
+    end
+    for i, part in ipairs(parts) do
+      local hidden, rest, props = draw.get(part.hidden), draw.get(part.rest), {}
+      for property, value in pairs(rest) do
+        local from = hidden[property] or value
+        props[property] = from + (value - from) * progress
+      end
+      local own = release and { velocity = release.velocity, land = release.land, on_done = landed,
+        delay = (o.lead or 0) + (part.order or i - 1) * (o.stagger or 35) }
+      gesture.pose(part.node, props, own, theme.motion.spring_gentle)
+    end
+    if release and #parts == 0 and release.on_done then release.on_done() end
   end
 end

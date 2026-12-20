@@ -1,6 +1,7 @@
 -- The base skin's change verbs (lib.kit.motion): `morph`, digits that
--- melt into their new ones; `busy`, the spinner's liquid arc; `busy_bar`,
--- a busy bar's slug; `stretch`, how a moving body squashes and stretches.
+-- melt into their new ones; `text_morph`, text whose outline melts into
+-- its next value; `busy`, the spinner's liquid arc; `busy_bar`, a busy
+-- bar's slug; `stretch`, how a moving body squashes and stretches.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -285,6 +286,38 @@ return function(theme, draw, verbs)
 
   --- The squash and stretch of a body riding a track: `"body"`, a liquid
   --- body's; `"knob"`, a scale's knob, none with motion reduced.
+  local morphs = 0
+  --- Text that turns into its next value: `props` as `draw.text`'s, its
+  --- `text` a value or a binding. On a change the new words stand at once
+  --- and the old ones' outline melts into them over the normal duration;
+  --- with motion reduced they only change. Returns the node.
+  function verbs.text_morph(props)
+    local source = props.text
+    local function wanted() return tostring(get(source) or "") end
+    local shown = wanted()
+    props.text = shown
+    local node = draw.text(props)
+    local token = 0
+    morphs = morphs + 1
+    morf.effect("kit.default.text_morph." .. morphs, function()
+      local now = wanted()
+      if now == shown then return end
+      node.morph_to, node.morph_progress, node.text = shown, 1, now
+      shown = now
+      token = token + 1
+      local mine, d = token, theme.duration.normal
+      if d <= 0 then
+        node.morph_to, node.morph_progress = "", 0
+        return
+      end
+      morf.animation.play { { node = node, property = "morph_progress", to = 0, duration = d,
+        easing = theme.ease.standard }, on_finished = function(reason)
+        if reason == "completed" and mine == token then node.morph_to = "" end
+      end }
+    end, { owner = node })
+    return node
+  end
+
   function verbs.stretch(kind)
     if kind == "knob" then
       return not theme.reduced and { stiffness = 420, damping = 14, scale = 0.08, max = 0.3 } or nil

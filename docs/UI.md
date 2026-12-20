@@ -1939,6 +1939,10 @@ screen reported. A tap where no pan reaches, or on a node that keeps every
 drag itself (a text input, a terminal, an on-screen keyboard's keys), clicks
 at once.
 
+Swipe to dismiss, overscroll and drawers are built on `on_panned` in
+`lib/kit/gesture.lua`, which hands each release to a motion verb
+(*Gesture motion*, section 9).
+
 ### Overlays
 
 `morf.overlay.open(content, options)` shows `content` over everything else
@@ -2957,15 +2961,158 @@ skin.define("calm", { motion = {
 | `busy(size, color, props)`, `busy_bar(width, thickness, color)` | a spinner, a busy bar's slug |
 | `stretch(kind)` | how a moving body squashes and stretches |
 | `change_skin(root, o)` | a surface's old look, held over it (`o.picture`), drained through a liquid hole that opens from `o.x`, `o.y` as a new skin or scheme comes in; `o.on_done()` when it is gone |
+| `dismiss(node, o)` | a surface swiped away, `o.offset` px along `o.axis` (`"x"` or `"y"`) from rest and `o.progress` of its way gone: the base skin slides it and fades it as it nears gone |
+| `overscroll(view, o)` | a view pulled `o.offset` px past its end along `o.property` (`content_x` or `content_y`, resting at `o.rest`): the base skin runs it on that far |
+| `arrive(parts, o)` | parts of a surface, each `{ node, hidden, rest, order }` (tables of numbers, or functions giving them), standing `o.progress` (1) of the way from hidden to rest; released, the `order`th (its index less one) sets off `o.lead` (0) + `order` × `o.stagger` (35) ms late, and `o.release.on_done()` runs once the last has landed |
+| `text_morph(props)` | text in the kit's face (`props` as a `ui.Text`'s, `text` a value or a binding) whose old outline melts into each new value over the normal duration; returns the node |
 
-With motion reduced, `travel` lands at once whichever skin brings it; the
-others take the reduced durations.
+`dismiss`, `overscroll` and `arrive` are told where a gesture has the
+thing while the finger moves, and then where it goes with `o.release`
+(*Gesture motion*, below), which they carry it to; the base skin's go on
+the gentle spring token. With motion reduced, `travel` lands at once
+whichever skin brings it, and so does the release of those three; the
+others take the reduced durations, so `text_morph` only changes its text.
 
 `feedback` is halo's one overlay for every control: the kit lays it over
 each entry of a selection (a sidebar's rows, a toggle group's toggles, a
 view switcher's pages; not a carousel's dots) and each row of a collection
 that can be pressed (`lib/kit/feedback.lua`), and the shipped skins over
 every press, their own buttons and the ones their parent draws.
+
+### Gesture motion
+
+`lib/kit/gesture.lua` holds what a finger moves and hands its release to a
+motion verb, so a skin that replaces the verb restyles the drag and the
+release at once. Nothing in it runs every frame: a drag writes properties
+as its pan events come, and a release is one `morf.animation.play` on the
+engine's spring, starting at the finger's speed.
+
+| helper | what it does |
+|---|---|
+| `band(extra, reach)` | what `extra` px past a limit moves: `extra / (1 + \|extra\| / reach)`, never `reach` (`M.REACH`, 90) |
+| `between(value, low, high, reach)` | `value` held in `low`..`high`, running on elastically past either |
+| `fling(travel, velocity)` | whether a release 16 px or more from where it began, at 450 px/s or more (`M.FLING`), is a fling |
+| `release(from, to, velocity, on_done)` | a release from `from` to `to` at `velocity` px/s (at most 2400): `{ velocity, on_done }`, the speed in distances a second, as a spring easing's `velocity` takes it, and `on_done()`, called once, when what it moves has landed |
+| `pose(node, props, release, motion)` | sets `props` at once; with `release`, plays them there from where they stand on `motion` -- a spring (`ui.spring`, or a `{ kind = "spring" }` token) at the release's speed, or a tween `{ duration, easing }` -- `release.delay` ms late. A release with `land` set, or a tween of no duration, sets them at once and calls `on_done` |
+| `swipe(node, spec)` | swipe to dismiss, through `dismiss` |
+| `overscroll(holder, spec)` | a view pulled past its end, through `overscroll` |
+| `axis(spec)` | a drawer's travel, held by claims |
+
+A verb's `o.release` is nil while the finger moves and a `release(...)`
+once it lets go, so the verb poses with `gesture.pose(node, props,
+o.release, motion)` and the same code serves both. A skin that tilts a
+card as it is swiped away and rights it as it springs back:
+
+```lua
+local ui = require("morf.ui")
+local skin = require("lib.kit.skin")
+local gesture = require("lib.kit.gesture")
+skin.define("leaning", { motion = {
+  dismiss = function(base, node, o)
+    base(node, o)
+    return gesture.pose(node, { rotation = o.offset / 10 }, o.release,
+      ui.spring { stiffness = 400, damping_ratio = 1 })
+  end,
+} }, { extends = "default" })
+```
+
+**Swipe to dismiss.** `swipe(node, spec)` sets `node.on_panned`: the node
+follows a finger the ways it may leave (`ways`, a table of `left`,
+`right`, `up` and `down`, or a function of the point a pan starts at,
+with `axes = { x = true }` saying which axes move) and moves no more than
+24 px any other way. Let go past `distance` (72 px, or a function of the
+way) or flung, it flies off past its extent (`extent(axis)`, its size,
+and 32 px more) and `on_dismiss(way)` is called; short of both it springs
+back. `stays` springs it home once dismissed, its content having moved
+on. `reveal = { left = 96 }` latches it open that far when let go past
+half of it, calling `on_revealed(way)`, and `nil` when it shuts.
+`enabled()` says whether it may move; `motion` is the verbs to use, the
+installed kit's by default. The handle's `dismiss(way)` flies it off,
+`arrive(way)` brings it in from past that side, `reset()` puts it at
+rest at once, `shut()` closes a latch and `opened()` names the way it is
+latched. A pointer has no pan; its press, drag and release drive the same
+swipe:
+
+```lua
+local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
+local card = ui.MouseArea { width = 320, height = 72 }
+local swipe = gesture.swipe(card, { ways = { left = true, right = true },
+  on_dismiss = function(way) print("dismissed", way) end })
+card.on_pressed = function(x, y) swipe.press(x, y) end
+card.on_dragged = function(x, y) swipe.drag(x, y) end
+card.on_released = function() swipe.release() end
+```
+
+**Overscroll.** The engine offers a view's parent the drags the view has
+no room left for, so `overscroll(holder, spec)` goes on the node holding
+`spec.flick` and sets its `on_panned`: a pull runs the view on
+elastically, never `reach` (120 px), and let go it settles back.
+`room()` is how far the view scrolls, `sideways` a view that scrolls
+so. With `on_refresh(done)`, a pull past the start let go past
+`M.REST` (64 px) holds the view there until `done()`;
+`on_pull(fraction, refreshing)` follows the pull, 1 at `M.REST`.
+
+```lua
+local morf = require("morf")
+local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
+local list = ui.Flickable { width = 320, height = 400, clip = true,
+  ui.MouseArea { width = 320, height = 1000 } }
+local holder = ui.Item { width = 320, height = 400, list }
+gesture.overscroll(holder, { flick = list, room = function() return 600 end,
+  on_refresh = function(done) morf.time.timer(800, done, false) end })
+```
+
+**A drawer.** `axis(spec)` holds `spec.node`'s `spec.property` with
+claims: a spring (`spec.spring`, a gentle one by default, none with
+motion reduced) aims it at 0 while `spec.out()`, else at `spec.away()`,
+and aims it again in flight and whenever that moves. `grab(from)` takes
+it from where it is and returns that place, `drag(position)` moves it,
+`release(velocity, done)` gives it back at the finger's speed, coasting a
+fifth of a second before the spring takes over, and `done` runs once it
+lands. `away` is a 0..1 presence, 1 while tucked or tucking;
+`arrived()` says whether it stands where it belongs with nothing holding
+it; `spec.landed()` hears each arrival, and `spec.instant()` jumps it to
+where it tucks.
+
+```lua
+local morf = require("morf")
+local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
+local open = morf.signal("drawer.open", false)
+local drawer = ui.MouseArea { width = 280, height = 600 }
+local axis = gesture.axis { node = drawer, property = "translate_x",
+  out = function() return open:get() end, away = function() return -280 end }
+local start
+drawer.on_panned = function(phase, dx, _, vx)
+  if phase == "begin" then start = axis.grab() end
+  local at = gesture.between(start + dx, -280, 0)
+  if phase == "begin" or phase == "update" then axis.drag(at) return true end
+  open:set(at > -140 or vx > gesture.FLING)
+  axis.release(phase == "end" and vx or 0)
+  return true
+end
+```
+
+**Arriving parts.** `arrive` takes progress the same way: hidden at
+first, then released to rest one after another, or following a gesture's
+progress (an `AdwSwipeTracker`'s from `lib.kit.swipe`, say) and let go
+to whichever end it chose:
+
+```lua
+local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
+local verbs = require("lib.kit.motion").current()
+local bar = ui.Rect { width = 400, height = 32, color = "#202020" }
+local dock = ui.Rect { y = 368, width = 400, height = 32, color = "#202020" }
+local parts = {
+  { node = bar, hidden = { translate_y = -40, opacity = 0 }, rest = { translate_y = 0, opacity = 1 } },
+  { node = dock, hidden = { translate_y = 40, opacity = 0 }, rest = { translate_y = 0, opacity = 1 } },
+}
+verbs.arrive(parts, { progress = 0 })
+verbs.arrive(parts, { progress = 1, lead = 120, release = gesture.release(0, 1, 0) })
+```
 
 ### Skin packages
 
