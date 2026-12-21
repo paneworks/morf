@@ -435,6 +435,7 @@
 ---@field on_action_invoked? fun(...)
 ---@field on_dismissed? fun(...)
 ---@field on_toggled? fun(...)
+---@field on_long_pressed? fun(...)
 
 ---@class Kit.Spec.NotificationList
 ---@field enabled? any
@@ -556,6 +557,7 @@
 ---@field on_released? fun(...)
 ---@field on_toggled? fun(...)
 ---@field on_detail_toggled? fun(...)
+---@field on_long_pressed? fun(...)
 
 ---@class Kit.Spec.Range
 ---@field enabled? any

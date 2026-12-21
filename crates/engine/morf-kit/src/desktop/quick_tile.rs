@@ -7,9 +7,10 @@
 //! State: `active`, `toggleable`, `has_detail`, `detail_open`.
 //!
 //! Events: the base's, `"clicked"` (toggles), `"detail"` (the arrow:
-//! opens or closes the details), `"key"` (space and Return toggle; Right
-//! opens the details, Left closes them, turned round right to left).
-//! Signals: `toggled` (active), `detail_toggled` (open).
+//! opens or closes the details), `"long_pressed"`, `"key"` (space and
+//! Return toggle; Right opens the details, Left closes them, turned round
+//! right to left). Signals: `toggled` (active), `detail_toggled` (open),
+//! `long_pressed` (while enabled).
 
 use morf_value::IpcValue;
 
@@ -100,6 +101,12 @@ impl Archetype for QuickTile {
         let mut effects = Effects::default();
         match event {
             "clicked" => effects.handled = self.press(&mut effects),
+            "long_pressed" => {
+                if self.base.enabled {
+                    effects.raise("long_pressed", Vec::new());
+                    effects.handled = true;
+                }
+            }
             "detail" => {
                 let open = boolean(arguments.first()).unwrap_or(!self.detail_open);
                 effects.handled = self.detail(open, &mut effects);
@@ -164,6 +171,16 @@ mod tests {
         q.configure("mirrored", &true.into()).unwrap();
         q.handle("key", &["Right".into(), "".into()]).unwrap();
         assert!(!q.detail_open, "right to left, Right closes");
+    }
+
+    #[test]
+    fn a_long_press_is_told_while_the_tile_is_enabled() {
+        let mut q = QuickTile::new();
+        let effects = q.handle("long_pressed", &[]).unwrap();
+        assert_eq!(effects.signals, vec![("long_pressed".into(), Vec::new())]);
+        assert!(!q.active, "a long press does not toggle");
+        q.configure("enabled", &false.into()).unwrap();
+        assert!(q.handle("long_pressed", &[]).unwrap().signals.is_empty());
     }
 
     #[test]

@@ -85,7 +85,13 @@ pub(super) const TRAY_ITEM: Contract = Contract {
 
 pub(super) const NOTIFICATION: Contract = Contract {
     settings: &["urgency", "timeout", "actions", "resident", "expanded"],
-    signals: &["activated", "action_invoked", "dismissed", "toggled"],
+    signals: &[
+        "activated",
+        "action_invoked",
+        "dismissed",
+        "toggled",
+        "long_pressed",
+    ],
     keys: &[
         "Delete",
         "BackSpace",
@@ -122,7 +128,7 @@ pub(super) const OSD: Contract = Contract {
 
 pub(super) const QUICK_TILE: Contract = Contract {
     settings: &["active", "toggleable", "has_detail", "detail_open"],
-    signals: &["toggled", "detail_toggled"],
+    signals: &["toggled", "detail_toggled", "long_pressed"],
     keys: &["space", "Return", "KP_Enter", "Left", "Right"],
 };
 

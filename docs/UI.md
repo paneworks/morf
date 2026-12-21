@@ -5042,7 +5042,7 @@ wash), `icon` (`spec.icon`), `badge` (while it needs attention) and
 | settings | enabled, mirrored, highlighted, urgency, timeout, actions, resident, expanded |
 | state | actions, dismissed, down, enabled, expanded, focused, highlighted, hovered, mirrored, paused, pressed_x, pressed_y, remaining, resident, serial, timeout, urgency, visual_focus |
 | surface | one notification, a popup's or a centre's |
-| signals | on_pressed, on_released, on_activated, on_action_invoked, on_dismissed, on_toggled |
+| signals | on_pressed, on_released, on_activated, on_action_invoked, on_dismissed, on_toggled, on_long_pressed |
 | keys | Delete, BackSpace, Escape, Return, KP_Enter, space |
 | slots | background, urgency, icon, close, progress, content |
 | widgets | `notification_card` |
@@ -5074,6 +5074,10 @@ and `content`, where its text and buttons go. `ctl.dismiss(reason)`,
 drive it. The body shows `lines` (2) lines until it is expanded. Ids:
 `<id>-app`, `<id>-summary`, `<id>-body`, `<id>-close`, `<id>-expand`,
 `<id>-action-<n>`; `names(part)`, given, names each part instead.
+`content` (a node), given, stands in the card in place of its text,
+buttons, close and chevron, the card as tall as it is: the timeout, the
+keys and the signals stay the card's. A long press is `on_long_pressed`,
+and `accepted_buttons` the buttons it hears.
 
 #### NotificationList
 
@@ -5140,6 +5144,7 @@ skin draws `background`, `icon` (`spec.icon`, a name or a function of
 the kind and whether it is muted, else one for `t.kind`), `track` and
 `fill` (`t.fraction` of it; `t.over` past full), `value_label` and
 `content`. It is there while `t.visible`; `ctl.hide()` hides it sooner.
+Nodes in the spec's array part ride in `content`, over the drawing.
 
 #### QuickTile
 
@@ -5149,7 +5154,7 @@ the kind and whether it is muted, else one for `t.kind`), `track` and
 | settings | enabled, mirrored, highlighted, active, toggleable, has_detail, detail_open |
 | state | active, detail_open, down, enabled, focused, has_detail, highlighted, hovered, mirrored, pressed_x, pressed_y, toggleable, visual_focus |
 | surface | quick settings |
-| signals | on_pressed, on_released, on_toggled, on_detail_toggled |
+| signals | on_pressed, on_released, on_toggled, on_detail_toggled, on_long_pressed |
 | keys | space, Return, KP_Enter, Left, Right |
 | slots | background, indicator, icon, label, detail, content |
 | widgets | `quick_tile` |
@@ -5171,7 +5176,8 @@ widgets.quick_tile {
 end, a press there opening and closing the details. The skin draws
 `background`, `indicator` (its on mark, and the line before the arrow),
 `icon`, `label` (`spec.title` over `spec.subtitle`), `detail` (the
-arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`.
+arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`. A long press
+on it is `on_long_pressed`, and does not toggle it.
 
 #### AuthForm
 

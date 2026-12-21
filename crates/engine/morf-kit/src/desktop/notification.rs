@@ -15,10 +15,10 @@
 //! (key), `"dismiss"` (reason, default `"dismissed"`), `"expand"` (bool,
 //! or nothing to toggle), `"show"` (starts its timeout again: it was
 //! replaced), `"advance"` (ms), `"key"` (Delete, BackSpace and Escape
-//! dismiss, Return activates, space expands or collapses). Signals:
-//! `activated`, `action_invoked` (key), `dismissed` (reason:
-//! `"timeout"`, `"dismissed"`, `"action"` or the one given), `toggled`
-//! (expanded).
+//! dismiss, Return activates, space expands or collapses),
+//! `"long_pressed"`. Signals: `activated`, `action_invoked` (key),
+//! `dismissed` (reason: `"timeout"`, `"dismissed"`, `"action"` or the one
+//! given), `toggled` (expanded), `long_pressed`.
 
 use morf_value::{IpcTable, IpcValue};
 
@@ -179,6 +179,12 @@ impl Archetype for Notification {
                 }
             }
             "key" => effects.handled = self.key(arguments, &mut effects),
+            "long_pressed" => {
+                if !self.dismissed && self.base.enabled {
+                    effects.raise("long_pressed", Vec::new());
+                    effects.handled = true;
+                }
+            }
             "clicked" => {}
             _ => {
                 return self
@@ -307,5 +313,14 @@ mod tests {
             reasons(&key(&mut n, "Delete")),
             vec![IpcValue::from("dismissed")]
         );
+    }
+
+    #[test]
+    fn a_long_press_is_told_until_it_is_dismissed() {
+        let mut n = Notification::new();
+        let effects = n.handle("long_pressed", &[]).unwrap();
+        assert_eq!(effects.signals, vec![("long_pressed".into(), Vec::new())]);
+        n.handle("dismiss", &[]).unwrap();
+        assert!(n.handle("long_pressed", &[]).unwrap().signals.is_empty());
     }
 }

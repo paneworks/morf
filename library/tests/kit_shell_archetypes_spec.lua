@@ -74,7 +74,8 @@ local HOST = [[
     add("osd", w.level_osd { id = "osd", x = 400, y = 600, kind = "volume", timeout = 500,
       on_hidden = function() note("hidden") end })
     add("tile", w.quick_tile { id = "tile", x = 600, y = 600, icon = "wifi", title = "Wi-Fi", has_detail = true,
-      on_toggled = function(on) note("toggled", on) end, on_detail_toggled = function(on) note("detail", on) end })
+      on_toggled = function(on) note("toggled", on) end, on_detail_toggled = function(on) note("detail", on) end,
+      on_long_pressed = function() note("long") end })
     add("lock", w.lock_form { id = "lock", x = 800, y = 600, fingerprint = true, max_attempts = 2, lockout = 1000,
       on_submitted = function(p) note("submitted", p) end, on_rejected = function(m) note("rejected", m) end,
       on_locked = function(ms) note("locked", ms) end, on_accepted = function() note("accepted") end })
@@ -323,6 +324,61 @@ test.it("a quick tile toggles, and its arrow opens the details", function()
   test.click("tile") test.settle(30)
   test.click("tile-detail") test.settle(30)
   test.eq(test.ipc("log"), "toggled:true detail:true")
+end)
+
+test.it("a quick tile's long press is told, and does not toggle it", function()
+  load()
+  local tile = test.get("tile")
+  local x, y = tile.x + 30, tile.y + tile.height / 2
+  test.move(x, y) test.press(x, y) test.advance(700) test.release(x, y) test.settle(30)
+  test.eq(test.ipc("log"), "long")
+  test.eq(test.ipc("state", "tile", "active"), false)
+end)
+
+test.it("a notification card holds content of its own, and keeps its keys", function()
+  test.load { size = { 600, 400 }, source = [[
+    local ui = require("morf.ui")
+    require("lib.kit.app").kit()
+    local w = require("lib.kit.widgets")
+    local log = {}
+    morf.ipc.log = function() return table.concat(log, " ") end
+    local root = ui.Item { width = 600, height = 400 }
+    local own = ui.Item { id = "own", width = 300, height = 90 }
+    local card = w.notification_card { id = "card", x = 20, y = 20, content = own, timeout = 0,
+      on_dismissed = function(r) log[#log + 1] = "dismissed:" .. r end,
+      on_long_pressed = function() log[#log + 1] = "long" end }
+    morf.ipc.focus = function() morf.focus.set(card, true) end
+    ui.reparent(card, root)
+    return root
+  ]] }
+  test.settle(100)
+  test.near(test.get("card").height, 90, 0.5)
+  test.truthy(test.find("own"))
+  test.falsy(test.find("card-summary"), "its own text is not built")
+  test.falsy(test.find { id = "card-close", element = "MouseArea" }, "nor its close button")
+  local card = test.get("card")
+  local x, y = card.x + 40, card.y + 40
+  test.move(x, y) test.press(x, y) test.advance(700) test.release(x, y) test.settle(30)
+  test.ipc("focus") test.key("Delete") test.settle(30)
+  test.eq(test.ipc("log"), "long dismissed:dismissed")
+end)
+
+test.it("an osd carries nodes of its own over its drawing", function()
+  test.load { size = { 600, 400 }, source = [[
+    local ui = require("morf.ui")
+    require("lib.kit.app").kit()
+    local w = require("lib.kit.widgets")
+    local root = ui.Item { width = 600, height = 400 }
+    local node, _, ctl = w.level_osd { id = "osd", x = 100, y = 100, timeout = 1000,
+      ui.Item { id = "face", width = 40, height = 20 } }
+    morf.ipc.show = function() ctl.show("volume", 0.5) end
+    ui.reparent(node, root)
+    return root
+  ]] }
+  test.settle(50)
+  test.falsy(test.find { id = "face", visible = true }, "hidden until shown")
+  test.ipc("show") test.settle(50)
+  test.truthy(test.find { id = "face", visible = true })
 end)
 
 test.it("a password form waits for its answer and locks after too many", function()
