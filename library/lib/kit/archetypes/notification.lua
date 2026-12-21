@@ -75,13 +75,16 @@ function M.make(widget, spec)
     text = function() return tostring(value(spec.summary) or "") end }
   local body = widgets.label { id = named("body"), width = width, wrap = true, max_lines = 2, variant = "dim",
     text = function() return tostring(value(spec.body) or "") end }
-  local buttons = ui.Row { gap = 6 }
-  for n, label in ipairs(labels) do
-    ui.reparent(widgets.button { id = named("action-" .. n), label = label, height = 32,
-      on_clicked = function() ctl.send("action", keys[n]) end }, buttons)
-  end
   local column = ui.Column { x = left, y = pad, gap = 2, caption, summary, body }
-  if #labels > 0 then ui.reparent(ui.Item { width = 1, height = 6 }, column) ui.reparent(buttons, column) end
+  if #labels > 0 then
+    local buttons = ui.Row { gap = 6 }
+    for n, label in ipairs(labels) do
+      ui.reparent(widgets.button { id = named("action-" .. n), label = label, height = 32,
+        on_clicked = function() ctl.send("action", keys[n]) end }, buttons)
+    end
+    ui.reparent(ui.Item { width = 1, height = 6 }, column)
+    ui.reparent(buttons, column)
+  end
   local close = ui.MouseArea { id = named("close"), width = close_size, height = close_size, cursor = "pointer",
     anchors = { top = true, right = true, top_margin = pad - 4, right_margin = pad - 4 }, z = 2,
     accessible_role = "button", accessible_name = "Close",
