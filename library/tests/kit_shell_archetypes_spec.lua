@@ -214,6 +214,26 @@ test.it("builds every shell archetype in every shipped skin, every slot drawn", 
   end
 end)
 
+test.it("a panel's sections take shell archetypes straight from their constructors", function()
+  test.load { size = { 800, 120 }, source = [[
+    local ui = require("morf.ui")
+    require("lib.kit.app").kit()
+    local w = require("lib.kit.widgets")
+    local picked = 0
+    morf.ipc.picked = function() return picked end
+    local root = ui.Item { width = 800, height = 120 }
+    ui.reparent(w.panel { id = "bar", edge = "top", size = 38,
+      start = { w.workspace_indicator { id = "ws", count = 4, current = 1, on_activated = function(i) picked = i end } },
+      ["end"] = { w.tray_icon { id = "tray", icon = "wifi", title = "Network" } } }, root)
+    return root
+  ]] }
+  test.settle(100)
+  test.truthy(test.find("tray"), "the tray icon sits in the end section")
+  test.click("ws-3")
+  test.settle(30)
+  test.eq(test.ipc("picked"), 3)
+end)
+
 test.it("a panel hides after the pointer leaves and shows when it comes back", function()
   load()
   test.move(100, 10) test.settle(50)

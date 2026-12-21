@@ -11,7 +11,8 @@
 -- Unless the configuration places it, it lies along `edge` of what it is
 -- in (the edge it is made with), `size` thick; hidden, it slides off that
 -- edge but for `peek` px. Its sections -- `start`, `center` and `end`,
--- lists of nodes -- sit at the start, the middle and the end of the skin's
+-- lists of nodes, where the state and handle a shell archetype also returns
+-- are passed over -- sit at the start, the middle and the end of the skin's
 -- `content` slot, `spacing` (6) apart. The skin draws `background`,
 -- `separator` (along the side that faces the screen) and `handle` (while
 -- it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
@@ -31,7 +32,9 @@ local function section(nodes, where, horizontal, gap)
   elseif where == "end" then a[horizontal and "right" or "bottom"] = true
   else a[horizontal and "horizontal_center" or "vertical_center"] = true end
   local box = (horizontal and ui.Row or ui.Column) { anchors = a, gap = gap, align = "center" }
-  for _, node in ipairs(nodes or {}) do ui.reparent(node, box) end
+  for _, node in ipairs(nodes or {}) do
+    if type(node) == "userdata" then ui.reparent(node, box) end
+  end
   return box
 end
 
