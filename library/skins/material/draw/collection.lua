@@ -99,7 +99,12 @@ return function(S, theme, draw)
 
   --- A floating pill counting the chosen rows while more than one is.
   function C.footer(t)
-    local function chosen() return type(t.selected) == "table" and #t.selected or 0 end
+    local function chosen()
+      if type(t.selected) == "table" then return #t.selected end
+      local n = 0
+      for _ in tostring(t.selected or ""):gmatch("[^,]+") do n = n + 1 end
+      return n
+    end
     return draw.surface { anchors = { bottom = true, horizontal_center = true, bottom_margin = 12 }, z = 20,
       width = 120, height = 32, size = "full", depth = "shadow",
       fill = function() return P().surface_inverse end, visible = function() return chosen() > 1 end,
