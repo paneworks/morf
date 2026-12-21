@@ -4898,6 +4898,8 @@ lists of nodes -- sit at the start, the middle and the end of the skin's
 `separator` (along the side that faces the screen) and `handle` (while
 it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+With `ground = false` it draws neither `background` nor `separator` and
+lies on what is under it -- a rail on a frame's band.
 
 A panel can draw a screen frame. Its `frame` slot draws nothing unless
 the configuration gives `frame`; given, the skin carries the panel's
@@ -5042,8 +5044,11 @@ draws `background`, `item(i, s)` for each (`s.current()`,
 `s.occupied()`, `s.urgent()`) and `indicator`, which travels to the
 current one's box (`t.current_x`, `t.current_y`, `t.current_width`,
 `t.current_height`). An item is `item_width` by `item_height` (24 by
-24), `spacing` (4) apart, `padding` (4) inside; `names` are what a
-screen reader calls them.
+24, values or bindings, so an indicator sized from its screen follows
+it), `spacing` (4) apart, `padding` (4) inside; `names` are what a
+screen reader calls them, a list or `names(i)` read live. A switch
+passes the indicator through the kit's `workspace` verb (*Motion
+verbs*), which a skin's motion overrides to move its own marks.
 
 #### TrayItem
 

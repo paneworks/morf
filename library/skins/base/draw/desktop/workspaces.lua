@@ -5,17 +5,18 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local H = require("skins.base.draw.desktop.parts")(theme, draw)
-  local P, fade = theme.P, draw.fade
+  local P, fade, get = theme.P, draw.fade, draw.get
+  local function side(spec) return math.min(get(spec.item_width) or 24, get(spec.item_height) or 24) end
 
   S.Workspaces = {
     background = function(t, spec)
-      local thick = math.min(spec.item_width or 24, spec.item_height or 24) + 2 * (spec.padding or 4)
-      return draw.surface { anchors = { fill = true }, size = "full", radius = thick / 2, fill = H.wash(0.06) }
+      return draw.surface { anchors = { fill = true }, size = "full",
+        radius = function() return (side(spec) + 2 * (spec.padding or 4)) / 2 end, fill = H.wash(0.06) }
     end,
     indicator = function(t, spec)
       return draw.surface { x = function() return t.current_x end, y = function() return t.current_y end,
         width = function() return t.current_width end, height = function() return t.current_height end,
-        size = "full", radius = math.min(spec.item_width or 24, spec.item_height or 24) / 2,
+        size = "full", radius = function() return side(spec) / 2 end,
         visible = function() return t.current > 0 end,
         fill = function() return P().accent_bg end, behavior = { x = H.quick(), y = H.quick() } }
     end,

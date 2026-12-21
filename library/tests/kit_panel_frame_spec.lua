@@ -1,6 +1,7 @@
 -- A panel's frame (the Panel's `frame` slot, drawn with draw.frame):
 -- nothing without one; asked, one field in every shipped skin with its
--- opening where asked and the shapes given joined into it.
+-- opening where asked and the shapes given joined into it. A panel with
+-- no ground of its own draws neither frame nor background.
 --
 --     morf test --no-dbus library/tests/kit_panel_frame_spec.lua
 
@@ -30,7 +31,7 @@ local HOST = [[
         width = 200, height = 120 } },
       on_drawn = function(_, _, marks) drawn, marked = drawn + 1, marks ~= nil end } or nil
     panel = require("lib.kit.widgets").panel { id = "panel", anchors = { fill = true }, exclusive = false,
-      frame = frame }
+      frame = frame, ground = framed ~= "bare" }
     ui.reparent(panel, root)
     return "ok"
   end
@@ -40,7 +41,7 @@ local function load(skin, framed)
   test.load { source = HOST, size = { 800, 600 } }
   test.settle(50)
   test.eq(test.ipc("skin", skin), "ok", skin)
-  test.eq(test.ipc("panel", framed and "yes" or "no"), "ok", skin)
+  test.eq(test.ipc("panel", framed == "bare" and "bare" or framed and "yes" or "no"), "ok", skin)
   test.settle(100)
 end
 
@@ -74,6 +75,17 @@ test.it("draws the frame every shipped skin's way: one field, the opening asked,
     test.click(8, 300) test.settle(30)
     local _, _, beneath = test.ipc("state")
     test.eq(beneath, 1, skin .. ": the opening keeps the pointer, or the ground lets it through")
+  end
+end)
+
+test.it("draws no ground with ground = false, in every shipped skin", function()
+  for _, skin in ipairs(SKINS) do
+    load(skin, "bare")
+    test.falsy(test.find("frame"), skin)
+    test.falsy(test.get("panel-background").visible, skin .. ": the background shows")
+    local separator = test.find("panel-separator")
+    test.falsy(separator and separator.visible, skin .. ": the separator shows")
+    test.eq(test.ipc("state"), 0, skin)
   end
 end)
 

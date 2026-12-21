@@ -20,6 +20,7 @@
 -- With `frame = { id, box, opening, shapes, on_drawn }` the skin's `frame`
 -- carries its ground round `box` less `opening` as one field joining
 -- `shapes`, in place of `background` and `separator` (docs/UI.md).
+-- With `ground = false` it draws neither: it lies on what is under it.
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 
@@ -57,7 +58,7 @@ function M.make(widget, spec)
   local frame = type(spec.frame) == "table" and spec.frame or nil
   local root, t, ctl = desktop.make("Panel", widget, full, { props = props, clock = "hide_in",
     held = frame and frame.shapes or nil,
-    on_rebuild = frame and function(_, _, _, slots)
+    on_rebuild = (frame or spec.ground == false) and function(_, _, _, slots)
       for _, name in ipairs { "background", "separator" } do
         if slots[name] then slots[name].visible = false end
       end
