@@ -1,5 +1,5 @@
-//! The gallery and chillpill examples, loaded headlessly the way their Rust
-//! programs load them.
+//! The gallery, editor, settings, skins and chillpill examples, loaded
+//! headlessly the way their Rust programs load them.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -41,6 +41,58 @@ fn the_gallery_runs_in_the_skin_it_is_given() {
         assert_eq!(
             app.call_ipc("gallery-skin", &[]).expect("gallery-skin"),
             vec![Value::String(skin.to_owned())]
+        );
+    }
+}
+
+/// Checks `apps/<name>/app.lua` in `skin` and runs it headless, settled.
+fn run_app(name: &str, skin: &str) -> morf::HeadlessApp {
+    let app = example(&format!("apps/{name}/app.lua"));
+    let options = TestOptions::default()
+        .app_mode(true)
+        .skin(skin)
+        .size(1280, 900);
+    let report = check_file(&app, options);
+    assert!(
+        report.is_ok(),
+        "{name} in {skin}:\n{}",
+        report.errors.join("\n")
+    );
+    let mut running = App::new()
+        .ui_file(app)
+        .skin(skin)
+        .run_headless(1280, 900)
+        .expect(name);
+    running.settle(800);
+    running
+}
+
+#[test]
+fn the_editor_settings_and_skins_apps_run_as_their_programs_load_them() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
+    for skin in ["adwaita", "material"] {
+        let mut editor = run_app("editor", skin);
+        assert_eq!(
+            editor.call_ipc("editor-tool", &[Value::String("pen".to_owned())]),
+            Ok(vec![Value::Boolean(true)])
+        );
+        let layout = editor
+            .call_ipc("editor-layout", &[])
+            .expect("editor-layout");
+        assert!(
+            matches!(layout.as_slice(), [Value::String(shown)] if shown.contains('[')),
+            "the editor's dock in {skin}: {layout:?}"
+        );
+        let mut settings = run_app("settings", skin);
+        assert_eq!(
+            settings.call_ipc("settings-collapsed", &[]),
+            Ok(vec![Value::Boolean(false)]),
+            "the settings sidebar stands beside its pages in {skin}"
+        );
+        let mut skins = run_app("skins", skin);
+        assert_eq!(
+            skins.call_ipc("skins-set", &[Value::String("pixel".to_owned())]),
+            Ok(vec![Value::String("pixel".to_owned())])
         );
     }
 }

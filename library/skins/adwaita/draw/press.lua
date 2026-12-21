@@ -55,7 +55,7 @@ return function(S, theme, draw)
     local function tone(i)
       local p = P()
       if filled then
-        local c = (opaque and get(spec.color)) or p.accent_bg
+        local c = (opaque and spec.color and morf.color(get(spec.color))) or p.accent_bg
         if i == 5 then return c:mix(BLACK, 0.2) end
         if i == 3 or i == 4 then return c:mix(BLACK, 0.15) end
         return i == 2 and c:mix(p.accent_fg, 0.1) or c

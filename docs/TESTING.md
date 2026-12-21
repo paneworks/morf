@@ -53,7 +53,7 @@ workspace's own Lua suites use, and what an application or shell built on
 cargo test -p morf --test lua_specs          # library/tests/*_spec.lua
 cargo test -p morf --test example_specs      # examples/**/tests/*_spec.lua
 cargo test -p morf --test skin_checks        # check_skin and check_kit on what ships
-cargo test -p morf --test example_programs   # the gallery and chillpill examples, headless
+cargo test -p morf --test example_programs   # the gallery, editor, settings, skins and chillpill examples, headless
 MORF_SPEC_FILTER=gallery_spec cargo test -p morf --test example_specs
 ```
 

@@ -36,6 +36,9 @@ Rust programs in [`crates/frontend/morf/examples`](crates/frontend/morf/examples
 cargo run -p morf --example task_studio            # an App over a Rust task store
 cargo run -p morf --example shell_demo             # a Shell top bar
 cargo run -p morf --example gallery [SKIN]         # the Adwaita gallery, in SKIN or the appearance's skin
+cargo run -p morf --example editor [SKIN]          # the editor: a dock of canvases
+cargo run -p morf --example settings [SKIN]        # the settings application
+cargo run -p morf --example skins [SKIN]           # the shipped skins side by side
 cargo run -p morf --example chillpill              # the ChillPill shell for Hyprland
 cargo run -p morf --example chillpill -- launcher  # one of its IPC verbs, on the running shell
 ```
