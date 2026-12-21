@@ -14,6 +14,7 @@
 --
 -- The rest of `spec` is lib.shell.osk's options (`metrics`, `look`,
 -- `active`, `on_pattern`, `touch`, `action`); `kb` is its handle.
+-- `touch` hears every contact on the board, between its keys too.
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 
@@ -27,6 +28,10 @@ function M.make(widget, spec)
   full.on_struck = function(value, kind, mods)
     if kb then kb.struck(value, kind, mods) end
     if spec.on_struck then spec.on_struck(value, kind, mods) end
+  end
+  if spec.touch then
+    full.on_touch_pressed, full.on_touch_moved = spec.touch.down, spec.touch.move
+    full.on_touch_released, full.on_touch_canceled = spec.touch.up, spec.touch.cancel
   end
   local faces = {}
   local root, t, ctl, holder = desktop.make("Keyboard", widget, full, {

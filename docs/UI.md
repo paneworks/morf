@@ -3301,7 +3301,7 @@ lower ratio on purpose says so in its manifest, `contrast = { accent_ink =
 3.75 }`, and a shortfall down to it becomes a note; adwaita keeps
 libadwaita's white on blue that way. The chain, faces this machine lacks
 and widgets left to a vocabulary's default are printed as notes, and so is
-its shell coverage (`shell coverage 68/68 slots, 21 its own`): every slot
+its shell coverage (`shell coverage 69/69 slots, 21 its own`): every slot
 of every shell archetype must be drawn, and the count of its own is how
 many the package's draw files set rather than leaving to the base's.
 Each place one of the package's own files, outside its manifest, palette,
@@ -5179,11 +5179,11 @@ arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`.
 |---|---|
 | roles | form |
 | settings | enabled, mirrored, highlighted, fingerprint, max_attempts, lockout |
-| state | attempts, down, enabled, error, finger, fingerprint, focused, highlighted, hovered, max_attempts, mirrored, phase, pressed_x, pressed_y, remaining, serial, shake, visual_focus |
+| state | attempts, down, enabled, error, finger, fingerprint, focused, highlighted, hovered, length, max_attempts, mirrored, phase, pressed_x, pressed_y, remaining, serial, shake, visual_focus |
 | surface | the lock screen and a polkit agent |
 | signals | on_pressed, on_released, on_submitted, on_accepted, on_rejected, on_locked, on_ready, on_cleared |
 | keys | Return, KP_Enter, Escape |
-| slots | background, field, spinner, error, fingerprint, content |
+| slots | background, field, dot, spinner, error, fingerprint, content |
 | widgets | `lock_form`, `auth_dialog` |
 
 Password forms (the AuthForm archetype): a lock screen's or a polkit
@@ -5201,14 +5201,27 @@ form.result(false, "Wrong password")    -- the answer: accepted, message
 ```
 
 The password stays in its input (`form.input`); the archetype hears only
-its length. Return submits, Escape clears; the input is read only while
-an answer is awaited or the form is locked out. `width` (300),
-`field_height` (40), `padding` (12), `field_inset` (12). The skin
-draws `background`, `field` (the input's box, shaking when `t.shake`
-moves), `spinner` (while `t.phase` is `"pending"`), `error`
-(`t.error`), `fingerprint` (by `t.finger`, when `t.fingerprint`) and
-`content`. `form.finger(state)` passes on the reader's state
-(`"scanning"`, `"no_match"`, `"matched"`), `form.clear()` empties it.
+its length (`t.length`), which the skin marks: up to `dots` (16) marks
+`dot_size` (10) square, `dot_gap` (4) apart from the field's inset,
+each drawn by the `dot(i, s)` builder (`s.on()`: typed that far) and
+named `<id>-dot-<i>`. Return submits, Escape clears; the input is read
+only while an answer is awaited or the form is locked out. `width`
+(300), `field_height` (40), `padding` (12), `field_inset` (12),
+`font_size` (the body type's: the input's and its placeholder's). The
+skin draws `background`, `field` (the input's box, shaking when
+`t.shake` moves), `dot`, `spinner` (while `t.phase` is
+`"pending"`), `error` (`t.error`), `fingerprint` (by `t.finger`,
+when `t.fingerprint`) and `content`. `form.finger(state)` passes on
+the reader's state (`"scanning"`, `"no_match"`, `"matched"`),
+`form.clear()` empties it (at once, even while it waits; its phase too
+when nothing is awaited), `form.ask()` puts another question after a
+wait or a verdict. Accepted, it gives way through the kit's `unlock`
+verb, and stands again once the phase moves on.
+
+With `length` (a function) the password is the host's: the form takes
+no focus and its input stays empty, the placeholder shown while
+`length()` is 0; the form follows `length()`, and `form.submit(n)`
+submits (`n`, the length, `length()` by default) where Return would.
 
 #### Greeter
 
@@ -5218,7 +5231,7 @@ moves), `spinner` (while `t.phase` is `"pending"`), `error`
 | settings | enabled, mirrored, highlighted, users, sessions, user, session, wrap |
 | state | down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, session, sessions, user, users, visual_focus, wrap |
 | surface | a display manager's login screen |
-| signals | on_pressed, on_released, on_user_changed, on_session_changed |
+| signals | on_pressed, on_released, on_user_changed, on_user_activated, on_session_changed |
 | keys | Left, Right, Home, End, alt+Up, alt+Down |
 | slots | background, user, session, content |
 | widgets | `greeter` |
@@ -5231,16 +5244,19 @@ widgets.greeter {
   users = { { name = "Ada", avatar = "/var/lib/AccountsService/icons/ada" } },
   sessions = { "GNOME", "Sway" }, form = (widgets.lock_form {}),
   on_user_changed = function(i) end, on_session_changed = function(i) end,
+  on_user_activated = function(i) end,
 }
 ```
 
 The users stand in a row, `user_size` (96) square, `spacing` (16)
-apart: a press chooses one, as do Left and Right (Home, End). Under them
-goes `form`; under that, the session, `session_height` (32) tall: a
-press goes on to the next, as does Alt+Down (Alt+Up the one before). The
-skin draws `background`, `user(i, entry, s)` for each user
+apart: a press chooses one, as do Left and Right (Home, End); a press on
+the one chosen activates it (`on_user_activated`). Under them goes
+`form`; under that, the session, `session_height` (32) tall: a press
+goes on to the next, as does Alt+Down (Alt+Up the one before). The skin
+draws `background`, `user(i, entry, s)` for each user
 (`s.current()`), `session` (the session's name: `t.session_name`) and
-`content`. Ids: `<id>-user-<i>`, `<id>-session`.
+`content`. Ids: `<id>-user-<i>`, `<id>-session`. It returns its node,
+`t`, its handle and the session's area, which a host may place elsewhere.
 
 #### Keyboard
 
@@ -5273,6 +5289,7 @@ kb.mode:set("numbers")
 
 The rest of `spec` is lib.shell.osk's options (`metrics`, `look`,
 `active`, `on_pattern`, `touch`, `action`); `kb` is its handle.
+`touch` hears every contact on the board, between its keys too.
 
 #### WindowSwitcher
 

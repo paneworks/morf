@@ -141,7 +141,7 @@ pub(super) const AUTH_FORM: Contract = Contract {
 
 pub(super) const GREETER: Contract = Contract {
     settings: &["users", "sessions", "user", "session", "wrap"],
-    signals: &["user_changed", "session_changed"],
+    signals: &["user_changed", "user_activated", "session_changed"],
     keys: &["Left", "Right", "Home", "End", "alt+Up", "alt+Down"],
 };
 

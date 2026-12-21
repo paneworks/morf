@@ -12,14 +12,16 @@
 //! field when it changes), `error` (the last refusal's message),
 //! `fingerprint`, `finger` (`"idle"`, `"scanning"`, `"no_match"`,
 //! `"matched"`), `max_attempts`, `remaining` (ms of lockout left, -1 for
-//! none), `serial` (counts lockouts).
+//! none), `serial` (counts lockouts), `length` (the password's length,
+//! as `"edited"` last said it).
 //!
 //! Events: the base's, `"submit"` (the password's length: an empty one
-//! shakes), `"result"` (accepted, message), `"finger"` (its state),
-//! `"edited"` (the field changed: a refusal's message goes), `"advance"`
-//! (ms), `"key"` (Return submits, Escape clears). Signals: `submitted`,
-//! `accepted`, `rejected` (message), `locked` (ms), `ready` (a lockout
-//! ended), `cleared`.
+//! shakes), `"result"` (accepted, message), `"asked"` (another question
+//! after a wait or a verdict: idle again, nothing refused), `"finger"`
+//! (its state), `"edited"` (the field changed: a refusal's message
+//! goes), `"advance"` (ms), `"key"` (Return submits, Escape clears).
+//! Signals: `submitted`, `accepted`, `rejected` (message), `locked`
+//! (ms), `ready` (a lockout ended), `cleared`.
 
 use morf_value::IpcValue;
 
@@ -70,6 +72,7 @@ impl AuthForm {
             ("max_attempts".into(), self.max_attempts.into()),
             ("remaining".into(), self.lockout.remaining(false).into()),
             ("serial".into(), self.lockout.serial.into()),
+            ("length".into(), (self.length as i64).into()),
         ]
     }
 
@@ -134,6 +137,10 @@ impl Archetype for AuthForm {
                 let length = number(arguments.first()).unwrap_or(0.0).max(0.0) as usize;
                 effects.handled = self.submit(length, &mut effects);
             }
+            "asked" if matches!(self.phase, "pending" | "failed" | "accepted") => {
+                self.phase = "idle";
+                self.error.clear();
+            }
             "result" if self.phase == "pending" => {
                 if boolean(arguments.first()).unwrap_or(false) {
                     self.accept(&mut effects);
@@ -184,7 +191,7 @@ impl Archetype for AuthForm {
                     _ => false,
                 };
             }
-            "result" | "finger" | "clicked" => {}
+            "result" | "asked" | "finger" | "clicked" => {}
             _ => {
                 return self
                     .base
@@ -243,11 +250,36 @@ mod tests {
             (a.phase, a.shake, a.error.as_str()),
             ("failed", 2, "Wrong password")
         );
-        a.handle("edited", &[3.into()]).unwrap();
+        let effects = a.handle("edited", &[3.into()]).unwrap();
         assert_eq!((a.phase, a.error.as_str()), ("idle", ""));
+        assert!(
+            effects
+                .changed
+                .iter()
+                .any(|(field, value)| field == "length" && matches!(value, IpcValue::Integer(3))),
+            "the length is state"
+        );
         a.handle("key", &["Return".into(), "".into()]).unwrap();
         let effects = a.handle("result", &[true.into()]).unwrap();
         assert_eq!(signals(&effects), ["accepted"]);
+    }
+
+    #[test]
+    fn another_question_ends_the_wait_without_a_refusal() {
+        let mut a = AuthForm::new();
+        a.handle("submit", &[4.into()]).unwrap();
+        let effects = a.handle("asked", &[]).unwrap();
+        assert!(effects.signals.is_empty());
+        assert_eq!((a.phase, a.shake, a.attempts), ("idle", 0, 0));
+        a.handle("submit", &[4.into()]).unwrap();
+        a.handle("result", &[true.into()]).unwrap();
+        a.handle("asked", &[]).unwrap();
+        assert_eq!(a.phase, "idle", "a verdict ends too");
+        a.max_attempts = 1;
+        a.handle("submit", &[4.into()]).unwrap();
+        a.handle("result", &[false.into()]).unwrap();
+        a.handle("asked", &[]).unwrap();
+        assert_eq!(a.phase, "locked", "a lockout runs out");
     }
 
     #[test]

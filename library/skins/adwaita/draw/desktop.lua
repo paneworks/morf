@@ -274,6 +274,9 @@ return function(S, theme, draw)
     local shaking = (require("skins.base.draw.desktop.parts")(theme, draw)).shake
     return shaking(box, function() return t.shake end)
   end
+  S.AuthForm.dot = function()
+    return function() return draw.surface { anchors = { fill = true }, size = "full", fill = ink } end
+  end
 
   -- ------------------------------------------------------------ greeter --
 

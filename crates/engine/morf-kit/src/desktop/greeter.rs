@@ -9,7 +9,8 @@
 //! Events: the base's, `"select_user"` (user), `"select_session"`
 //! (session), `"key"` (Left and Right choose the user, turned round right
 //! to left, Home and End the first and the last; Alt+Up and Alt+Down the
-//! session). Signals: `user_changed` (user), `session_changed` (session).
+//! session). Signals: `user_changed` (user), `user_activated` (user: a
+//! press on the one already chosen), `session_changed` (session).
 
 use morf_value::IpcValue;
 
@@ -115,6 +116,10 @@ impl Archetype for Greeter {
         let mut effects = Effects::default();
         let at = index(arguments.first());
         match event {
+            "select_user" if at != 0 && at == self.user && self.base.enabled => {
+                effects.raise("user_activated", vec![(at as i64).into()]);
+                effects.handled = true;
+            }
             "select_user" => effects.handled = self.pick_user(at, &mut effects),
             "select_session" => effects.handled = self.pick_session(at, &mut effects),
             "key" => effects.handled = self.key(arguments, &mut effects),
@@ -188,5 +193,21 @@ mod tests {
         );
         assert!(!key(&mut g, "Down", "").handled, "plain Down is the form's");
         assert!(!g.handle("select_user", &[4.into()]).unwrap().handled);
+    }
+
+    #[test]
+    fn a_press_on_the_chosen_user_activates_it() {
+        let mut g = Greeter::new();
+        g.configure("users", &2.into()).unwrap();
+        let effects = g.handle("select_user", &[1.into()]).unwrap();
+        assert_eq!(
+            effects.signals,
+            vec![("user_activated".into(), vec![1.into()])]
+        );
+        let effects = g.handle("select_user", &[2.into()]).unwrap();
+        assert_eq!(
+            effects.signals,
+            vec![("user_changed".into(), vec![2.into()])]
+        );
     }
 }

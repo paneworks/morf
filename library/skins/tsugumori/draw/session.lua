@@ -104,6 +104,11 @@ return function(S, theme, draw)
           color = function() return t.phase == "failed" and P().destructive_bg or H.line() end } }
       return H.shake(box, function() return t.shake end)
     end,
+    dot = function()
+      return function()
+        return draw.surface { anchors = { fill = true }, size = "small", fill = H.accent }
+      end
+    end,
     spinner = function(t, spec)
       local node = draw.motion.busy(16, H.accent, { active = function() return t.phase == "pending" end,
         visible = function() return t.phase == "pending" end })

@@ -293,6 +293,12 @@ return function(S, theme, draw)
       border = { width = function() return t.phase == "failed" and 2 or 0 end, color = function() return P().bad end } }
     return H.shake(box, function() return t.shake end)
   end
+  S.AuthForm.dot = function()
+    return function(_, s)
+      return draw.surface { anchors = { fill = true }, size = "full", fill = function() return P().accent_fill end,
+        scale = function() return s.on() and 1 or 0 end, behavior = { scale = H.spatial } }
+    end
+  end
   S.AuthForm.spinner = function(t, spec)
     local node = draw.motion.busy(18, nil, { active = function() return t.phase == "pending" end })
     node.visible = function() return t.phase == "pending" end

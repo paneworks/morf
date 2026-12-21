@@ -1,7 +1,8 @@
 -- The base skin's password form (the AuthForm archetype): the field's box
--- (red-edged once refused, shaking), a spinner while it waits, the
--- refusal's message under it and the fingerprint reader's mark; a polkit
--- dialog's form stands on a floating ground, a lock screen's on nothing.
+-- (red-edged once refused, shaking), a disc in the ink for each character
+-- typed, a spinner while it waits, the refusal's message under it and the
+-- fingerprint reader's mark; a polkit dialog's form stands on a floating
+-- ground, a lock screen's on nothing.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -26,6 +27,11 @@ return function(S, theme, draw)
         radius = R.medium or 9, fill = H.wash(0.08), border = { width = function() return t.phase == "failed" and 2 or 0 end,
           color = function() return P().destructive_bg end } }
       return H.shake(box, function() return t.shake end)
+    end,
+    dot = function()
+      return function()
+        return draw.surface { anchors = { fill = true }, size = "full", fill = function() return P().window_fg end }
+      end
     end,
     spinner = function(t, spec)
       local node = (draw.skins or S).spinner { size = 16 }
