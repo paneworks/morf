@@ -78,6 +78,7 @@ return function(S, theme, draw)
         visible = function() return not s.current() end,
         fill = function()
           local p = P()
+          if s.target() then return p.accent_bg end
           if s.urgent() then return p.destructive_bg end
           return fade(p.window_fg, s.hovered() and 0.75 or (s.occupied() and 0.6 or 0.45))
         end }

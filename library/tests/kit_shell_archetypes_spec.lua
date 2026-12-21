@@ -410,6 +410,45 @@ test.it("a window switcher not held stays when Alt comes up, and goes when cance
   test.falsy(test.ipc("is_open"))
 end)
 
+test.it("a workspace indicator places its items, hears more presses and marks a drop target", function()
+  test.load { size = { 800, 400 }, source = [[
+    local ui = require("morf.ui")
+    local log = {}
+    local function note(s) log[#log + 1] = s end
+    local node, t, ctl = require("lib.kit.widgets").workspace_indicator { id = "ws", count = 3, current = 1,
+      width = 600, height = 200,
+      place = function(i) return 10 + (i - 1) * 200, 20, 180, 120 end,
+      item_content = function(i) return ui.Item { id = "ws-own-" .. i, anchors = { fill = true } } end,
+      on_activated = function(i) note("activated:" .. i) end,
+      on_reactivated = function(i) note("again:" .. i) end,
+      on_secondary_pressed = function(i, x, y) note("menu:" .. i .. ":" .. math.floor(x) .. ":" .. math.floor(y)) end,
+      on_rename_requested = function(i) note("rename:" .. i) end,
+      on_reorder_requested = function(a, b) note("reorder:" .. a .. ":" .. b) end }
+    morf.ipc.target = function(i) ctl.configure("target", i) end
+    morf.ipc.state = function(f) return t[f] end
+    morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+    return ui.Item { width = 800, height = 400, node }
+  ]] }
+  test.settle(50)
+  local b = test.get("ws-2")
+  test.eq({ b.x, b.y, b.width, b.height }, { 210, 20, 180, 120 })
+  test.truthy(test.find("ws-own-2"), "the configuration's content rides in the item")
+  test.eq({ test.ipc("state", "current_x"), test.ipc("state", "current_width") }, { 10, 180 })
+  test.click("ws-1") test.settle(30)
+  test.eq(test.ipc("log"), "again:1")
+  test.click(250, 60, { button = "right" }) test.settle(30)
+  test.eq(test.ipc("log"), "menu:2:250:60")
+  test.advance(500)
+  test.click("ws-3") test.click("ws-3") test.settle(30)
+  test.eq(test.ipc("log"), "activated:3 activated:3 rename:3")
+  test.advance(500)
+  test.drag({ 60, 60 }, { 460, 60 }, { steps = 8 }) test.settle(30)
+  test.eq(test.ipc("log"), "reorder:1:3")
+  test.eq(test.ipc("state", "dragged"), 0)
+  test.ipc("target", 2) test.settle(30)
+  test.eq(test.ipc("state", "target"), 2)
+end)
+
 test.it("the shell composites keep their handles on the archetypes", function()
   load()
   test.eq(test.ipc("composites"), "ok")

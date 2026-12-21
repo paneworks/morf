@@ -25,6 +25,7 @@ return function(S, theme, draw)
           fill_motion = H.quick(), fill = function()
             local p = P()
             if s.current() then return p.accent_fg end
+            if s.target() then return p.accent_bg end
             if s.urgent() then return p.destructive_bg end
             return fade(p.window_fg, s.occupied() and 0.9 or (s.hovered() and 0.55 or 0.3))
           end }

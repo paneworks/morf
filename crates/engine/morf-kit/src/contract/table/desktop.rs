@@ -67,8 +67,15 @@ pub(super) const WORKSPACES: Contract = Contract {
         "urgent",
         "orientation",
         "wrap",
+        "target",
     ],
-    signals: &["activated"],
+    signals: &[
+        "activated",
+        "reactivated",
+        "secondary_pressed",
+        "rename_requested",
+        "reorder_requested",
+    ],
     keys: &["Left", "Right", "Up", "Down", "Home", "End"],
 };
 

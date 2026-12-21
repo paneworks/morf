@@ -118,6 +118,7 @@ return function(S, theme, draw)
         fill_motion = H.effects, fill = function()
           local p = P()
           if s.current() then return p.accent_ink end
+          if s.target() then return p.accent_fill end
           if s.urgent() then return p.bad end
           return fade(p.ink, s.occupied() and 0.8 or (s.hovered() and 0.5 or 0.28))
         end }

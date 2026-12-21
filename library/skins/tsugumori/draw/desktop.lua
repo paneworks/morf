@@ -105,7 +105,7 @@ return function(S, theme, draw)
           font_weight = function() return s.current() and 700 or 400 end,
           color = function()
             local p = P()
-            if s.current() then return p.accent_text end
+            if s.current() or s.target() then return p.accent_text end
             if s.urgent() then return p.destructive end
             return fade(p.ink, s.occupied() and 0.85 or (s.hovered() and 0.6 or 0.38))
           end }

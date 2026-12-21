@@ -4976,10 +4976,10 @@ input, `t` and the control's handle.
 | | |
 |---|---|
 | roles | tab_list |
-| settings | enabled, mirrored, highlighted, count, current, occupied, urgent, orientation, wrap |
-| state | count, current, down, enabled, focused, highlighted, hovered, hovered_item, mirrored, occupied, orientation, pressed_x, pressed_y, urgent, visual_focus, wrap |
+| settings | enabled, mirrored, highlighted, count, current, occupied, urgent, orientation, wrap, target |
+| state | count, current, down, dragged, enabled, focused, highlighted, hovered, hovered_item, mirrored, occupied, orientation, over, pressed_x, pressed_y, target, urgent, visual_focus, wrap |
 | surface | a bar's workspace indicator |
-| signals | on_pressed, on_released, on_activated |
+| signals | on_pressed, on_released, on_activated, on_reactivated, on_secondary_pressed, on_rename_requested, on_reorder_requested |
 | keys | Left, Right, Up, Down, Home, End |
 | slots | background, indicator, item, content |
 | widgets | `workspace_indicator` |
@@ -4996,13 +4996,37 @@ widgets.workspace_indicator {
 ```
 
 A press, the wheel and the arrow keys ask for a workspace
-(`on_activated`); `current` is what the compositor answers. The skin
-draws `background`, `item(i, s)` for each (`s.current()`,
-`s.occupied()`, `s.urgent()`) and `indicator`, which travels to the
+(`on_activated`); `current` is what the compositor answers, and a press
+on the current one says `on_reactivated(i)`. The skin draws
+`background`, `item(i, s)` for each (`s.current()`, `s.occupied()`,
+`s.urgent()`, `s.target()`) and `indicator`, which travels to the
 current one's box (`t.current_x`, `t.current_y`, `t.current_width`,
 `t.current_height`). An item is `item_width` by `item_height` (24 by
-24), `spacing` (4) apart, `padding` (4) inside; `names` are what a
-screen reader calls them.
+24), `spacing` (4) apart, `padding` (4) inside; `names` (a list, or a
+function of `i`) are what a screen reader calls them.
+
+`place(i)` stands workspace `i` at a box of its own instead (`x, y,
+width, height`, numbers or bindings), the indicator reaching as far as
+its farthest box, and `item_content(i, s)` gives a node that rides over
+the skin's item, such as a map of the workspace's windows. Each of these is heard only when its handler is given: a
+secondary press says `on_secondary_pressed(i, x, y)` (where it was
+pressed, on the surface), a double press `on_rename_requested(i)`, and
+a drag from one item onto another `on_reorder_requested(from, to)`.
+`target` names the workspace something the configuration drags is over
+(0 for none); the skin marks it, and the one a drag of the indicator's
+own is over, as `s.target()`.
+
+```lua
+local over = morf.signal("desks.over", 0)
+widgets.workspace_indicator {
+  count = 3, current = 1, width = 600, height = 160,
+  place = function(i) return (i - 1) * 200, 0, 180, 120 end,
+  item_content = function(i) return require("morf.ui").Item { id = "desk-map-" .. i } end,
+  target = function() return over:get() end,
+  on_rename_requested = function(i) print("rename", i) end,
+  on_reorder_requested = function(from, to) print("move", from, "to", to) end,
+}
+```
 
 #### TrayItem
 

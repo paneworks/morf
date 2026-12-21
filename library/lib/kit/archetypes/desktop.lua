@@ -67,9 +67,10 @@ end
 --- is an item's width and height, `o.gap` the room between, `o.place` the
 --- strip's properties; `o.at(i)`, when given, is an item's x and y in a
 --- plain item instead; `o.role`, `o.name(i)`, `o.id(i)` name items.
---- `o.on_hover(i)` (0: left), `o.on_press(i, button)` and
---- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`). Returns
---- a function giving the strip's box.
+--- `o.on_hover(i)` (0: left), `o.on_press(i, button, x, y)` and
+--- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`);
+--- `o.props(i)` gives an area more properties, and `o.fill(i, s)` a node
+--- over the face. Returns a function giving the strip's box.
 function M.strip(o)
   local box, made = nil, 0
   local function build()
@@ -84,20 +85,26 @@ function M.strip(o)
       local w, h = o.size(i)
       local x, y
       if o.at then x, y = o.at(i) end
-      area = ui.MouseArea {
+      local area_props = {
         id = o.id and o.id(i) or nil, x = x, y = y, width = w, height = h, cursor = "pointer", accepted_buttons = o.buttons,
         accessible_role = o.role, accessible_name = o.name and o.name(i) or nil,
         on_entered = o.on_hover and function() o.on_hover(i) end or nil,
         on_exited = o.on_hover and function() o.on_hover(0) end or nil,
-        on_pressed = function(_, _, _, _, b)
+        on_pressed = function(px, py, _, _, b)
           button = b or "left"
-          if o.on_press then o.on_press(i, button) end
+          if o.on_press then o.on_press(i, button, px, py) end
         end,
         on_clicked = o.on_activate and function() o.on_activate(i, button or "left") end or nil,
       }
+      for k, v in pairs(o.props and o.props(i) or {}) do
+        if area_props[k] == nil then area_props[k] = v end
+      end
+      area = ui.MouseArea(area_props)
       s.area = area
       local face = o.build and o.build(i, s)
       if face then ui.reparent(face, area) end
+      local own = o.fill and o.fill(i, s)
+      if own then ui.reparent(own, area) end
       items[i] = area
     end
     local box_props = { gap = value(o.gap) or 0 }

@@ -729,9 +729,14 @@
 ---@field urgent? any
 ---@field orientation? any
 ---@field wrap? any
+---@field target? any
 ---@field on_pressed? fun(...)
 ---@field on_released? fun(...)
 ---@field on_activated? fun(...)
+---@field on_reactivated? fun(...)
+---@field on_secondary_pressed? fun(...)
+---@field on_rename_requested? fun(...)
+---@field on_reorder_requested? fun(...)
 
 ---@class Kit.Widgets
 ---@field about_dialog fun(spec?: table): any # AdwAboutDialog
