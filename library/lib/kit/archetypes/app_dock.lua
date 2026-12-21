@@ -14,10 +14,13 @@
 -- s)` for an app and `indicator(i, entry, s)` for its running mark, with
 -- `s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
 -- are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
--- `item_size` (48) square at rest, `spacing` (6) apart, `padding` (8)
--- inside the ground. A primary press activates an app, a middle one opens
--- another window (`on_launched`), a secondary one asks for its menu
--- (`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
+-- `item_size` (48) square at rest -- `item_width` wide when given (a value
+-- or a binding: a taskbar's button with its title) -- `spacing` (6) apart,
+-- `padding` (8) inside the ground; `item_id(i, entry)` names each (else
+-- `<id>-item-<i>`). A primary press activates an app, a middle one opens
+-- another window (`on_launched`), a secondary one or a long press asks for
+-- its menu (`on_context`); `ctl.hold(on)` keeps a hiding dock shown
+-- meanwhile.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local desktop = require("lib.kit.archetypes.desktop")
@@ -28,6 +31,7 @@ local value = desktop.value
 function M.make(widget, spec)
   spec = spec or {}
   local size, gap, pad = spec.item_size or 48, spec.spacing or 6, spec.padding or 8
+  local function wide() return value(spec.item_width) or size end
   local full = desktop.full(widget, spec)
   full.item_size, full.spacing, full.padding = size, gap, pad
   local function list() return value(spec.items) or {} end
@@ -40,6 +44,7 @@ function M.make(widget, spec)
   end
   local t, ctl
   local function vertical() return t.orientation == "vertical" end
+  local function step() return vertical() and size or wide() end
   local function scale(i)
     local at = t.pointer
     if at < 0 or t.magnify <= 1 then return 1 end
@@ -50,7 +55,7 @@ function M.make(widget, spec)
   root, t, ctl, holder = desktop.make("AppDock", widget, full, { clock = "hide_in",
     builders = { item = true, indicator = true },
     props = { on_position_changed = function(_, _, _, _, x, y)
-      if ctl then ctl.send("pointer", math.max(0, ((vertical() and y or x) - pad) / (size + gap))) end
+      if ctl then ctl.send("pointer", math.max(0, ((vertical() and y or x) - pad) / (step() + gap))) end
     end },
     on_rebuild = function(builders)
       builders_now = builders
@@ -58,10 +63,10 @@ function M.make(widget, spec)
     end })
   local function length()
     local total = 0
-    for i = 1, t.count do total = total + size * scale(i) end
+    for i = 1, t.count do total = total + step() * scale(i) end
     return total + math.max(0, t.count - 1) * gap + 2 * pad
   end
-  local function thick() return size * math.max(1, t.magnify) + 2 * pad end
+  local function thick() return (vertical() and wide() or size) * math.max(1, t.magnify) + 2 * pad end
   if spec.width == nil then root.width = function() return vertical() and thick() or length() end end
   if spec.height == nil then root.height = function() return vertical() and length() or thick() end end
   local edge = value(spec.edge) or "bottom"
@@ -72,9 +77,10 @@ function M.make(widget, spec)
   desktop.strip { parent = holder, count = function() return t.count end, vertical = vertical, gap = gap,
     place = { anchors = place }, role = item_role,
     again = function() again:get() list() end,
-    size = function(i) local s = function() return size * scale(i) end return s, s end,
+    size = function(i) return function() return wide() * scale(i) end, function() return size * scale(i) end end,
     name = function(i) local e = list()[i] or {} return tostring(e.name or e.title or "") end,
-    id = spec.id and function(i) return spec.id .. "-item-" .. i end or nil,
+    id = spec.item_id and function(i) return spec.item_id(i, list()[i] or {}) end
+      or spec.id and function(i) return spec.id .. "-item-" .. i end or nil,
     state = { focused = function(i) return t.focused == i end,
       running = function(i) return control.has(t.running, i) end,
       attention = function(i) return control.has(t.attention, i) end,
@@ -91,6 +97,7 @@ function M.make(widget, spec)
     on_hover = function(i) ctl.send("hover", i) end,
     buttons = { "left", "middle", "right" },
     on_press = function(i, button) if button == "right" then ctl.send("context", i) end end,
+    on_long_press = function(i) ctl.send("context", i) end,
     on_activate = function(i, button) if button ~= "right" then ctl.send("activate", i, button) end end }
   ctl.hold = function(on) ctl.send("hold", on ~= false) end
   return root, t, ctl

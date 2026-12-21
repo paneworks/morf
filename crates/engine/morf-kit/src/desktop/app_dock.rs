@@ -3,7 +3,8 @@
 //! panel. (The editor's dock of panes is `Dock`.)
 //!
 //! Settings: `items` (one per app, `{ running, attention }`, or how many),
-//! `focused` (the app with focus, from 1; 0 for none), `edge`,
+//! `focused` (the app with focus, from 1; 0 for none; kept for items
+//! that come after it), `edge`,
 //! `autohide`, `hide_delay`, `magnify` (how much the app under the
 //! pointer grows: 1 for none), `reach` (how many items away the growth
 //! fades out).
@@ -37,6 +38,7 @@ pub(crate) struct AppDock {
     running: Vec<usize>,
     attention: Vec<usize>,
     focused: usize,
+    asked: usize,
     edge: &'static str,
     hovered: usize,
     cursor: usize,
@@ -54,6 +56,7 @@ impl AppDock {
             running: Vec::new(),
             attention: Vec::new(),
             focused: 0,
+            asked: 0,
             edge: "bottom",
             hovered: 0,
             cursor: 0,
@@ -110,11 +113,17 @@ impl AppDock {
                 }
             }
         }
-        for at in [&mut self.hovered, &mut self.cursor, &mut self.focused] {
+        for at in [&mut self.hovered, &mut self.cursor] {
             if *at > self.count {
                 *at = 0;
             }
         }
+        // The focus asked for before its app came.
+        self.focused = if self.asked > self.count {
+            0
+        } else {
+            self.asked
+        };
     }
 
     fn activate(&self, item: usize, button: &str, effects: &mut Effects) -> bool {
@@ -219,7 +228,10 @@ impl Archetype for AppDock {
         let mut effects = Effects::default();
         match field {
             "items" => self.take_items(value),
-            "focused" => self.focused = index(Some(value)).min(self.count),
+            "focused" => {
+                self.asked = index(Some(value));
+                self.focused = self.asked.min(self.count);
+            }
             "edge" => self.edge = choice(value, EDGES, "bottom", "dock edge")?,
             "magnify" => self.magnify = number(Some(value)).unwrap_or(1.0).max(1.0),
             "reach" => self.reach = number(Some(value)).unwrap_or(2.0).max(0.5),
@@ -299,6 +311,16 @@ mod tests {
             vec![("launched".into(), IpcValue::Integer(1))]
         );
         assert!(!d.handle("activate", &[9.into()]).unwrap().handled);
+    }
+
+    #[test]
+    fn the_focus_waits_for_its_app() {
+        let mut d = AppDock::new();
+        d.configure("focused", &3.into()).unwrap();
+        assert_eq!(d.focused, 0);
+        let items = IpcValue::Table(Arc::new(IpcTable::List(vec![app(true); 3])));
+        d.configure("items", &items).unwrap();
+        assert_eq!(d.focused, 3);
     }
 
     #[test]

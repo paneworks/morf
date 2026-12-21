@@ -67,8 +67,9 @@ end
 --- is an item's width and height, `o.gap` the room between, `o.place` the
 --- strip's properties; `o.role`, `o.name(i)`, `o.id(i)` name items.
 --- `o.on_hover(i)` (0: left), `o.on_press(i, button)` and
---- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`). Returns
---- a function giving the strip's box.
+--- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`),
+--- `o.on_long_press(i)` a long press. Returns a function giving the
+--- strip's box.
 function M.strip(o)
   local box, made = nil, 0
   local function build()
@@ -91,6 +92,7 @@ function M.strip(o)
           if o.on_press then o.on_press(i, button) end
         end,
         on_clicked = o.on_activate and function() o.on_activate(i, button or "left") end or nil,
+        on_long_pressed = o.on_long_press and function() o.on_long_press(i) end or nil,
       }
       s.area = area
       local face = o.build and o.build(i, s)

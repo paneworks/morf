@@ -4899,7 +4899,9 @@ lists of nodes -- sit at the start, the middle and the end of the skin's
 it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
 With `ground = false` it draws neither `background` nor `separator` and
-lies on what is under it -- a rail on a frame's band.
+lies on what is under it -- a rail on a frame's band. With `placed = true`
+each section fills the `content` slot and its nodes keep the places the
+configuration gives them -- a bar whose own layout places its modules.
 
 A panel can draw a screen frame. Its `frame` slot draws nothing unless
 the configuration gives `frame`; given, the skin carries the panel's
@@ -4971,10 +4973,13 @@ widgets.app_dock {
 s)` for an app and `indicator(i, entry, s)` for its running mark, with
 `s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
 are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
-`item_size` (48) square at rest, `spacing` (6) apart, `padding` (8)
-inside the ground. A primary press activates an app, a middle one opens
-another window (`on_launched`), a secondary one asks for its menu
-(`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
+`item_size` (48) square at rest -- `item_width` wide when given (a value
+or a binding: a taskbar's button with its title) -- `spacing` (6) apart,
+`padding` (8) inside the ground; `item_id(i, entry)` names each (else
+`<id>-item-<i>`). A primary press activates an app, a middle one opens
+another window (`on_launched`), a secondary one or a long press asks for
+its menu (`on_context`); `ctl.hold(on)` keeps a hiding dock shown
+meanwhile.
 
 #### Launcher
 
