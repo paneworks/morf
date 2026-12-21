@@ -56,6 +56,13 @@ cargo test -p morf --test example_programs   # the gallery and chillpill example
 MORF_SPEC_FILTER=gallery_spec cargo test -p morf --test example_specs
 ```
 
+`examples/skins/tests` holds the example skin packages' specs, each
+installing its package in the run's scratch site folder and choosing it:
+`probe_spec`, `dusk_spec` (tokens, a slot's surface and a verb over
+adwaita's), `lattice_spec` (a shape in WGSL, its layers and where a press
+lands on it) and `dial_spec` (a Range written in Lua: its dial, keys and
+screen reader).
+
 `MORF_SPEC_FILTER` keeps the spec files whose path contains it. A spec
 that calls `test.snapshot` writes its pictures to `tests/snapshots` beside
 it when there is a GPU (run under `nixVulkan` or `nixLavapipe` in the

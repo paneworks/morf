@@ -3120,7 +3120,10 @@ wants and inherits the rest:
 
 `examples/skins/probe` is one written outside the library, under 200
 lines: a fixed palette, square corners, one monospace face, its own
-`travel` and `press`, its own switch and button.
+`travel` and `press`, its own switch and button. `examples/skins/dusk`
+changes adwaita's tokens, a button's background slot and the `press`
+verb; `examples/skins/lattice` is a whole skin with its own shape in WGSL;
+`examples/skins/dial` replaces the Range archetype with a knob in Lua.
 
 A drawing module replaces what it names and may hand the rest to its
 parent's; this one squares a plain button's ground and leaves every other
