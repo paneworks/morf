@@ -3,6 +3,7 @@
 -- `shape` tokens say (contract.lua, `M.shape`). `attach(theme, draw)`
 -- gives a kit's drawing helpers `draw.surface`, `draw.region` and
 -- `draw.surface_of`; docs/UI.md, "Surfaces", is the reference.
+local morf = require("morf")
 local ui = require("morf.ui")
 
 local M = {}
@@ -25,6 +26,9 @@ local FIELD = { stroke_color = true, stroke_width = true, shadow_color = true, s
   shadow_spread = true, shadow_offset_x = true, shadow_offset_y = true, softness = true, blend = true }
 
 local EMPTY = {}
+
+-- Whether a state paints over a selected or checked tone when it shows.
+local ATOP = { press = true, disabled = true }
 
 -- Points made control `control` (lib.kit.control's) at `plate`, so it is
 -- hit where the plate covers.
@@ -198,6 +202,19 @@ function M.attach(theme, draw)
     return props
   end
 
+  -- `color` over `under()`: a field's layer takes the place of what it
+  -- covers, so a tone more see-through than the one below carries it along.
+  local function over(color, under)
+    return function()
+      local top, below = get(color), under()
+      if top == nil or below == nil then return top end
+      if type(top) == "string" then top = morf.color(top) end
+      if type(below) == "string" then below = morf.color(below) end
+      if (top.a or 1) >= (below.a or 1) then return top end
+      return top:composite(below)
+    end
+  end
+
   -- The plate and the state layers of `o` (a surface's own keys), into
   -- `into` (a list), each a box at `o.track` (or filling the field).
   local function layers(o, into, join)
@@ -221,6 +238,12 @@ function M.attach(theme, draw)
     local states = o.states
     if states then
       local on, motion, t = o.on, o.motion or quick(), o.t
+      local marked = {}
+      local function plate() if o.plate ~= false then return get(o.fill) end end
+      local function under()
+        for i = #marked, 1, -1 do if marked[i].opacity() > 0 then return marked[i].tone() end end
+        return plate()
+      end
       for i = 1, #STATES do
         local name = STATES[i]
         local color = states[name]
@@ -229,7 +252,9 @@ function M.attach(theme, draw)
           if when then opacity = function() return when() and 1 or 0 end
           elseif t then opacity = SHOWN[name](t)
           else error(("surface: state %q needs `t` or `on.%s`"):format(name, name), 3) end
-          out[name] = box { shape = "box", fill_color = color, operation = out.plate and "union" or join,
+          local tone = over(color, ATOP[name] and under or plate)
+          if name == "selected" or name == "checked" then marked[#marked + 1] = { opacity = opacity, tone = tone } end
+          out[name] = box { shape = "box", fill_color = tone, operation = out.plate and "union" or join,
             opacity = opacity, behavior = { opacity = motion[name] or motion, fill_color = o.fill_motion } }
         end
       end

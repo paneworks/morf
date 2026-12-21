@@ -28,6 +28,22 @@ local HOST = [[
     over = draw.surface { width = 40, height = 20, depth = { "glow", blur = 10, falloff = 2 } },
     plain = plain.draw.surface { width = 40, height = 20, border = {} },
   }
+  local checked = morf.signal("spec.checked", false)
+  local function never() return false end
+  local function toned(fill, hover, press)
+    return draw.surface { width = 40, height = 20, fill = fill, on = { hover = never, checked = function() return checked:get() end,
+      press = never }, states = { hover = hover, checked = "#00ff00", press = press } }
+  end
+  local toned_ones = {
+    solid = toned("#0000ff", "#ffffff40", "#ffffff40"),
+    clear = toned("#00000000", "#ffffff40"),
+    wash = toned("#ffffff1a", "#ffffff40"),
+  }
+  for _, node in pairs(toned_ones) do made[#made + 1] = node end
+  morf.ipc.tone = function(name, state)
+    return tostring(morf.color(draw.surface_of(toned_ones[name]).layers[state].fill_color))
+  end
+  morf.ipc.check = function(on) checked:set(on) end
   local root = ui.Item { width = 400, height = 100 }
   for _, node in pairs(made) do ui.reparent(node, root) end
   morf.ipc.prop = function(name, key)
@@ -44,6 +60,17 @@ local HOST = [[
 ]]
 
 local function load() test.load { source = HOST, size = { 400, 100 } } test.settle(50) end
+
+test.it("keeps the plate under a see-through state", function()
+  load()
+  test.eq(test.ipc("tone", "solid", "hover"), "#4040ff", "a quarter of white over the plate")
+  test.eq(test.ipc("tone", "clear", "hover"), "#ffffff40", "nothing under a flat control's tone")
+  test.eq(test.ipc("tone", "wash", "hover"), "#ffffff40", "a stronger tone takes a weaker plate's place")
+  test.eq(test.ipc("tone", "solid", "press"), "#4040ff", "pressed, over the plate")
+  test.ipc("check", true)
+  test.settle(50)
+  test.eq(test.ipc("tone", "solid", "press"), "#40ff40", "pressed, over the checked tone")
+end)
 
 test.it("dashes and trims a border as the stroke token says", function()
   load()
