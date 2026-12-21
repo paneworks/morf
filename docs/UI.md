@@ -2229,6 +2229,8 @@ for the theme's `linger` (`popup_motion`'s, motion ms or a function giving
 them, on the wall clock as `motion.wall` turns them: none with motion
 reduced, half as long at speed 2) as a ghost that takes no input
 and gives no focus back, and is taken back if it opens again meanwhile.
+A popup that dims lays the skin's `scrim` role at its `dim_opacity`
+token under it.
 The pose its theme gives, shut and open, is held by two `ui.claims` on its
 node, so the properties that pose sets are not written by hand.
 
@@ -2279,7 +2281,8 @@ do is hidden, and a right press on the bar opens the compositor's window
 menu. A floating window wears the skin's frame round it (`Window.size`,
 `{ margin, grip }`; the default kit's 20 and 8): the `shadow` slot under
 it, the `frame` slot's edge over it, its corners rounded to the
-`window_radius` token; a side that is maximized, fullscreen or tiled
+`window_radius` token and its content cut to them (in grid steps where
+the skin's `corner` kind is not `round`); a side that is maximized, fullscreen or tiled
 loses its frame, its resize edge and the round of its corners
 (`app.corners(win)` reads them, `{ top_left, top_right, bottom_right,
 bottom_left }`). `build(win)` lays out inside the frame: its `win.width`
@@ -6131,6 +6134,8 @@ Built from Popup, Press.
 
 Slide-over side sheet / inspector drawer anchored to left or right edge
 of a root surface, with backdrop scrim, header bar, and Escape dismissal.
+The sheet and its scrim lie over exactly the root's box, their outer
+corners rounded to the `window_radius` token.
 
 #### sidebar (AdwSidebar)
 

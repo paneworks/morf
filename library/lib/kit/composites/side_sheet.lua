@@ -1,5 +1,7 @@
 -- Slide-over side sheet / inspector drawer anchored to left or right edge
 -- of a root surface, with backdrop scrim, header bar, and Escape dismissal.
+-- The sheet and its scrim lie over exactly the root's box, their outer
+-- corners rounded to the `window_radius` token.
 local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
@@ -29,19 +31,25 @@ function M.make(spec)
     mounted = true
     local HEADER_H = 50
     local body_content = type(spec.content) == "function" and spec.content(close) or spec.content
+    -- The root's own box, which the sheet and its scrim lie exactly over.
     local function root_h()
-      if spec.root then return math.max(240, spec.root.layout_height or 600) end
-      return 600
+      local h = spec.root and spec.root.layout_height or 0
+      return h > 0 and h or 600
     end
     local function root_w()
-      if spec.root then return math.max(SW, spec.root.layout_width or 900) end
-      return 900
+      local w = spec.root and spec.root.layout_width or 0
+      return w > 0 and w or 900
     end
+    -- A window's corner, which the sheet's outer corners and the scrim keep inside.
+    local function corner() return tokens.shape("window_radius") or 0 end
+    local outer = side == "left" and { "top_left_radius", "bottom_left_radius" }
+      or { "top_right_radius", "bottom_right_radius" }
 
     local panel = ui.Rect {
       id = spec.id and (spec.id .. "-panel") or nil,
-      width = SW, height = root_h,
+      width = function() return math.min(SW, root_w()) end, height = root_h,
       x = function() return side == "left" and 0 or math.max(0, root_w() - SW) end,
+      [outer[1]] = corner, [outer[2]] = corner,
       y = 0,
       color = tokens.color("dialog_bg"),
       border_width = 1, border_color = tokens.color("border"),
@@ -65,7 +73,7 @@ function M.make(spec)
       width = root_w, height = root_h,
       shortcuts = { Escape = function() close() return true end },
       ui.MouseArea { anchors = { fill = true }, on_clicked = close,
-        ui.Rect { anchors = { fill = true }, color = function()
+        ui.Rect { anchors = { fill = true }, radius = corner, color = function()
           return tokens.role("scrim")():alpha(style.dark() and 0.36 or 0.22)
         end } },
       panel,
@@ -78,7 +86,8 @@ function M.make(spec)
       if open_sig:get() then return end
       open_sig:set(true)
       morf.overlay.open(sheet_root, {
-        root = spec.root, placement = "center", modal = true, escape = true, outside = false, dim = false,
+        root = spec.root, anchor = spec.root, placement = "center", gap = 0, margin = 0,
+        modal = true, escape = true, outside = false, dim = false,
         on_close = function()
           if open_sig:get() then
             open_sig:set(false)

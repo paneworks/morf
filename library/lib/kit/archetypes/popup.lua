@@ -32,6 +32,13 @@ local tokens = require("lib.kit.tokens")
 
 local M = {}
 local function get(v) if type(v)=="function" then return v() end return v end
+-- The scrim a modal popup lays over what is under it: the skin's scrim at
+-- its dim opacity.
+local function scrim()
+  local color = get(tokens.role("scrim"))
+  if color == nil then return true end
+  return color:alpha(tokens.shape("dim_opacity") or 0.5)
+end
 
 -- Open dialogs with a default widget, the latest last.
 local defaults = {}
@@ -540,7 +547,7 @@ function M.make(widget, spec)
       options.restore = false
     else
       options.dim, options.modal, options.escape, options.outside, options.focus =
-        t.dim, t.modal, t.escape, t.outside, t.focus_on_open
+        t.dim and scrim() or false, t.modal, t.escape, t.outside, t.focus_on_open
     end
     morf.overlay.open(root, options)
   end
