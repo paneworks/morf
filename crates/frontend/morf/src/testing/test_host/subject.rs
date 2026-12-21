@@ -11,6 +11,7 @@ use morf_lua::LogLevel;
 use morf_value::{IpcTable, IpcValue};
 
 use super::TestHost;
+use super::baseline::{Held, Tolerance, hold};
 use super::values::{field, list, map, number, optional_text, string, text};
 
 const SUBJECT: &str = include_str!("../test_subject.lua");
@@ -306,11 +307,11 @@ pub(super) fn snapshot(
         host.notes.push(note.clone());
         return Ok(vec![IpcValue::Boolean(false), string(note)]);
     }
-    let directory = host
-        .defaults
-        .snapshots
-        .clone()
-        .unwrap_or_else(|| host.spec_dir.join("snapshots"));
+    let held = matches!(arguments.get(2), Some(IpcValue::Boolean(true)));
+    let directory = match &host.defaults.snapshots {
+        Some(directory) if !held => directory.clone(),
+        _ => host.spec_dir.join("snapshots"),
+    };
     let path = if Path::new(&name).is_absolute() {
         PathBuf::from(&name)
     } else {
@@ -318,12 +319,22 @@ pub(super) fn snapshot(
     };
     let scale = host.defaults.scale;
     let wanted = optional_text(arguments.get(1));
+    let within = Tolerance::read(arguments.get(3), arguments.get(4));
     let subject = host.subject()?;
-    match morf_host::headless::render::render_to(subject, wanted.as_deref(), scale, &path) {
-        Ok(_) => Ok(vec![
-            IpcValue::Boolean(true),
-            string(path.display().to_string()),
-        ]),
+    match morf_host::headless::render::render_picture(subject, wanted.as_deref(), scale) {
+        Ok((picture, _)) => {
+            if !held {
+                picture.save(&path)?;
+            } else if hold(&picture, &path, within)? == Held::Written {
+                host.notes.push(format!(
+                    "snapshot {name}: no baseline, so this one is it now"
+                ));
+            }
+            Ok(vec![
+                IpcValue::Boolean(true),
+                string(path.display().to_string()),
+            ])
+        }
         Err(error) if error.starts_with("no GPU") => {
             host.notes.push(format!("snapshot {name} skipped: {error}"));
             host.no_gpu = Some(error.clone());

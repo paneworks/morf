@@ -70,6 +70,15 @@ it when there is a GPU (run under `nixVulkan` or `nixLavapipe` in the
 development shell) and skips them otherwise. `oslo make lua-test` runs
 `lua_specs`, `example_specs` and `skin_checks`.
 
+`library/tests/skin_slot_sheets_spec.lua` draws every slot of each
+shipped skin, light and dark, on three sheets (widgets, windows, shell;
+`library/tests/sheets.lua` lays them out in a labelled grid) and holds
+each to its baseline in `library/tests/snapshots/sheets`. The baselines
+are drawn in the development shell's faces with the test fonts
+(`tools/test-fonts.sh`); a skin whose faces resolve otherwise is drawn
+but not compared. A drawing that changes a sheet on purpose takes a new
+baseline: delete the file and run the spec again.
+
 The `morf_dev` example is the same API from a shell:
 
 ```sh
@@ -308,7 +317,7 @@ or an exact `text`), or a function of the node returning true.
 | `test.io()` | what the configuration waits on from outside: `pending` socket requests and connects, and `synced`, by path, the last `__morf_test.sync>>` line each connection read |
 | `test.drain(serve, predicate, timeout_ms)` | calls `serve` (a fake living in the spec) until nothing is pending and `predicate(test.io())`, if given, holds; fails after `timeout_ms` (default 30000) of wall time |
 | `test.resources()` | what the configuration holds open, as the engine counts it: `{ dbus_subscriptions, dbus_calls, timers, processes, connections, file_watches, owned_hooks }` -- compare with a baseline to prove a teardown gave everything back |
-| `test.snapshot(name [, { surface }])` | renders to `name` in `SpecOptions::snapshots` (default `snapshots/` beside the spec, which git ignores); returns `true, path`, or `false, reason` when there is no GPU -- the test goes on |
+| `test.snapshot(name [, { surface, baseline, threshold, tolerance }])` | renders to `name` in `SpecOptions::snapshots` (default `snapshots/` beside the spec, which git ignores); returns `true, path`, or `false, reason` when there is no GPU -- the test goes on. With `baseline = true` the picture is held to `name` in `snapshots/` beside the spec: written there, with a note, when there is none, else compared -- a pixel differs when a channel is more than `threshold` (0 to 255, default 24) off, and more than `tolerance` of them (a share, default 0.0005) fail the test, which names where the new picture went (`morf-snapshots/` in the system's temporary folder) |
 | `test.frame([{ surface }])` | renders the surface now (`"screen"` for all of them) and keeps the picture to read back, or returns `nil, reason` when there is no GPU: `frame.width`, `frame.height` in pixels at the runner's scale, `frame.pixel(x, y)` the straight colour there as `"#rrggbbaa"`, and `frame.region { x, y, width, height }` the region summed up -- its `mean` colour and its luma's `luma` (mean), `variance`, `min` and `max`, from 0 to 1 |
 | `test.note(text)`, `test.log(...)` | a line kept with the test's result (`run_lua_spec` does not report them; put what a failure should say in its assertion's message) |
 | `test.frames()` | the host's frame accounting since the last call (or load), and a new window begun: `{ frames, late, overruns, turns, motion_turns, worst_ms, mean_ms, refresh_ms, stages, owners, summary }`. `stages` is the wall time charged to `services`, `handlers`, `flush`, `motion`, `layout`, `paint` and `waiting` (no stage: between turns), `owners` how many overruns -- frames over 2.4x the refresh interval -- each held the most of, and `summary` a one-line account of it. Times are the wall clock's, not the virtual one's |

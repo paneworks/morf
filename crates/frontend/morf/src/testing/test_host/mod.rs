@@ -5,6 +5,7 @@
 //! `__morf_test.click(...)`, which lands here, which drives the other one
 //! through [`Headless`] -- the same code the shell's own loop runs.
 
+mod baseline;
 mod input;
 mod pixels;
 mod query;

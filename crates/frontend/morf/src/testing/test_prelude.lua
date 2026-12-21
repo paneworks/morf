@@ -445,10 +445,14 @@ function test.clear_stubs() host.clear_stubs() end
 function test.runs() return host.runs() end
 
 -- A picture of a surface (default the primary; "screen" for all of them),
--- when there is a GPU: true and the path, or false and why not.
+-- when there is a GPU: true and the path, or false and why not. With
+-- `baseline`, it is held to the picture at `name` in snapshots/ beside the
+-- spec, which it becomes when there is none: the test fails when more than
+-- `tolerance` of its pixels (default 0.0005) have a channel off by more
+-- than `threshold` (default 24 of 255).
 function test.snapshot(name, options)
   options = options or {}
-  return host.snapshot(name, options.surface)
+  return host.snapshot(name, options.surface, options.baseline == true, options.threshold, options.tolerance)
 end
 
 -- The surface as it is drawn now, to read its pixels back (default the
