@@ -19,6 +19,7 @@ hypr.state = morf.state {
   rows = {},         -- { id, label, exists, active, urgent }
   active = 0,
   monitor = "",
+  serial = 0,        -- counts each new reading
 }
 -- The same rows as a plain list, for logic that walks them.
 hypr.rows = {}
@@ -203,6 +204,7 @@ local function rebuild()
   hypr.state.rows:replace(rows, "id")
   hypr.state.active = active
   hypr.state.monitor = monitor.name
+  hypr.state.serial = hypr.state.serial + 1
 end
 
 local function refresh()

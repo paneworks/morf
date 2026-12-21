@@ -1,9 +1,5 @@
--- Settings, read once from `~/.config/chillpill/config.json`.
---
--- The keys are ChillPill's own, so a config.jsonc written for the original
--- reads here unchanged: comments are stripped before the JSON is parsed, and
--- anything the file leaves out takes the default below.
-
+-- Settings, read once from `~/.config/chillpill/config.json`, ChillPill's
+-- own keys as jsonc; a key the file leaves out takes the default below.
 
 local config = {
   -- A picture for the dashboard's profile; empty tries `~/.face`.
@@ -12,16 +8,12 @@ local config = {
   clockFormat = "24h",
   -- What the pill shows, left to right. Also: bluetooth, weather, vpn.
   pillModules = { "battery", "volume", "workspaces", "network", "clock" },
-  -- The gap above the pill, and the same below it: what the pill reserves
-  -- is the pill and one gap each side.
+  -- The gap above the pill and below it, reserved with the pill.
   pillTopMargin = 9,
   pillBottomMargin = 9,
-  pillScale = 1.0,
   -- Keep the pill out of the way until the pointer reaches the top edge.
   pillOnHover = false,
-  -- A number, or "auto": 1 on a laptop panel, up to 2 on a 4K output.
-  dpiScale = "auto",
-  -- Minutes, cycled by the timer button in the control center.
+  -- Minutes, listed behind the timer tile in the control center.
   timerPresets = { 1, 5, 10, 15, 30 },
   mediaPopupDuration = 2000,
   maxWorkspaces = 5,
@@ -37,10 +29,6 @@ local config = {
   screenLockAppCommand = "hyprlock",
   -- IP address and SSID on the dashboard and pill.
   showSensitiveInfo = true,
-  -- Fonts. The text face ships with the example; the icon face is any Nerd
-  -- Font, found among the installed ones when left at "auto".
-  fontFamily = "Monocraft",
-  iconFont = "auto",
   -- Notify when the session has downloaded this much, in MB; 0 is never.
   bandwidthAlertMB = 0,
 }
@@ -60,8 +48,7 @@ local function strip_comments(text)
   text = text:gsub("/%*.-%*/", "")
   local out = {}
   for line in (text .. "\n"):gmatch("(.-)\n") do
-    -- A `//` inside a string is left alone: only one outside quotes ends
-    -- the line.
+    -- A `//` outside quotes ends the line.
     local in_string, cut = false, nil
     local index = 1
     while index <= #line do
