@@ -12,6 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       RUST_TEST_THREADS: '1'
     steps:
@@ -40,14 +41,21 @@ jobs:
             cargo-${{ runner.os }}-
       - name: Layer rules
         run: python3 tools/layers.py --strict
+      - name: Rust line count
+        run: |
+          oversized=$(git ls-files --cached --others --exclude-standard -- '*.rs' ':!:vendor/**' | xargs -r wc -l | awk '$2 != "total" && $1 > 500')
+          if [ -n "$oversized" ]; then
+            printf 'Rust sources exceed 500 lines:\n%s\n' "$oversized"
+            exit 1
+          fi
       - name: Verify
         run: |
           cargo fmt --all -- --check
-          cargo check --all-targets --all-features
-          cargo clippy --all-targets --all-features -- -Dwarnings
+          cargo check --workspace --all-targets --all-features
+          cargo clippy --workspace --all-targets --all-features -- -Dwarnings
           FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
           export FONTCONFIG_FILE
-          cargo test --all-targets --all-features
+          cargo test --workspace --all-targets --all-features
       - name: Docs check
         run: |
           FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
@@ -55,3 +63,45 @@ jobs:
           cargo build -p morf --example morf_dev
           MORF_BIN=target/debug/examples/morf_dev python3 tools/test_docs_check.py
           MORF_BIN=target/debug/examples/morf_dev python3 tools/docs_check.py --strict
+
+  gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RUST_TEST_THREADS: '1'
+      VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+      VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Read the pinned toolchain
+        id: toolchain
+        run: python3 -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - name: Install system dependencies and lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev pkg-config fontconfig \
+            libvulkan1 mesa-vulkan-drivers vulkan-tools
+      - name: Show the Vulkan device
+        run: |
+          test -f "$VK_DRIVER_FILES"
+          vulkaninfo --summary
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-gpu-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: |
+            cargo-gpu-${{ runner.os }}-
+      - name: GPU tests on lavapipe
+        run: |
+          FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
+          export FONTCONFIG_FILE
+          cargo test -p morf-render --lib -- --include-ignored
+          cargo test -p morf --tests
