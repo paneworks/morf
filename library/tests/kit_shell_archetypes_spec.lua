@@ -148,7 +148,7 @@ test.it("lists each archetype's keys, signals and slots from morf-kit", function
   local keys, signals, slots = test.ipc("contract", "Launcher")
   test.contains(keys, "Return") test.contains(keys, "Escape") test.contains(keys, "ctrl+n")
   test.contains(signals, "query_changed") test.contains(signals, "dismissed")
-  test.eq(slots, "background,field,highlight,result,empty,content")
+  test.eq(slots, "background,caption,field,filters,highlight,result,empty,content")
   keys, signals = test.ipc("contract", "WindowSwitcher")
   test.contains(keys, "ISO_Left_Tab") test.contains(signals, "canceled")
   keys, signals = test.ipc("contract", "AuthForm")
@@ -202,7 +202,7 @@ test.it("builds every shell archetype in every shipped skin, every slot drawn", 
     local status, problems, coverage, own = load(id)
     test.eq(status, "ok", id)
     test.eq(problems, "", id)
-    test.eq(coverage, "68/68", id)
+    test.eq(coverage, "70/70", id)
     if id ~= "base" then test.truthy(own > 0, id .. " draws its own") end
     test.settle(100)
     for _, part in ipairs { "panel", "dock-item-1", "launcher-result-1", "ws-1", "tray", "card-close", "center-clear",
@@ -447,6 +447,110 @@ test.it("a workspace indicator places its items, hears more presses and marks a 
   test.eq(test.ipc("state", "dragged"), 0)
   test.ipc("target", 2) test.settle(30)
   test.eq(test.ipc("state", "target"), 2)
+end)
+
+test.it("a launcher keeps the rows whose keys stay, sizes rows by kind and passes over headings", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local list = morf.signal("spec.list", {
+      { key = "h", kind = "heading", title = "Apps" }, { key = "a", title = "Alpha" },
+      { key = "b", title = "Beta", height = 60 }, { key = "s", kind = "heading", title = "More" },
+      { key = "c", title = "Gamma" } })
+    local log = {}
+    local node, _, t, ctl = require("lib.kit.widgets").launcher { id = "l", width = 400,
+      results = function() return list:get() end, row_heights = { heading = 20 }, skip_kinds = { "heading" },
+      on_activated = function(i) log[#log + 1] = "open:" .. i end }
+    local kept
+    morf.ipc.mark = function() for _, r in ipairs(ctl.rows()) do if r.index == 2 then kept = r.node end end end
+    morf.ipc.kept = function()
+      for _, r in ipairs(ctl.rows()) do if r.node == kept then return r.index end end
+      return 0
+    end
+    morf.ipc.narrow = function()
+      list:set { { key = "x", title = "New" }, { key = "y", title = "Newer" }, { key = "a", title = "Alpha again" } }
+    end
+    morf.ipc.state = function(f) return t[f] end
+    morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.settle(50)
+  test.eq(test.ipc("state", "current"), 2, "a heading is never current")
+  test.eq(test.get("l-result-3").height, 60, "a result's own height")
+  test.eq(test.get("l-result-5").y - test.get("l-result-4").y, 20, "a heading as tall as its kind")
+  test.click("l-query") test.settle(30)
+  test.key("Down") test.key("Down") test.settle(30)
+  test.eq(test.ipc("state", "current"), 5, "past the second heading")
+  test.eq(test.ipc("state", "current_height"), 44)
+  test.key("Return") test.settle(30)
+  test.eq(test.ipc("log"), "open:5")
+  test.ipc("mark") test.ipc("narrow") test.settle(50)
+  test.eq(test.ipc("kept"), 3, "the row keyed a stayed, now third")
+  test.truthy(test.find { text = "Alpha again", visible = true }, "it shows what it is now")
+end)
+
+test.it("a launcher keeps a bound current while its results change under it", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local list = morf.signal("spec.list", { { title = "A" }, { title = "B" } })
+    local at = morf.signal("spec.at", 2)
+    local heard = {}
+    local node, _, t = require("lib.kit.widgets").launcher { id = "l", width = 400, wrap = true,
+      results = function() return list:get() end, current = function() return at:get() end,
+      on_current_changed = function(i) heard[#heard + 1] = i at:set(i) end }
+    morf.ipc.swap = function()
+      list:set { { title = "C" }, { title = "D" }, { title = "E" }, { title = "F" } }
+      at:set(4)
+    end
+    morf.ipc.current = function() return t.current end
+    morf.ipc.heard = function() return table.concat(heard, " ") end
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.settle(50)
+  test.eq(test.ipc("current"), 2)
+  test.ipc("swap") test.settle(50)
+  test.eq(test.ipc("current"), 4, "the caller's, not the first")
+  test.eq(test.ipc("heard"), "", "nothing told back")
+  test.click("l-query") test.key("Down") test.settle(30)
+  test.eq(test.ipc("heard"), "1")
+end)
+
+test.it("a launcher hears the configuration's keys first, asks where a step goes and lays out its caption and filters", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local log = {}
+    local results = {}
+    for i = 1, 6 do results[i] = { title = "Result " .. i } end
+    local node, _, t = require("lib.kit.widgets").launcher { id = "l", width = 400, rows = 3,
+      results = results, caption_height = 30, filters_height = 40,
+      caption = ui.Item { id = "spec-caption", anchors = { fill = true } },
+      filters = ui.Item { id = "spec-filters", anchors = { fill = true } },
+      fit = function(total) return math.min(total, 100) end,
+      on_key = function(_, _, modifiers, _, name)
+        if name == "Tab" then log[#log + 1] = "tab" return true end
+        return false
+      end,
+      step = function(current, step) if step < 0 and current == 1 then log[#log + 1] = "history" return current end end,
+      on_dismissed = function() log[#log + 1] = "dismissed" end }
+    morf.ipc.state = function(f) return t[f] end
+    morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.settle(50)
+  test.eq(test.get("spec-caption").y, 12)
+  test.eq(test.get("spec-caption").height, 30)
+  test.eq(test.ipc("state", "field_y"), 50)
+  test.eq(test.get("spec-filters").y, 102)
+  test.eq(test.ipc("state", "list_y"), 150)
+  test.eq(test.ipc("state", "list_height"), 100, "the list fits what it is given")
+  test.click("l-query") test.settle(30)
+  test.key("Tab") test.settle(30)
+  test.eq(test.ipc("state", "current"), 1, "Tab was the configuration's")
+  test.key("Up") test.settle(30)
+  test.eq(test.ipc("state", "current"), 1)
+  test.eq(test.ipc("log"), "tab history")
+  test.key("Down") test.key("Down") test.key("Down") test.settle(30)
+  test.eq(test.ipc("state", "current"), 4, "the usual step where the hook says nothing")
+  test.eq(test.ipc("state", "scroll_y"), 76, "scrolled to keep it in view")
 end)
 
 test.it("the shell composites keep their handles on the archetypes", function()

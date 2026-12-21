@@ -140,33 +140,34 @@ return function(S, theme, draw)
   end
   S.Launcher.field = function(t, spec)
     local pad = spec.padding or 12
-    return draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
-        top_margin = pad }, height = spec.field_height or 44, size = "full", fill = A.ink(0.1),
+    return draw.surface { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
+      y = function() return t.field_y end, height = spec.field_height or 44, size = "full", fill = A.ink(0.1),
       draw.icon("search", 16, A.dim, { anchors = { left = true, vertical_center = true, left_margin = 14 } }) }
   end
   S.Launcher.highlight = function(t, spec, node)
-    local pad, row = spec.padding or 12, spec.row_height or 44
+    local pad = spec.padding or 12
     return ui.Item { anchors = { fill = true }, marker(A.ink(0.1), 12, function()
       if t.current < 1 then return nil end
-      return { pad, t.current_y, math.max(0, (node.layout_width or 0) - 2 * pad), row }
+      return { pad, t.current_y, math.max(0, (node.layout_width or 0) - 2 * pad), t.current_height }
     end) }
   end
-  S.Launcher.result = function(_, spec)
-    local row = spec.row_height or 44
+  S.Launcher.result = function()
     return function(_, entry, s)
       return ui.Item { anchors = { fill = true },
         draw.surface { anchors = { fill = true }, size = "large", fill_motion = eased(),
           fill = function() return fade(P().window_fg, s.hovered() and 0.07 or 0) end },
-        draw.icon(entry.icon or "apps", 32, ink, { x = 10, y = (row - 32) / 2 }),
+        draw.icon(entry.icon or "apps", 32, ink, { anchors = { left = true, vertical_center = true, left_margin = 10 } }),
         ui.Column { x = 52, anchors = { vertical_center = true }, gap = 0,
-          draw.text { text = tostring(entry.title or entry.name or ""), font_weight = 700, elide = "right" },
-          (entry.subtitle or entry.description) and draw.text { text = tostring(entry.subtitle or entry.description),
-            font_size = theme.size.small, color = A.dim, elide = "right" } or ui.Item {} } }
+          draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
+            font_weight = 700, elide = "right" },
+          draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+            visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
+            font_size = theme.size.small, color = A.dim, elide = "right" } } }
     end
   end
   S.Launcher.empty = function(t, spec)
-    local top = (spec.padding or 12) + (spec.field_height or 44) + (spec.spacing or 8)
-    return draw.text { text = spec.empty_text or "No results.", color = A.dim, y = top + 24, font_size = theme.size.larger,
+    return draw.text { text = spec.empty_text or "No results.", color = A.dim, y = function() return t.list_y + 24 end,
+      font_size = theme.size.larger,
       font_weight = 700, anchors = { horizontal_center = true }, visible = function() return t.empty and t.query ~= "" end }
   end
 

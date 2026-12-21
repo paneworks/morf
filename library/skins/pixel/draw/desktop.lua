@@ -125,36 +125,45 @@ return function(S, theme, draw)
     return draw.surface(props)
   end
 
+  -- The caption's and the filters' rooms: the configuration's nodes, as they are.
+  local function room(t, spec, y, h)
+    local pad = spec.padding or 12
+    return ui.Item { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
+      y = function() return t[y] end, height = function() return t[h] end, visible = function() return t[h] > 0 end }
+  end
+
   S.Launcher = {
     background = function() return px.ground("float") end,
+    caption = function(t, spec) return room(t, spec, "caption_y", "caption_height") end,
     field = function(t, spec)
       local pad = spec.padding or 12
-      return px.ground("sunk", { anchors = { left = true, right = true, top = true, left_margin = pad,
-          right_margin = pad, top_margin = pad }, height = spec.field_height or 44,
+      return px.ground("sunk", { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
+        y = function() return t.field_y end, height = spec.field_height or 44,
         draw.icon("search", 16, dim, { anchors = { left = true, vertical_center = true, left_margin = 12 } }) })
     end,
+    filters = function(t, spec) return room(t, spec, "filters_y", "filters_height") end,
     highlight = function(t, spec)
       local pad = spec.padding or 12
       return plate { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
-        y = function() return t.current_y end, height = spec.row_height or 44,
+        y = function() return t.current_y end, height = function() return t.current_height end,
         visible = function() return t.current > 0 end, behavior = { y = travel } }
     end,
-    result = function(t, spec)
-      local row = spec.row_height or 44
+    result = function()
       return function(_, entry, s)
         return ui.Item { anchors = { fill = true },
           draw.surface { anchors = { fill = true }, size = "small", fill = wash(0.05),
             visible = function() return s.hovered() end },
-          draw.icon(entry.icon or "apps", 24, ink, { x = 12, y = (row - 24) / 2 }),
+          draw.icon(entry.icon or "apps", 24, ink, { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
           ui.Column { x = 48, anchors = { vertical_center = true }, gap = 0,
-            draw.text { text = tostring(entry.title or entry.name or ""), font_weight = 700, elide = "right" },
-            (entry.subtitle or entry.description) and draw.text { text = tostring(entry.subtitle or entry.description),
-              font_size = theme.size.small, color = dim, elide = "right" } or ui.Item {} } }
+            draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
+              font_weight = 700, elide = "right" },
+            draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+              visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
+              font_size = theme.size.small, color = dim, elide = "right" } } }
       end
     end,
     empty = function(t, spec)
-      local top = (spec.padding or 12) + (spec.field_height or 44) + (spec.spacing or 8)
-      return draw.text { text = spec.empty_text or "No results", color = dim, y = top + 24,
+      return draw.text { text = spec.empty_text or "No results", color = dim, y = function() return t.list_y + 24 end,
         anchors = { horizontal_center = true }, visible = function() return t.empty and t.query ~= "" end }
     end,
     content = empty,

@@ -4938,12 +4938,12 @@ another window (`on_launched`), a secondary one asks for its menu
 | | |
 |---|---|
 | roles | dialog |
-| settings | enabled, mirrored, highlighted, query, count, current, wrap, page |
-| state | count, current, down, empty, enabled, focused, highlighted, hovered, mirrored, page, pressed_x, pressed_y, query, visual_focus, wrap |
+| settings | enabled, mirrored, highlighted, query, count, current, wrap, page, skip, stepping |
+| state | count, current, down, empty, enabled, focused, highlighted, hovered, mirrored, page, pressed_x, pressed_y, query, skip, stepping, visual_focus, wrap |
 | surface | an application launcher or run prompt |
-| signals | on_pressed, on_released, on_query_changed, on_current_changed, on_activated, on_dismissed |
+| signals | on_pressed, on_released, on_query_changed, on_current_changed, on_activated, on_dismissed, on_step_requested |
 | keys | Up, Down, Tab, ISO_Left_Tab, ctrl+n, ctrl+p, Page_Up, Page_Down, Return, KP_Enter, Escape |
-| slots | background, field, highlight, result, empty, content |
+| slots | background, caption, field, filters, highlight, result, empty, content |
 | widgets | `launcher` |
 
 Launchers (the Launcher archetype): a query field over the results it
@@ -4963,13 +4963,49 @@ Typing goes to the query field, which keeps the keyboard; Up and Down
 (Tab, Ctrl+N and Ctrl+P too) walk the results, Page Up and Page Down by
 a page, Return opens the current one, Escape clears the query, then
 closes. A press on a result opens it. The skin draws `background`,
-`field` (the query's box, which the input goes in, `field_inset` (40)
-from its start), `highlight` (on the current result, at `t.current_y`),
-`result(i, entry, s)` for each result and `empty` (while nothing is
-found). It lays out `padding` (12) round, `field_height` (44),
-`spacing` (8) under the field and `row_height` (44) for each of
-`rows` (8) results, scrolled by `t.scroll` rows. Returns the node, the
-input, `t` and the control's handle.
+`caption` (over the field), `field` (the query's box, which the input
+goes in, `field_inset` (40) from its start and `field_inset_end` (12)
+from its end), `filters` (under the field), `highlight` (on the current
+result, at `t.current_y`, `t.current_height` tall), `result(i, entry,
+s)` for each result and `empty` (while nothing is found). It lays out
+`padding` (12) round, then `caption_height` (0) and `spacing` (8) under
+it when there is a caption, `field_height` (44) and `spacing` under
+the field, `filters_height` (0) and `spacing` when there are filters,
+and the list: `list_height` (a number or a binding), else
+`fit(total)` of the rows' whole height, else `rows` (8) of
+`row_height` (44). The list scrolls by `t.scroll_y` (`t.scroll` rows
+wholly above it, `t.content_height` the rows' whole height), keeping the
+current result in view and a skipped one right over it; `t.caption_y`, `t.field_y`, `t.filters_y`, `t.list_y`
+and their heights say where the skin draws. Returns the node, the input,
+`t` and the control's handle.
+
+A result's own `height`, else `row_heights[kind]`, else `row_height`,
+sizes its row, `row_spacing` (0) apart. Results with a `key` keep their
+rows while the key stays, so a skin's entering motion runs for new rows
+only; `s.at()` and `s.entry()` say where a kept row is and what it
+shows now. A result with `skip`, or whose `kind` is in `skip_kinds`
+(headings, separators), is never current: the keys and the pointer pass
+over it. `step(current, step)` says where a step key goes (`nil`: the
+usual step; the launcher raises `on_step_requested` for it).
+`on_key(keysym, text, modifiers, repeat, name)` hears every key first,
+Return and Escape among them, and keeps those it returns true for;
+`on_key_released` and `input` (more of its properties) go to the
+query's field, and `list` (more properties: an id, `on_panned`) to the
+list's box. `caption` and `filters` are nodes of the
+configuration's: a heading over the field, chips under it. The handle
+adds `view` (the list's box), `rows()` (`{ index, node, face }` for
+each row built, in order) and `scroll_to(y, loose)` (`loose`: past the
+ends, as a pull does).
+
+```lua
+local caption = require("morf.ui").Item { height = 24 }
+widgets.launcher {
+  results = { { key = "h", kind = "heading", title = "Apps" }, { key = "files", title = "Files" } },
+  skip_kinds = { "heading" }, row_heights = { heading = 28 },
+  caption = caption, caption_height = 24,
+  on_key = function(_, _, _, _, name) return name == "Tab" end,
+}
+```
 
 #### Workspaces
 

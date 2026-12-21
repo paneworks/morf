@@ -42,8 +42,16 @@ pub(super) const APP_DOCK: Contract = Contract {
 };
 
 pub(super) const LAUNCHER: Contract = Contract {
-    settings: &["query", "count", "current", "wrap", "page"],
-    signals: &["query_changed", "current_changed", "activated", "dismissed"],
+    settings: &[
+        "query", "count", "current", "wrap", "page", "skip", "stepping",
+    ],
+    signals: &[
+        "query_changed",
+        "current_changed",
+        "activated",
+        "dismissed",
+        "step_requested",
+    ],
     keys: &[
         "Up",
         "Down",

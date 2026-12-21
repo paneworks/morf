@@ -395,12 +395,15 @@
 ---@field current? any
 ---@field wrap? any
 ---@field page? any
+---@field skip? any
+---@field stepping? any
 ---@field on_pressed? fun(...)
 ---@field on_released? fun(...)
 ---@field on_query_changed? fun(...)
 ---@field on_current_changed? fun(...)
 ---@field on_activated? fun(...)
 ---@field on_dismissed? fun(...)
+---@field on_step_requested? fun(...)
 
 ---@class Kit.Spec.Navigation
 ---@field enabled? any

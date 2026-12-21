@@ -72,33 +72,34 @@ return function(S, theme, draw)
   S.Launcher.background = function() return H.ground("top") end
   S.Launcher.field = function(t, spec)
     local pad = spec.padding or 12
-    return draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
-        top_margin = pad }, height = spec.field_height or 44, size = "full", fill = function() return P().highest end,
+    return draw.surface { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
+      y = function() return t.field_y end, height = spec.field_height or 44, size = "full",
+      fill = function() return P().highest end,
       draw.icon("search", 20, H.dim, { anchors = { left = true, vertical_center = true, left_margin = 16 } }) }
   end
   S.Launcher.highlight = function(t, spec)
     local pad = spec.padding or 12
     return draw.surface { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
-      y = function() return t.current_y end, height = spec.row_height or 44, size = "full",
+      y = function() return t.current_y end, height = function() return t.current_height end, size = "full",
       visible = function() return t.current > 0 end, stretch = draw.motion.stretch("body"),
       fill = function() return P().accent_soft end, behavior = { y = H.spatial } }
   end
-  S.Launcher.result = function(t, spec)
-    local row = spec.row_height or 44
+  S.Launcher.result = function()
     return function(_, entry, s)
       return ui.Item { anchors = { fill = true },
         draw.surface { anchors = { fill = true }, size = "full", states = { hover = H.layer(0.08) },
           on = { hover = s.hovered }, motion = H.effects },
-        draw.icon(entry.icon or "apps", 24, H.ink, { x = 14, y = (row - 24) / 2 }),
+        draw.icon(entry.icon or "apps", 24, H.ink, { anchors = { left = true, vertical_center = true, left_margin = 14 } }),
         ui.Column { x = 52, anchors = { vertical_center = true }, gap = 0,
-          draw.text { text = tostring(entry.title or entry.name or ""), font_weight = 500, elide = "right" },
-          (entry.subtitle or entry.description) and draw.text { text = tostring(entry.subtitle or entry.description),
-            font_size = theme.size.small, color = H.dim, elide = "right" } or ui.Item {} } }
+          draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
+            font_weight = 500, elide = "right" },
+          draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+            visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
+            font_size = theme.size.small, color = H.dim, elide = "right" } } }
     end
   end
   S.Launcher.empty = function(t, spec)
-    local top = (spec.padding or 12) + (spec.field_height or 44) + (spec.spacing or 8)
-    return draw.text { text = spec.empty_text or "No results", color = H.dim, y = top + 24,
+    return draw.text { text = spec.empty_text or "No results", color = H.dim, y = function() return t.list_y + 24 end,
       anchors = { horizontal_center = true }, visible = function() return t.empty and t.query ~= "" end }
   end
   S.Launcher.content = function() return ui.Item { anchors = { fill = true } } end

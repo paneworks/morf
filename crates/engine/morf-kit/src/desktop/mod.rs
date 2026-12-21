@@ -73,7 +73,9 @@ pub(crate) fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
         "AppDock" => &["background", "item", "indicator", "content"],
         "Launcher" => &[
             "background",
+            "caption",
             "field",
+            "filters",
             "highlight",
             "result",
             "empty",

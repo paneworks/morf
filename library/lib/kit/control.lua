@@ -79,7 +79,8 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_secondary_activated = true, on_action_invoked = true, on_group_toggled = true, on_shown = true, on_hidden = true,
   on_detail_toggled = true, on_accepted = true, on_rejected = true, on_locked = true, on_ready = true,
   on_user_changed = true, on_session_changed = true, on_struck = true, on_canceled = true,
-  on_reactivated = true, on_secondary_pressed = true, on_rename_requested = true, on_reorder_requested = true }
+  on_reactivated = true, on_secondary_pressed = true, on_rename_requested = true, on_reorder_requested = true,
+  on_step_requested = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}
