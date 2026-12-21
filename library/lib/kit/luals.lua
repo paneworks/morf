@@ -36,6 +36,7 @@ return function()
 
   local archetypes = contract.archetypes()
   for name, entry in pairs(contract.widgets.editor) do archetypes[name] = entry end
+  for name, entry in pairs(contract.shell.archetypes) do archetypes[name] = entry end
   local widgets, made_by = {}, {}
   for _, name in ipairs(sorted_keys(archetypes)) do
     for _, w in ipairs(archetypes[name].widgets) do widgets[#widgets + 1] = w made_by[w.name] = name end
@@ -143,5 +144,6 @@ return function()
   p("---@field tokens Kit.Tokens")
   p("---@field skins Kit.Skins")
   p("---@field archetype fun(name: string, impl: Kit.ArchetypeImpl)")
+  p("---@field drawn table<string, table<string, boolean>> # per shell archetype, the slots its package's own files draw")
   return table.concat(out, "\n") .. "\n"
 end

@@ -51,7 +51,7 @@ local function names(entries)
   return table.concat(out, ", ")
 end
 
-local FILE = { TextField = "text_field" }
+local function file_of(name) return (name:gsub("(%l)(%u)", "%1_%2"):lower()) end
 local ORDER = { "Press", "Range", "Plane", "Selection", "Popup", "TextField", "Scroll", "Collection", "Disclosure",
   "Drag", "Navigation", "Shell" }
 local ROWS = { action_row = true, switch_row = true, combo_row = true, entry_row = true, password_entry_row = true,
@@ -71,12 +71,13 @@ local function archetype(name, a)
   p("| settings | " .. list(a.settings) .. " |")
   p("| state | " .. list(a.state) .. " |")
   if a.tools then p("| tools | " .. list(a.tools) .. " |") end
+  if a.surface then p("| surface | " .. a.surface .. " |") end
   p("| signals | " .. handlers(a.signals) .. " |")
   p("| keys | " .. (#a.keys > 0 and list(a.keys) or "none") .. " |")
   p("| slots | " .. list(a.slots) .. " |")
   if #a.widgets > 0 then p("| widgets | " .. names(a.widgets) .. " |") end
   p()
-  p(head("library/lib/kit/archetypes/" .. (FILE[name] or name:lower()) .. ".lua"))
+  p(head("library/lib/kit/archetypes/" .. file_of(name) .. ".lua"))
 end
 
 p("### The archetypes")
@@ -88,6 +89,18 @@ p("from it, with their variants -- then how its module is used. Every widget is 
 p("through `lib.kit.widgets`: `widgets.<name> { ... }`.")
 local archetypes = contract.archetypes()
 for _, name in ipairs(ORDER) do archetype(name, archetypes[name]) end
+
+p()
+p("### Shell archetypes")
+p()
+p("What a desktop shell is made of, from morf-kit's desktop state machines, in")
+p("the same tables: each for the surface it names, made through")
+p("`lib.kit.widgets` like the rest. Every skin draws every slot of each, the")
+p("base's in `skins/base/draw/desktop/`, a package's own over them")
+p("(`check.shell(kit)` lists what a kit leaves undrawn).")
+local SHELL = { "Panel", "AppDock", "Launcher", "Workspaces", "TrayItem", "Notification", "NotificationList", "Osd",
+  "QuickTile", "AuthForm", "Greeter", "Keyboard", "WindowSwitcher", "Backdrop" }
+for _, name in ipairs(SHELL) do archetype(name, contract.shell.archetypes[name]) end
 
 p()
 p("### Display widgets")

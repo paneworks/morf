@@ -2998,8 +2998,14 @@ A colour with alpha is laid on its ground first. A package that keeps a
 lower ratio on purpose says so in its manifest, `contrast = { accent_ink =
 3.75 }`, and a shortfall down to it becomes a note; adwaita keeps
 libadwaita's white on blue that way. The chain, faces this machine lacks
-and widgets left to a vocabulary's default are printed as notes.
-`lib.kit.check.skin(id)` returns the same problems and notes. The gallery
+and widgets left to a vocabulary's default are printed as notes, and so is
+its shell coverage (`shell coverage 68/68 slots, 21 its own`): every slot
+of every shell archetype must be drawn, and the count of its own is how
+many the package's draw files set rather than leaving to the base's.
+`lib.kit.check.skin(id)` returns the same problems and notes;
+`lib.kit.check.shell(kit)` returns a kit's undrawn shell slots and its
+coverage, `{ slots, drawn, own }`, read from `kit.drawn` (per shell
+archetype, the slots the package's own files set). The gallery
 spec draws every widget in each shipped skin; `GALLERY_SKIN=<id>` draws one
 package's.
 
@@ -4165,6 +4171,488 @@ runs under them with `extend_content_to_top_edge` and
 complementary to a screen reader. The skin draws `background` and may
 decorate `sidebar`'s edge; the parts are the configuration's.
 
+### Shell archetypes
+
+What a desktop shell is made of, from morf-kit's desktop state machines, in
+the same tables: each for the surface it names, made through
+`lib.kit.widgets` like the rest. Every skin draws every slot of each, the
+base's in `skins/base/draw/desktop/`, a package's own over them
+(`check.shell(kit)` lists what a kit leaves undrawn).
+
+#### Panel
+
+| | |
+|---|---|
+| roles | toolbar |
+| settings | enabled, mirrored, highlighted, edge, size, exclusive, autohide, hide_delay, peek |
+| state | autohide, down, edge, enabled, exclusive, exclusive_zone, focused, hide_in, highlighted, hovered, mirrored, offset, orientation, peek, pressed_x, pressed_y, revealed, serial, size, visual_focus |
+| surface | a bar along an edge of the screen |
+| signals | on_pressed, on_released, on_revealed, on_zone_changed |
+| keys | none |
+| slots | background, separator, handle, content |
+| widgets | `panel` |
+
+Panels (the Panel archetype): a bar along an edge of the screen -- a top
+bar, a side panel -- keeping windows clear of it and hiding until the
+pointer comes to its edge.
+
+```lua
+local node, t, ctl = widgets.panel {
+  edge = "top", size = 32, exclusive = true, autohide = false,
+  start = { menu }, center = { widgets.label { text = "12:00" } }, ["end"] = { button },
+  on_zone_changed = function(px) end,
+}
+```
+
+Unless the configuration places it, it lies along `edge` of what it is
+in (the edge it is made with), `size` thick; hidden, it slides off that
+edge but for `peek` px. Its sections -- `start`, `center` and `end`,
+lists of nodes -- sit at the start, the middle and the end of the skin's
+`content` slot, `spacing` (6) apart. The skin draws `background`,
+`separator` (along the side that faces the screen) and `handle` (while
+it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
+shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+
+#### AppDock
+
+| | |
+|---|---|
+| roles | toolbar |
+| settings | enabled, mirrored, highlighted, items, focused, edge, autohide, hide_delay, magnify, reach |
+| state | attention, autohide, count, cursor, down, edge, enabled, focused, hide_in, highlighted, hovered, hovered_item, magnify, mirrored, orientation, pointer, pressed_x, pressed_y, reach, revealed, running, serial, visual_focus |
+| surface | a dock or taskbar of applications |
+| signals | on_pressed, on_released, on_activated, on_launched, on_context, on_revealed |
+| keys | Left, Right, Up, Down, Home, End, Return, KP_Enter, space, Menu, shift+F10 |
+| slots | background, item, indicator, content |
+| widgets | `app_dock`, `taskbar` |
+
+Docks of applications (the AppDock archetype): launchers and running
+apps along an edge, the ones near the pointer magnified; a taskbar is the
+same drawn as a bar.
+
+```lua
+widgets.app_dock {
+  items = { { name = "Files", icon = "folder", running = true } },
+  focused = 1, edge = "bottom", magnify = 1.5,
+  on_activated = function(i) end, on_launched = function(i) end,
+  on_context = function(i) end,
+}
+```
+
+`items` (a list, or a binding of one) are the apps: `name`, `icon`,
+`running`, `attention`. The skin draws `background`, `item(i, entry,
+s)` for an app and `indicator(i, entry, s)` for its running mark, with
+`s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
+are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
+`item_size` (48) square at rest, `spacing` (6) apart, `padding` (8)
+inside the ground. A primary press activates an app, a middle one opens
+another window (`on_launched`), a secondary one asks for its menu
+(`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
+
+#### Launcher
+
+| | |
+|---|---|
+| roles | dialog |
+| settings | enabled, mirrored, highlighted, query, count, current, wrap, page |
+| state | count, current, down, empty, enabled, focused, highlighted, hovered, mirrored, page, pressed_x, pressed_y, query, visual_focus, wrap |
+| surface | an application launcher or run prompt |
+| signals | on_pressed, on_released, on_query_changed, on_current_changed, on_activated, on_dismissed |
+| keys | Up, Down, Tab, ISO_Left_Tab, ctrl+n, ctrl+p, Page_Up, Page_Down, Return, KP_Enter, Escape |
+| slots | background, field, highlight, result, empty, content |
+| widgets | `launcher` |
+
+Launchers (the Launcher archetype): a query field over the results it
+finds -- an application launcher, a run prompt.
+
+```lua
+widgets.launcher {
+  results = function() return query:get() == "" and {} or apps end, -- { title, subtitle, icon }
+  placeholder = "Search", width = 520, rows = 8,
+  on_query_changed = function(text) query:set(text) end,
+  on_activated = function(i) launch(i) end,
+  on_dismissed = function() close() end,
+}
+```
+
+Typing goes to the query field, which keeps the keyboard; Up and Down
+(Tab, Ctrl+N and Ctrl+P too) walk the results, Page Up and Page Down by
+a page, Return opens the current one, Escape clears the query, then
+closes. A press on a result opens it. The skin draws `background`,
+`field` (the query's box, which the input goes in, `field_inset` (40)
+from its start), `highlight` (on the current result, at `t.current_y`),
+`result(i, entry, s)` for each result and `empty` (while nothing is
+found). It lays out `padding` (12) round, `field_height` (44),
+`spacing` (8) under the field and `row_height` (44) for each of
+`rows` (8) results, scrolled by `t.scroll` rows. Returns the node, the
+input, `t` and the control's handle.
+
+#### Workspaces
+
+| | |
+|---|---|
+| roles | tab_list |
+| settings | enabled, mirrored, highlighted, count, current, occupied, urgent, orientation, wrap |
+| state | count, current, down, enabled, focused, highlighted, hovered, hovered_item, mirrored, occupied, orientation, pressed_x, pressed_y, urgent, visual_focus, wrap |
+| surface | a bar's workspace indicator |
+| signals | on_pressed, on_released, on_activated |
+| keys | Left, Right, Up, Down, Home, End |
+| slots | background, indicator, item, content |
+| widgets | `workspace_indicator` |
+
+Workspace indicators (the Workspaces archetype): a mark per workspace,
+the current one picked out, those with windows and those asking for
+attention marked.
+
+```lua
+widgets.workspace_indicator {
+  count = 5, current = 2, occupied = { 1, 3 }, urgent = { 4 },
+  on_activated = function(i) go_to(i) end,
+}
+```
+
+A press, the wheel and the arrow keys ask for a workspace
+(`on_activated`); `current` is what the compositor answers. The skin
+draws `background`, `item(i, s)` for each (`s.current()`,
+`s.occupied()`, `s.urgent()`) and `indicator`, which travels to the
+current one's box (`t.current_x`, `t.current_y`, `t.current_width`,
+`t.current_height`). An item is `item_width` by `item_height` (24 by
+24), `spacing` (4) apart, `padding` (4) inside; `names` are what a
+screen reader calls them.
+
+#### TrayItem
+
+| | |
+|---|---|
+| roles | button |
+| settings | enabled, mirrored, highlighted, status, item_is_menu, has_menu |
+| state | attention, down, enabled, focused, has_menu, highlighted, hovered, item_is_menu, menu_open, mirrored, pressed_x, pressed_y, status, visual_focus |
+| surface | a StatusNotifier item in a bar |
+| signals | on_pressed, on_released, on_activated, on_secondary_activated, on_menu_requested, on_scrolled |
+| keys | Return, KP_Enter, space, Menu, shift+F10 |
+| slots | background, icon, badge, content |
+| widgets | `tray_icon` |
+
+Tray icons (the TrayItem archetype): a StatusNotifierItem in a bar. A
+primary press activates it (or asks for its menu when it is only a
+menu), a middle press is its secondary activation, a secondary press
+asks for its menu, and the wheel scrolls it.
+
+```lua
+widgets.tray_icon {
+  icon = "network_wifi", title = "Network", status = "active", has_menu = true,
+  on_activated = function() end, on_menu_requested = function() open_menu() end,
+}
+```
+
+`size` (28) square. The skin draws `background` (its hover and press
+wash), `icon` (`spec.icon`), `badge` (while it needs attention) and
+`content`, where a `child` the configuration gives goes.
+`ctl.menu(open)` tells it its menu opened or closed.
+
+#### Notification
+
+| | |
+|---|---|
+| roles | status |
+| settings | enabled, mirrored, highlighted, urgency, timeout, actions, resident, expanded |
+| state | actions, dismissed, down, enabled, expanded, focused, highlighted, hovered, mirrored, paused, pressed_x, pressed_y, remaining, resident, serial, timeout, urgency, visual_focus |
+| surface | one notification, a popup's or a centre's |
+| signals | on_pressed, on_released, on_activated, on_action_invoked, on_dismissed, on_toggled |
+| keys | Delete, BackSpace, Escape, Return, KP_Enter, space |
+| slots | background, urgency, icon, close, progress, content |
+| widgets | `notification_card` |
+
+Notification cards (the Notification archetype): one desktop
+notification -- its app, summary, body and actions, its urgency, and a
+timeout held while the pointer or the focus is on it.
+
+```lua
+widgets.notification_card {
+  app = "Mail", icon = "mail", summary = "New mail", body = "Three new messages",
+  urgency = "normal", timeout = 6000,
+  actions = { { key = "open", label = "Open" } },
+  on_action_invoked = function(key) end,
+  on_dismissed = function(reason) end,
+}
+```
+
+A press activates it (`on_activated`), its close button dismisses it
+(reason `"closed"`), an action's button invokes its key (and dismisses
+it, `"action"`, unless `resident`); Delete, BackSpace and Escape dismiss
+it, space and its chevron expand its whole body. `width` (360),
+`padding` (12), `icon_size` (32), `close_size` (24), `app` and `time`
+over the summary. The skin draws `background`, `urgency` (its mark),
+`icon`, `close` (top right; `t.close_hovered`), `progress` (its
+timeout running out: `t.remaining` ms from when `t.serial` last moved)
+and `content`, where its text and buttons go. `ctl.dismiss(reason)`,
+`ctl.expand(on)` and `ctl.show()` (replaced: its timeout starts again)
+drive it. The body shows `lines` (2) lines until it is expanded. Ids:
+`<id>-app`, `<id>-summary`, `<id>-body`, `<id>-close`, `<id>-expand`,
+`<id>-action-<n>`; `names(part)`, given, names each part instead.
+
+#### NotificationList
+
+| | |
+|---|---|
+| roles | list |
+| settings | enabled, mirrored, highlighted, grouped, peek |
+| state | count, cursor, down, enabled, expanded, focused, grouped, groups, highlighted, hovered, mirrored, peek, pressed_x, pressed_y, rows, serial, visual_focus |
+| surface | the notification centre |
+| signals | on_pressed, on_released, on_dismissed, on_activated, on_group_toggled |
+| keys | Up, Down, Home, End, Delete, BackSpace, Return, KP_Enter, space, Left, Right |
+| slots | background, header, empty, content |
+| widgets | `notification_center` |
+
+Notification centres (the NotificationList archetype): notifications
+grouped by their app, the newest group first; a group of several shows
+its newest under a header until expanded; each goes alone, a group at
+once, or all together.
+
+```lua
+local node, center = widgets.notification_center {
+  width = 380, title = "Notifications",
+  on_dismissed = function(id, reason) end, on_activated = function(id) end,
+}
+local note = center.add { app = "Mail", summary = "New mail", body = "...", icon = "mail" }
+center.dismiss(note) center.clear() center.count()
+```
+
+A note is a notification card's spec (lib.kit.archetypes.notification),
+its `app` the group it joins; in a centre it stays until dismissed. The
+keys walk the rows: Delete dismisses one (or a header's group), Return
+activates one or expands a group, Left collapses it. `width` (380),
+`padding` (12), `header_height` (40), `spacing` (8). The skin draws
+`background`, `header` (`spec.title` across the top, where a Clear
+button sits), `empty` (while there are none) and `content`, where the
+cards and each group's header row go. Ids: `<id>-clear`,
+`<id>-note-<n>`, `<id>-group-<n>`, `<id>-group-<n>-expand`,
+`<id>-group-<n>-dismiss`.
+
+#### Osd
+
+| | |
+|---|---|
+| roles | meter |
+| settings | enabled, mirrored, highlighted, kind, level, maximum, muted, timeout |
+| state | down, enabled, focused, fraction, highlighted, hovered, kind, level, maximum, mirrored, muted, over, pressed_x, pressed_y, remaining, serial, visible, visual_focus |
+| surface | volume and brightness pop-ups |
+| signals | on_pressed, on_released, on_shown, on_hidden |
+| keys | none |
+| slots | background, icon, track, fill, value_label, content |
+| widgets | `level_osd` |
+
+On-screen displays (the Osd archetype): the volume, the brightness or
+another level shown for a moment as it changes, then hidden; held while
+the pointer is on it.
+
+```lua
+local node, t, ctl = widgets.level_osd { kind = "volume", maximum = 1.5 }
+ctl.show("volume", 0.4, false)       -- kind, level, muted: a nil one stays
+```
+
+`width` (280) by `height` (56); it shows for `timeout` (1500) ms. The
+skin draws `background`, `icon` (`spec.icon`, a name or a function of
+the kind and whether it is muted, else one for `t.kind`), `track` and
+`fill` (`t.fraction` of it; `t.over` past full), `value_label` and
+`content`. It is there while `t.visible`; `ctl.hide()` hides it sooner.
+
+#### QuickTile
+
+| | |
+|---|---|
+| roles | toggle_button |
+| settings | enabled, mirrored, highlighted, active, toggleable, has_detail, detail_open |
+| state | active, detail_open, down, enabled, focused, has_detail, highlighted, hovered, mirrored, pressed_x, pressed_y, toggleable, visual_focus |
+| surface | quick settings |
+| signals | on_pressed, on_released, on_toggled, on_detail_toggled |
+| keys | space, Return, KP_Enter, Left, Right |
+| slots | background, indicator, icon, label, detail, content |
+| widgets | `quick_tile` |
+
+Quick-settings tiles (the QuickTile archetype): a toggle -- Wi-Fi,
+Bluetooth, Do Not Disturb -- with, when it has details, an arrow that
+opens them.
+
+```lua
+widgets.quick_tile {
+  icon = "wifi", title = "Wi-Fi", subtitle = "Home",
+  active = function() return on:get() end, has_detail = true,
+  on_toggled = function(v) on:set(v) end,
+  on_detail_toggled = function(open) end,
+}
+```
+
+`width` (176) by `height` (56); the arrow is `detail_width` (40) at its
+end, a press there opening and closing the details. The skin draws
+`background`, `indicator` (its on mark, and the line before the arrow),
+`icon`, `label` (`spec.title` over `spec.subtitle`), `detail` (the
+arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`.
+
+#### AuthForm
+
+| | |
+|---|---|
+| roles | form |
+| settings | enabled, mirrored, highlighted, fingerprint, max_attempts, lockout |
+| state | attempts, down, enabled, error, finger, fingerprint, focused, highlighted, hovered, max_attempts, mirrored, phase, pressed_x, pressed_y, remaining, serial, shake, visual_focus |
+| surface | the lock screen and a polkit agent |
+| signals | on_pressed, on_released, on_submitted, on_accepted, on_rejected, on_locked, on_ready, on_cleared |
+| keys | Return, KP_Enter, Escape |
+| slots | background, field, spinner, error, fingerprint, content |
+| widgets | `lock_form`, `auth_dialog` |
+
+Password forms (the AuthForm archetype): a lock screen's or a polkit
+agent's -- a submit that waits for its answer, a shake and a message
+when refused, a lockout after too many tries, a fingerprint reader's
+state beside the field.
+
+```lua
+local node, form = widgets.lock_form {
+  placeholder = "Password", fingerprint = true, max_attempts = 5,
+  on_submitted = function(password) check(password, form.result) end,
+  on_accepted = function() unlock() end,
+}
+form.result(false, "Wrong password")    -- the answer: accepted, message
+```
+
+The password stays in its input (`form.input`); the archetype hears only
+its length. Return submits, Escape clears; the input is read only while
+an answer is awaited or the form is locked out. `width` (300),
+`field_height` (40), `padding` (12), `field_inset` (12). The skin
+draws `background`, `field` (the input's box, shaking when `t.shake`
+moves), `spinner` (while `t.phase` is `"pending"`), `error`
+(`t.error`), `fingerprint` (by `t.finger`, when `t.fingerprint`) and
+`content`. `form.finger(state)` passes on the reader's state
+(`"scanning"`, `"no_match"`, `"matched"`), `form.clear()` empties it.
+
+#### Greeter
+
+| | |
+|---|---|
+| roles | radio_group |
+| settings | enabled, mirrored, highlighted, users, sessions, user, session, wrap |
+| state | down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, session, sessions, user, users, visual_focus, wrap |
+| surface | a display manager's login screen |
+| signals | on_pressed, on_released, on_user_changed, on_session_changed |
+| keys | Left, Right, Home, End, alt+Up, alt+Down |
+| slots | background, user, session, content |
+| widgets | `greeter` |
+
+Greeters (the Greeter archetype): a login screen's choice of user and
+session; the password is an auth form's, given as `form`.
+
+```lua
+widgets.greeter {
+  users = { { name = "Ada", avatar = "/var/lib/AccountsService/icons/ada" } },
+  sessions = { "GNOME", "Sway" }, form = (widgets.lock_form {}),
+  on_user_changed = function(i) end, on_session_changed = function(i) end,
+}
+```
+
+The users stand in a row, `user_size` (96) square, `spacing` (16)
+apart: a press chooses one, as do Left and Right (Home, End). Under them
+goes `form`; under that, the session, `session_height` (32) tall: a
+press goes on to the next, as does Alt+Down (Alt+Up the one before). The
+skin draws `background`, `user(i, entry, s)` for each user
+(`s.current()`), `session` (the session's name: `t.session_name`) and
+`content`. Ids: `<id>-user-<i>`, `<id>-session`.
+
+#### Keyboard
+
+| | |
+|---|---|
+| roles | group |
+| settings | enabled, mirrored, highlighted, mode, numbers, lock_within |
+| state | alt, ctrl, down, enabled, focused, highlighted, hovered, mirrored, mode, numbers, page, pressed_x, pressed_y, shift, super, visual_focus |
+| surface | an on-screen keyboard |
+| signals | on_pressed, on_released, on_struck |
+| keys | none |
+| slots | background, key, preview, alternates, content |
+| widgets | `osk` |
+
+On-screen keyboards (the Keyboard archetype): lib.shell.osk's board --
+its modes, pages, previews, alternates and repeats -- as a control the
+skin draws: `background` (the board's ground), `key(key)` for each
+key's face (the `key_face` lib.shell.osk describes), `preview()` and
+`alternates()` for the grounds of the preview bubble and the
+alternates strip, and `content`, where the keys go.
+
+```lua
+local node, kb = widgets.osk {
+  width = 900, mode = "full", numbers = false,
+  send = require("lib.shell.osk").sender(),   -- where keys go
+  on_struck = function(value, kind, mods) end, -- each one, as told
+}
+kb.mode:set("numbers")
+```
+
+The rest of `spec` is lib.shell.osk's options (`metrics`, `look`,
+`active`, `on_pattern`, `touch`, `action`); `kb` is its handle.
+
+#### WindowSwitcher
+
+| | |
+|---|---|
+| roles | list_box |
+| settings | enabled, mirrored, highlighted, count, current, wrap, columns |
+| state | columns, count, current, down, enabled, focused, highlighted, hovered, mirrored, open, pressed_x, pressed_y, visual_focus, wrap |
+| surface | Alt+Tab |
+| signals | on_pressed, on_released, on_opened, on_current_changed, on_activated, on_canceled |
+| keys | Tab, ISO_Left_Tab, Left, Right, Up, Down, Home, End, Return, KP_Enter, Escape |
+| slots | background, highlight, item, title, content |
+| widgets | `window_switcher` |
+
+Window switchers (the WindowSwitcher archetype): Alt+Tab -- opened on
+the window used before the current one, stepped through while the
+modifier is held, committed when it is let go.
+
+```lua
+local node, t, ctl = widgets.window_switcher {
+  windows = { { title = "Inbox", app = "Mail", icon = "mail" }, { title = "Notes" } },
+  on_activated = function(i) focus(i) end,
+}
+ctl.open(1)          -- Alt+Tab; ctl.open(-1) for Alt+Shift+Tab
+```
+
+While open it has the keys: Tab and the arrows step, Home and End, Return
+commits, Escape cancels, and letting go of Alt or Super commits
+(`ctl.release()` says so from elsewhere); a press on a window commits
+it. The windows stand in a row, or rows of `columns`, `item_width` by
+`item_height` (120 by 120), `spacing` (8) apart, `padding` (16) round,
+over a `title_height` (32) line. The skin draws `background`,
+`highlight` (at `t.current_x`, `t.current_y`), `item(i, entry, s)` for
+each window, `title` (the current one's, `t.title`) and `content`. It
+is there while `t.open`. Ids: `<id>-window-<i>`.
+
+#### Backdrop
+
+| | |
+|---|---|
+| roles | image |
+| settings | enabled, mirrored, highlighted, fit, dim, blur, width, height, source_width, source_height |
+| state | blur, dim, down, enabled, fit, focused, height, highlighted, hovered, image_height, image_width, mirrored, pressed_x, pressed_y, scale, serial, source_height, source_width, visual_focus, width, x, y |
+| surface | the wallpaper |
+| signals | on_pressed, on_released, on_changed |
+| keys | none |
+| slots | background, image, scrim, content |
+| widgets | `wallpaper` |
+
+Backdrops (the Backdrop archetype): a wallpaper -- an image laid over
+the output by its fit, under a dimming scrim.
+
+```lua
+widgets.wallpaper { source = "/usr/share/backgrounds/a.jpg", fit = "fill", dim = 0.2 }
+```
+
+Unless the configuration places it, it fills what it is in.
+`source_width` and `source_height` say the image's size, read from the
+image when left out. The skin draws `background` (round an image that
+does not cover), `image` (`spec.source` at `t.x`, `t.y`,
+`t.image_width` by `t.image_height`, tiled when `t.fit` is `"tile"`),
+`scrim` (`t.dim`) and `content`, where the configuration's `children`
+go. A screen reader passes over it unless `accessible_hidden` is false.
+
 ### Display widgets
 
 No input, each drawn by the current theme's skin of its name
@@ -5324,12 +5812,13 @@ needs it.
 
 #### notification
 
-For the notification popups and centre; built from Popup, Press.
+For the notification popups and centre; built from Popup, Collection, Drag, Notification.
 
 A desktop shell's notifications (the shell group's `notification`):
 cards that come in at the top, newest first, stay for a while and go --
 by a swipe, their close button or their timeout -- in a non-modal
-overlay at a corner of the surface (Popup + Collection + Drag, swipe).
+overlay at a corner of the surface (Popup + Collection + Drag, swipe;
+each card a notification card, lib.kit.archetypes.notification).
 With `mode = "toast"` it is a toast overlay
 (lib.kit.composites.toast_overlay) instead.
 
@@ -5346,8 +5835,9 @@ stack.dismiss(key) stack.clear() stack.count() stack.expand(key)
 
 A note is `{ title, body, icon, app, time, urgency ("critical" stays),
 timeout, actions, key }`. Its card shows the icon, the app and the time,
-the title and the body's first line; the chevron expands it to the
-whole body and its actions. A press on the card is `on_activated`. A
+the title, the body's first line and its actions; the chevron expands
+it to the whole body. Its timeout is held while the pointer is on it.
+A press on the card is `on_activated`. A
 drag sideways past `swipe_distance` (80 px) or a fling dismisses it; let
 go short and it springs back. The overlay opens with the first note and closes
 with the last; it never takes focus or a press outside it. `inline =
@@ -5360,12 +5850,11 @@ root's top right, "bottom-end"),
 
 #### osd
 
-For volume and brightness pop-ups; built from Popup.
+For volume and brightness pop-ups; built from Osd.
 
 A desktop shell's on-screen display (the shell group's `osd`): the volume
-or the brightness shown for a moment as it changes -- an icon and a level
-on the dark osd ground, at the bottom centre of a surface (a Popup over
-a progress bar).
+or the brightness shown for a moment as it changes -- a level OSD (the
+Osd archetype, lib.kit.archetypes.osd) over a surface, in its centre.
 
 ```lua
 local node, osd = composites.osd { id = "volume", root = surface_root,
@@ -5374,24 +5863,28 @@ local node, osd = composites.osd { id = "volume", root = surface_root,
 osd.show()                                         -- for `timeout` ms (1500)
 ```
 
-The level is a progress bar in its osd variant; `width` (280). Ids:
-`<id>`, `<id>-level`.
+It stays while the pointer is on it. `width` (280), `kind` ("volume"),
+`maximum`, `muted`, `anchor` and `placement` ("center"). The handle's
+`show()`, `hide()`, `is_open()`, and `t` and `ctl`, the OSD's. Ids:
+`<id>`, `<id>-level` (the OSD).
 
 #### tray_item
 
-For a StatusNotifier item in a bar; built from Press, Popup.
+For a StatusNotifier item in a bar; built from TrayItem, Popup.
 
 A desktop shell's tray item (the shell group's `tray_item`): a
-StatusNotifier item in a bar -- its icon on a flat button; a press is
-`on_activated`, a right press opens the item's own menu (read over the
-bus by lib.services.tray_menu) in a popover menu (Press + Popup).
+StatusNotifier item in a bar -- a tray icon (the TrayItem archetype,
+lib.kit.archetypes.tray_item); a press is `on_activated`, a middle press
+`on_secondary_activated`, a right press opens the item's own menu (read
+over the bus by lib.services.tray_menu) in a popover menu.
 
 ```lua
 local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
   icon = function() return "volume_up" end, title = "Volume", on_activated = activate }
 ```
 
-`size` (28) is the button's. Ids: `<id>`, `<id>-menu`.
+`size` (28) is the icon's square; `on_scrolled(delta, orientation)`
+hears the wheel. Ids: `<id>`, `<id>-menu`.
 
 ### Shell controls
 
