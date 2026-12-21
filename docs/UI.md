@@ -3189,12 +3189,42 @@ and widgets left to a vocabulary's default are printed as notes, and so is
 its shell coverage (`shell coverage 68/68 slots, 21 its own`): every slot
 of every shell archetype must be drawn, and the count of its own is how
 many the package's draw files set rather than leaving to the base's.
+Each place one of the package's own files, outside its manifest, palette,
+tokens and motion modules, writes timing inline -- a duration or delay
+as a number, an easing as a string or table, a spring given its numbers
+-- is a note (`timing draw/press.lua:190 writes a duration inline`):
+motion comes from the tokens and the verbs, so the appearance's speed and
+preset reach it.
 `lib.kit.check.skin(id)` returns the same problems and notes;
 `lib.kit.check.shell(kit)` returns a kit's undrawn shell slots and its
 coverage, `{ slots, drawn, own }`, read from `kit.drawn` (per shell
 archetype, the slots the package's own files set). The gallery
 spec draws every widget in each shipped skin; `GALLERY_SKIN=<id>` draws one
 package's.
+
+**The report.** `lib.kit.check_report.report(id)` (`morf::testing::skin_report`
+in Rust, printed by the `skin_checks` test) says how far a package has
+come, as data and, through `lines(report)`, as a table:
+
+| field | what it holds |
+|---|---|
+| `sections` | per contract section (`widgets`, `windows` with the window's own slots, `shell`): `{ name, slots, drawn, missing }`, `missing` as `Archetype.slot` |
+| `verbs` | the motion verbs it lacks |
+| `contrast` | per variant, each text role under its ratio on its plate or ground: `{ variant, text, ground, ratio, fails }`, `fails` `"body"` under 4.5:1 (3:1 for `ink_dim`) and `"large"` under 3:1, accepted floors or not |
+| `rects` | each drawing still built of `ui.Rect`s, `{ file, drawing, count }`; a flat fill written `draw.flat(props)` is not counted |
+| `costs` | each control built twice in the package by its widget constructor, `{ control, section, first, fuel }` in Lua instructions (`morf.fuel`), `first` loading its drawings; `error` when it did not build |
+| `timing` | the timing written inline (above), `{ file, line, what, text }` |
+
+`timing_in(text)` and `rects_in(text)` scan one file's text, `json(report)`
+writes the report for another process. Building every control is more
+than a handler's budget: make the report as a configuration or module
+loads.
+
+```lua
+local check_report = require("lib.kit.check_report")
+local report = check_report.report("base")
+for _, line in ipairs(check_report.lines(report)) do morf.log("info", line) end
+```
 
 **Slots.** A drawing is a function of the live state returning slot trees,
 or a table of one such function per slot; a slot given as a function is
@@ -3258,6 +3288,7 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.corner(size)` | a size class's corner token, `{ kind, radius }` |
 | `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
 | `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
+| `draw.flat(props)` | a `ui.Rect` a drawing means to be flat (a hairline, a scrim, a swatch), which the skin report does not count among its rectangles |
 
 `draw.surface` reads these keys and gives the rest to the field, its
 placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any

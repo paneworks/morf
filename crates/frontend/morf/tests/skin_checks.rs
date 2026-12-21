@@ -1,6 +1,6 @@
 //! Validates all shipped skins and widget kits against `lib.kit.check`.
 
-use morf::testing::{check_kit, check_skin};
+use morf::testing::{check_kit, check_skin, skin_report};
 
 #[test]
 fn shipped_kits_pass_contract() {
@@ -50,5 +50,36 @@ fn shipped_skins_pass_contract() {
             "skin `{skin}` failed contract check:\n{}",
             report.errors.join("\n")
         );
+    }
+}
+
+#[test]
+fn shipped_skins_report_by_section_verb_contrast_rects_cost_and_timing() {
+    for skin in ["base", "adwaita", "pixel", "tsugumori", "material"] {
+        let report = skin_report(skin).unwrap_or_else(|error| panic!("skin `{skin}`: {error}"));
+        println!("{}\n", report.table.join("\n"));
+        assert_eq!(report.refused, None, "skin `{skin}` is refused");
+        for name in ["widgets", "windows", "shell"] {
+            let section = report
+                .section(name)
+                .unwrap_or_else(|| panic!("skin `{skin}` reports no {name} section"));
+            assert!(section.slots > 0, "skin `{skin}`: {name} has no slots");
+            assert_eq!(
+                section.slots - section.drawn,
+                section.missing.len() as u64,
+                "skin `{skin}`: {name}'s missing slots do not add up"
+            );
+        }
+        assert!(
+            report.missing_verbs.is_empty(),
+            "skin `{skin}` lacks verbs: {:?}",
+            report.missing_verbs
+        );
+        let built = report.costs.iter().filter(|cost| cost.error.is_none());
+        assert!(
+            built.clone().count() > 50 && built.clone().all(|cost| cost.fuel > 0),
+            "skin `{skin}` builds too few controls to cost"
+        );
+        assert!(!report.table.is_empty(), "skin `{skin}` has no table");
     }
 }

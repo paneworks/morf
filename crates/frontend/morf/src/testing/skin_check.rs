@@ -39,7 +39,7 @@ pub(super) fn load_check_host(
     Headless::load(&options).map_err(|failure| failure.error)
 }
 
-fn resolve_skin_target(value: &str) -> Result<(String, Vec<PathBuf>), String> {
+pub(super) fn resolve_skin_target(value: &str) -> Result<(String, Vec<PathBuf>), String> {
     let path = Path::new(value);
     if !value.contains('/') && value != "." && value != ".." {
         return Ok((value.to_owned(), Vec::new()));

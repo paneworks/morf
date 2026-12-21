@@ -256,6 +256,11 @@ function M.attach(theme, draw)
     return node
   end
 
+  --- A flat fill a drawing means to be one -- a hairline, a scrim, a
+  --- swatch -- as a `ui.Rect` of `props`; the skin checker does not count
+  --- it among the drawings still made of rectangles.
+  function draw.flat(props) return ui.Rect(props) end
+
   --- The handle of the surface drawn as `node`, or for control `node`:
   --- `{ node, layers = { plate, hover, selected, checked, press, disabled } }`.
   function draw.surface_of(node) return made[node] end

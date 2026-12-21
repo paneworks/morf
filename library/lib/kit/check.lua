@@ -328,33 +328,44 @@ for _, status in ipairs { "good", "warn", "bad", "info" } do
 end
 M.CONTRAST = PAIRS
 
---- Where `kit`'s roles fall short of `M.CONTRAST`, a colour with alpha laid
---- on its ground (a ground with alpha on the window's) first; `accepted`
---- (an ink onto a lower ratio) turns a shortfall above it into a note.
---- Returns problems and notes.
-function M.contrast(kit, accepted)
-  accepted = accepted or {}
+--- Each pair of `M.CONTRAST` `kit`'s roles give, as `{ text, ground, ratio,
+--- need }`, a colour with alpha laid on its ground (a ground with alpha on
+--- the window's) first; nil when it has no colour roles.
+function M.ratios(kit)
   local morf = require("morf")
   local roles = type(kit.tokens) == "table" and kit.tokens.roles
-  if type(roles) ~= "table" then return { "it has no colour roles" }, {} end
+  if type(roles) ~= "table" then return nil end
   local function get(name)
     local v = roles[name]
     if type(v) == "function" then v = v() end
     return v ~= nil and morf.color(v) or nil
   end
-  local window, problems, notes = get("surface"), {}, {}
+  local window, out = get("surface"), {}
   for _, pair in ipairs(PAIRS) do
     local fg, bg = get(pair[1]), get(pair[2])
     if fg and bg then
       if (bg.a or 1) < 1 and window then bg = window:mix(bg:alpha(1), bg.a, "srgb") end
       if (fg.a or 1) < 1 then fg = bg:mix(fg:alpha(1), fg.a, "srgb") end
-      local ratio = fg:contrast(bg)
-      if ratio < pair[3] - 0.005 then
-        local line = ("contrast %s on %s is %.2f:1, under %.1f:1"):format(pair[1], pair[2], ratio, pair[3])
-        local floor = accepted[pair[1]]
-        if floor and ratio >= floor - 0.005 then notes[#notes + 1] = line .. " (accepted)"
-        else problems[#problems + 1] = line end
-      end
+      out[#out + 1] = { text = pair[1], ground = pair[2], ratio = fg:contrast(bg), need = pair[3] }
+    end
+  end
+  return out
+end
+
+--- Where `kit`'s roles fall short of `M.CONTRAST` (`M.ratios`); `accepted`
+--- (an ink onto a lower ratio) turns a shortfall above it into a note.
+--- Returns problems and notes.
+function M.contrast(kit, accepted)
+  accepted = accepted or {}
+  local ratios = M.ratios(kit)
+  if not ratios then return { "it has no colour roles" }, {} end
+  local problems, notes = {}, {}
+  for _, row in ipairs(ratios) do
+    if row.ratio < row.need - 0.005 then
+      local line = ("contrast %s on %s is %.2f:1, under %.1f:1"):format(row.text, row.ground, row.ratio, row.need)
+      local floor = accepted[row.text]
+      if floor and row.ratio >= floor - 0.005 then notes[#notes + 1] = line .. " (accepted)"
+      else problems[#problems + 1] = line end
     end
   end
   return problems, notes
@@ -379,7 +390,8 @@ end
 --- `morf::testing::check_skin`: package `id` in each variant -- its manifest and
 --- chain, the contract, its colours' contrast, its verbs, its shell
 --- coverage. Returns problems and notes (its chain, its shell coverage,
---- faces this machine lacks, widgets left to a vocabulary's default).
+--- faces this machine lacks, widgets left to a vocabulary's default, and
+--- each place a drawing file writes timing inline: lib.kit.check_report).
 function M.skin(id)
   local packages = require("lib.kit.skin_package")
   local problems, notes = {}, {}
@@ -418,6 +430,9 @@ function M.skin(id)
     if first and not have[first:lower():gsub("%s+$", "")] then notes[#notes + 1] = "face " .. first .. " is not installed here" end
     for _, widget in ipairs(M.fallbacks(made)) do notes[#notes + 1] = "default drawing " .. widget end
     for _, warning in ipairs(M.slots(made)) do notes[#notes + 1] = "warning " .. warning end
+  end
+  for _, inline in ipairs(require("lib.kit.check_report").timing(id)) do
+    notes[#notes + 1] = ("timing %s:%d writes %s inline"):format(inline.file, inline.line, inline.what)
   end
   return problems, notes
 end

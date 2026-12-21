@@ -3,6 +3,7 @@
 
 mod kit_lua;
 mod skin_check;
+mod skin_report;
 mod spec_runner;
 mod test_host;
 
@@ -18,6 +19,9 @@ use morf_value::IpcValue;
 
 pub use kit_lua::{run_kit_lua, run_kit_lua_file};
 pub use skin_check::{check_kit, check_skin};
+pub use skin_report::{
+    ContrastFailure, ControlCost, InlineTiming, RectCount, SectionSlots, SkinReport, skin_report,
+};
 pub use spec_runner::{SpecCase, SpecOptions, SpecReport, run_lua_spec};
 
 /// Result of checking a Morf Lua configuration, kit, or skin headlessly.
