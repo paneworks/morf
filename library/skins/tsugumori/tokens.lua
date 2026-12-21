@@ -63,6 +63,12 @@ function M.motion(reduced)
   out.easing, out.snap = M.ease.standard, M.ease.snap
   out.steps = 4
   out.stepped = "steps(4)"
+  -- The battery's level, marks and colours.
+  local function spring(stiffness, ratio)
+    if reduced then return { duration = 0 } end
+    return { kind = "spring", mass = 1, stiffness = stiffness, damping = 2 * ratio * math.sqrt(stiffness) }
+  end
+  out.charge, out.mark, out.tint = spring(560, 0.84), spring(900, 0.78), spring(1600, 1)
   return out
 end
 

@@ -63,6 +63,7 @@ function M.motion(reduced)
   return {
     spring = spring(380, 0.8), spring_snappy = spring(800, 0.6), spring_gentle = spring(200, 0.8),
     effects = spring(1600, 1), effects_fast = spring(3800, 1),
+    charge = spring(380, 0.72), mark = spring(800, 0.6), tint = spring(1600, 1),
     duration_short = d.small, duration_normal = d.normal, duration_long = d.large, duration_page = d.page,
     easing = M.ease.standard, easing_out = M.ease.decelerate, easing_in = M.ease.accelerate,
     easing_spatial = M.ease.spatial,

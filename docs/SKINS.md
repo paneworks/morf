@@ -94,7 +94,8 @@ the tokens as a behaviour takes it -- a spring, or a tween `{ duration,
 easing }` with no length and its curve kept when motion is reduced -- and
 falls back to base's when a skin's tokens lack the name: `pop`, `glide`,
 `slide`, `lift`, `fade`, `flood`, `pour`, `settle`, `row_enter`,
-`row_exit`, `shake`, `countdown` and the rest of `skins/base/tokens.lua`.
+`row_exit`, `shake`, `countdown`, the battery's `charge`, `mark` and
+`tint`, and the rest of `skins/base/tokens.lua`.
 A skin restyles one by naming it in its own `tokens.motion`. `check.skin`
 notes each place a drawing writes timing inline.
 

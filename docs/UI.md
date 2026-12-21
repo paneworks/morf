@@ -5350,6 +5350,7 @@ No input, each drawn by the current theme's skin of its name
 | `spinner` | AdwSpinner |  |
 | `progress_bar` | GtkProgressBar | osd |
 | `level_bar` | GtkLevelBar |  |
+| `battery` |  |  |
 | `separator` | GtkSeparator | spacer |
 | `status_page` | AdwStatusPage | compact, spinner |
 | `shortcut_label` | GtkShortcutLabel |  |
@@ -5357,6 +5358,29 @@ No input, each drawn by the current theme's skin of its name
 | `button_content` | AdwButtonContent |  |
 | `box` | GtkBox | card, linked, toolbar, osd, boxed_list, view |
 | `frame` | GtkFrame |  |
+
+`battery` is morf's own: a battery's charge and state in a `2 * size` by
+`size` box (`size`, the body's height, 16 by default). `charge` is 0..1;
+`charging` draws the bolt and fills in the `good` role; `plugged` (on
+mains) draws the plug while not charging; on battery the fill takes
+`warn` at 20 % or less and `bad` at 10 % or less, with the alert mark;
+`saver` draws the leaf beside the mark and fills in `info` where nothing
+else colours it; `plain` fills in the ink whatever the state; `mark`
+names the mark instead (`"bolt"`, `"shield"`, `"plug"`, `"alert"`, or
+`""` for none); `color` is the ink. Each may be a binding. The level
+moves by the tokens' `charge` motion, the marks by `mark` and the
+colours by `tint` (`draw.timing`), and `<id>-level` is the node whose
+width the charge sets. A skin draws it as `kit.skins.battery(spec,
+look)` from `lib.kit.battery`'s parts; a package's `after` file may
+pass a `look` of `{ tone = function(role) return color end }` to give
+a role a colour of its own.
+
+```lua
+local widgets = require("lib.kit.widgets")
+local level = morf.signal("example.battery", 0.64)
+local battery = widgets.battery { id = "battery", size = 16, charging = true,
+  charge = function() return level:get() end }
+```
 
 ### Composites
 

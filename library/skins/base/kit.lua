@@ -18,6 +18,7 @@ local HELPERS = { "text", "containers" }
 local LAZY_FILES = {
   display = { "image", "avatar", "spinner", "progress_bar", "level_bar", "separator", "status_page", "shortcut_label",
     "window_title", "button_content" },
+  battery = { "battery" },
   press = { "Press" },
   range = { "Range" },
   plane = { "Plane" },
