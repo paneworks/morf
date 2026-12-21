@@ -3747,14 +3747,23 @@ way halo's CSS does), and each blends translucent colours in sRGB
   container transform); pages swap on M3's shared axis; a disclosure's
   content shows behind a bulging liquid front; the spinner morphs from a
   burst to a cookie, an oval and a disc; a live skin change opens a
-  turning cookie. Window chrome, shell controls and every shell
-  archetype are its own; the faces are Roboto Flex (Roboto where it is
-  missing, which morf's Nix package ships) and Material Symbols Rounded.
-  Left to base: plain panes, scrolling, collections, disclosure rows,
-  drags, navigation, selection groups, the editor archetypes, the
-  composites and display widgets, a spin button and scrollbar, a
-  revealer's pour and the `morph`, `text_morph`, `focus`, `edge`,
-  `arrive` and `body` verbs. The header bar carries two soft waves.
+  turning cookie. Every verb is its own: a selection's body travels as a
+  drop dragging a droplet; focus rings swell on the spatial spring; a
+  drawer's lip bulges; changed digits and words land with a spring's dip;
+  what is dragged swells and rounds and pulls its region's seam wide; a
+  page in front shrinks to a round card; a notification lands from a pill
+  to its card; a lock rises and melts; a workspace mark stretches into a
+  liquid pill; parts arrive one after another. A lazy tree runs a linear
+  indeterminate bar while it loads, a paged list shows skeleton rows until
+  its first come, rows with a `section` get a sticky subheader, more than
+  one chosen row a floating count; a text field shows M3's error mark.
+  Window chrome, shell controls and every shell archetype are its own; the
+  faces are Roboto Flex (Roboto where it is missing, which morf's Nix
+  package ships) and Material Symbols Rounded. Left to base: plain panes,
+  scrolling, collection rows, disclosure rows, drags, navigation, selection
+  groups, the editor archetypes, the composites and display widgets, a
+  spin button and scrollbar, a revealer's pour. The header bar carries two
+  soft waves.
 
 A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
