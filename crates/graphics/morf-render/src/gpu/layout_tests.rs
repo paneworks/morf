@@ -1,5 +1,5 @@
-//! Every shader that reads the field's layer and material buffers declares
-//! them as the CPU packs them.
+//! The field shader declares its layer and material buffers as the CPU packs
+//! them.
 
 use std::mem::size_of;
 
@@ -37,18 +37,11 @@ fn vectors(source: &str, name: &str) -> usize {
 }
 
 #[test]
-fn the_field_and_quad_shaders_read_the_layout_the_cpu_packs() {
-    let quad = include_str!("../quad.wgsl");
-    for (source, what) in [(morf_paint::FIELD_WGSL, "field"), (quad, "quad")] {
-        assert_eq!(
-            vectors(source, "Layer") * 16,
-            size_of::<SdfFieldLayer>(),
-            "{what} layer"
-        );
-        assert_eq!(
-            vectors(source, "Material") * 16,
-            size_of::<SdfFieldMaterial>(),
-            "{what} material"
-        );
-    }
+fn the_field_shader_reads_the_layout_the_cpu_packs() {
+    let source = morf_paint::FIELD_WGSL;
+    assert_eq!(vectors(source, "Layer") * 16, size_of::<SdfFieldLayer>());
+    assert_eq!(
+        vectors(source, "Material") * 16,
+        size_of::<SdfFieldMaterial>()
+    );
 }

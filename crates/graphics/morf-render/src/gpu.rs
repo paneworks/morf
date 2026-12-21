@@ -95,7 +95,6 @@ mod present_stalls;
 #[cfg(test)]
 mod present_tests;
 mod profile;
-mod quad_pass;
 mod shader_registry;
 mod shaders;
 mod snapshot;

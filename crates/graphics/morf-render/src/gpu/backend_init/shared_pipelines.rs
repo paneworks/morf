@@ -15,7 +15,6 @@ use super::super::pipelines::{
     build_lcd_pipeline_with_module, build_mask_pipeline_with_module, create_blur_layout_sampler,
     create_glyph_layout_sampler,
 };
-use super::super::quad_pass::build_quad_pipeline_with_module;
 use super::super::shaders::{
     effect_shader_source, field_shader_source, fullscreen_source, shader_source,
 };
@@ -61,7 +60,6 @@ pub(crate) struct SharedPipelines {
     pub(crate) field_layout: wgpu::BindGroupLayout,
     pub(crate) field_shader_layout: wgpu::BindGroupLayout,
     field_pipeline_layout: wgpu::PipelineLayout,
-    quad_shader: OnceLock<wgpu::ShaderModule>,
     field_shader: OnceLock<wgpu::ShaderModule>,
     field_shader_subgroup: OnceLock<wgpu::ShaderModule>,
     composite_layout: wgpu::BindGroupLayout,
@@ -136,7 +134,6 @@ impl SharedPipelines {
             field_layout,
             field_shader_layout,
             field_pipeline_layout,
-            quad_shader: OnceLock::new(),
             field_shader: OnceLock::new(),
             field_shader_subgroup: OnceLock::new(),
             composite_layout,
@@ -220,18 +217,6 @@ impl SharedPipelines {
                     label: Some("morf dual-kawase shader"),
                     source: wgpu::ShaderSource::Wgsl(
                         fullscreen_source(include_str!("../../blur.wgsl")).into(),
-                    ),
-                })
-        })
-    }
-
-    fn quad_shader(&self) -> &wgpu::ShaderModule {
-        self.quad_shader.get_or_init(|| {
-            self.device
-                .create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("morf quad shader"),
-                    source: wgpu::ShaderSource::Wgsl(
-                        shader_source(include_str!("../../quad.wgsl")).into(),
                     ),
                 })
         })
@@ -392,26 +377,16 @@ impl SharedPipelines {
         if let Some(cached) = self.lock_store().field.get(&key) {
             return cached.clone();
         }
-        let built = if variant == FieldVariant::Quad {
-            build_quad_pipeline_with_module(
-                &self.device,
-                &self.field_pipeline_layout,
-                self.quad_shader(),
-                space,
-                self.pipeline_cache(),
-            )
-        } else {
-            let subgroup = variant == FieldVariant::BoxesUniform
-                && self.device.features().contains(wgpu::Features::SUBGROUP);
-            build_field_pipeline_with_module(
-                &self.device,
-                &self.field_pipeline_layout,
-                self.field_shader(subgroup),
-                variant,
-                space,
-                self.pipeline_cache(),
-            )
-        };
+        let subgroup = variant == FieldVariant::BoxesUniform
+            && self.device.features().contains(wgpu::Features::SUBGROUP);
+        let built = build_field_pipeline_with_module(
+            &self.device,
+            &self.field_pipeline_layout,
+            self.field_shader(subgroup),
+            variant,
+            space,
+            self.pipeline_cache(),
+        );
         self.flush_pipeline_cache();
         self.lock_store().field.entry(key).or_insert(built).clone()
     }
