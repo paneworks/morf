@@ -228,7 +228,8 @@ return function(S, theme, draw)
       was = on()
     end, { owner = knob })
     return {
-      background = ui.Item { anchors = { fill = true }, trough, knob },
+      background = ui.Item { anchors = { fill = true }, trough },
+      indicator = knob,
       badge = function() return fx.reticle(t, function() return P().accent_fill end) end,
     }
   end

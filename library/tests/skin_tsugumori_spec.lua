@@ -5,6 +5,7 @@
 -- its corners, a press covers it from where it went down under a fading
 -- flash, a popup boots in as its outline traces itself in; with motion
 -- reduced each lands at once. Its text roles read at 4.5:1 on its plates.
+-- A switch's block is its indicator, which crosses its trough.
 --
 --     MORF_SPEC_FILTER=skin_tsugumori_spec cargo test -p morf --test lua_specs
 
@@ -365,4 +366,21 @@ test.it("lands a hover, a press, a travel and a boot at once with motion reduced
   test.ipc("menu")
   test.settle(100)
   test.eq(test.ipc("boot"), nil)
+end)
+
+test.it("draws a switch's block as its indicator, crossing the trough as it is switched", function()
+  test.load { size = { 200, 100 }, source = [[
+    local ui = require("morf.ui")
+    local kit = assert(require("lib.kit.skin_package").try("tsugumori", { variant = "dark" }))
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    ui.Item { width = 200, height = 100, w.switch { id = "sw", x = 20, y = 20, width = 52, height = 32 } }
+  ]] }
+  test.settle(300)
+  local block = test.get("sw-indicator")
+  test.eq({ block.width, block.height }, { 14, 14 })
+  test.click("sw")
+  test.settle(600)
+  test.truthy(test.get("sw-indicator").x > block.x + 15, "the block did not cross")
+  test.eq(test.logs("error"), {})
 end)
