@@ -278,7 +278,7 @@ function M.make(spec)
     build_content = function()
     local list, list_handle = collection.make("list_view", {
       id = id and (id .. "-list") or nil, rows = model, width = LW, height = (spec.visible_items or 8) * ITEM_H,
-      row_height = ITEM_H,
+      row_height = ITEM_H, follow_focus = false,
       -- (Read again whenever the rows change: a new filter may have moved
       -- the list's own current row.)
       current = function() filtered:get() return highlight:get() end,

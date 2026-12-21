@@ -1,6 +1,7 @@
 -- A drop-down (lib.kit.composites.drop_down) whose list opens on a
 -- surface of its own, from the shell's surface or a window, and in the
--- window when told to: the keyboard goes back at once to what had it
+-- window when told to: a row pressed picks it, after a filter too, and
+-- the keyboard goes back at once to what had it
 -- before the list opened when the list closes by a pick, by Escape or
 -- from the code, and stays with what was pressed when a press outside
 -- closes it.
@@ -75,6 +76,17 @@ for _, where in ipairs(WHERE) do
       test.eq(focused(), "city")
       test.key("Down") test.settle(50)
       test.truthy(test.ipc("open"), "Down did not open the list again")
+    end)
+
+    test.it("a row pressed after typing a filter picks that row", function()
+      load(where[2])
+      test.click("city") test.settle(50)
+      test.type("li") test.settle(50)
+      test.truthy(test.ipc("open"), "typing did not open the list")
+      test.click(row("Lisbon")) test.settle(16)
+      test.falsy(test.ipc("open"))
+      test.eq(test.ipc("picked"), "3")
+      test.eq(focused(), "city")
     end)
 
     test.it("Escape gives the keyboard back to the search field at once", function()
