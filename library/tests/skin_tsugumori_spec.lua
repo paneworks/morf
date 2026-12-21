@@ -199,7 +199,7 @@ test.it("passes the skin check in every variant with every shell and window slot
   load()
   local problems, notes, undrawn = test.ipc("check")
   test.eq(problems, "")
-  test.contains(notes, "shell coverage 70/70 slots, 70 its own")
+  test.contains(notes, "shell coverage 74/74 slots, 74 its own")
   test.eq(undrawn, "", "slots left undrawn")
 end)
 

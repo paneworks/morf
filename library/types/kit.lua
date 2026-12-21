@@ -438,6 +438,7 @@
 ---@field on_action_invoked? fun(...)
 ---@field on_dismissed? fun(...)
 ---@field on_toggled? fun(...)
+---@field on_long_pressed? fun(...)
 
 ---@class Kit.Spec.NotificationList
 ---@field enabled? any
@@ -445,11 +446,21 @@
 ---@field highlighted? any
 ---@field grouped? any
 ---@field peek? any
+---@field owned? any
+---@field headers? any
+---@field has_more? any
+---@field undo? any
 ---@field on_pressed? fun(...)
 ---@field on_released? fun(...)
 ---@field on_dismissed? fun(...)
+---@field on_cleared? fun(...)
 ---@field on_activated? fun(...)
 ---@field on_group_toggled? fun(...)
+---@field on_undo? fun(...)
+---@field on_load_more? fun(...)
+---@field on_section_action? fun(...)
+---@field on_section_toggled? fun(...)
+---@field on_group_action? fun(...)
 
 ---@class Kit.Spec.Osd
 ---@field enabled? any
@@ -559,6 +570,7 @@
 ---@field on_released? fun(...)
 ---@field on_toggled? fun(...)
 ---@field on_detail_toggled? fun(...)
+---@field on_long_pressed? fun(...)
 
 ---@class Kit.Spec.Range
 ---@field enabled? any

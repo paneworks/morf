@@ -1,6 +1,7 @@
 -- The base skin's notification centre (the NotificationList archetype): a
--- floating ground, its title, and a quiet line while it holds nothing; and
--- the shell's card, which holds a group of controls.
+-- floating ground, its title, a quiet line while it holds nothing, and the
+-- rows it builds (skins/base/draw/desktop/center_rows.lua); and the shell's
+-- card, which holds a group of controls.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -24,6 +25,10 @@ return function(S, theme, draw)
     end,
     content = function() return ui.Item { anchors = { fill = true } } end,
   }
+  local rows = require("skins.base.draw.desktop.center_rows")(draw, { dim = H.dim, title = function(text)
+    return require("lib.kit.widgets").label { text = text(), variant = "heading" }
+  end })
+  for _, part in ipairs { "section", "group", "undo", "more" } do S.NotificationList[part] = rows[part] end
 
   --- A card that holds a group of controls: `color` over the card ground.
   function S.shell_card(spec)

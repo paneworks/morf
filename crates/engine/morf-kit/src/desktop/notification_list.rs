@@ -3,15 +3,22 @@
 //! its newest few under a header until expanded; each is dismissed alone,
 //! a group at once or all together, and the keys walk the rows.
 //!
-//! Notifications and groups are numbers the caller gives (from 1).
+//! Notifications and groups are numbers the caller gives (from 1); group 0
+//! has no header.
 //!
 //! Settings: `grouped` (by app, or one flat list), `peek` (how many a
-//! collapsed group shows).
+//! collapsed group shows), `owned` (a dismissal takes the notification
+//! out; false when the caller keeps the list and sends `"set"`),
+//! `headers` (`"several"`: over a group of more than one; `"always"`),
+//! `has_more` (the caller has more to give), `undo` (how many the caller
+//! can bring back: once given, the count is always the caller's).
 //!
 //! State: `count`, `groups`, `rows` (what shows, in order: a group's
 //! header as minus its number, a notification as its number), `cursor`
 //! (the row the keys are on, 0 for none), `expanded` (the groups
-//! expanded), `grouped`, `peek`, `serial` (counts changes to `rows`).
+//! expanded), `grouped`, `peek`, `serial` (counts changes to `rows`),
+//! `has_more`, `undo` (how many the last dismissal took, or the caller's),
+//! `taken` (the notifications `"undo"` brings back).
 //!
 //! Events: the base's, `"add"` (notification, group: it goes first in its
 //! group, the group first), `"remove"` (notification: closed from
@@ -20,16 +27,22 @@
 //! `"activate"` (notification), `"hover"` (row), `"key"` (Up and Down
 //! walk the rows, Home and End; Delete and BackSpace dismiss the row's
 //! notification or group; Return activates a notification; Return, space
-//! and Right expand a group, Left collapses it). Signals: `dismissed`
-//! (notification, reason `"dismissed"` or `"cleared"`), `activated`
-//! (notification), `group_toggled` (group, expanded).
+//! and Right expand a group, Left collapses it), `"set"` (notifications
+//! and their groups, in order, and how many the centre holds), `"undo"`,
+//! `"load_more"` (group, or nothing for the list), `"section_action"`,
+//! `"section_toggled"` and `"group_action"` (raised as they come).
+//! Signals: `dismissed` (notification, reason `"dismissed"` or
+//! `"cleared"`), `cleared` (the notifications a clear took),
+//! `activated` (notification), `group_toggled` (group, expanded), `undo`
+//! (the notifications brought back), `load_more`, `section_action`,
+//! `section_toggled`, `group_action`.
 
-use morf_value::IpcValue;
+use morf_value::{IpcTable, IpcValue};
 
 use super::{index_list, key_of, settle};
 use crate::control::ControlState;
 use crate::module::list;
-use crate::value::{boolean, number};
+use crate::value::{boolean, number, text};
 use crate::{Archetype, Effects};
 
 struct Group {
@@ -47,6 +60,29 @@ pub(crate) struct NotificationList {
     rows: Vec<i64>,
     cursor: i64,
     serial: i64,
+    owned: bool,
+    always: bool,
+    has_more: bool,
+    /// The last dismissal's notifications, with their groups.
+    taken: Vec<(i64, i64)>,
+    undo: i64,
+    /// The caller says how many can come back.
+    told: bool,
+    total: Option<usize>,
+}
+
+/// The numbers a list argument holds.
+fn numbers(value: Option<&IpcValue>) -> Vec<i64> {
+    match value {
+        Some(IpcValue::Table(t)) => match t.as_ref() {
+            IpcTable::List(items) => items
+                .iter()
+                .map(|v| number(Some(v)).unwrap_or(0.0) as i64)
+                .collect(),
+            IpcTable::Map(_) => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
 }
 
 impl NotificationList {
@@ -59,11 +95,19 @@ impl NotificationList {
             rows: Vec::new(),
             cursor: 0,
             serial: 0,
+            owned: true,
+            always: false,
+            has_more: false,
+            taken: Vec::new(),
+            undo: 0,
+            told: false,
+            total: None,
         }
     }
 
     fn count(&self) -> usize {
-        self.groups.iter().map(|g| g.notes.len()).sum()
+        let shown = self.groups.iter().map(|g| g.notes.len()).sum();
+        self.total.unwrap_or(shown)
     }
 
     fn fields(&self) -> Vec<(String, IpcValue)> {
@@ -85,6 +129,17 @@ impl NotificationList {
             ("grouped".into(), self.grouped.into()),
             ("peek".into(), (self.peek as i64).into()),
             ("serial".into(), self.serial.into()),
+            ("has_more".into(), self.has_more.into()),
+            ("undo".into(), self.undo.into()),
+            (
+                "taken".into(),
+                list(
+                    self.taken
+                        .iter()
+                        .map(|(n, _)| IpcValue::Integer(*n))
+                        .collect(),
+                ),
+            ),
         ]
     }
 
@@ -94,7 +149,7 @@ impl NotificationList {
         let at = self.rows.iter().position(|r| *r == self.cursor);
         let mut rows = Vec::new();
         for group in &self.groups {
-            let header = self.grouped && group.notes.len() > 1;
+            let header = self.grouped && group.id != 0 && (self.always || group.notes.len() > 1);
             if header {
                 rows.push(-group.id);
             }
@@ -139,6 +194,58 @@ impl NotificationList {
         self.groups.insert(0, moved);
     }
 
+    /// Puts `notes` in, in order, each in the group at its place in
+    /// `groups`: a run of one group is that group.
+    fn set(&mut self, notes: &[i64], groups: &[i64]) {
+        let open: Vec<i64> = self
+            .groups
+            .iter()
+            .filter(|g| g.expanded)
+            .map(|g| g.id)
+            .collect();
+        self.groups.clear();
+        for (at, note) in notes.iter().enumerate() {
+            let id = if self.grouped {
+                groups.get(at).copied().unwrap_or(0)
+            } else {
+                0
+            };
+            match self.groups.last_mut() {
+                Some(g) if g.id == id => g.notes.push(*note),
+                _ => self.groups.push(Group {
+                    id,
+                    notes: vec![*note],
+                    expanded: open.contains(&id),
+                }),
+            }
+        }
+    }
+
+    /// Remembers a dismissal, for `"undo"`.
+    fn keep(&mut self, taken: Vec<(i64, i64)>) {
+        if !self.told {
+            self.undo = taken.len() as i64;
+        }
+        self.taken = taken;
+    }
+
+    /// Brings the last dismissal back (when the centre owns its list).
+    fn restore(&mut self, effects: &mut Effects) -> bool {
+        if self.undo == 0 {
+            return false;
+        }
+        let taken = std::mem::take(&mut self.taken);
+        self.undo = 0;
+        if self.owned {
+            for (note, group) in taken.iter().rev() {
+                self.add(*note, *group);
+            }
+        }
+        let notes = taken.iter().map(|(n, _)| IpcValue::Integer(*n)).collect();
+        effects.raise("undo", vec![list(notes)]);
+        true
+    }
+
     /// Takes a notification out; whether it was there.
     fn take(&mut self, note: i64) -> bool {
         let Some(at) = self.group_of(note) else {
@@ -152,8 +259,12 @@ impl NotificationList {
     }
 
     fn dismiss(&mut self, note: i64, reason: &str, effects: &mut Effects) -> bool {
-        if !self.take(note) {
+        let Some(at) = self.group_of(note) else {
             return false;
+        };
+        self.keep(vec![(note, self.groups[at].id)]);
+        if self.owned {
+            self.take(note);
         }
         effects.raise("dismissed", vec![note.into(), reason.into()]);
         true
@@ -163,10 +274,35 @@ impl NotificationList {
         let Some(at) = self.groups.iter().position(|g| g.id == group) else {
             return false;
         };
-        for note in self.groups.remove(at).notes {
+        let notes = self.groups[at].notes.clone();
+        if self.owned {
+            self.groups.remove(at);
+        }
+        self.keep(notes.iter().map(|n| (*n, group)).collect());
+        for note in notes {
             effects.raise("dismissed", vec![note.into(), "dismissed".into()]);
         }
         true
+    }
+
+    fn clear(&mut self, effects: &mut Effects) {
+        let taken: Vec<(i64, i64)> = self
+            .groups
+            .iter()
+            .flat_map(|g| g.notes.iter().map(move |n| (*n, g.id)))
+            .collect();
+        if taken.is_empty() {
+            return;
+        }
+        if self.owned {
+            self.groups.clear();
+        }
+        for (note, _) in &taken {
+            effects.raise("dismissed", vec![(*note).into(), "cleared".into()]);
+        }
+        let notes = taken.iter().map(|(n, _)| IpcValue::Integer(*n)).collect();
+        effects.raise("cleared", vec![list(notes)]);
+        self.keep(taken);
     }
 
     fn expand(&mut self, group: i64, on: Option<bool>, effects: &mut Effects) -> bool {
@@ -243,12 +379,17 @@ impl Archetype for NotificationList {
             "remove" => effects.handled = self.take(id),
             "dismiss" => effects.handled = self.dismiss(id, "dismissed", &mut effects),
             "dismiss_group" => effects.handled = self.dismiss_group(id, &mut effects),
-            "clear" => {
-                for group in std::mem::take(&mut self.groups) {
-                    for note in group.notes {
-                        effects.raise("dismissed", vec![note.into(), "cleared".into()]);
-                    }
-                }
+            "clear" => self.clear(&mut effects),
+            "set" => {
+                self.set(&numbers(arguments.first()), &numbers(arguments.get(1)));
+                self.total = number(arguments.get(2)).map(|n| n.max(0.0) as usize);
+            }
+            "undo" => effects.handled = self.restore(&mut effects),
+            "load_more" if id != 0 => effects.raise("load_more", vec![id.into()]),
+            "load_more" if self.has_more => effects.raise("load_more", vec![]),
+            "load_more" => effects.handled = false,
+            "section_action" | "section_toggled" | "group_action" => {
+                effects.raise(event, arguments.to_vec());
             }
             "expand" => {
                 let on = boolean(arguments.get(1));
@@ -281,6 +422,13 @@ impl Archetype for NotificationList {
         match field {
             "grouped" => self.grouped = boolean(Some(value)).unwrap_or(true),
             "peek" => self.peek = number(Some(value)).unwrap_or(1.0).max(1.0) as usize,
+            "owned" => self.owned = boolean(Some(value)).unwrap_or(true),
+            "headers" => self.always = text(Some(value)) == Some("always"),
+            "has_more" => self.has_more = boolean(Some(value)).unwrap_or(false),
+            "undo" => {
+                self.undo = number(Some(value)).unwrap_or(0.0).max(0.0) as i64;
+                self.told = true;
+            }
             _ => return Err(format!("NotificationList has no setting `{field}`")),
         }
         self.layout();
@@ -290,69 +438,5 @@ impl Archetype for NotificationList {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn add(l: &mut NotificationList, note: i64, group: i64) {
-        l.handle("add", &[note.into(), group.into()]).unwrap();
-    }
-
-    fn key(l: &mut NotificationList, name: &str) -> Effects {
-        l.handle("key", &[name.into(), "".into()]).unwrap()
-    }
-
-    #[test]
-    fn a_group_of_several_shows_its_newest_under_a_header() {
-        let mut l = NotificationList::new();
-        add(&mut l, 1, 1);
-        add(&mut l, 2, 2);
-        add(&mut l, 3, 1);
-        assert_eq!(l.rows, vec![-1, 3, 2], "the group with the newest first");
-        l.handle("expand", &[1.into()]).unwrap();
-        assert_eq!(l.rows, vec![-1, 3, 1, 2]);
-        l.configure("grouped", &false.into()).unwrap();
-        assert_eq!(l.rows, vec![3, 1, 2]);
-    }
-
-    #[test]
-    fn the_keys_walk_rows_and_dismiss_a_whole_group() {
-        let mut l = NotificationList::new();
-        add(&mut l, 1, 7);
-        add(&mut l, 2, 7);
-        add(&mut l, 3, 8);
-        assert_eq!(l.rows, vec![3, -7, 2]);
-        key(&mut l, "Down");
-        key(&mut l, "Down");
-        assert_eq!(l.cursor, -7);
-        let effects = key(&mut l, "Right");
-        assert_eq!(
-            effects.signals,
-            vec![("group_toggled".into(), vec![7.into(), true.into()])]
-        );
-        let effects = key(&mut l, "Delete");
-        let dismissed: Vec<_> = effects.signals.iter().map(|(_, a)| a[0].clone()).collect();
-        assert_eq!(dismissed, vec![IpcValue::Integer(2), IpcValue::Integer(1)]);
-        assert_eq!(
-            (l.rows.clone(), l.cursor),
-            (vec![3], 3),
-            "the cursor stays near"
-        );
-        let effects = key(&mut l, "Return");
-        assert_eq!(effects.signals, vec![("activated".into(), vec![3.into()])]);
-    }
-
-    #[test]
-    fn clear_dismisses_every_one_and_remove_says_nothing() {
-        let mut l = NotificationList::new();
-        add(&mut l, 1, 1);
-        add(&mut l, 2, 2);
-        assert!(l.handle("remove", &[1.into()]).unwrap().signals.is_empty());
-        let effects = l.handle("clear", &[]).unwrap();
-        assert_eq!(
-            effects.signals,
-            vec![("dismissed".into(), vec![2.into(), "cleared".into()])]
-        );
-        assert_eq!(l.count(), 0);
-        assert!(l.handle("add", &[0.into(), 1.into()]).is_err());
-    }
-}
+#[path = "notification_list_tests.rs"]
+mod tests;

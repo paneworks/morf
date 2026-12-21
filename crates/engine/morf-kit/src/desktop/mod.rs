@@ -66,7 +66,8 @@ pub(crate) fn make(archetype: &str) -> Option<Box<dyn Archetype>> {
 }
 
 /// A shell archetype's slots, lowest first. `item`, `indicator`,
-/// `result`, `header`, `user` and `key` are builders: one item's look.
+/// `result`, `header`, `user`, `key`, `undo`, `section`, `group` and
+/// `more` are builders: one item's look.
 pub(crate) fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
     Some(match archetype {
         "Panel" => &["background", "separator", "handle", "content"],
@@ -91,7 +92,16 @@ pub(crate) fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
             "progress",
             "content",
         ],
-        "NotificationList" => &["background", "header", "empty", "content"],
+        "NotificationList" => &[
+            "background",
+            "header",
+            "empty",
+            "undo",
+            "section",
+            "group",
+            "more",
+            "content",
+        ],
         "Osd" => &[
             "background",
             "icon",

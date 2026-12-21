@@ -61,7 +61,8 @@ local clock = morf.time.elapsed()
 -- given to the node.
 local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_value_changed = true,
   on_long_pressed = true, on_double_clicked = true, on_current_changed = true, on_selection_changed = true,
-  on_activated = true, on_opened = true, on_closed = true, on_about_to_close = true, on_edited = true,
+  on_activated = true, on_undo = true, on_load_more = true, on_section_action = true, on_section_toggled = true,
+  on_group_action = true, on_opened = true, on_closed = true, on_about_to_close = true, on_edited = true,
   on_invalid = true, on_wrapped = true, on_scrolled = true, on_reached_start = true, on_reached_end = true, on_set_text = true,
   on_scroll_to = true, on_sort_changed = true, on_column_resized = true, on_expanded_changed = true,
   on_end_reached = true, on_expanded = true, on_collapsed = true, on_drag_started = true, on_dropped = true,

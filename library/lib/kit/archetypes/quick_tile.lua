@@ -13,7 +13,8 @@
 -- end, a press there opening and closing the details. The skin draws
 -- `background`, `indicator` (its on mark, and the line before the arrow),
 -- `icon`, `label` (`spec.title` over `spec.subtitle`), `detail` (the
--- arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`.
+-- arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`. A long press
+-- on it is `on_long_pressed` (not a toggle).
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 

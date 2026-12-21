@@ -5126,7 +5126,7 @@ wash), `icon` (`spec.icon`), `badge` (while it needs attention) and
 | settings | enabled, mirrored, highlighted, urgency, timeout, actions, resident, expanded |
 | state | actions, dismissed, down, enabled, expanded, focused, highlighted, hovered, mirrored, paused, pressed_x, pressed_y, remaining, resident, serial, timeout, urgency, visual_focus |
 | surface | one notification, a popup's or a centre's |
-| signals | on_pressed, on_released, on_activated, on_action_invoked, on_dismissed, on_toggled |
+| signals | on_pressed, on_released, on_activated, on_action_invoked, on_dismissed, on_toggled, on_long_pressed |
 | keys | Delete, BackSpace, Escape, Return, KP_Enter, space |
 | slots | background, urgency, icon, close, progress, content |
 | widgets | `notification_card` |
@@ -5158,18 +5158,22 @@ and `content`, where its text and buttons go. `ctl.dismiss(reason)`,
 drive it. The body shows `lines` (2) lines until it is expanded. Ids:
 `<id>-app`, `<id>-summary`, `<id>-body`, `<id>-close`, `<id>-expand`,
 `<id>-action-<n>`; `names(part)`, given, names each part instead.
+`content` (a node), given, stands in the card in place of its text,
+buttons, close and chevron, the card as tall as it is: the timeout, the
+keys and the signals stay the card's. A long press is `on_long_pressed`,
+and `accepted_buttons` the buttons it hears.
 
 #### NotificationList
 
 | | |
 |---|---|
 | roles | list |
-| settings | enabled, mirrored, highlighted, grouped, peek |
-| state | count, cursor, down, enabled, expanded, focused, grouped, groups, highlighted, hovered, mirrored, peek, pressed_x, pressed_y, rows, serial, visual_focus |
+| settings | enabled, mirrored, highlighted, grouped, peek, owned, headers, has_more, undo |
+| state | count, cursor, down, enabled, expanded, focused, grouped, groups, has_more, highlighted, hovered, mirrored, peek, pressed_x, pressed_y, rows, serial, taken, undo, visual_focus |
 | surface | the notification centre |
-| signals | on_pressed, on_released, on_dismissed, on_activated, on_group_toggled |
+| signals | on_pressed, on_released, on_dismissed, on_cleared, on_activated, on_group_toggled, on_undo, on_load_more, on_section_action, on_section_toggled, on_group_action |
 | keys | Up, Down, Home, End, Delete, BackSpace, Return, KP_Enter, space, Left, Right |
-| slots | background, header, empty, content |
+| slots | background, header, empty, undo, section, group, more, content |
 | widgets | `notification_center` |
 
 Notification centres (the NotificationList archetype): notifications
@@ -5190,12 +5194,57 @@ A note is a notification card's spec (lib.kit.archetypes.notification),
 its `app` the group it joins; in a centre it stays until dismissed. The
 keys walk the rows: Delete dismisses one (or a header's group), Return
 activates one or expands a group, Left collapses it. `width` (380),
-`padding` (12), `header_height` (40), `spacing` (8). The skin draws
-`background`, `header` (`spec.title` across the top, where a Clear
-button sits), `empty` (while there are none) and `content`, where the
-cards and each group's header row go. Ids: `<id>-clear`,
-`<id>-note-<n>`, `<id>-group-<n>`, `<id>-group-<n>-expand`,
-`<id>-group-<n>-dismiss`.
+`padding` (12), `header_height` (40), `empty_height` (64), `spacing`
+(8). The skin draws `background`, `header` (`spec.title` across the
+top, where a Clear button sits unless `clear_button` is false), `empty`
+(while there are none) and `content`, where the rows go, and builds
+`group(key, s)` (a group's header over `s.rows`, with `s.title()`,
+`s.items()`, `s.expanded()`, `s.toggle()`, `s.dismiss()`,
+`s.act(name)`, `s.hidden()` and `s.more()`), `section(section, s)`
+(a heading: `s.current()` (the section as given now), `s.title()`,
+`s.count()`, `s.items()`, `s.collapsed()`,
+`s.alone()`, `s.toggle()`, `s.act(name)`), `undo(s)` (`s.label()`,
+`s.count()`, `s.restore()`) and `more(s)` (`s.more()`). Ids:
+`<id>-clear`, `<id>-note-<n>`, `<id>-group-<n>`,
+`<id>-group-<n>-expand`, `<id>-group-<n>-dismiss`,
+`<id>-section-<key>`, `<id>-undo`, `<id>-more`.
+
+A centre can show a list its caller keeps instead:
+
+```lua
+local list, more = morf.signal("doc.center.notes", {}), morf.signal("doc.center.more", false)
+local node, center = widgets.notification_center {
+  items = function() return list:get() end,
+  sections = { { key = "later", title = "Snoozed", counted = false,
+    actions = { { name = "wake", label = "Wake all" } } } },
+  headers = "always", page = 6, has_more = function() return more:get() end,
+  card = function(key, note) return { app = note.app, summary = note.summary } end,
+  on_dismissed = function(key, reason) end, on_cleared = function(keys) end,
+  on_undo = function(keys) end, on_load_more = function(group) end,
+  on_section_action = function(key, name) end, on_section_toggled = function(key, folded) end,
+}
+list:set { { key = 7, app = "Mail", summary = "New mail" }, { key = 8, app = "Mail", section = "later", summary = "Later" } }
+center.restore()
+```
+
+A note's `key` (`key_by`) names it, `group_by` (a field or a function,
+`"app"`) its group and `section_by` (`"section"`) its section; the
+centre keeps no copy, and a row whose key stays keeps its card. Its ids
+end in keys (`<id>-note-<key>`, `<id>-group-<section>-<key>`) and the
+handlers hear keys; a dismissal asks the caller, who takes the note out.
+Sections head their notes in order, after those in none: one with no
+notes shows nothing, one folded (`collapsed`, the caller's, else its
+heading's) holds its notes back, and `counted = false` leaves its notes
+out of `count`. `headers = "always"` heads a group of one too; `page`
+is how many an expanded group shows until `s.more()` (`on_load_more(key)`);
+`has_more` says the caller has more (`on_load_more()`). The last
+dismissal, a group's or a clear (`on_cleared(keys)`), comes back by the
+undo row or `center.restore()` (`on_undo(keys)`); a centre that owns its
+notes puts them back itself, and `undo`, given, is how many the caller
+can bring back of what it took out (`undo_label` says what). The undo
+row shows when the centre is given `on_undo` or `undo`.
+`center.card(key)` is the card a row has while it is laid out, and nil
+otherwise.
 
 #### Osd
 
@@ -5224,6 +5273,7 @@ skin draws `background`, `icon` (`spec.icon`, a name or a function of
 the kind and whether it is muted, else one for `t.kind`), `track` and
 `fill` (`t.fraction` of it; `t.over` past full), `value_label` and
 `content`. It is there while `t.visible`; `ctl.hide()` hides it sooner.
+Nodes in the spec's array part ride in `content`, over the drawing.
 
 #### QuickTile
 
@@ -5233,7 +5283,7 @@ the kind and whether it is muted, else one for `t.kind`), `track` and
 | settings | enabled, mirrored, highlighted, active, toggleable, has_detail, detail_open |
 | state | active, detail_open, down, enabled, focused, has_detail, highlighted, hovered, mirrored, pressed_x, pressed_y, toggleable, visual_focus |
 | surface | quick settings |
-| signals | on_pressed, on_released, on_toggled, on_detail_toggled |
+| signals | on_pressed, on_released, on_toggled, on_detail_toggled, on_long_pressed |
 | keys | space, Return, KP_Enter, Left, Right |
 | slots | background, indicator, icon, label, detail, content |
 | widgets | `quick_tile` |
@@ -5255,7 +5305,8 @@ widgets.quick_tile {
 end, a press there opening and closing the details. The skin draws
 `background`, `indicator` (its on mark, and the line before the arrow),
 `icon`, `label` (`spec.title` over `spec.subtitle`), `detail` (the
-arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`.
+arrow; `t.detail_hovered`) and `content`. Id: `<id>-detail`. A long press
+on it is `on_long_pressed`, and does not toggle it.
 
 #### AuthForm
 
