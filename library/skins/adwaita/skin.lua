@@ -3,7 +3,8 @@ return {
   api = 1, id = "adwaita", name = "Adwaita", extends = "base",
   tokens = "skins.adwaita.tokens",
   motion = "skins.adwaita.motion",
-  draw = { "skins.adwaita.draw.icons", "skins.adwaita.draw.clean", "skins.adwaita.draw.shell",
+  draw = { "skins.adwaita.draw.icons", "skins.adwaita.draw.press", "skins.adwaita.draw.fields",
+    "skins.adwaita.draw.popup", "skins.adwaita.draw.chrome", "skins.adwaita.draw.window", "skins.adwaita.draw.shell",
     "skins.adwaita.draw.desktop" },
   blend = "srgb",
   -- libadwaita's own: white on its blue accent and on its green success.

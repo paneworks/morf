@@ -1,7 +1,13 @@
--- The adwaita skin's motion verbs: subtle, understated libadwaita transitions
--- using crisp timed easing without liquid SDF morphs, ripples, or overshoot.
+-- The adwaita skin's motion verbs (lib.kit.motion): libadwaita's own. A
+-- hover, a press and a selection are a colour fading on one field, eased
+-- as its stylesheet's transitions are, with nothing moving; focus draws
+-- the ring in from outside; dialogs, sheets and pages ride AdwSpringAnimation's
+-- springs, toasts and stacks its timed curves; the spinner is AdwSpinner's
+-- arc. Every duration, curve and spring is a motion token
+-- (skins.adwaita.tokens), so reduced motion lands each at once.
 local morf = require("morf")
 local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
 
 local M = { needs_pointer = false, has_feedback = false }
 
@@ -9,168 +15,242 @@ local function reduced() return require("lib.kit.appearance").reduced() end
 local function get(v) if type(v) == "function" then return v() end return v end
 local function tokens() return require("lib.kit.tokens") end
 
-local function arc_path(cx, cy, r, from, sweep)
-  local function at(deg)
-    local a = math.rad(deg)
-    return cx + r * math.sin(a), cy - r * math.cos(a)
-  end
-  local x, y = at(from)
-  local d = { ("M%.3f %.3f"):format(x, y) }
-  local pieces = math.max(1, math.ceil(sweep / 90))
-  for i = 1, pieces do
-    local ex, ey = at(from + sweep * i / pieces)
-    d[#d + 1] = ("A%.3f %.3f 0 0 1 %.3f %.3f"):format(r, r, ex, ey)
-  end
-  return table.concat(d, " ")
+local own = {}
+--- A motion token of the kit in use, else the skin's own.
+local function motion(name)
+  local m = tokens().motion(name)
+  if m ~= nil then return m end
+  local key = reduced() and "reduced" or "full"
+  own[key] = own[key] or require("skins.adwaita.tokens").motion(key == "reduced")
+  return own[key][name]
 end
 
---- Moves `node` from box `a` to box `b` with a clean ease-out curve.
-function M.travel(_, node, a, b, duration)
-  local d = math.max(140, math.min(duration or 190, 220))
-  local tracks = {}
+--- A motion token as a behaviour: a spring's `ui.spring`, a timed one as it is.
+local function behavior(m)
+  if m.kind == "spring" then return ui.spring { mass = m.mass, stiffness = m.stiffness, damping = m.damping } end
+  return m
+end
+
+--- Animation step `s` timed by motion token `m`.
+local function step(m, s)
+  if m.kind == "spring" then
+    s.easing = { spring = { mass = m.mass, stiffness = m.stiffness, damping = m.damping } }
+  else
+    s.duration, s.easing = m.duration or 0, m.easing
+  end
+  return s
+end
+
+--- How long motion token `m` runs, in ms (a spring's settling, near enough).
+local function span(m)
+  if m.kind ~= "spring" then return m.duration or 0 end
+  local zeta = m.damping / (2 * math.sqrt(m.mass * m.stiffness))
+  return math.floor(4000 / (math.min(1, zeta) * math.sqrt(m.stiffness / m.mass)))
+end
+
+local function shade(alpha)
+  local dark = require("lib.kit.style").dark()
+  return morf.color("#000006"):alpha(alpha * (dark and 3 or 1))
+end
+
+--- The corner a plate of `o` (`radius`, a number or a function of its
+--- height, or `size`, a size class) takes at height `h`.
+local function corner(o, h)
+  local r = o.radius
+  if type(r) == "function" then return r(h) end
+  if r ~= nil then return r end
+  local c = (tokens().shape("corner") or {})[o.size or "small"]
+  r = c and c.radius or 9
+  return math.min(r, h / 2)
+end
+
+-- ------------------------------------------------------------------ flow --
+
+--- `node` carried from box `a` to box `b` on the stylesheet's curve.
+function M.travel(_, node, a, b)
+  local m, tracks = motion("transition"), {}
   for i, property in ipairs { "x", "y", "width", "height" } do
     node[property] = a[i]
-    tracks[i] = { node = node, property = property, to = b[i], duration = d, easing = "out_cubic" }
+    tracks[i] = step(m, { node = node, property = property, to = b[i] })
   end
   return morf.animation.play { { parallel = tracks } }
 end
 
---- Clean rectangular plate riding `o.track` with optional stroke and subtle shadow.
+--- A selection's plate (a toggle's, a view switcher's): one field of
+--- `o.color` on `o.track` (made when not given), edged with `o.stroke` and
+--- lifted by `o.depth`. A new place is a crossfade -- the plate fades out
+--- where it was and in where it lands -- as AdwToggleGroup's does; `o.extra`
+--- nodes ride the track. Returns `{ node, track, go(box), place(box) }`.
 function M.body(_, o)
   local track = o.track or ui.Item { visible = o.visible }
-  local radius = o.radius or 0
-  local plate_props = { anchors = { fill = true }, z = -1, color = o.color,
-    radius = type(radius) == "function" and function() return radius(track.height or track.layout_height or 0) end or radius,
-    border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
-  if o.depth then
-    plate_props.shadow_color = function()
-      local style = require("lib.kit.style")
-      if style.high_contrast() then return morf.color("#000000"):alpha(0) end
-      return morf.color("#000000"):alpha(style.dark() and 0.28 or 0.09)
-    end
-    plate_props.shadow_blur = 2 + o.depth * 2
-    plate_props.shadow_offset_y = o.depth
-  end
-  ui.reparent(ui.Rect(plate_props), track)
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
-  local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
+  local plate = ui.SdfShape { shape = "box", track = track, fill_color = o.color,
+    radius = function() return corner(o, track.height or 0) end }
+  local ghost = ui.SdfShape { shape = "box", opacity = 0, fill_color = o.color }
+  local field = { anchors = { fill = true }, fill_color = "transparent", ghost, plate }
+  if o.stroke then field.stroke_color, field.stroke_width, field.stroke_alignment = o.stroke, 1, "inside" end
+  if o.depth then
+    field.shadow_color = function() return shade(require("lib.kit.style").high_contrast() and 0 or 0.07) end
+    field.shadow_blur, field.shadow_offset_y = 2 + o.depth * 2, o.depth
+  end
+  local h = { track = track, node = ui.Item { anchors = { fill = true }, ui.Sdf(field), track } }
   local running
   function h.place(b)
     if running then running:stop() running = nil end
+    ghost.opacity, plate.opacity = 0, 1
     track.x, track.y, track.width, track.height = b[1], b[2], b[3], b[4]
   end
-  function h.go(b, duration)
+  function h.go(b)
     local a = { track.x or b[1], track.y or b[2], track.width or b[3], track.height or b[4] }
     if a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4] then return end
-    if reduced() then return h.place(b) end
+    local m = motion("transition")
+    if (m.duration or 0) <= 0 then return h.place(b) end
     if running then running:stop() end
-    duration = math.max(150, math.min(duration or 190, 220))
-    running = M.travel(nil, track, a, b, duration)
-    return duration
+    ghost.x, ghost.y, ghost.width, ghost.height, ghost.radius = a[1], a[2], a[3], a[4], corner(o, a[4])
+    ghost.opacity, plate.opacity = plate.opacity or 1, 0
+    track.x, track.y, track.width, track.height = b[1], b[2], b[3], b[4]
+    running = morf.animation.play { { parallel = {
+      step(m, { node = ghost, property = "opacity", to = 0 }), step(m, { node = plate, property = "opacity", to = 1 }) } },
+      on_finished = function() running = nil end }
+    return m.duration
   end
   return h
 end
 
---- Subtle in-place hover fade without chasing between rows.
+--- The pointer's wash over the places of a list (`o.at()`: the box under
+--- the pointer and a key for it, nil off them all): one field of two boxes
+--- of `o.color`, the one under the pointer fading in while the one it left
+--- fades out, as each row's own background would. Hidden once faded, so an
+--- idle one costs nothing to draw.
 function M.hover(_, o)
-  local plate = M.body(nil, { radius = o.radius, color = o.color })
-  local node = ui.Item { anchors = { fill = true }, opacity = 0, visible = false,
-    behavior = { opacity = { duration = reduced() and 0 or 120, easing = "out_cubic" } }, plate.node }
-  local was, hiding
+  local m = motion("transition")
+  local boxes = {}
+  for i = 1, 2 do
+    boxes[i] = ui.SdfShape { shape = "box", opacity = 0, fill_color = o.color, behavior = { opacity = behavior(m) } }
+  end
+  local node = ui.Sdf { anchors = { fill = true }, fill_color = "transparent", visible = false, boxes[1], boxes[2] }
+  local live, was, hiding = 1, nil, nil
   morf.effect("adwaita.hover." .. tostring(node), function()
-    local box, key = o.at()
-    if not box then
+    local b, key = o.at()
+    if hiding then hiding:cancel() hiding = nil end
+    if not b then
       if was ~= nil then
-        was = nil
-        node.opacity = 0
-        if hiding then hiding:cancel() end
-        hiding = morf.time.timer(reduced() and 0 or 130, function() hiding = nil node.visible = false end, false)
+        boxes[live].opacity, was = 0, nil
+        hiding = morf.time.timer(math.max(1, span(m)), function() hiding = nil node.visible = false end, false)
       end
       return
     end
-    if hiding then hiding:cancel() hiding = nil end
     key = key or true
-    plate.place(box)
-    node.visible, node.opacity, was = true, 1, key
+    if was ~= nil and was ~= key then
+      boxes[live].opacity = 0
+      live = 3 - live
+    end
+    local box = boxes[live]
+    box.x, box.y, box.width, box.height, box.radius = b[1], b[2], b[3], b[4], corner(o, b[4])
+    node.visible, box.opacity, was = true, 1, key
   end, { owner = node })
   return node
 end
 
---- Subtle opacity crossfade for active press tone.
+-- ----------------------------------------------------------------- press --
+
+--- A press: the pressed tone `down()` over `up()` on one box of radius
+--- `radius` (a function), fading in while held and out once let go.
 function M.press(_, t, radius, down, up)
-  return ui.Rect { anchors = { fill = true }, radius = radius,
-    color = function()
-      local top, under = down(), up()
-      if top.a >= 0.999 or under.a >= 0.999 then return top end
-      return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
-    end,
-    opacity = function() return t.down and 1 or 0 end,
-    behavior = { opacity = { duration = reduced() and 0 or 110, easing = "out_cubic" } } }
+  return ui.Sdf { anchors = { fill = true }, fill_color = "transparent",
+    ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius,
+      fill_color = function()
+        local top, under = down(), up()
+        if top.a >= 0.999 or under.a >= 0.999 then return top end
+        return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
+      end,
+      opacity = function() return t.down and 1 or 0 end,
+      behavior = { opacity = behavior(motion("transition")) } } }
 end
 
 function M.feedback() return nil end
 
---- Covers focus disc immediately; Adwaita's text fields use a plain fading border.
+--- Focus arriving at `node`, a ring's field: `disc`, the shape cutting it,
+--- covers it at once, and the ring is drawn in from 6 px outside to its
+--- edge, as libadwaita's outline-offset goes from 4 px to -2 px.
 function M.focus(_, node, disc, o)
+  local was, running
+  node.transform_origin_x, node.transform_origin_y = 0.5, 0.5
   morf.effect("adwaita.focus." .. tostring(node), function()
     local on = o.on() == true
     local w, h = o.size()
-    local cx, cy = w / 2, h / 2
-    local reach = on and (2 * math.sqrt(cx * cx + cy * cy) + 8) or 0
-    disc.x, disc.y, disc.width, disc.height = cx - reach / 2, cy - reach / 2, reach, reach
+    local reach = 2 * math.sqrt((w / 2) ^ 2 + (h / 2) ^ 2) + 8
+    disc.x, disc.y, disc.width, disc.height = w / 2 - reach / 2, h / 2 - reach / 2, reach, reach
+    if on == was then return end
+    was = on
+    if running then running:stop() running = nil end
+    local m = motion("transition")
+    if not on or w <= 0 or h <= 0 or (m.duration or 0) <= 0 then
+      node.scale_x, node.scale_y = 1, 1
+      return
+    end
+    node.scale_x, node.scale_y = (w + 12) / w, (h + 12) / h
+    running = morf.animation.play { { parallel = {
+      step(m, { node = node, property = "scale_x", to = 1 }), step(m, { node = node, property = "scale_y", to = 1 }) } } }
   end, { owner = node })
 end
 
-local ALONG = { start = 0, center = 0.5, ["end"] = 1 }
-local ANCHORED = { popover_menu = true, popover_menu_bar = true, popover = true, tooltip = true, dropdown = true }
-local CENTERED = { dialog = true, alert_dialog = true, about_dialog = true, preferences_dialog = true, shortcuts_dialog = true }
+-- ----------------------------------------------------------------- popup --
 
---- Subtle libadwaita popup appearance without overshoot springs.
+-- How each comes in: a popover as GtkPopover does, at once; a dialog as
+-- AdwDialog's floating sheet, a bottom sheet rising, a toast sliding up
+-- from the window's foot, a notification dropping in as GNOME Shell's.
+local HOW = {
+  popover_menu = "anchored", popover_menu_bar = "anchored", popover = "anchored", tooltip = "anchored",
+  dropdown = "anchored", bottom_sheet = "rise", toast = "toast", notification = "banner",
+}
+
+local function known(v, fallback) v = get(v) return (type(v) == "number" and v > 0) and v or fallback end
+
+--- How a popup comes in and goes (lib.kit.archetypes.popup asks the
+--- skin's `popup_motion`): its pose while shut and the motion carrying it.
+--- A dialog scales up from 0.8 on the dialog spring; a toast slides up by
+--- its height and leaves fading and shrinking to 0.95, as AdwToastOverlay's.
 function M.appear(_, widget, spec, state)
-  local red = reduced()
-  local side, align = tostring(spec.placement or "center"):match("^(%a+)%-?(%a*)$")
-  side, align = side or "center", (align ~= nil and align ~= "") and align or "center"
-  local ox, oy, tx, ty, s, op = 0.5, 0.5, 0, 0, 1, 0
-  local ms, linger = 160, 170
-  if ANCHORED[widget] then
-    s = 0.97
-    ms, linger = 140, 150
-    if side == "bottom" then oy, ty, ox = 0, -4, ALONG[align]
-    elseif side == "top" then oy, ty, ox = 1, 4, ALONG[align]
-    elseif side == "right" then ox, tx, oy = 0, -4, ALONG[align]
-    elseif side == "left" then ox, tx, oy = 1, 4, ALONG[align] end
-  elseif CENTERED[widget] then
-    s = 0.96
-    ms, linger = 180, 190
-  elseif widget == "bottom_sheet" then
-    local h = tonumber(get(spec.height)) or 280
-    ty, op = h + 24, 1
-    ms, linger = 220, 230
-  elseif widget == "toast" then
-    ty, s = 14, 0.98
-    ms, linger = 180, 190
-  elseif widget == "notification" then
-    tx, s = 28, 0.99
-    ms, linger = 180, 190
-  else
-    s = 0.96
+  local how = HOW[widget] or "sheet"
+  local h = known(spec.height, 280)
+  local pose = { s = 1, tx = 0, ty = 0, op = 0 }
+  local moves, fade
+  if how == "sheet" then
+    pose.s, moves, fade = 0.8, motion("dialog"), motion("dialog")
+  elseif how == "rise" then
+    pose.ty, pose.op, moves, fade = h, 1, motion("sheet"), motion("sheet")
+  elseif how == "toast" then
+    pose.ty, pose.op, moves, fade = h + 12, 1, motion("toast_in"), motion("toast_out")
+  elseif how == "banner" then
+    pose.ty, moves, fade = -h, motion("banner"), motion("banner")
   end
-  local ease = red and { duration = 0 } or { duration = ms, easing = "out_cubic" }
+  local opened = false
+  local function shut(key, rest)
+    return function()
+      if state.open() then opened = true return rest end
+      if how == "toast" and opened then return ({ s = 0.95, tx = 0, ty = 0, op = 0 })[key] end
+      return pose[key]
+    end
+  end
   local beak = (widget == "popover" or widget == "popover_menu" or widget == "dropdown") and spec.has_arrow ~= false
+  local still = { duration = 0 }
   return {
-    linger = red and 0 or linger,
-    gap = beak and 10 or nil,
-    behavior = { scale = ease, translate_x = ease, translate_y = ease,
-      opacity = red and { duration = 0 } or { duration = math.floor(ms * 0.85), easing = "out_cubic" } },
-    transform_origin_x = ox, transform_origin_y = oy,
-    scale = function() return state.open() and 1 or s end,
-    translate_x = function() return state.open() and 0 or tx end,
-    translate_y = function() return state.open() and 0 or ty end,
-    opacity = function() return (state.open() or op == 1) and 1 or 0 end,
+    linger = moves and span(fade) or 0,
+    gap = beak and 12 or nil,
+    behavior = { scale = moves and behavior(how == "toast" and fade or moves) or still,
+      translate_x = still, translate_y = moves and behavior(moves) or still,
+      opacity = fade and behavior(fade) or still },
+    transform_origin_x = 0.5, transform_origin_y = 0.5,
+    scale = shut("s", 1), translate_x = shut("tx", 0), translate_y = shut("ty", 0),
+    opacity = function()
+      if state.open() then return 1 end
+      return shut("op", 1)()
+    end,
   }
 end
 
---- Dialog ground stays solid and relies on `appear`'s subtle fade and scale.
+--- A dialog's ground needs no pour: it stands as it is and `appear` brings it.
 function M.pour(_, _, spec, o)
   o.plain.opacity = 1
   if o.frame then o.frame.opacity = 1 end
@@ -178,51 +258,49 @@ function M.pour(_, _, spec, o)
   return ui.Item { anchors = { fill = true }, o.plain }
 end
 
+-- ---------------------------------------------------------------- reveal --
+
 local owned_mask = setmetatable({}, { __mode = "k" })
 
---- Clean opacity fade for disclosed content without liquid drips.
+--- Content shown as its control grows: a GtkRevealer's crossfade (no
+--- header) fades it in and out over the revealer's curve; a slide or an
+--- expander row's content is only cut by the edge as it moves.
 function M.reveal(_, t, node, o)
   o = o or {}
-  local H = o.header or 0
-  local was = t.expanded == true
-  local active_mask, running
-  local owner = ui.Item { on_destroyed = function()
-    if running then running:stop() running = nil end
-    if active_mask and owned_mask[node] == active_mask then
-      owned_mask[node] = nil
-      pcall(function() node.mask = nil end)
-    end
-    active_mask = nil
-  end }
-  if o.edge == "top" then return owner end
+  local owner = ui.Item {}
+  if o.edge == "top" or (o.header or 0) > 0 then return owner end
+  local was, running = t.expanded == true, nil
   morf.effect("adwaita.reveal." .. tostring(owner), function()
     local now = t.expanded == true
     if now == was then return end
     was = now
-    if reduced() or not node then return end
+    local m = motion("revealer")
+    if (m.duration or 0) <= 0 or not node then return end
     if running then running:stop() running = nil end
-    local part = ui.Rect { anchors = { fill = true, top_margin = H }, color = "#ffffff", opacity = now and 0 or 1 }
-    local mask = ui.Item { anchors = { fill = true },
-      ui.Rect { anchors = { left = true, right = true, top = true }, height = H, color = "#ffffff" }, part }
-    active_mask = mask
+    local veil = ui.Rect { anchors = { fill = true }, color = "#ffffff", opacity = now and 0 or 1 }
+    local mask = ui.Item { anchors = { fill = true }, veil }
     owned_mask[node] = mask
     node.mask = mask
-    running = morf.animation.play {
-      { node = part, property = "opacity", to = now and 1 or 0, duration = now and 180 or 120,
-        easing = now and "out_cubic" or "linear" },
+    running = morf.animation.play { step(m, { node = veil, property = "opacity", to = now and 1 or 0 }),
       on_finished = function()
         running = nil
         if owned_mask[node] == mask then owned_mask[node] = nil node.mask = nil end
-        if active_mask == mask then active_mask = nil end
       end }
   end, { owner = owner })
   return owner
 end
 
---- Drawers slide with a straight edge.
+--- A drawer's edge stays straight as it slides.
 function M.edge() end
 
---- Calm page transitions: crossfade for view stacks, straight slide for navigation.
+-- ------------------------------------------------------------------ swap --
+
+--- How a page gives way to the next: `o.over`, AdwNavigationView's push
+--- and pop -- the page in front slides over the one behind, which stays,
+--- a shadow along its edge fading as it lands, on the navigation spring;
+--- `o.pour`, AdwViewStack's crossfade; otherwise a GtkStack transition to
+--- `o`'s offsets (`in_x`, `out_x`, `in_opacity`, ...) over the stack's
+--- curve, `spec.transition_duration` long when given.
 function M.swap(_, t, spec, o)
   local latest
   local function width(node) return tonumber(get(spec.width)) or (node and node.layout_width) or t.width or 400 end
@@ -231,57 +309,48 @@ function M.swap(_, t, spec, o)
     direction = direction or 1
     done = done or function() end
     local function reset(node) node.translate_x, node.translate_y, node.opacity, node.scale, node.z = 0, 0, 1, 1, 0 end
-    if reduced() or not from or from == to or o.duration == 0 then
+    local m = o.over and motion("navigation") or (o.pour and motion("crossfade") or motion("stack"))
+    if m.kind ~= "spring" and spec.transition_duration and (m.duration or 0) > 0 then
+      m = { duration = spec.transition_duration, easing = m.easing }
+    end
+    if o.duration == 0 then m = { duration = 0 } end
+    if not from or from == to or span(m) <= 0 then
       reset(to)
       if from and from ~= to then from.visible = false reset(from) end
       return done()
     end
     local W = width(to)
-    local steps = {}
-    local function go(node, prop, a, b, duration, easing, delay)
+    local steps, cleanup = {}, {}
+    local function go(node, prop, a, b)
       node[prop] = a
-      steps[#steps + 1] = { node = node, property = prop, to = b, duration = duration,
-        easing = easing or "out_cubic", delay = delay }
+      steps[#steps + 1] = step(m, { node = node, property = prop, to = b })
     end
-    local cleanup = {}
     if o.pour then
-      local d = math.min(o.duration or 180, 200)
       reset(to)
       to.z, from.z = 1, 0
-      go(to, "opacity", 0, 1, d, "out_cubic")
-      go(from, "opacity", 1, 0, d, "out_cubic")
+      go(to, "opacity", 0, 1)
+      go(from, "opacity", 1, 0)
     elseif o.over then
-      local d = math.min(o.duration or 240, 260)
-      local under = o.under or 0.25
       local front, back = to, from
       if direction < 0 then front, back = from, to end
       front.z, back.z = 1, 0
-      local dark = require("lib.kit.style").dark()
-      local dim = ui.Rect { anchors = { fill = true }, z = 1000,
-        color = morf.color("#000006"):alpha(dark and 0.16 or 0.06) }
-      ui.reparent(dim, back)
-      cleanup[#cleanup + 1] = dim
-      go(dim, "opacity", direction > 0 and 0 or 1, direction > 0 and 1 or 0, d, "out_cubic")
-      if direction > 0 then
-        go(to, "translate_x", W, 0, d, "out_cubic")
-        go(from, "translate_x", 0, -W * under, d, "out_cubic")
-      else
-        go(from, "translate_x", 0, W, d, "out_cubic")
-        go(to, "translate_x", -W * under, 0, d, "out_cubic")
-      end
       to.opacity, from.opacity = 1, 1
+      local edge = ui.Sdf { anchors = { fill = true }, z = -1, fill_color = "transparent",
+        shadow_color = function() return shade(0.12) end, shadow_blur = 16,
+        ui.SdfShape { shape = "box", anchors = { fill = true } } }
+      ui.reparent(edge, front)
+      cleanup[1] = edge
+      go(edge, "opacity", direction > 0 and 1 or 0, direction > 0 and 0 or 1)
+      if direction > 0 then go(to, "translate_x", W, 0) else go(from, "translate_x", 0, W) end
     else
-      local d = math.min(o.duration or 220, 260)
-      go(to, "translate_x", direction * W * (o.in_x or 0), 0, d, o.easing or "out_cubic")
-      go(to, "translate_y", o.in_y or 0, 0, d, o.easing or "out_cubic")
-      go(to, "opacity", o.in_opacity or 1, 1, o.fade_in or d, "out_cubic", o.delay)
-      go(to, "scale", o.in_scale or 1, 1, d, o.easing or "out_cubic")
-      steps[#steps + 1] = { node = from, property = "translate_x", to = -direction * W * (o.out_x or 0),
-        duration = d, easing = o.easing or "out_cubic" }
-      steps[#steps + 1] = { node = from, property = "translate_y", to = o.out_y or 0, duration = d, easing = "out_cubic" }
-      steps[#steps + 1] = { node = from, property = "opacity", to = o.out_opacity or 1, duration = o.fade_out or d,
-        easing = "out_cubic" }
-      steps[#steps + 1] = { node = from, property = "scale", to = o.out_scale or 1, duration = d, easing = "out_cubic" }
+      go(to, "translate_x", direction * W * (o.in_x or 0), 0)
+      go(to, "translate_y", o.in_y or 0, 0)
+      go(to, "opacity", o.in_opacity or 1, 1)
+      go(to, "scale", o.in_scale or 1, 1)
+      go(from, "translate_x", 0, -direction * W * (o.out_x or 0))
+      go(from, "translate_y", 0, o.out_y or 0)
+      go(from, "opacity", 1, o.out_opacity or 1)
+      go(from, "scale", 1, o.out_scale or 1)
     end
     morf.animation.play { { parallel = steps }, on_finished = function()
       for _, node in ipairs(cleanup) do ui.destroy(node, true) end
@@ -292,46 +361,128 @@ function M.swap(_, t, spec, o)
   end
 end
 
---- Crisp tabular-numeral digits without glyph SDF morphing.
-function M.morph(_, o)
-  local tk = tokens().all()
-  local fs = o.font_size or (tk.size and tk.size.normal) or 14.67
-  local function value() return tostring(o.text() or "") end
-  local function height() return get(o.height) or math.ceil(fs * 1.3) end
-  local text = ui.Text { text = value, font_family = tk.font, font_size = fs, font_weight = o.font_weight or 400,
-    color = o.color or tokens().color("window_fg"),
-    width = o.width, height = height, vertical_alignment = "center", horizontal_alignment = o.align or "left" }
-  local node = ui.Item { width = o.width, height = height, text }
-  return node, function() return value() ~= "" end
+-- ---------------------------------------------------------------- change --
+
+--- Text in two layers, the words it held fading out under the ones it
+--- holds now, over AdwViewStack's crossfade; `props` as a `ui.Text`'s.
+local function crossfading(props, source)
+  local function wanted() return tostring(get(source) or "") end
+  local shown = wanted()
+  local back = {}
+  for k, v in pairs(props) do back[k] = v end
+  props.text, back.text, back.opacity, back.accessible_hidden = shown, "", 0, true
+  back.x, back.y, back.anchors = nil, nil, { fill = true }
+  local front = ui.Text(props)
+  local ghost = ui.Text(back)
+  ui.reparent(ghost, front)
+  local running
+  morf.effect("adwaita.crossfade." .. tostring(front), function()
+    local now = wanted()
+    if now == shown then return end
+    ghost.text, front.text = shown, now
+    shown = now
+    local m = motion("crossfade")
+    if running then running:stop() running = nil end
+    if (m.duration or 0) <= 0 then return end
+    ghost.opacity = 1
+    running = morf.animation.play { { parallel = { step(m, { node = ghost, property = "opacity", to = 0 }) } },
+      on_finished = function() running = nil end }
+  end, { owner = front })
+  return front
 end
 
---- AdwSpinner: clean round-capped arc turning smoothly over a faint ring.
+local function face() return tokens().type("numeric") or tokens().type("body") or {} end
+
+--- Digits (`o.text`, a binding) in tabular figures, a new value fading in
+--- over the old. `o.width`, `o.height`, `o.align`, `o.font_size`,
+--- `o.font_weight`, `o.color`. Returns the node and `drawn()`.
+function M.morph(_, o)
+  local f = face()
+  local fs = o.font_size or f.size or 14.67
+  local function value() return tostring(o.text() or "") end
+  local function height() return get(o.height) or math.ceil(fs * 1.3) end
+  local text = crossfading({ font_family = f.family, font_size = fs, font_weight = o.font_weight or 400,
+    color = o.color or tokens().color("window_fg"), width = o.width, height = height,
+    vertical_alignment = "center", horizontal_alignment = o.align or "left" }, value)
+  return ui.Item { width = o.width, height = height, text }, function() return value() ~= "" end
+end
+
+--- Text (`props` as `draw.text`'s) whose new words fade in over the old.
+function M.text_morph(_, props)
+  local source = props.text
+  props.font_family = props.font_family or (tokens().type("body") or {}).family
+  props.font_size = props.font_size or (tokens().type("body") or {}).size
+  if props.color == nil then props.color = tokens().color("window_fg") end
+  return crossfading(props, source)
+end
+
+-- AdwSpinner's arc, in radians of a turn: its shortest and longest, how far
+-- the turn goes while it extends, overlaps, contracts and idles, and where
+-- it starts.
+local ARC = { min = 0.015, max = 0.9, extend = 1.1, overlap = 0.7, contract = 1.35, idle = 0.9, start = 0.35 }
+local CYCLE = ARC.idle + ARC.extend + ARC.contract - ARC.overlap
+
+local function sine(u) return -(math.cos(math.pi * u) - 1) / 2 end
+
+--- SVG path data for a circle of radius `r` about `(c, c)`, from twelve
+--- o'clock clockwise.
+local function circle(c, r)
+  return ("M%.3f %.3f A%.3f %.3f 0 0 1 %.3f %.3f A%.3f %.3f 0 0 1 %.3f %.3f"):format(
+    c, c - r, r, r, c, c + r, r, r, c, c - r)
+end
+
+--- The arc at `a` (a share of its cycle): where it starts and ends along
+--- the circle, as shares of it, and how far it has turned back, in degrees.
+local function arc_at(a)
+  local angle = a * CYCLE
+  local s = ARC.min + (ARC.max - ARC.min) * sine(math.min(1, angle / ARC.extend))
+  local u = math.max(0, math.min(1, (angle - ARC.extend + ARC.overlap) / ARC.contract))
+  local e = (ARC.max - ARC.min) * sine(u)
+  return e / 2, s / 2, (ARC.start - angle * ARC.max / CYCLE) * 180
+end
+
+--- AdwSpinner: a faint ring and an arc that turns once a `spin`, growing
+--- and shrinking as it goes, in `color` (the ink by default); a still arc
+--- with motion reduced.
 function M.busy(_, size, color, props)
   props = props or {}
   local active = props.active or function() return true end
-  local stroke = math.max(2, size / 10.5)
-  local r = size / 2 - stroke * 0.7
   color = color or tokens().color("window_fg")
-  local ring = ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size },
-    d = arc_path(size / 2, size / 2, r, 0, 360), fill_color = "transparent", stroke_width = stroke,
-    stroke_color = function()
-      local c = get(color)
-      return c:alpha((c.a or 1) * 0.15)
-    end }
-  local sweep = ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size },
-    d = arc_path(size / 2, size / 2, r, 0, 110), fill_color = "transparent", stroke_width = stroke,
-    stroke_cap = "round", stroke_color = color, visible = function() return active() end }
-  local rotor = ui.Item { anchors = { fill = true }, sweep }
+  local r = math.min(math.floor(size / 2), 32)
+  local stroke = r * 2 / 8
+  local d = circle(size / 2, r - stroke / 2)
+  local ring = ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = d, fill_color = "transparent",
+    stroke_width = stroke, stroke_color = function() local c = get(color) return c:alpha((c.a or 1) * 0.15) end }
+  local e0, s0, turn0 = arc_at((ARC.extend - ARC.overlap / 2) / CYCLE)
+  local sweep = ui.Path { anchors = { fill = true }, view_box = { 0, 0, size, size }, d = d, fill_color = "transparent",
+    stroke_width = stroke, stroke_cap = "round", stroke_color = color, trim_start = e0, trim_end = s0, rotation = turn0,
+    visible = function() return active() end }
+  local rotor = ui.Item { anchors = { fill = true }, rotation = (ARC.extend - ARC.overlap / 2) * 180, sweep }
   local node = ui.Item { id = props.id, x = props.x, y = props.y, anchors = props.anchors, width = size, height = size,
     visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading",
     ring, rotor }
-  if reduced() then return node end
+  local spin = motion("spin") or 0
+  if spin <= 0 then return node end
+  local keys = { trim_start = {}, trim_end = {}, rotation = {} }
+  for i = 0, 24 do
+    local e, s, turn = arc_at(i / 24)
+    keys.trim_start[#keys.trim_start + 1] = { at = i / 24, value = e }
+    keys.trim_end[#keys.trim_end + 1] = { at = i / 24, value = s }
+    keys.rotation[#keys.rotation + 1] = { at = i / 24, value = turn }
+  end
+  local period = math.floor(spin * CYCLE / 2)
   local running
-  local tracks = { { node = rotor, property = "rotation", from = 0, to = 360, duration = 1000, easing = "linear" } }
   morf.effect("adwaita.spinner." .. tostring(rotor), function()
     local on = active() and (props.visible == nil or get(props.visible) ~= false)
     if on and not running then
-      running = morf.animation.play { loops = "forever", { parallel = tracks } }
+      rotor.rotation, sweep.rotation = 0, ARC.start * 180
+      running = morf.animation.play { loops = "forever", { parallel = {
+        { node = rotor, property = "rotation", from = 0, to = 360, duration = spin, easing = "linear" },
+        { sequence = {
+          { parallel = {
+            { node = sweep, property = "trim_start", duration = period, keyframes = keys.trim_start },
+            { node = sweep, property = "trim_end", duration = period, keyframes = keys.trim_end },
+            { node = sweep, property = "rotation", duration = period, keyframes = keys.rotation } } } } } } } }
     elseif not on and running then
       running:stop() running = nil
     end
@@ -339,24 +490,26 @@ function M.busy(_, size, color, props)
   return node
 end
 
---- Indeterminate GtkProgressBar pulse: smooth rounded pill gliding end to end.
+--- GtkProgressBar's pulse: a pill a quarter of the bar long running to the
+--- far end and back. Returns the node and its tracks.
 function M.busy_bar(_, W, th, color)
   local L = math.max(28, math.floor(W * 0.25))
   local travel = math.max(0, W - L)
-  local pill = ui.Rect { x = 0, width = L, height = th, radius = th / 2, color = color }
-  local node = ui.Item { anchors = { fill = true }, clip = true, pill }
-  local tracks = { { node = pill, property = "x", duration = 1600, keyframes = {
-    { at = 0, value = 0 },
-    { at = 0.5, value = travel, easing = "in_out_sine" },
-    { at = 1, value = 0, easing = "in_out_sine" },
-  } } }
-  return node, tracks
+  local m = motion("pulse")
+  local pill = ui.SdfShape { shape = "box", x = 0, y = 0, width = L, height = th, radius = th / 2 }
+  local node = ui.Sdf { anchors = { fill = true }, fill_color = color, pill }
+  return node, { { node = pill, property = "x", duration = math.max(1, m.duration or 0), keyframes = {
+    { at = 0, value = 0 }, { at = 0.5, value = travel, easing = m.easing }, { at = 1, value = 0, easing = m.easing } } } }
 end
 
---- Adwaita controls do not squash or stretch.
+--- Nothing squashes or stretches.
 function M.stretch() return nil end
 
---- Calm opacity crossfade when switching skins.
+-- ----------------------------------------------------------------- cover --
+
+--- A new skin under the old look, which fades away over the crossfade:
+--- `o.picture` the held frame (a scrim until it shows), `o.held` waits for
+--- `go()`, `o.on_done()` once it is gone. Returns `{ go, stop }`.
 function M.change_skin(_, root, o)
   o = o or {}
   local finished = false
@@ -365,14 +518,15 @@ function M.change_skin(_, root, o)
     finished = true
     if o.on_done then o.on_done() end
   end
+  local m = motion("crossfade")
   local W = o.width or root.layout_width or 0
   local H = o.height or root.layout_height or 0
-  if reduced() or W <= 0 or H <= 0 then
+  if (m.duration or 0) <= 0 or W <= 0 or H <= 0 then
     finish()
     return { stop = function() end, go = function() end }
   end
   local picture = o.picture and ui.Image { source = o.picture, anchors = { fill = true } }
-  local cover = ui.Item { id = "kit-change-skin", anchors = { fill = true }, z = 100000, opacity = 1,
+  local cover = ui.Item { id = "kit-change-skin", anchors = { fill = true }, z = 100000,
     ui.Rect { anchors = { fill = true }, color = tokens().role("scrim"),
       visible = function() return picture == nil or picture.status ~= "ready" end } }
   if picture then ui.reparent(picture, cover) end
@@ -385,8 +539,7 @@ function M.change_skin(_, root, o)
   local function go()
     if started or not cover then return end
     started = true
-    running = morf.animation.play {
-      { node = cover, property = "opacity", to = 0, duration = 200, easing = "out_cubic" },
+    running = morf.animation.play { step(m, { node = cover, property = "opacity", to = 0 }),
       on_finished = function() running = nil done() end }
   end
   if not o.held then go() end
@@ -394,6 +547,21 @@ function M.change_skin(_, root, o)
     if running then local r = running running = nil r:stop() end
     done()
   end }
+end
+
+-- --------------------------------------------------------------- gesture --
+
+--- A swiped surface following the finger, fading as it nears gone, and
+--- let go on the swipe spring.
+function M.dismiss(_, node, o)
+  local along = o.axis == "y" and "translate_y" or "translate_x"
+  local gone = math.min(1, o.progress or 0)
+  return gesture.pose(node, { [along] = o.offset, opacity = 1 - gone }, o.release, motion("swipe"))
+end
+
+--- A view pulled past its end, let go on the swipe spring.
+function M.overscroll(_, view, o)
+  return gesture.pose(view, { [o.property] = o.rest - o.offset }, o.release, motion("swipe"))
 end
 
 return M

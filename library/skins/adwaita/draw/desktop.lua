@@ -1,58 +1,346 @@
--- The adwaita skin's shell archetypes: notifications, the launcher, the
--- window switcher and the notification centre on its own cards, quick
--- toggles on its tiles, GNOME's workspace pill that stretches over the
--- current workspace, and the OSD's level in the accent.
+-- The adwaita skin's shell archetypes, GNOME Shell's: the top bar (black
+-- on a dark desktop) and its pill buttons, workspace dots whose current
+-- one stretches into a pill, the dash, an overview-like launcher (a pill
+-- search entry over a card of results), notification banners and the
+-- message list on 16 and 18 px cards, the OSD pill with its 6 px level,
+-- quick-settings toggles, the lock and login prompt (12 px entry, 32 px
+-- buttons), the user list, the on-screen keyboard, the window switcher's
+-- panel and the wallpaper's ground. Each slot set here is its own; what
+-- is left (a slot's content, a backdrop's image) is base's.
+local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
-  local P, R, fade, quick = theme.P, theme.radius, draw.fade, draw.quick
+  local A = require("skins.adwaita.parts")(theme, draw)
+  local P, fade, get = theme.P, draw.fade, draw.get
+  local BLACK = morf.color("#000000")
+  local function eased() return theme.motion.transition or A.quick() end
+  local function ink() return P().window_fg end
 
-  -- A control's hover and press read as a MouseArea's.
-  local function area(t)
-    return setmetatable({}, { __index = function(_, k)
-      if k == "hovered" then return t.hovered end
-      if k == "pressed" then return t.down end
-    end })
+  --- GNOME Shell's panel ground: black on a dark desktop, the window's tone on a light one.
+  local function panel_bg() local p = P() return p.dark and BLACK or p.window_bg end
+  --- An OSD panel's ground (%osd_panel): the popover's tone, a hairline, a pill.
+  local function osd(props)
+    props = props or {}
+    props.size = props.size or "full"
+    props.shadow = props.shadow or { offset_y = 2, blur = 8, spread = 1, color = A.shade(0.12) }
+    return A.ground("popover", props)
   end
-  local function card(radius) return function() return S.shell_card { radius = radius, z = 0 } end end
-
-  S.Notification.background = card()
-  S.NotificationList.background = card(R.window)
-  S.Launcher.background = card(R.window)
-  S.WindowSwitcher.background = card(R.window)
-
-  S.QuickTile.background = function(t)
-    return S.shell_tile { on = function() return t.active end, area = area(t), z = 0 }
+  --- A pill washed under the pointer as a panel button is: currentColor 17 %,
+  --- 28 % held or open.
+  local function pill_wash(down, hovered)
+    return function()
+      local p = P()
+      return fade(p.window_fg, down() and 0.28 or (hovered() and 0.17 or 0))
+    end
+  end
+  --- A selection that fades from one box to the next (the body verb):
+  --- `box()` gives it, or nil while there is none.
+  local function marker(color, radius, box)
+    local body = draw.motion.body { color = color, radius = radius }
+    local was
+    morf.effect("adwaita.desktop.marker." .. tostring(body.track), function()
+      local b = box()
+      if not b then body.node.visible = false return end
+      body.node.visible = true
+      if was then body.go(b) else body.place(b) end
+      was = b
+    end, { owner = body.track })
+    return body.node
   end
 
-  S.Workspaces.indicator = function(t, spec)
+  -- -------------------------------------------------------------- panel --
+
+  S.Panel.background = function() return draw.surface { anchors = { fill = true }, size = "none", fill = panel_bg } end
+  S.Panel.separator = function() return ui.Item {} end
+  S.Panel.handle = function(t, spec)
+    local edge = get(spec.edge) or "top"
+    local across = edge == "top" or edge == "bottom"
+    local opposite = { top = "bottom", bottom = "top", left = "right", right = "left" }
+    return draw.surface { anchors = { [opposite[edge] or "bottom"] = true, [across and "horizontal_center" or "vertical_center"] = true },
+      width = across and 32 or 4, height = across and 4 or 32, size = "full", z = 2, fill = A.ink(0.35),
+      visible = function() return not t.revealed end }
+  end
+
+  -- --------------------------------------------------------- workspaces --
+
+  S.Workspaces.background = function() return draw.surface { anchors = { fill = true }, size = "full" } end
+  S.Workspaces.indicator = function(t)
     local dot = 8
-    return ui.Rect { x = function() return t.current_x + 4 end, z = 1,
-      y = function() return t.current_y + (t.current_height - dot) / 2 end,
-      width = function() return math.max(dot, t.current_width - 8) end, height = dot, radius = dot / 2,
-      visible = function() return t.current > 0 end, color = function() return P().window_fg end,
-      behavior = { x = quick(), width = quick() } }
+    return draw.surface { z = 1, size = "full", height = dot, fill = ink,
+      x = function() return t.current_x + 4 end, y = function() return t.current_y + (t.current_height - dot) / 2 end,
+      width = function() return math.max(dot, t.current_width - 8) end, visible = function() return t.current > 0 end,
+      behavior = { x = theme.motion.revealer, width = theme.motion.revealer } }
   end
   S.Workspaces.item = function()
     return function(_, s)
-      return ui.Rect { anchors = { center_in = true }, width = 8, height = 8, radius = 4,
+      return draw.surface { anchors = { center_in = true }, width = 8, height = 8, size = "full", fill_motion = eased(),
         visible = function() return not s.current() end,
-        color = function()
+        fill = function()
           local p = P()
           if s.urgent() then return p.destructive_bg end
-          return fade(p.window_fg, s.occupied() and 0.7 or (s.hovered() and 0.5 or 0.3))
-        end, behavior = { color = quick() } }
+          return fade(p.window_fg, s.hovered() and 0.75 or (s.occupied() and 0.6 or 0.45))
+        end }
     end
   end
 
-  S.Osd.fill = function(t, spec, node)
-    local left, right = 52, 56
-    return ui.Rect { anchors = { left = true, vertical_center = true, left_margin = left }, height = 6, radius = 3,
-      z = 1, width = function() return math.max(0, (node.layout_width or 0) - left - right) * t.fraction end,
-      color = function()
+  -- ----------------------------------------------------------- tray item --
+
+  S.TrayItem.background = function(t)
+    return draw.surface { anchors = { fill = true }, size = "full", t = t, focus = true, fill_motion = eased(),
+      fill = pill_wash(function() return t.down or t.menu_open end, function() return t.hovered end) }
+  end
+  S.TrayItem.icon = function(_, spec)
+    return draw.icon(spec.icon or "apps", 16, ink, { anchors = { center_in = true } })
+  end
+  S.TrayItem.badge = function(t)
+    return draw.surface { anchors = { top = true, right = true, top_margin = 3, right_margin = 3 }, width = 6, height = 6,
+      size = "full", z = 2, visible = function() return t.attention end, fill = function() return P().accent_bg end }
+  end
+
+  -- --------------------------------------------------------------- dash --
+
+  S.AppDock.background = function(_, spec)
+    local edge = get(spec.edge) or "bottom"
+    local across = edge == "top" or edge == "bottom"
+    local thick = (spec.item_size or 48) + 2 * (spec.padding or 8)
+    local anchors = across and { left = true, right = true, [edge] = true } or { top = true, bottom = true, [edge] = true }
+    return A.ground("popover", { anchors = anchors, radius = 24, height = across and thick or nil,
+      width = across and nil or thick, shadow = { offset_y = 1, blur = 4, color = A.shade(0.07) } })
+  end
+  S.AppDock.item = function()
+    return function(_, entry, s)
+      local size = function() return s.area.layout_width or 0 end
+      return draw.surface { anchors = { fill = true }, size = "large", radius = 16, motion = eased(),
+        states = { hover = A.ink(0.1), press = A.ink(0.16) }, on = { hover = s.hovered, press = s.pressed },
+        focus = s.cursor,
+        draw.icon(entry.icon or "apps", 32, ink, { anchors = { center_in = true },
+          scale = function() return size() / 48 end }) }
+    end
+  end
+  S.AppDock.indicator = function(_, spec)
+    local edge = get(spec.edge) or "bottom"
+    return function(_, _, s)
+      local across = edge == "top" or edge == "bottom"
+      local anchors = { [edge] = true, [across and "horizontal_center" or "vertical_center"] = true, [edge .. "_margin"] = -4 }
+      return draw.surface { anchors = anchors, size = "full", width = 5, height = 5, visible = s.running, fill_motion = eased(),
+        fill = function()
+          local p = P()
+          if s.attention() then return p.warning_bg end
+          return s.focused() and p.accent_bg or fade(p.window_fg, 0.75)
+        end }
+    end
+  end
+
+  -- ----------------------------------------------------------- launcher --
+
+  S.Launcher.background = function()
+    return A.ground("popover", { radius = 24, shadow = { offset_y = 2, blur = 10, spread = 1, color = A.shade(0.12) } })
+  end
+  S.Launcher.field = function(t, spec)
+    local pad = spec.padding or 12
+    return draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
+        top_margin = pad }, height = spec.field_height or 44, size = "full", fill = A.ink(0.1),
+      draw.icon("search", 16, A.dim, { anchors = { left = true, vertical_center = true, left_margin = 14 } }) }
+  end
+  S.Launcher.highlight = function(t, spec, node)
+    local pad, row = spec.padding or 12, spec.row_height or 44
+    return ui.Item { anchors = { fill = true }, marker(A.ink(0.1), 12, function()
+      if t.current < 1 then return nil end
+      return { pad, t.current_y, math.max(0, (node.layout_width or 0) - 2 * pad), row }
+    end) }
+  end
+  S.Launcher.result = function(_, spec)
+    local row = spec.row_height or 44
+    return function(_, entry, s)
+      return ui.Item { anchors = { fill = true },
+        draw.surface { anchors = { fill = true }, size = "large", fill_motion = eased(),
+          fill = function() return fade(P().window_fg, s.hovered() and 0.07 or 0) end },
+        draw.icon(entry.icon or "apps", 32, ink, { x = 10, y = (row - 32) / 2 }),
+        ui.Column { x = 52, anchors = { vertical_center = true }, gap = 0,
+          draw.text { text = tostring(entry.title or entry.name or ""), font_weight = 700, elide = "right" },
+          (entry.subtitle or entry.description) and draw.text { text = tostring(entry.subtitle or entry.description),
+            font_size = theme.size.small, color = A.dim, elide = "right" } or ui.Item {} } }
+    end
+  end
+  S.Launcher.empty = function(t, spec)
+    local top = (spec.padding or 12) + (spec.field_height or 44) + (spec.spacing or 8)
+    return draw.text { text = spec.empty_text or "No results.", color = A.dim, y = top + 24, font_size = theme.size.larger,
+      font_weight = 700, anchors = { horizontal_center = true }, visible = function() return t.empty and t.query ~= "" end }
+  end
+
+  -- ------------------------------------------------------- notifications --
+
+  S.Notification.background = function(t)
+    return A.ground("card", { radius = 16, shadow = { offset_y = 2, blur = 8, spread = 2, color = A.shade(0.12) },
+      focus = function() return t.visual_focus end })
+  end
+  S.Notification.urgency = function(t)
+    return draw.surface { anchors = { fill = true }, size = "large", radius = 16, z = 1,
+      border = { width = function() return t.urgency == "critical" and 2 or 0 end, color = function() return P().destructive_bg end } }
+  end
+  S.Notification.icon = function(t, spec)
+    local size, pad = spec.icon_size or 32, spec.padding or 12
+    return draw.icon(spec.icon or "notifications", size, function()
+      return t.urgency == "critical" and P().destructive or P().window_fg
+    end, { x = pad, y = pad, z = 1 })
+  end
+  S.Notification.close = function(t, spec)
+    local size, pad = spec.close_size or 24, spec.padding or 12
+    return draw.surface { anchors = { top = true, right = true, top_margin = pad - 4, right_margin = pad - 4 },
+      width = size, height = size, size = "full", z = 1, fill_motion = eased(),
+      fill = function() return fade(P().window_fg, t.close_hovered and 0.15 or 0.1) end,
+      draw.icon("close", 12, ink, { anchors = { center_in = true } }) }
+  end
+  S.NotificationList.background = function()
+    return A.ground("popover", { radius = 24, shadow = { offset_y = 2, blur = 10, spread = 1, color = A.shade(0.12) } })
+  end
+  S.NotificationList.header = function(_, spec)
+    local pad = spec.padding or 12
+    return draw.text { x = pad + 6, y = pad / 2, height = spec.header_height or 40, vertical_alignment = "center",
+      text = spec.title or "Notifications", font_weight = 700 }
+  end
+  S.NotificationList.empty = function(t, spec)
+    local top = (spec.header_height or 40) + (spec.padding or 12)
+    return ui.Column { anchors = { horizontal_center = true }, y = top + 24, gap = 8, align = "center",
+      visible = function() return t.count == 0 end,
+      draw.icon("notifications_off", 48, function() return fade(P().window_fg, 0.3) end),
+      draw.text { text = spec.empty_text or "No Notifications", color = A.dim, font_weight = 700 } }
+  end
+
+  -- ---------------------------------------------------------------- osd --
+
+  S.Osd.background = function() return osd() end
+  S.Osd.track = function()
+    return draw.surface { anchors = { left = true, right = true, vertical_center = true, left_margin = 52,
+      right_margin = 56 }, height = 6, size = "full", fill = function() return fade(P().window_fg, P().dark and 0.1 or 0.3) end }
+  end
+  S.Osd.fill = function(t, _, node)
+    return draw.surface { anchors = { left = true, vertical_center = true, left_margin = 52 }, height = 6, size = "full", z = 1,
+      width = function() return math.max(0, (node.layout_width or 0) - 52 - 56) * t.fraction end,
+      fill = function()
         local p = P()
-        if t.over then return p.warning_bg end
-        return t.muted and fade(p.accent_bg, 0.4) or p.accent_bg
-      end, behavior = { width = quick() } }
+        if t.over then return p.destructive_bg end
+        return t.muted and fade(p.window_fg, 0.4) or p.window_fg
+      end, behavior = { width = theme.motion.transition } }
+  end
+
+  -- --------------------------------------------------------- quick tile --
+
+  S.QuickTile.background = function(t)
+    return draw.surface { anchors = { fill = true }, size = "full", t = t, focus = true, fill_motion = eased(),
+      fill = function()
+        local p = P()
+        if t.active then
+          if t.down then return p.accent_bg:mix(BLACK, 0.2) end
+          return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
+        end
+        return fade(p.window_fg, t.down and 0.2 or (t.hovered and 0.15 or 0.1))
+      end }
+  end
+  S.QuickTile.indicator = function(t, spec)
+    return draw.surface { anchors = { right = true, top = true, bottom = true, right_margin = spec.detail_width or 40 },
+      width = 1, size = "none", visible = function() return t.has_detail end,
+      fill = function() return fade(t.active and P().accent_fg or P().window_fg, 0.25) end }
+  end
+
+  -- -------------------------------------------------- lock and login prompt --
+
+  S.AuthForm.background = function(_, spec)
+    if spec.widget == "auth_dialog" then return A.ground("dialog", { radius = 24 }) end
+    return ui.Item { anchors = { fill = true } }
+  end
+  S.AuthForm.field = function(t, spec)
+    local pad = spec.padding or 12
+    local box = draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
+        top_margin = pad }, height = spec.field_height or 40, size = "medium", radius = 12, fill = A.ink(0.1),
+      border = { width = function() return t.phase == "failed" and 2 or 0 end, color = function() return P().destructive_bg end },
+      behavior = { stroke_width = eased() } }
+    local shaking = (require("skins.base.draw.desktop.parts")(theme, draw)).shake
+    return shaking(box, function() return t.shake end)
+  end
+
+  -- ------------------------------------------------------------ greeter --
+
+  S.Greeter.user = function(_, spec)
+    local size = spec.user_size or 96
+    local face = math.floor(size * 0.66)
+    return function(_, entry, s)
+      local name = tostring(entry.name or entry.real_name or "")
+      return draw.surface { anchors = { fill = true }, size = "large", radius = 16, fill_motion = eased(),
+        fill = function() return fade(P().window_fg, s.current() and 0.1 or 0) end,
+        ui.Column { anchors = { horizontal_center = true }, y = 6, gap = 6, align = "center",
+          (draw.skins or S).avatar { text = name, size = face, custom_image = entry.avatar },
+          draw.text { text = name, font_weight = 700, elide = "right" } } }
+    end
+  end
+  S.Greeter.session = function(t)
+    return draw.surface { anchors = { center_in = true }, width = 200, height = 34, size = "full", fill = A.ink(0.1),
+      ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
+        draw.icon("settings", 16, ink),
+        draw.text { text = function() return t.session_name end, font_size = theme.size.small, font_weight = 700 } } }
+  end
+
+  -- ----------------------------------------------------------- keyboard --
+
+  S.Keyboard.background = function()
+    return draw.surface { anchors = { fill = true }, size = "none", fill = function() return P().sidebar_bg end }
+  end
+  S.Keyboard.key = function()
+    return function(key)
+      local function on() return key.accent or (key.lit and key.lit()) end
+      local function tone() return on() and P().accent_fg or P().window_fg end
+      local label = key.icon and draw.icon(key.icon, math.floor(key.height * 0.4), tone,
+          { anchors = { center_in = true }, scale_x = key.mirror and -1 or 1 })
+        or draw.text { anchors = { center_in = true }, text = key.label, color = tone, font_weight = 700,
+          font_size = math.floor(key.height * (key.kind == "char" and 0.4 or 0.28)) }
+      return draw.surface { anchors = { fill = true }, size = "medium", radius = 10, fill_motion = theme.motion.tab,
+        shadow = { offset_y = 1, blur = 0, color = A.shade(0.1) },
+        fill = function()
+          local p = P()
+          if key.down() then return p.dark and fade(p.window_fg, 0.3) or p.window_bg:mix(BLACK, 0.12) end
+          if on() then return p.accent_bg end
+          if key.dim then return p.dark and fade(p.window_fg, 0.06) or fade(p.window_fg, 0.08) end
+          return p.dark and fade(p.window_fg, 0.12) or p.view_bg
+        end,
+        label,
+        key.hint and draw.text { anchors = { top = true, right = true, top_margin = 3, right_margin = 4 },
+          text = key.hint, color = A.dim, font_size = math.floor(key.height * 0.22) } or ui.Item {} }
+    end
+  end
+  S.Keyboard.preview = function() return function() return osd { size = "medium", radius = 12 } end end
+  S.Keyboard.alternates = function() return function() return osd { size = "medium", radius = 12 } end end
+
+  -- ----------------------------------------------------- window switcher --
+
+  S.WindowSwitcher.background = function() return osd { size = "large", radius = 24 } end
+  S.WindowSwitcher.highlight = function(t, spec)
+    local w, h = spec.item_width or 120, spec.item_height or 120
+    return ui.Item { anchors = { fill = true }, marker(A.ink(0.2), 16, function()
+      if t.current < 1 then return nil end
+      return { t.current_x - 4, t.current_y - 4, w + 8, h + 8 }
+    end) }
+  end
+  S.WindowSwitcher.item = function(_, spec)
+    local w = spec.item_width or 120
+    return function(_, entry, s)
+      return ui.Item { anchors = { fill = true },
+        draw.surface { anchors = { fill = true }, size = "large", radius = 16, fill_motion = eased(),
+          fill = function() return fade(P().window_fg, (s.hovered() and not s.current()) and 0.1 or 0) end },
+        ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
+          draw.icon(entry.icon or "web_asset", 64, ink),
+          draw.text { text = tostring(entry.app or entry.title or ""), width = w - 16, elide = "right",
+            horizontal_alignment = "center", font_size = theme.size.small, font_weight = 700 } } }
+    end
+  end
+
+  -- ------------------------------------------------------------ backdrop --
+
+  S.Backdrop.background = function(_, spec)
+    return draw.surface { anchors = { fill = true }, size = "none", fill = function() return get(spec.color) or P().window_bg end }
+  end
+  S.Backdrop.scrim = function(t)
+    return draw.surface { anchors = { fill = true }, z = 1, size = "none", fill_motion = eased(),
+      fill = function() return BLACK:alpha(t.dim) end }
   end
 end

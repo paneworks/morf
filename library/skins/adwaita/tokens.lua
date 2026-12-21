@@ -95,7 +95,7 @@ local STANDALONE = { "accent", "destructive", "success", "warning", "error", "in
 function M.finish(p, accent_bg, style)
   if accent_bg then p.accent_bg = accent_bg end
   for _, name in ipairs(STANDALONE) do p[name] = style.rgba_to_standalone(p[name .. "_bg"], p.dark) end
-  p.focus = p.accent:alpha(p.strong and 0.8 or (p.dark and 0.65 or 0.5))
+  p.focus = p.accent:alpha(p.strong and 0.8 or 0.5)
 end
 
 -- ------------------------------------------------------------------ type --
@@ -114,7 +114,7 @@ M.type = {
     local family = require("lib.kit.style").parse_font(require("lib.kit.style").monospace_font_name())
     return family ~= "" and (family .. ", " .. base.mono) or base.mono
   end),
-  numeric = { size = px(100), weight = 400, family = base.font, features = { "tnum" } },
+  numeric = { size = px(100), weight = 400, family = base.font },
 }
 
 -- ----------------------------------------------------------------- sizes --
@@ -131,15 +131,57 @@ M.extra = { destructive_tint = true, plain_initials = true, recessed_trough = tr
 M.control_height = 34
 M.heights = { control = 34, row = 50, header_bar = 47, toolbar = 46 }
 
--- Round corners (a toggle 6, a button 9, a card 12), smooth edges joined
--- by circular fillets, a hairline, and a card's three-layer shade at its
--- strongest layer.
+-- Round corners (buttons and entries 9, cards 12, pills full), smooth
+-- edges, linked neighbours meeting square with no fillet, a hairline, and
+-- a card's three-layer shade at its strongest layer.
 M.shape = {
   window_radius = 15, dialog_radius = 15, alert_radius = 18, card_radius = 12, button_radius = 9,
   popover_radius = 15, border_opacity = 0.15, dim_opacity = 0.55, disabled_opacity = 0.5, focus_ring_width = 2,
-  corner = base.corners("round", { small = 6, medium = 9, large = 12 }), edge = "smooth", edge_grid = 1,
-  seam = { profile = "circular", blend = 6 }, stroke = { width = 1 },
+  corner = base.corners("round", { small = 9, medium = 9, large = 12 }), edge = "smooth", edge_grid = 1,
+  seam = { profile = "circular", blend = 0 }, stroke = { width = 1 },
   depth = { shadow = base.depth(1, 3, 1, 0.07), glow = base.depth(0, 0, 0, 0), inner = base.depth(0, 0, 0, 0) },
 }
+
+-- ---------------------------------------------------------------- motion --
+
+-- The stylesheet's transitions (ease-out-quad), AdwEasing's ADW_EASE and
+-- ease-out-cubic (GtkRevealer, toasts, the switch).
+local OUT_QUAD = { x1 = 0.25, y1 = 0.46, x2 = 0.45, y2 = 0.94 }
+local EASE = { x1 = 0.25, y1 = 0.1, x2 = 0.25, y2 = 1 }
+M.ease = { standard = OUT_QUAD, decelerate = "out_cubic", accelerate = "in_cubic", ease = EASE }
+
+local DURATION = { small = 200, normal = 250, large = 300, page = 300 }
+
+--- The durations, every one 0 when motion is reduced.
+function M.duration(reduced)
+  local out = {}
+  for k, v in pairs(DURATION) do out[k] = reduced and 0 or v end
+  return out
+end
+
+--- libadwaita's timed animations and springs (AdwSpringParams: damping
+--- ratio, mass, stiffness), each instant when `reduced`: a state's colour
+--- (`transition`), the switch's slider, a revealer, a view stack's
+--- crossfade, a toast in and out, a tab, a progress bar's pulse, a
+--- GtkStack slide, GNOME Shell's banner, the navigation view's slide, a
+--- dialog's, a bottom sheet's and a swipe's springs, and the spinner's turn.
+function M.motion(reduced)
+  local function spring(ratio, mass, stiffness)
+    if reduced then return { duration = 0 } end
+    return { kind = "spring", mass = mass, stiffness = stiffness, damping = ratio * 2 * math.sqrt(mass * stiffness) }
+  end
+  local function timed(ms, easing) return { duration = reduced and 0 or ms, easing = easing } end
+  local d = M.duration(reduced)
+  return {
+    spring = spring(1, 1, 1000), spring_snappy = spring(1, 0.5, 500), spring_gentle = spring(0.8, 1, 400),
+    duration_short = d.small, duration_normal = d.normal, duration_long = d.large, easing = OUT_QUAD,
+    transition = timed(200, OUT_QUAD), switch = timed(100, "out_cubic"), revealer = timed(250, "out_cubic"),
+    crossfade = timed(200, EASE), toast_in = timed(300, EASE), toast_out = timed(300, "out_cubic"),
+    tab = timed(150, "in_out_cubic"), pulse = timed(1600, "in_out_sine"), stack = timed(200, "out_cubic"),
+    banner = timed(200, "out_back"),
+    navigation = spring(1, 1, 1000), dialog = spring(0.62, 1, 500), sheet = spring(0.8, 1, 400),
+    swipe = spring(1, 0.5, 500), spin = reduced and 0 or 1200,
+  }
+end
 
 return M
