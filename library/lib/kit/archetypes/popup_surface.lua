@@ -57,17 +57,21 @@ local function whole(v) return math.max(1, math.ceil(v)) end
 --- A layer for one popup: `open(root, options)` takes `morf.overlay.open`'s
 --- options (`anchor`, `placement`, `gap`, `escape`, `outside`, `focus`,
 --- `except`, `on_close`) and `grab`, or `ghost` to keep what is open
---- showing, taking no input, while its exit plays, and says whether it
---- opened (not beside an anchor on no surface it can watch for presses);
---- `close(reason)` takes it
---- down and tells `on_close(reason)` ("closed" by default); `drop()`
---- takes it down untold; `at()` is where the popup's top left is on its
---- anchor's surface, once placed.
+--- showing, taking no input and without the keyboard, while its exit
+--- plays, and says whether it opened (not beside an anchor on no surface
+--- it can watch for presses); `close(reason)` takes it down and tells
+--- `on_close(reason)` ("closed" by default); `drop()` takes it down
+--- untold; `at()` is where the popup's top left is on its anchor's
+--- surface, once placed. A popup that grabbed the keyboard gives focus
+--- back to what had it as it opened, ring and all, unless a press outside
+--- closed it.
 function M.layer()
   local layer = {}
   -- The surface showing it, and the hidden one that holds it between openings.
   local win, spare, root, told
   local tracked, ghost = {}, false
+  -- What had focus as it opened, `{ node, ring }`, when it grabbed the keyboard.
+  local before
   local function untrack()
     local list = tracked
     tracked = {}
@@ -82,20 +86,30 @@ function M.layer()
     was:close()
     spare = was
   end
-  -- Closed for `reason`: told, then gone unless told to stay as a ghost.
+  -- Closed for `reason`: told, then gone unless told to stay as a ghost;
+  -- focus goes back unless a press outside closed it.
   local function closed(reason)
-    local tell = told
-    told, ghost = nil, false
+    local tell, back = told, before
+    told, ghost, before = nil, false, nil
     untrack()
     if tell then tell(reason) end
     if not ghost then hide() end
+    if back and reason ~= "outside" then pcall(morf.focus.set, back.node, back.ring) end
   end
   function layer.open(node, o)
     if o.ghost then
-      if win and root == node then ghost, told = true, o.on_close end
+      if win and root == node then
+        ghost, told = true, o.on_close
+        win:grab_focus(false)
+      end
       return
     end
     hide()
+    before = nil
+    if o.grab == true then
+      local had = morf.focus.get()
+      if had then before = { node = had, ring = had.visual_focus == true } end
+    end
     local mine
     local function heard(reason) if mine and win == mine and not ghost and reason ~= "closed" then closed(reason) end end
     -- A press outside it on the anchor's surface, the anchor and `except` aside.

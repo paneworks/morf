@@ -46,8 +46,9 @@ pub struct FocusState {
     /// The node in each scope that last had focus.
     memory: HashMap<NodeHandle, NodeHandle>,
     /// Scene roots whose surface the keyboard has left: their owner keeps
-    /// focus but does not show it.
-    inactive: HashSet<NodeHandle>,
+    /// focus but does not show it, and shows the ring again when the
+    /// keyboard comes back if it is held here.
+    inactive: HashMap<NodeHandle, bool>,
     /// The root the last key or click went to, for `morf.focus.next()`.
     last_root: Option<NodeHandle>,
     requests: Vec<FocusRequest>,
@@ -92,7 +93,7 @@ impl FocusState {
 
     /// Whether the keyboard is on the surface whose tree is `root`.
     pub fn is_active(&self, root: NodeHandle) -> bool {
-        !self.inactive.contains(&root)
+        !self.inactive.contains_key(&root)
     }
 
     /// The keyboard came to `root`'s surface or left it; whether it was
@@ -102,9 +103,23 @@ impl FocusState {
         if active {
             self.inactive.remove(&root);
         } else {
-            self.inactive.insert(root);
+            self.inactive.entry(root).or_insert(false);
         }
         was
+    }
+
+    /// While the keyboard is away from `root`'s surface: whether its owner
+    /// shows the ring when the keyboard comes back.
+    pub fn hold_ring(&mut self, root: NodeHandle, ring: bool) {
+        if let Some(held) = self.inactive.get_mut(&root) {
+            *held = ring;
+        }
+    }
+
+    /// Whether the owner under `root` shows the ring when the keyboard
+    /// comes back to its surface.
+    pub fn held_ring(&self, root: NodeHandle) -> bool {
+        self.inactive.get(&root).copied().unwrap_or(false)
     }
 
     /// The root the last key or click went to.

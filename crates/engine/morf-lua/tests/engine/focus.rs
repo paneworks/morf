@@ -163,6 +163,22 @@ fn focus_shows_only_while_the_surface_has_the_keyboard() {
 }
 
 #[test]
+fn the_ring_comes_back_with_the_keyboard() {
+    let (mut runtime, root, n) = surface();
+    runtime.set_focus(root, Some(n["a"]), FocusReason::Keyboard);
+    runtime.set_focus_active(root, false);
+    assert!(!flag(&runtime, n["a"], "visual_focus"));
+    runtime.set_focus_active(root, true);
+    assert!(flag(&runtime, n["a"], "visual_focus"));
+    // Given by a click while the keyboard was away, it comes back without.
+    runtime.set_focus_active(root, false);
+    runtime.set_focus(root, Some(n["b"]), FocusReason::Click);
+    runtime.set_focus_active(root, true);
+    assert!(flag(&runtime, n["b"], "focused"));
+    assert!(!flag(&runtime, n["b"], "visual_focus"));
+}
+
+#[test]
 fn a_configuration_moves_focus_and_cannot_write_it() {
     let (mut runtime, root, n) = surface();
     let error = runtime

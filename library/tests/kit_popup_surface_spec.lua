@@ -107,6 +107,7 @@ test.it("it takes the keyboard; Escape closes it and gives focus back", function
   test.eq(test.ipc("log"), "menu:escape")
   test.eq(#popups(), 0)
   test.eq(focused(), "opener")
+  test.truthy(test.get("opener").visual_focus, "the focus ring did not come back")
 end)
 
 test.it("a press outside it closes it and still reaches what was pressed", function()
@@ -169,6 +170,18 @@ test.it("it plays the skin's exit on its surface before the surface goes", funct
   test.advance(600) test.settle(50)
   test.eq(#popups(), 0)
   test.eq(test.ipc("log"), "menu:escape")
+end)
+
+test.it("while its exit plays the keys go to the window", function()
+  load { KIT = "default" }
+  test.key("Tab") test.settle(20)
+  test.eq(focused(), "opener")
+  test.key("Return") test.settle(300)
+  test.eq(focused(), "menu-item-1")
+  test.key("Escape") test.settle(16)
+  test.eq(#popups(), 1, "the exit is not playing")
+  test.key("Tab") test.settle(16)
+  test.eq(focused(), "low", "the leaving menu kept the keyboard")
 end)
 
 test.it("with motion reduced its surface goes at once", function()

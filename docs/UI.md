@@ -2049,7 +2049,10 @@ keeps deleting.
 
 Each surface has at most one focused node. `focused` says which, and
 `visual_focus` says a keyboard put it there: a theme draws its focus ring
-from `visual_focus`, so the ring follows Tab and never a click. Both are
+from `visual_focus`, so the ring follows Tab and never a click. While the
+keyboard is on another surface (a menu that grabbed it, another window)
+the node keeps focus without showing it, and shows it again, ring and
+all, when the keyboard comes back. Both are
 the runtime's to write; a configuration moves focus with
 `morf.focus.set(node, keyboard)` (true draws the ring), `morf.focus.clear(node)`,
 `morf.focus.next()` and `morf.focus.previous()`, and asks with
@@ -4458,12 +4461,14 @@ when it would not fit (`t.flipped` says which side it took), at its
 parent's scale, the skin's drawing inside it with 16 px of room round it
 for the shadow. A menu, a popover and a drop-down list take the keyboard
 while they are open; Escape, a press on the window outside it (or
-anywhere the compositor dismisses it) and its items close it, focus stays
-on the control that opened it, and one opened from inside another hangs
-from that one. Closed, it plays the skin's exit (`popup_motion`'s pose and
-`linger`) on its surface, taking no input, and the surface goes once it
-has played -- at once with motion reduced -- when the keyboard comes back;
-`handle.dismiss()` cuts the exit short. A surface blends as the window it
+anywhere the compositor dismisses it) and its items close it, and one
+opened from inside another hangs from that one. Closed by an item, by
+Escape or from the code, it gives focus back to what had it as it opened,
+with the focus ring when it had one; closed by a press outside, focus
+stays with what was pressed. Closed, it lets the keyboard go at once and
+plays the skin's exit (`popup_motion`'s pose and `linger`) on its
+surface, taking no input, and the surface goes once it has played -- at
+once with motion reduced; `handle.dismiss()` cuts the exit short. A surface blends as the window it
 hangs from and follows it when that changes. With no anchor, where there
 are no popup surfaces, or with `popup.surfaces = false` (every popup) or
 `surface = false` in a popup's spec, it opens in the window's overlay

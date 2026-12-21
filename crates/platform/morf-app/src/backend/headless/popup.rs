@@ -28,7 +28,8 @@ impl HeadlessBackend {
     }
 
     /// Places popup `id` on `parent` as `config` asks and configures it;
-    /// one that grabs takes the keyboard.
+    /// one that grabs takes the keyboard, and one opened again without its
+    /// grab gives the keyboard it held back to its parent.
     pub(super) fn place_popup(&mut self, id: u64, parent: WindowId, config: &PopupConfig) {
         let origin = self.origin(parent);
         let output = self.output_size();
@@ -44,19 +45,32 @@ impl HeadlessBackend {
             height: output.1 as i32,
         };
         let at = config.place(bounds);
-        let opened = !self.popups.contains_key(&id);
-        self.popups.insert(
-            id,
-            HeadlessPopup {
-                parent,
-                at,
-                grabbed: config.grab_focus,
-            },
-        );
+        let grabbed = self
+            .popups
+            .insert(
+                id,
+                HeadlessPopup {
+                    parent,
+                    at,
+                    grabbed: config.grab_focus,
+                },
+            )
+            .is_some_and(|popup| popup.grabbed);
         self.configure(WindowId::Popup(id), (config.width, config.height));
-        if opened && config.grab_focus {
+        if config.grab_focus && !grabbed {
             self.give_keyboard(WindowId::Popup(id), parent);
+        } else if grabbed && !config.grab_focus && self.seat.keyboard == Some(WindowId::Popup(id)) {
+            self.give_keyboard(parent, WindowId::Popup(id));
         }
+    }
+
+    /// The popup holding the keyboard by its grab, if one is: a press
+    /// elsewhere leaves the keyboard with it until it goes.
+    pub(super) fn grabbing_keyboard(&self) -> Option<WindowId> {
+        self.seat.keyboard.filter(|held| match held {
+            WindowId::Popup(id) => self.popups.get(id).is_some_and(|popup| popup.grabbed),
+            _ => false,
+        })
     }
 
     /// The window popup `id` hangs from.
@@ -98,7 +112,7 @@ impl HeadlessBackend {
 
 #[cfg(test)]
 mod tests {
-    use crate::backend::headless::{HeadlessBackend, virtual_outputs};
+    use crate::backend::headless::{HeadlessBackend, VirtualSeat, virtual_outputs};
     use crate::backend::{Backend, WindowKind};
     use crate::{
         Event, InputRect, PopupAnchor, PopupConfig, PopupGravity, ToplevelConfig, WindowId,
@@ -179,5 +193,39 @@ mod tests {
         assert_eq!(backend.seat().keyboard, Some(WindowId::Popup(2)));
         backend.close(WindowId::Popup(2));
         assert_eq!(backend.seat().keyboard, Some(WindowId::Toplevel(1)));
+    }
+
+    #[test]
+    fn a_popup_opened_again_without_its_grab_gives_the_keyboard_back() {
+        let mut backend = with_window();
+        backend.open(WindowId::Popup(2), menu(100, true)).unwrap();
+        std::iter::from_fn(|| backend.next_event()).for_each(drop);
+        backend.open(WindowId::Popup(2), menu(100, false)).unwrap();
+        let events: Vec<_> = std::iter::from_fn(|| backend.next_event()).collect();
+        assert!(events.contains(&Event::SurfaceKeyboard {
+            surface: WindowId::Toplevel(1),
+            focused: true,
+        }));
+        assert_eq!(backend.seat().keyboard, Some(WindowId::Toplevel(1)));
+    }
+
+    #[test]
+    fn a_press_on_its_parent_leaves_the_keyboard_with_a_grabbing_popup() {
+        let mut backend = with_window();
+        backend.open(WindowId::Popup(2), menu(100, true)).unwrap();
+        std::iter::from_fn(|| backend.next_event()).for_each(drop);
+        for event in
+            VirtualSeat::click(WindowId::Toplevel(1), (10.0, 10.0), 272, Default::default())
+        {
+            backend.inject(event);
+        }
+        assert_eq!(backend.seat().keyboard, Some(WindowId::Popup(2)));
+        std::iter::from_fn(|| backend.next_event()).for_each(drop);
+        backend.close(WindowId::Popup(2));
+        let events: Vec<_> = std::iter::from_fn(|| backend.next_event()).collect();
+        assert!(events.contains(&Event::SurfaceKeyboard {
+            surface: WindowId::Toplevel(1),
+            focused: true,
+        }));
     }
 }

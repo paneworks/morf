@@ -138,6 +138,9 @@ impl Runtime {
                         scope = state.scene().focus_scope_of(s);
                     }
                     state.focus_mut().give(root, node, scopes);
+                    if !active {
+                        state.focus_mut().hold_ring(root, visual);
+                    }
                     write(&mut state, node, "focused", active);
                     write(&mut state, node, "visual_focus", active && visual);
                     if old != Some(node)
@@ -163,20 +166,27 @@ impl Runtime {
     }
 
     /// The keyboard came to the surface whose tree is `root`, or left it:
-    /// its focused node shows focus again, or stops showing it.
+    /// its focused node shows focus again, with the ring it wore as the
+    /// keyboard left (or was given while it was away), or stops showing it.
     pub fn set_focus_active(&mut self, root: NodeHandle, active: bool) -> bool {
         let changed = {
             let mut state = self.reactive.borrow_mut();
+            let owner = state.focus().owner(root);
+            let ring = if active {
+                state.focus().held_ring(root)
+            } else {
+                owner.is_some_and(|o| state.scene().bool_value(o, "visual_focus").unwrap_or(false))
+            };
             let was = state.focus_mut().set_active(root, active);
             if active {
                 state.focus_mut().note_root(root);
+            } else if was {
+                state.focus_mut().hold_ring(root, ring);
             }
-            match state.focus().owner(root) {
+            match owner {
                 Some(owner) if was != active => {
                     write(&mut state, owner, "focused", active);
-                    if !active {
-                        write(&mut state, owner, "visual_focus", false);
-                    }
+                    write(&mut state, owner, "visual_focus", active && ring);
                     true
                 }
                 _ => false,

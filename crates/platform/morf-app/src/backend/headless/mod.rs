@@ -115,9 +115,14 @@ impl HeadlessBackend {
         &self.seat
     }
 
-    /// Hands the host an input event, as the seat would send it.
+    /// Hands the host an input event, as the seat would send it; a popup
+    /// that grabbed the keyboard keeps it through a press elsewhere.
     pub fn inject(&mut self, event: Event) {
+        let grab = self.grabbing_keyboard();
         self.seat.observe(&event);
+        if grab.is_some() {
+            self.seat.keyboard = grab;
+        }
         self.events.push_back(event);
     }
 
