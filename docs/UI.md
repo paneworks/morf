@@ -3646,6 +3646,10 @@ elastically, never `reach` (120 px), and let go it settles back.
 so. With `on_refresh(done)`, a pull past the start let go past
 `M.REST` (64 px) holds the view there until `done()`;
 `on_pull(fraction, refreshing)` follows the pull, 1 at `M.REST`.
+A pull that `yield_to(taker)`'s `taker(way, x, y)` returns true for
+(a sheet such a pull shuts; `way` is `up`, `down`, `left` or
+`right`), or one a larger view round the view can still scroll, goes
+on to them; `yield_to` returns a function that takes the taker back.
 
 ```lua
 local morf = require("morf")
@@ -4430,7 +4434,8 @@ markup, it is as wide as its words (300 to 372 px, 600 with
 fit). `require("lib.kit.uri_launcher").launch(uri, done)` (GtkUriLauncher)
 opens a link through the OpenURI portal. `popup.track(node, spec)`
 gives a node that stays where it is (a drawer) the same behaviour:
-Escape, a press outside, the stack.
+Escape, a press outside, the stack. A tooltip's `spec.when()`, a tracked
+read, holds it back while it is false.
 
 A popover, a menu, a drop-down list and a tooltip opened beside an anchor
 open on a surface of their own (`lib.kit.archetypes.popup_surface`): an
@@ -4535,6 +4540,15 @@ snaps (`snap = "items" | "pages"`); the skin draws `scroll_bar_x`/
 A snapping view settles once the scrolling pauses: the archetype picks
 the item or page, and the view glides there. A skin moves the view with
 `spec.glide(x, y)`, which eases there.
+
+Pulled past an end by a finger the view runs on elastically and settles
+back (lib.kit.gesture's `overscroll`; `overscroll = false` keeps it
+still). With `on_refresh(done)` a pull past the start let go far
+enough holds it there until `done()`, `t.pull` (1 at the threshold)
+and `t.refreshing` following it for the skin's `overscroll` slot.
+A `sideways` view scrolls across: its pulls run that way, and the wheel
+turns it a notch at a time, an item (`item_size`) or a page (`snap =
+"pages"`).
 
 #### Collection (GtkListView)
 
@@ -4649,7 +4663,13 @@ drag.swipe(card, { on_swiped = function(direction) dismiss() end })  -- on a nod
 ```
 
 The control is the handle; the skin draws `handle`, `ghost` and
-`drop_indicator`. `drag.swipe` gives a layout's own node the swipe: a
+`drop_indicator`. With `follow = true` (a reorderable row, a tile
+carried round a grid) the control moves with the drag and springs back
+once let go, riding in a holder `make` returns in its place, which takes
+the spec's `x`, `y`, `anchors`, `z`, `visible` and `behavior`: `x`
+and `y` given as bindings are its place, so one the layout moves while
+it is carried stays under the finger, and `armed` (a binding) has the
+control in it only while it holds. `drag.swipe` gives a layout's own node the swipe: a
 headless Drag it feeds the pointer to, which moves the node with the
 finger, lets it go past its distance or speed, and springs it back
 otherwise.
