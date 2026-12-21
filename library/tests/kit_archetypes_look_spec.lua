@@ -11,12 +11,15 @@ local HOST = [==[
   morf.ipc.leaks = function(dir)
     local out, files = {}, morf.fs.glob(dir .. "/*.lua")
     for _, path in ipairs(files) do
-      local n = 0
-      for line in (morf.fs.read(path) or ""):gmatch("[^\n]*") do
-        n = n + 1
-        local code = line:gsub("%-%-.*$", "")
-        if code:match("#%x%x%x%x%x%x") or code:match("#%x%x%x[\"']") or code:match("ui%.Sdf") then
-          out[#out + 1] = path:match("[^/]+$") .. ":" .. n
+      local text, n = morf.fs.read(path) or "", 0
+      -- Line by line only where the file holds a suspect at all.
+      if text:find("#%x%x%x") or text:find("ui%.Sdf") then
+        for line in text:gmatch("[^\n]*") do
+          n = n + 1
+          local code = line:gsub("%-%-.*$", "")
+          if code:match("#%x%x%x%x%x%x") or code:match("#%x%x%x[\"']") or code:match("ui%.Sdf") then
+            out[#out + 1] = path:match("[^/]+$") .. ":" .. n
+          end
         end
       end
     end
