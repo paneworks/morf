@@ -3,8 +3,9 @@
 -- frames, and lands at once with motion reduced; a press pours a blob that
 -- swells from the pointer while its seam thins, and the hover plate runs
 -- ahead of the drop it drags; a held scale's grip stays under the hand; a
--- filled field's label floats small at the top of its well; its text roles
--- read on their plates.
+-- checkable button wears its check as a toggle button does; a filled
+-- field's label floats small at the top of its well; its text roles read
+-- on their plates.
 --
 --     MORF_SPEC_FILTER=skin_material_spec cargo test -p morf --test lua_specs
 
@@ -426,6 +427,37 @@ test.it("a held scale's grip follows the hand at once, centred as it narrows", f
     end
     test.release(point(0)) test.advance(500)
   end
+  test.eq(test.logs("warn"), {})
+end)
+
+test.it("wears a checkable button's check as a toggle button's", function()
+  test.load { size = { 480, 80 }, source = [[
+    local ui = require("morf.ui")
+    local kit = require("lib.kit.skin_package").make("material", { variant = "light", use = false })
+    kit.use()
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    -- Each caption's ink, as the skin gives it.
+    local inks, text = {}, kit.draw.text
+    function kit.draw.text(props)
+      if props.color and props.text then inks[props.text] = props.color end
+      return text(props)
+    end
+    morf.ipc.ink = function(words)
+      local c = inks[words]
+      if type(c) == "function" then c = c() end
+      return tostring(c)
+    end
+    ui.Item { width = 480, height = 80,
+      (w.button { x = 10, y = 20, width = 140, label = "Picked", checkable = true, checked = true }),
+      (w.button { x = 160, y = 20, width = 140, label = "Other", checkable = true }),
+      (w.toggle_button { x = 310, y = 20, width = 140, label = "Toggled", checked = true }) }
+  ]] }
+  test.settle(500)
+  local function ink(words) return test.ipc("ink", words) end
+  test.truthy(ink("Picked") ~= "nil", "the caption's ink")
+  test.eq(ink("Picked"), ink("Toggled"), "a checked checkable button takes a checked toggle's ink")
+  test.truthy(ink("Picked") ~= ink("Other"), "a checkable button shows whether it is checked")
   test.eq(test.logs("warn"), {})
 end)
 

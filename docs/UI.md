@@ -3887,8 +3887,8 @@ effects in `skins/<id>/fx.lua`):
   buttons with a state layer; a press is a blob that swells from the
   pointer with two droplets that it takes up through round seams, while
   the shape squares toward a squircle (`corner_mix` on the snappy spring);
-  a toggle button turns from a pill to a rounded square when checked, as
-  a quick tile does. The switch's handle grows from a dot to a disc, a
+  a toggle button, or a checkable button, turns from a pill to a rounded
+  square when checked, as a quick tile does. The switch's handle grows from a dot to a disc, a
   check blooms, a radio's dot springs in. The slider is M3's: a thick
   track split round an upright handle that narrows as it is held. The
   hover plate runs ahead of a drop it drags on a neck of liquid; a menu

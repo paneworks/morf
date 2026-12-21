@@ -4,7 +4,8 @@
 -- when raised, outlined, an error container for a destructive one -- that
 -- give as they are pressed (their corners squared toward a squircle on
 -- the snappy spring) and take the press as a blob (draw.motion.press); a
--- toggle button turns from a pill to a rounded square when it is checked.
+-- toggle button, or a checkable button, turns from a pill to a rounded
+-- square when it is checked.
 -- The switch's handle grows from a dot to a disc as it is switched on and
 -- to its widest while held; a check blooms as it is checked; a radio's
 -- dot springs in; menu rows take the press as a blob too.
@@ -58,7 +59,7 @@ return function(S, theme, draw)
   --- button_content's) is drawn in place of the icon and label.
   local function button(t, spec, node)
     local tone = tones(spec)
-    local toggle = spec.widget == "toggle_button"
+    local toggle = spec.widget == "toggle_button" or get(spec.checkable) == true
     local titlebutton = has(spec, "titlebutton")
     local icon_only = spec.icon and not spec.label
     local function ink()
