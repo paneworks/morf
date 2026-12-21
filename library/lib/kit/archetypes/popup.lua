@@ -761,7 +761,7 @@ end
 --- A tooltip on `target`: `text` (or a spec with `text`/`content`) after the
 --- pointer rests on it for `delay` ms (600), gone when it leaves, when the
 --- target is pressed or another popup opens -- and not back until the
---- pointer has left.
+--- pointer has left. `spec.when()`, a tracked read, may hold it back.
 function M.tooltip(target, text, delay)
   local spec = type(text) == "table" and text or { text = text }
   spec.padding = spec.padding or 8
@@ -778,12 +778,15 @@ function M.tooltip(target, text, delay)
     local has_hover, hovered = pcall(function() return target.hovered end)
     local over = (has_hover and hovered) or target.contains_pointer
     local has_press, pressed = pcall(function() return target.pressed end)
+    local allowed = spec.when == nil or spec.when() == true
     if waiting then waiting:cancel() waiting = nil end
     if not over then
       held:set(false)
       tip.close("left")
     elseif has_press and pressed then
       hide()
+    elseif not allowed then
+      tip.close("held")
     elseif not held:get() then
       waiting = morf.time.timer(delay or 600, function() waiting = nil tip.open(target) end, false)
     end
