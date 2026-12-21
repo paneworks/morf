@@ -5,14 +5,11 @@
 -- at once while a gesture or the kit feeds the progress, and carry it
 -- there on the gentle spring once `o.release` (lib.kit.gesture) is given.
 local ui = require("morf.ui")
-local gesture = require("lib.kit.gesture")
+local P = require("skins.base.motion.pose")
 
 return function(theme, draw, verbs)
-  local rests = setmetatable({}, { __mode = "k" })
   local edges = setmetatable({}, { __mode = "k" })
-
-  local function mix(a, b, p) return a + (b - a) * p end
-  local function clamp(p) return math.max(0, math.min(1, p or 0)) end
+  local mix, clamp, rest = P.mix, P.clamp, P.rest
 
   -- The surface `target` stands for: a handle, the one drawn as a node or
   -- for a control, or a node's own with no layers.
@@ -31,32 +28,9 @@ return function(theme, draw, verbs)
     return not h.region and h.node or nil
   end
 
-  -- Where `node`'s `property` rests: as it stood when a verb first moved it.
-  local function rest(node, property)
-    local own = rests[node]
-    if not own then own = {} rests[node] = own end
-    if own[property] == nil then own[property] = tonumber(node[property]) or 0 end
-    return own[property]
-  end
-
   -- Poses each part `{ node, props }` at once, or with `release` on the
   -- gentle spring; `release.on_done` runs once, after the last lands.
-  local function pose(parts, release)
-    if not release then
-      for _, part in ipairs(parts) do gesture.pose(part[1], part[2]) end
-      return
-    end
-    local left = #parts
-    local function landed()
-      left = left - 1
-      if left == 0 and release.on_done then release.on_done() end
-    end
-    if left == 0 then left = 1 return landed() end
-    for _, part in ipairs(parts) do
-      gesture.pose(part[1], part[2], { velocity = release.velocity, delay = release.delay, land = release.land,
-        on_done = landed }, theme.motion.spring_gentle or theme.motion.spring)
-    end
-  end
+  local function pose(parts, release) return P.all(parts, release, theme.motion.spring_gentle or theme.motion.spring) end
 
   --- Something held: `o.progress` how far it is lifted (0 at rest, 1
   --- held), `o.x` and `o.y` how far it is carried from its place. It

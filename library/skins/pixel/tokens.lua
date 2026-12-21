@@ -60,7 +60,8 @@ end
 local HELD = { tone = { 3, 140 }, press = { 12, 240 }, release = { 4, 100 }, hover = { 8, 160 },
   shimmer = { 4, 1800 }, travel = { 4, 180 }, sink = { 2, 100 }, tap = { 3, 280 }, form = { 15, 300 },
   leave = { 12, 230 }, reveal = { 6, 240 }, wipe = { 15, 480 }, flip = { 5, 200 }, spin = { 8, 800 },
-  march = { 24, 1600 }, drop = { 7, 350 }, gesture = { 4, 160 }, arrive = { 5, 200 } }
+  march = { 24, 1600 }, drop = { 7, 350 }, gesture = { 4, 160 }, arrive = { 5, 200 }, drag = { 2, 120 },
+  page = { 6, 240 }, notify = { 4, 200 }, unlock = { 8, 320 }, workspace = { 2, 150 } }
 
 --- The springs as held tweens, the durations and `held`: each motion's
 --- `{ steps, duration, easing }`; every length 0 when motion is reduced.

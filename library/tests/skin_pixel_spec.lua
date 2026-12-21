@@ -121,6 +121,40 @@ local HOST = [==[
         { progress = 0.5 })
       return node
     end,
+    drag = function()
+      local node = ui.Item { width = 40, height = 40 }
+      ui.reparent(node, root)
+      motion.drag(node, { progress = 1, x = 9, release = {} })
+      return node
+    end,
+    page = function()
+      local a, b = ui.Item { width = 200, height = 100 }, ui.Item { width = 200, height = 100 }
+      ui.reparent(a, root)
+      ui.reparent(b, root)
+      motion.page({ from = a, to = b }, { progress = 0, direction = 1 })
+      motion.page({ from = a, to = b }, { progress = 1, direction = 1, release = {} })
+      return b
+    end,
+    notify = function()
+      local node = ui.Item { width = 120, height = 60 }
+      ui.reparent(node, root)
+      motion.notify(node, { progress = 0 })
+      motion.notify(node, { progress = 1, release = {} })
+      return node
+    end,
+    unlock = function()
+      local node = ui.Item { width = 120, height = 60 }
+      ui.reparent(node, root)
+      motion.unlock(node, { progress = 1, release = {} })
+      return node
+    end,
+    workspace = function()
+      local node = ui.Item { width = 24, height = 24 }
+      ui.reparent(node, root)
+      motion.workspace(node, { progress = 0 })
+      motion.workspace(node, { progress = 1, release = {} })
+      return node
+    end,
   }
   morf.ipc.verb = function(name)
     local from = #made
@@ -143,6 +177,29 @@ local HOST = [==[
     local blocks = first(press_from, "SdfShape", function(n) return n.operation == "intersect" and n.repeat_cell > 0 end)
     if not field or not blocks then return nil end
     return field.edge_grid, blocks.repeat_cell, blocks.repeat_gap, field.visible
+  end
+
+  -- A card a notification hops in, and something held lifting onto its
+  -- shadow: the shadow's place and its blocks' gap.
+  local card, lift_from
+  morf.ipc.notify = function()
+    card = ui.Item { x = 100, y = 100, width = 120, height = 60 }
+    ui.reparent(card, root)
+    motion.notify(card, { progress = 0 })
+    motion.notify(card, { progress = 1, release = {} })
+  end
+  morf.ipc.card = function() return card.translate_x, card.opacity end
+  morf.ipc.lift = function()
+    lift_from = #made
+    local node = ui.Item { x = 100, y = 200, width = 60, height = 40 }
+    ui.reparent(node, root)
+    motion.drag(node, { progress = 0 })
+    motion.drag(node, { progress = 1, release = {} })
+  end
+  morf.ipc.shadow = function()
+    local box = first(lift_from, "SdfShape", function(n) return n.operation ~= "intersect" end)
+    local blocks = first(lift_from, "SdfShape", function(n) return n.operation == "intersect" end)
+    return box.x, blocks.repeat_gap
   end
 
   -- The hover's specks: their grid's gap, the lens's place, the field's
@@ -199,7 +256,8 @@ end)
 test.it("moves something through every verb", function()
   load()
   for _, name in ipairs { "travel", "body", "hover", "press", "feedback", "focus", "appear", "reveal", "swap",
-    "morph", "text_morph", "busy", "busy_bar", "change_skin", "dismiss", "overscroll", "arrive" } do
+    "morph", "text_morph", "busy", "busy_bar", "change_skin", "dismiss", "overscroll", "arrive", "drag", "page",
+    "notify", "unlock", "workspace" } do
     local out = test.ipc("verb", name)
     test.falsy(tostring(out):find("error"), name .. ": " .. tostring(out))
     test.truthy(out ~= "nothing", name .. " built nothing")
@@ -212,6 +270,32 @@ test.it("moves something through every verb", function()
   test.advance(400)
   test.truthy(test.frames().motion_turns > 0, "no verb moved")
   test.eq(#test.logs("error"), 0)
+end)
+
+test.it("hops a notification in on the grid in held steps and shows it in quarters", function()
+  load()
+  test.ipc("notify")
+  local seen, last = {}, nil
+  for _ = 1, 20 do
+    test.advance(16)
+    local x, opacity = test.ipc("card")
+    test.eq(x % 2, 0, "on the grid: " .. x)
+    test.eq((opacity * 4) % 1, 0, "in quarters: " .. opacity)
+    if x ~= last then seen[#seen + 1] = x last = x end
+  end
+  test.settle(400)
+  test.eq({ test.ipc("card") }, { 0, 1 })
+  test.truthy(#seen <= 6, "held steps: " .. table.concat(seen, ","))
+end)
+
+test.it("lifts something held onto a hard shadow that steps out as its blocks close up", function()
+  load()
+  test.ipc("lift")
+  local x0, gap0 = test.ipc("shadow")
+  test.settle(400)
+  local x1, gap1 = test.ipc("shadow")
+  test.eq(x1 - x0, 4, "two grid steps out")
+  test.truthy(gap0 > 0 and gap1 == 0, ("sparse to solid: %g to %g"):format(gap0, gap1))
 end)
 
 test.it("dithers the press's blocks in while its edge grid grows from 1 to 3 px in held steps", function()

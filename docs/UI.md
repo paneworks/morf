@@ -3763,7 +3763,8 @@ Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
 way halo's CSS does), and each blends translucent colours in sRGB
 (`blend = "srgb"`), as the browser halo is drawn in does. Each skin draws its own controls, popups and marks
 (`skins/<id>/draw/`) and moves them with its own verbs
-(`skins/<id>/motion.lua`, effects in `skins/<id>/fx.lua`):
+(`skins/<id>/motion.lua`, the field verbs in `skins/<id>/motion/field.lua`,
+effects in `skins/<id>/fx.lua`):
 
 - **pixel** (halo's Pixel). Every control, popup, window and shell surface
   is a field (`draw.surface`) cut in steps of the 2 px grid, raised on a
@@ -3776,7 +3777,13 @@ way halo's CSS does), and each blends translucent colours in sRGB
   popup or a page forms through a rain of blocks from its top, inked at
   its front, and leaves the same way. A card's cells drop and ink under the
   pointer; a preferences group's head wears a grip of blocks. Spinners
-  light blocks in turn and busy bars march them. Icons are halo's 12 x 12
+  light blocks in turn and busy bars march them. The field verbs hold to
+  the grid too: something held casts a hard shadow that steps out two grid
+  steps as its blocks close up; the page behind a coming one darkens
+  through a dither of blocks under an ink band at the front's edge; a
+  notification hops in on the grid, showing in quarters as its edge grid
+  sharpens; a lock dithers away in blocks; a workspace's mark hops a grid
+  step and blinks in. Icons are halo's 12 x 12
   and 16 x 16 pixel sprites as fields on the icon grid, Material Symbols
   Sharp for a name with none. Goku, the face, is bundled under
   `skins/pixel/fonts` with its licence (`NOTICES.txt`). Range, Scroll,
@@ -3796,7 +3803,11 @@ way halo's CSS does), and each blends translucent colours in sRGB
   verb, on its own surface too: its outline traced from 0 to 1 under a
   lifting scanline shutter, a lit edge and brackets; tooltips and toasts
   lock open from a band. A page is swapped under three bands that carry
-  its register. A card's corner ticks engage as it is drawn. Icons are
+  its register. Its field verbs step too: four brackets close in on
+  something held; the page in front wears a lit edge while the one behind
+  dims under scanlines; a notification steps in as brackets lock onto it;
+  a lock is cut away by three bands of the primary; a workspace's mark
+  reads in as short brackets meet on it. A card's corner ticks engage as it is drawn. Icons are
   chamfered fields (`icon_mode = "field"`). Its own files draw Press,
   popups, window chrome, the shell and every shell archetype on surfaces
   and fields; Range, Selection, TextField, Scroll, Collection,
@@ -3871,7 +3882,12 @@ tokens are libadwaita's: AdwNavigationView's spring (damping ratio 1,
 stiffness 1000), the floating sheet's (0.62, 500) and the bottom sheet's
 (0.8, 400), AdwToast's 300 ms, GtkRevealer's 250 ms, AdwViewStack's
 200 ms crossfade, GtkSwitch's 100 ms and AdwSpinner's 1.2 s arc; a
-popover opens at once. Its window chrome is libadwaita's client-side
+popover opens at once. Its field verbs are libadwaita's and GNOME
+Shell's: a dragged item rises on a soft shadow on the swipe spring,
+AdwNavigationView dims the page behind on the navigation spring, a
+notification drops in on the banner's 200 ms ease-out-back, the lock's
+shield slides up and away over 300 ms and the workspace pill widens over
+250 ms. Its window chrome is libadwaita's client-side
 decoration (a soft shadow, a hairline edge, square corners on a tiled
 side, the window-minimize, -maximize, -restore and -close glyphs) and its
 shell drawings are GNOME Shell's: a black top bar, workspace dots, the

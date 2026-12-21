@@ -4,7 +4,8 @@
 -- the ring in from outside; dialogs, sheets and pages ride AdwSpringAnimation's
 -- springs, toasts and stacks its timed curves; the spinner is AdwSpinner's
 -- arc. Every duration, curve and spring is a motion token
--- (skins.adwaita.tokens), so reduced motion lands each at once.
+-- (skins.adwaita.tokens), so reduced motion lands each at once. The field
+-- verbs are skins.adwaita.motion.field's.
 local morf = require("morf")
 local ui = require("morf.ui")
 local gesture = require("lib.kit.gesture")
@@ -585,5 +586,7 @@ function M.arrive(_, parts, o)
   end
   if release and #parts == 0 and release.on_done then release.on_done() end
 end
+
+require("skins.adwaita.motion.field")(M, motion, shade, corner)
 
 return M

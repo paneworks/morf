@@ -7,7 +7,8 @@
 -- (skins.tsugumori.draw.popup); a page gives way under three bands of the
 -- primary carrying its register; revealed content reads in; digits and
 -- words decode through symbols; a spinner is a turning reticle, a busy bar
--- a run of blocks; a skin change is cut away by a sweeping band.
+-- a run of blocks; a skin change is cut away by a sweeping band. The field
+-- verbs are skins.tsugumori.motion.field's.
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
@@ -604,5 +605,7 @@ function M.arrive(_, parts, o)
   end
   if release and #parts == 0 and release.on_done then release.on_done() end
 end
+
+for name, verb in pairs(require("skins.tsugumori.motion.field")) do M[name] = verb end
 
 return M

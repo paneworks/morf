@@ -109,6 +109,19 @@ local HOST = [==[
       overscroll = function() m.overscroll(node, { property = "y", rest = 0, offset = 8 }) return true end,
       arrive = function() m.arrive({ { node = node, hidden = { opacity = 0 }, rest = { opacity = 1 } } }, { progress = 1 })
         return true end,
+      drag = function() m.drag(node, { progress = 1, x = 4, release = {} }) return true end,
+      page = function()
+        m.page({ from = host, to = node }, { progress = 0, direction = 1 })
+        m.page({ from = host, to = node }, { progress = 1, direction = 1, release = {} })
+        return true
+      end,
+      notify = function() m.notify(node, { progress = 0 }) m.notify(node, { progress = 1, release = {} }) return true end,
+      unlock = function() m.unlock(node, { progress = 1, release = {} }) return true end,
+      workspace = function()
+        m.workspace(node, { progress = 0 })
+        m.workspace(node, { progress = 1, release = {} })
+        return true
+      end,
     }
     for _, name in ipairs(motion.VERBS) do
       local call = calls[name]
@@ -130,6 +143,19 @@ local HOST = [==[
     kit.motion.travel(node_travel, { 0, 0, 10, 10 }, { 80, 0, 10, 10 }, 400)
   end
   morf.ipc.travelled = function() return node_travel.x end
+
+  -- A card a notification brings in, and the brackets locking onto it.
+  local card, marks
+  local brackets = fx.brackets
+  morf.ipc.notify = function()
+    card = ui.Item { x = 300, y = 300, width = 120, height = 60 }
+    ui.reparent(card, root)
+    fx.brackets = function(o) marks = brackets(o) return marks end
+    kit.motion.notify(card, { progress = 0 })
+    fx.brackets = brackets
+    kit.motion.notify(card, { progress = 1, release = {} })
+  end
+  morf.ipc.card = function() return card.translate_x, card.opacity, marks ~= nil and marks.node.visible end
 ]==]
 
 local function load(reduced)
@@ -174,6 +200,25 @@ test.it("brings every motion verb of its own, and each one runs", function()
   test.eq(test.ipc("own_verbs"), "")
   test.eq(test.ipc("verbs"), "")
   test.settle(800)
+end)
+
+test.it("steps a notification in from its side as brackets lock on, then puts them away", function()
+  load()
+  test.ipc("notify")
+  test.advance(16)
+  test.truthy(select(3, test.ipc("card")), "the brackets show while it arrives")
+  local seen, last = {}, nil
+  for _ = 1, 20 do
+    test.advance(16)
+    local x = test.ipc("card")
+    if x ~= last then seen[#seen + 1] = x last = x end
+  end
+  test.settle(400)
+  local x, opacity, marked = test.ipc("card")
+  test.eq(x, 0)
+  test.eq(opacity, 1)
+  test.falsy(marked, "the brackets are put away once it rests")
+  test.truthy(#seen <= 5, "a stepped arrival holds between few places: " .. table.concat(seen, ","))
 end)
 
 test.it("carries a node in held steps", function()

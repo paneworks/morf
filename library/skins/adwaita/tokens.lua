@@ -167,7 +167,7 @@ function M.motion(reduced)
     transition = timed(200, OUT_QUAD), switch = timed(100, "out_cubic"), revealer = timed(250, "out_cubic"),
     crossfade = timed(200, EASE), toast_in = timed(300, EASE), toast_out = timed(300, "out_cubic"),
     tab = timed(150, "in_out_cubic"), pulse = timed(1600, "in_out_sine"), stack = timed(200, "out_cubic"),
-    banner = timed(200, "out_back"),
+    banner = timed(200, "out_back"), unlock = timed(300, "out_quad"), workspace = timed(250, "out_cubic"),
     navigation = spring(1, 1, 1000), dialog = spring(0.62, 1, 500), sheet = spring(0.8, 1, 400),
     swipe = spring(1, 0.5, 500), spin = reduced and 0 or 1200,
   }

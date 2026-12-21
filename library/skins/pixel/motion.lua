@@ -4,7 +4,7 @@
 -- coarsens, specks light round the pointer, plates jump, popups and pages
 -- form through a rain of blocks, a spinner lights blocks in turn, a busy
 -- bar marches them, digits flip in and a skin change wipes down through a
--- dither.
+-- dither. The field verbs are skins.pixel.motion.field's.
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.pixel.fx")
@@ -572,5 +572,7 @@ function M.change_skin(_, root, o)
     done()
   end }
 end
+
+for name, verb in pairs(require("skins.pixel.motion.field")) do M[name] = verb end
 
 return M

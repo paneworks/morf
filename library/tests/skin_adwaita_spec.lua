@@ -141,6 +141,33 @@ local HOST = [==[
         { progress = 1, release = {} })
     end, function() return node.translate_y end
   end
+  function SETUPS.drag()
+    local node = add(ui.Item { width = 100, height = 40 })
+    return function() kit.motion.drag(node, { progress = 1, x = 60, release = {} }) end,
+      function() return node.translate_x end
+  end
+  function SETUPS.page()
+    local a = add(ui.Item { width = 200, height = 100 })
+    local b = add(ui.Item { width = 200, height = 100 })
+    kit.motion.page({ from = a, to = b }, { progress = 0, direction = 1 })
+    return function() kit.motion.page({ from = a, to = b }, { progress = 1, direction = 1, release = {} }) end
+  end
+  function SETUPS.notify()
+    local node = add(ui.Item { width = 200, height = 60 })
+    kit.motion.notify(node, { progress = 0 })
+    return function() kit.motion.notify(node, { progress = 1, release = {} }) end,
+      function() return node.translate_y end
+  end
+  function SETUPS.unlock()
+    local node = add(ui.Item { width = 200, height = 60 })
+    return function() kit.motion.unlock(node, { progress = 1, release = {} }) end, function() return node.opacity end
+  end
+  function SETUPS.workspace()
+    local node = add(ui.Item { width = 24, height = 24 })
+    kit.motion.workspace(node, { progress = 0 })
+    return function() kit.motion.workspace(node, { progress = 1, release = {} }) end,
+      function() return node.scale_x end
+  end
   local go, probe
   morf.ipc.verb = function(name)
     go, probe = SETUPS[name]()
@@ -195,7 +222,8 @@ end
 
 -- The verbs that move, those that run on until stopped.
 local MOVING = { "travel", "body", "hover", "press", "focus", "appear", "reveal", "swap", "morph", "text_morph",
-  "busy", "busy_bar", "change_skin", "dismiss", "overscroll", "arrive" }
+  "busy", "busy_bar", "change_skin", "dismiss", "overscroll", "arrive", "drag", "page", "notify", "unlock",
+  "workspace" }
 local ENDLESS = { busy = true, busy_bar = true }
 
 test.it("draws every slot it owns, the window's chrome among them", function()
