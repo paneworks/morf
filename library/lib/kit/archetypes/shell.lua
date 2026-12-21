@@ -50,7 +50,11 @@ function M.make(widget, spec)
   spec = spec or {}
   local W, H = spec.width, spec.height
   local inspector_w = spec.inspector_width or 300
+  -- A split view has its sidebar's place made empty when it is given none,
+  -- so one set later shows.
+  local split = widget == "navigation_split_view" or widget == "overlay_split_view"
   local header, sidebar, content = spec.header_bar, spec.sidebar, spec.content or ui.Item {}
+  if split and not sidebar then sidebar = ui.Item {} end
   local inspector, bottom, banner, toasts = spec.inspector, spec.bottom_bar, spec.banner, spec.toasts
   -- A toolbar view's bars: under the header and over the bottom, always
   -- shown (the bottom bar only stands in for a folded sidebar).
@@ -469,15 +473,16 @@ function M.make(widget, spec)
   end
   handle.set_show_content, handle.set_show_sidebar = handle.show_content, handle.show_sidebar
   handle.set_reveal_top_bars, handle.set_reveal_bottom_bars = handle.reveal_top_bars, handle.reveal_bottom_bars
-  -- What a region holds, in place of what it held, which is taken out.
-  local held = { content = content, sidebar = sidebar }
+  -- What a region holds, in place of what stands there, which is taken out.
+  local held = { content = content, sidebar = spec.sidebar }
+  local standing = { content = content, sidebar = sidebar }
   local places = { content = main, sidebar = side }
   for _, name in ipairs { "content", "sidebar" } do
     local place = places[name]
     handle["get_" .. name] = function() return held[name] end
     handle["set_" .. name] = function(node)
-      local old = held[name]
-      held[name] = node
+      local old = standing[name]
+      held[name], standing[name] = node, node
       if not place then return end
       if old and old ~= node then require("lib.kit.props").shelve(place, old) end
       if node then ui.reparent(node, place) end

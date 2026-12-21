@@ -16,6 +16,9 @@
 -- ("normal" or "high"), on_dismissed, on_button_clicked, action_name,
 -- action_target }` (`action_name` is lib.kit.actions'; `set_detailed_action_name`). `notify` takes
 -- the notification stack's toasts (`{ title, timeout (ms), actions }`).
+-- Given `child` (or no `root`), it is AdwToastOverlay's box, `width` by
+-- `height`, the toasts `toast_height` tall over its child, which
+-- `set_child` sets at any time.
 -- Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
@@ -61,19 +64,22 @@ function M.make(spec)
   spec = spec or {}
   local id = spec.id
   local W_raw = spec.width
-  local H = spec.child and (spec.toast_height or 48) or (spec.height or 48)
+  -- Over a child (given now or by `set_child`) unless it floats over a
+  -- surface's `root`.
+  local over = spec.child ~= nil or spec.root == nil
+  local H = over and (spec.toast_height or 48) or (spec.height or 48)
   local function sid(part, key) return id and ("%s-%s-%s"):format(id, part, key) or nil end
   local corner = ui.Item { width = 1, height = 1, accessible_hidden = true,
     anchors = { bottom = true, horizontal_center = true, bottom_margin = 16 } }
   -- AdwToastOverlay's child: the content the toasts float over.
   local wrap
-  if spec.child then
+  if over then
     wrap = ui.Item { id = id and (id .. "-overlay") or nil, x = spec.x, y = spec.y, anchors = spec.anchors,
       width = spec.width, height = spec.height, spec.child }
     ui.reparent(corner, wrap)
   elseif spec.root then ui.reparent(corner, spec.root) end
   local function max_w()
-    if spec.child then
+    if wrap then
       local w = read(W_raw) or (wrap and wrap.layout_width) or 360
       return math.min(540, math.max(240, w - 32))
     end

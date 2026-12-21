@@ -252,6 +252,25 @@ local HOST = [==[
     end
   end
 
+  -- Classes made without what they hold, which a setter gives later.
+  local BARE = {
+    NavigationSplitView = function() return w.navigation_split_view { width = 300, height = 200 } end,
+    OverlaySplitView = function() return w.overlay_split_view { width = 300, height = 200 } end,
+    ToastOverlay = function() return w.toast_overlay { width = 300, height = 200 } end,
+  }
+  for _, name in ipairs { "NavigationSplitView", "OverlaySplitView", "ToastOverlay" } do
+    local node, made = BARE[name]()
+    placed(node)
+    local find = finder(table.pack(made, node))
+    for _, m in ipairs(classes.METHODS[name]) do
+      local prop = m:match("^set_(.+)$")
+      if prop and KIND[prop] == "widget" and find("get_" .. prop) then
+        cases[#cases + 1] = { name = name .. " made bare", prop = prop, find = find, args = {}, filled = {},
+          call = function(f, ...) return find(f)(...) end }
+      end
+    end
+  end
+
   -- The forms a getter documents for what was set: a view stack's page
   -- record is made on each read, and is the page its name names.
   local NORMAL = { ["ViewStackPages.selected_page"] = function(page) return page and page.name end }

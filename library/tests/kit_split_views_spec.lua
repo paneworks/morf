@@ -94,6 +94,36 @@ test.it("a sidebar at the end stands there, and pinned keeps its place across a 
   test.eq(test.get("end-side").x, 300)
 end)
 
+local BARE = [[
+  local ui = require("morf.ui")
+  local kit = require("lib.kit.skins.default").make {}
+  package.loaded.kit = kit
+  local w = require("lib.kit.widgets")
+  local nsv_node, nsv = w.navigation_split_view { x = 100, y = 0, width = 800, height = 200, sidebar_width = 200 }
+  local osv_node, osv = w.overlay_split_view { x = 100, y = 220, width = 800, height = 200, sidebar_width = 200 }
+  local toast_node, toasts = w.toast_overlay { x = 500, y = 440, width = 300, height = 100 }
+  ui.Item { width = 1000, height = 600, nsv_node, osv_node, toast_node }
+  morf.ipc.fill = function()
+    nsv.set_sidebar(ui.Rect { id = "late-nsv-side", width = 40, height = 40, color = "#ff0000" })
+    osv.set_sidebar(ui.Rect { id = "late-osv-side", width = 40, height = 40, color = "#00ff00" })
+    toasts.set_child(ui.Rect { id = "late-child", width = 40, height = 40, color = "#0000ff" })
+    return nsv.get_sidebar() ~= nil, osv.get_sidebar() ~= nil, toasts.get_child() ~= nil
+  end
+]]
+
+test.it("split views and a toast overlay made bare show the sidebar and child set later", function()
+  test.load { source = BARE, size = { 1000, 600 } } test.settle(100)
+  local a, b, c = test.ipc("fill")
+  test.truthy(a and b and c, "each reads back what was set")
+  test.settle(100)
+  for id, at in pairs { ["late-nsv-side"] = { 100, 0 }, ["late-osv-side"] = { 100, 220 }, ["late-child"] = { 500, 440 } } do
+    local node = test.get(id)
+    test.truthy(node.visible, id .. " shows")
+    test.eq(node.x, at[1], id .. " x")
+    test.eq(node.y, at[2], id .. " y")
+  end
+end)
+
 local SIDEBAR = [[
   local ui = require("morf.ui")
   local kit = require("lib.kit.skins.default").make {}

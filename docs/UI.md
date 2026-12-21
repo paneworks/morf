@@ -6400,6 +6400,9 @@ action (a function), timeout (seconds; 0 until dismissed), priority
 ("normal" or "high"), on_dismissed, on_button_clicked, action_name,
 action_target }` (`action_name` is lib.kit.actions'; `set_detailed_action_name`). `notify` takes
 the notification stack's toasts (`{ title, timeout (ms), actions }`).
+Given `child` (or no `root`), it is AdwToastOverlay's box, `width` by
+`height`, the toasts `toast_height` tall over its child, which
+`set_child` sets at any time.
 Ids: `<id>-toast-<key>`, `<id>-button-<key>`, `<id>-close-<key>`.
 
 ### Shell widgets
