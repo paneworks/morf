@@ -25,12 +25,13 @@ M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 48, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 48, header_height = 51 }
--- M3's corners per size class, a wide quadratic seam and soft elevations.
+-- M3's corners per size class, a wide quadratic seam, soft elevations and
+-- search fields as pills.
 M.shape = {
   window_radius = 20, dialog_radius = 28, card_radius = 16, button_radius = 17, popover_radius = 16,
   border_opacity = 0.12, dim_opacity = 0.32, disabled_opacity = 0.38, focus_ring_width = 3,
   corner = base.corners("round", { small = 8, medium = 16, large = 28 }),
-  edge = "smooth", edge_grid = 1, seam = { profile = "quadratic", blend = 18 }, stroke = { width = 1 },
+  edge = "smooth", edge_grid = 1, seam = { profile = "quadratic", blend = 18 }, stroke = { width = 1 }, field = "pill",
   depth = { shadow = base.depth(1, 3, 1, 0.15), glow = base.depth(0, 16, 0, 0.14), inner = base.depth(0, 2, 0, 0.08) },
 }
 M.ease = {
@@ -67,10 +68,11 @@ function M.motion(reduced)
   }
 end
 
--- Switches the base drawings read: icon weight, pills, linked choices, a bar thumb.
+-- Switches the base drawings read: icon and label weights, pills, linked
+-- choices, a bar thumb.
 M.extra = {
-  icon_weight = 400,
-  halo = { round = true, weight = 600 },
+  icon_weight = 400, label_weight = 600,
+  halo = { round = true },
   group = { inset = 3, trough = "soft", plate = "accent_fill", ink = "accent_ink", round = true, weight = 600 },
   scale = { track = 16, thumb = { 4, 44 }, thumb_radius = 2 },
 }

@@ -71,6 +71,7 @@ test.it("holds the shape tokens to what the contract takes", function()
       shape.corner = { none = { kind = "round", radius = 0 }, small = { kind = "wavy", radius = 6 },
         medium = { kind = "round", radius = -1 }, large = { kind = "round", radius = 12 } }
       shape.edge, shape.edge_grid, shape.seam = "fuzzy", 0, { profile = "chamfer" }
+      shape.pill, shape.lift, shape.field = "oval", "float", "round"
       shape.depth = { shadow = { offset_y = 1, blur = 6, spread = 0, opacity = 2 } }
       return table.concat(require("lib.kit.check").shape({ tokens = { shape = shape } }), "\n")
     end
@@ -84,6 +85,9 @@ test.it("holds the shape tokens to what the contract takes", function()
     "token shape.seam.blend is not a number of 0 or more",
     "token shape.depth.shadow.opacity is not a number from 0 to 1",
     "token shape.depth.glow.blur is not a number from 0 up",
+    "token shape.pill is not one of round, cut, square",
+    "token shape.lift is not one of shade, outline",
+    "token shape.field is not one of box, pill",
   } do
     test.eq(out:find(problem, 1, true) ~= nil, true, problem .. " in:\n" .. out)
   end

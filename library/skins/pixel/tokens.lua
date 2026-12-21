@@ -29,13 +29,14 @@ M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34
 M.GRID = 2
 -- Corners cut in one to three steps of the grid, a pill's and a disc's in
 -- three, hard grid edges joined by stairs, a 1 px outline, a hard shadow a
--- grid step down and right, and a bevel shade along the foot.
+-- grid step down and right, a bevel shade along the foot, pills cut as
+-- their size class is and cards outlined rather than shaded.
 local corner = base.corners("steps", { small = 2, medium = 4, large = 6 })
 corner.full = corner.large
 M.shape = {
   window_radius = 6, dialog_radius = 6, card_radius = 6, button_radius = 4, popover_radius = 4,
   border_opacity = 0.21, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
-  corner = corner, edge = "grid", edge_grid = M.GRID,
+  corner = corner, edge = "grid", edge_grid = M.GRID, pill = "cut", lift = "outline",
   seam = { profile = "stairs", blend = 4 }, stroke = { width = 1 },
   depth = {
     shadow = { offset_x = 2, offset_y = 2, blur = 0, spread = 0, opacity = 1 },

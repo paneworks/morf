@@ -14,7 +14,7 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
+  local SH = theme.shape or {}
   local quick = draw.quick
   local function slide() return draw.timing("slide") end
   local function names_of(spec)
@@ -129,7 +129,7 @@ return function(S, theme, draw)
     if not spec.chrome then return slots end
     local names = names_of(spec)
     local DOT, GAP = 8, 10
-    local sq = R.small == 0
+    local sq = SH.pill == "square"
     local dr = sq and 0 or DOT / 2
     local function row_x() return ((t.width or 0) - (#names * DOT + (#names - 1) * GAP)) / 2 end
     local dots = ui.Item { anchors = { left = true, right = true, bottom = true }, height = 32 }

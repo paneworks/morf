@@ -29,8 +29,8 @@ end
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local X = theme.extra or {}
+  local square = theme.shape and theme.shape.pill == "square"
   local get = draw.get
   local press = require("lib.kit.archetypes.press")
   -- The spinner and busy bar are verbs; a kit that loads this file alone gets the base ones.
@@ -118,8 +118,8 @@ return function(S, theme, draw)
   --- scripts are written as text.
   local function initials(size, shown, ink, first, static)
     local fs = math.floor(size * 0.4)
-    local weight = (X.halo and X.halo.weight) or 700
-    if static or X.plain_initials or (X.halo and X.halo.blocks) then
+    local weight = X.label_weight or 700
+    if static or X.plain_initials then
       return draw.text { anchors = { center_in = true }, text = shown, font_size = fs, font_weight = weight,
         color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
     end
@@ -226,7 +226,7 @@ return function(S, theme, draw)
     local function name() return tostring(get(spec.text) or "") end
     local function colors() return AVATAR[draw.avatar_color(name())] end
     local node = ui.Rect(place(spec, { width = size, height = size,
-      radius = function() return R.small == 0 and 0 or size() / 2 end,
+      radius = function() return square and 0 or size() / 2 end,
       clip = true, gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
     local function shown()
       if get(spec.show_initials) == false then return "" end
@@ -273,7 +273,7 @@ return function(S, theme, draw)
   function S.progress_bar(spec)
     local osd = press.has(spec, "osd")
     local th = 6
-    local pr = R.small == 0 and 0 or th / 2
+    local pr = square and 0 or th / 2
     local node = ui.Item(place(spec, { width = 200, height = spec.text and 28 or th,
       accessible_role = "progress" }))
     local function w() return node.layout_width or 0 end
@@ -370,7 +370,7 @@ return function(S, theme, draw)
     end
     local blocks = spec.mode == "discrete" and math.max(1, math.floor(hi - lo)) or 1
     local gap = blocks > 1 and 2 or 0
-    local lr = R.small == 0 and 0 or th / 2
+    local lr = square and 0 or th / 2
     for i = 1, blocks do
       local function from() return (i - 1) / blocks end
       local function extent()
@@ -588,7 +588,7 @@ return function(S, theme, draw)
     require("lib.kit.props").fill(row, "kit.default.button_content." .. tostring(row), function()
       return { get(spec.label) or "", get(spec.icon_name), get(spec.width), get(spec.use_underline), get(spec.can_shrink) }
     end, function(v)
-      local props = { font_weight = (X.halo and X.halo.weight) or 700, color = color }
+      local props = { font_weight = X.label_weight or 700, color = color }
       local label, icon_name, width = v[1], v[2], v[3]
       if v[4] and type(label) == "string" then props.text = plain_mnemonic(label) else props.text = label end
       if v[5] and width then

@@ -18,6 +18,7 @@ return function(S, theme, draw)
   local P = theme.P
   local R = theme.radius
   local X = theme.extra or {}
+  local square = theme.shape and theme.shape.pill == "square"
   local get = draw.get
   local function shade(a) return morf.color("#000000"):alpha(a) end
 
@@ -143,7 +144,7 @@ return function(S, theme, draw)
   local function none() return ui.Item {} end
   local function handle()
     return ui.Rect { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 36, height = 4,
-      radius = R.small == 0 and 0 or 2, z = 5,
+      radius = square and 0 or 2, z = 5,
       color = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
   end
 
@@ -244,7 +245,7 @@ return function(S, theme, draw)
     local field = ui.Sdf { anchors = { fill = true, margins = -56 }, fill_color = color,
       blend = function() return (t.open or theme.reduced) and 0 or SEAM end,
       behavior = { blend = draw.timing("drip") },
-      ui.SdfShape { shape = "box", track = pill, radius = R.small == 0 and 0 or 999 },
+      ui.SdfShape { shape = "box", track = pill, radius = square and 0 or 999 },
       edge and ui.SdfShape { shape = "box", track = edge, operation = "smooth_union" } or nil }
     return { background = ui.Item { anchors = { fill = true },
       on_destroyed = function() if edge then ui.destroy(edge, true) end end, pill, field } }

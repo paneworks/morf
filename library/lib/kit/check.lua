@@ -55,6 +55,9 @@ function M.shape(kit)
     end
   end
   if shape.edge ~= nil then choice("edge", shape.edge, S.edges) end
+  if shape.pill ~= nil then choice("pill", shape.pill, S.pills) end
+  if shape.lift ~= nil then choice("lift", shape.lift, S.lifts) end
+  if shape.field ~= nil then choice("field", shape.field, S.fields) end
   if shape.edge_grid ~= nil and not within(shape.edge_grid, 1) then wrong("edge_grid", "a number of 1 or more") end
   if shape.seam ~= nil then
     if type(shape.seam) ~= "table" then wrong("seam", "a { profile, blend }")

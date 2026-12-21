@@ -100,13 +100,19 @@ M.tokens = {
 --- dash, dash_offset, trim_start, trim_end }` (dash and gap lengths, where
 --- along them it starts, the part of the outline drawn);
 --- `depth`, for each of `depths` (a drop shadow, a glow around, a shadow
---- within) the fields `depth` names, each `{ name, least, most }`.
+--- within) the fields `depth` names, each `{ name, least, most }`;
+--- `pill`, how what is round-ended is cut (one of `pills`), `lift`, how
+--- a card stands off its ground (`lifts`), `field`, how a search entry
+--- and a spin button are cut (`fields`).
 M.shape = {
   sizes = { "none", "small", "medium", "large", "full" },
   corners = { "round", "chamfer", "notch", "square", "steps" },
   edges = { "smooth", "hard", "grid" },
   seams = { "quadratic", "circular", "chamfer", "stairs", "groove" },
   depths = { "shadow", "glow", "inner" },
+  pills = { "round", "cut", "square" },
+  lifts = { "shade", "outline" },
+  fields = { "box", "pill" },
   depth = { { "offset_y" }, { "blur", 0 }, { "spread" }, { "opacity", 0, 1 } },
 }
 

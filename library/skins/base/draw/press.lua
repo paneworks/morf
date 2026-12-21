@@ -12,6 +12,8 @@ return function(S, theme, draw)
   local P = theme.P
   local R = theme.radius
   local X = theme.extra or {}
+  -- How a round-ended press is cut: round, at its size class's cut, or square.
+  local PILL = theme.shape and theme.shape.pill or "round"
   local get, quick, ring = draw.get, draw.quick, draw.ring
   local has = require("lib.kit.archetypes.press").has
   local caption = require("lib.kit.archetypes.press").caption
@@ -31,7 +33,7 @@ return function(S, theme, draw)
     local filled = (suggested or destructive or opaque) and not tinted
     local icon_only = spec.icon and not spec.label
     local function radius()
-      if R.small == 0 then return 0 end
+      if PILL == "square" then return 0 end
       return round and height(t) / 2 or (has(spec, "response") and R.large or R.small)
     end
     local corners = spec.corners
@@ -164,7 +166,7 @@ return function(S, theme, draw)
     end
     local rest = function() return ground_of(false, false, false) end
     if titlebutton then
-      local size = R.small == 0 and "none" or (X.halo and X.halo.lines and "small" or "full")
+      local size = ({ square = "none", cut = "small" })[PILL] or "full"
       return {
         background = draw.surface { anchors = { center_in = true }, width = 24, height = 24, size = size, t = t,
           control = node, fill = rest, states = states, fill_motion = quick(), border = { width = edge }, focus = true },
@@ -249,7 +251,7 @@ return function(S, theme, draw)
   local function check_button(t, spec)
     local radio = spec.group ~= nil
     local S0 = 20
-    local sq = R.small == 0
+    local sq = PILL == "square"
     local R0 = sq and 0 or (radio and S0 / 2 or math.min(6, R.small))
     local function on() return t.checked or (not radio and t.partial) end
     local flood = draw.timing("flood")
@@ -340,7 +342,7 @@ return function(S, theme, draw)
       end, { owner = slots.background })
     end
     if marked then
-      if spec.kind == "radio" and (R.small == 0 or (X.halo and X.halo.lines)) then
+      if spec.kind == "radio" and PILL ~= "round" then
         slots.indicator = ui.Item { anchors = { right = true, right_margin = 13, vertical_center = true },
           width = 14, height = 14,
           draw.surface { anchors = { fill = true }, size = "none",

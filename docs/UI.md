@@ -4022,6 +4022,9 @@ far round, and `draw.ink_icon(node, color)` inks either kind),
 `dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
 the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
 entry row's) and `undershoot_line`; the adwaita skin turns each on.
+`label_weight` is a button's label's and an avatar's initials' weight (700;
+material's 600, tsugumori's 400) and `plain_initials` draws initials as
+plain text rather than a field (false; adwaita's true).
 Base reads four more tables, which the shipped skins set: `group` (linked
 toggles: `inset`, `trough` "lines" or "soft", the chosen one's `plate`
 and `ink` roles, `radius`, `round`, `bar`, `weight`, `hairlines =
@@ -4042,10 +4045,18 @@ grid edge snaps to; `seam`, `{ profile, blend }` where shapes join
 radius); `stroke`, `{ width, dash, dash_offset, trim_start, trim_end }`, every
 outline a surface draws (the `stroke_*` of *Outlines* under *Fields*); and
 `depth`, `shadow`, `glow` and `inner`, each `{ offset_y, blur, spread,
-opacity }`, what a surface's `depth` names. Base's describe its look: round
+opacity }`, what a surface's `depth` names; `pill`, how what is round-ended or
+round is cut: `round`, `cut` (a pill control or a title button at its
+size class's corner, a menu's radio a square) or `square` (pills, discs,
+dots and bar ends square, a check box too); `lift`, how a card and a boxed
+list stand off their ground: `shade` (a soft shade under a faint edge) or
+`outline` (a line, no shade); and `field`, how a search entry and a spin
+button are cut: `box` or `pill`. Base's describe its look: round
 corners on its radii, smooth edges, joins that butt, whole lines. Adwaita's
 are round with circular fillets, material's round with wide liquid (quadratic) seams, tsugumori's
-chamfered and hard, pixel's cut in steps on a 2 px grid.
+chamfered and hard, pixel's cut in steps on a 2 px grid. Pixel cuts pills and
+outlines cards, tsugumori squares pills and outlines cards, and material's
+search fields are pills.
 `skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
 blur, spread, opacity)` to write them; `check.kit` (and so `check.skin`)
 names a value the contract does not take, `check.shape(kit)` alone;

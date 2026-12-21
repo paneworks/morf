@@ -86,7 +86,7 @@ M.control_height = 34
 -- The look's own switches (`tokens.extra`, listed in docs/UI.md).
 M.extra = { destructive_tint = false, icon_weight = 400, spinner_ink = "accent_bg", dot_ink = "accent_bg",
   dropdown_beak = false, switcher_plate = false, toggle_hairlines = false, entry_pencil = false,
-  undershoot_line = false }
+  undershoot_line = false, label_weight = 700, plain_initials = false }
 
 -- Spacing steps and heights (contract.lua, `space`).
 M.space = { xxs = 2, xs = 4, s = 6, m = 12, l = 18, xl = 24, control_height = 34, row_height = 50,
@@ -106,12 +106,12 @@ function M.depth(offset_y, blur, spread, opacity)
 end
 
 -- Round corners on the radii above, smooth edges, joins that butt, a
--- hairline, and a card's soft shade.
+-- hairline, a card's soft shade, round pills and boxed fields.
 M.shape = {
   window_radius = M.radius.window, dialog_radius = M.radius.window, card_radius = M.radius.large,
   button_radius = M.radius.small, popover_radius = M.radius.large,
   border_opacity = 0.15, dim_opacity = 0.55, focus_ring_width = 2,
-  corner = M.corners("round", M.radius), edge = "smooth", edge_grid = 1,
+  corner = M.corners("round", M.radius), edge = "smooth", edge_grid = 1, pill = "round", lift = "shade", field = "box",
   seam = { profile = "quadratic", blend = 0 }, stroke = { width = 1 },
   depth = { shadow = M.depth(1, 6, 0, 0.14), glow = M.depth(0, 0, 0, 0), inner = M.depth(0, 0, 0, 0) },
 }

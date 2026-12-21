@@ -16,7 +16,7 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local X = theme.extra or {}
+  local SH = theme.shape or {}
   local press = require("lib.kit.archetypes.press")
 
   function draw.get(v) if type(v) == "function" then return v() end return v end
@@ -138,19 +138,19 @@ return function(S, theme, draw)
       props.border_width = function()
         local p = P()
         if p.strong then return 2 end
-        if X.halo and X.halo.lines then return 1 end
+        if SH.lift == "outline" then return 1 end
         return p.dark and 0 or 1
       end
       props.border_color = function()
         local p = P()
         if p.strong then return p.border end
-        if X.halo and X.halo.lines then return p.line or p.border end
+        if SH.lift == "outline" then return p.line or p.border end
         return (p.shade or morf.color("#000006")):alpha(0.10)
       end
       -- Lifted off the page by a soft shade, as libadwaita's card is.
       props.shadow_color = props.shadow_color or function()
         local p = P()
-        if p.strong or (X.halo and X.halo.lines) then return (p.shade or morf.color("#000006")):alpha(0) end
+        if p.strong or SH.lift == "outline" then return (p.shade or morf.color("#000006")):alpha(0) end
         return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.14)
       end
       props.shadow_blur, props.shadow_offset_y = props.shadow_blur or 6, props.shadow_offset_y or 1

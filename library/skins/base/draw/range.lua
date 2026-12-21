@@ -9,12 +9,13 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local X = theme.extra or {}
   -- A skin's own scale (`tokens.extra.scale`): `track` thickness, `radius`,
   -- `thumb` { width, height } for a bar in place of the knob, `hatch` stripes
   -- for the filled part.
   local SC = X.scale
+  local SH = theme.shape or {}
+  local square = SH.pill == "square"
   local get, quick, ring = draw.get, draw.quick, draw.ring
   local has = require("lib.kit.archetypes.press").has
   local function clamp01(v) v = tonumber(v) or 0 return v < 0 and 0 or (v > 1 and 1 or v) end
@@ -48,7 +49,7 @@ return function(S, theme, draw)
     for _, m in ipairs(get(spec.marks) or {}) do
       local value = type(m) == "table" and m.value or m
       local at = clamp01((value - from) / math.max(1e-9, to - from))
-      ui.reparent(ui.Rect { width = 2, height = 6, radius = R.small == 0 and 0 or 1, y = function() return get(y) end,
+      ui.reparent(ui.Rect { width = 2, height = 6, radius = square and 0 or 1, y = function() return get(y) end,
         x = function() return x0 + travel() * vis(t, at) - 1 end,
         color = function()
           local p = P()
@@ -69,7 +70,7 @@ return function(S, theme, draw)
   --- `icon` before it; `osd` on its dark pill.
   --- A thin upright bar for a thumb, `size` { width, height }, centred on (`x`, `y`).
   local function bar(t, size, x, y, id)
-    local br = SC.thumb_radius ~= nil and SC.thumb_radius or (R.small == 0 and 0 or 1)
+    local br = SC.thumb_radius ~= nil and SC.thumb_radius or (square and 0 or 1)
     return draw.surface { id = id, width = size[1], height = size[2], size = "small", radius = br, t = t,
       x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
       scale = function() return t.down and 1.1 or 1 end, behavior = { scale = quick() },
@@ -242,7 +243,7 @@ return function(S, theme, draw)
         second_handle = ring(t),
       }
     end
-    local sr = (X.halo and X.halo.round) and "full" or "small"
+    local sr = SH.field == "pill" and "full" or "small"
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
       background = draw.surface { width = W, height = Hh, size = sr,
@@ -272,7 +273,7 @@ return function(S, theme, draw)
     return {
       track = ui.Item { anchors = { fill = true } },
       handle = draw.surface { anchors = vertical and { right = true } or { bottom = true },
-        size = "small", radius = R.small == 0 and 0 or 4,
+        size = "small", radius = square and 0 or 4,
         width = vertical and thickness or length, height = vertical and length or thickness,
         x = not vertical and offset or nil, y = vertical and offset or nil,
         border = { width = 1, color = function() return fade(P().scrollbar_outline, 0.4) end },

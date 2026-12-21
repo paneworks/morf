@@ -12,7 +12,6 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local X = theme.extra or {}
   local get, quick = draw.get, draw.quick
 
   local function sides(v)
@@ -234,7 +233,7 @@ return function(S, theme, draw)
 
   --- GtkSearchEntry: a round-ended well and a magnifier.
   function LOOK.search_entry(t, spec, node)
-    local pill = X.halo and X.halo.round
+    local pill = theme.shape and theme.shape.field == "pill"
     local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or nil
     local size = pill and "full" or "small"
     return { background = room(spec, node, well(t, spec, { radius = r, size = size })), placeholder = title(t, spec),

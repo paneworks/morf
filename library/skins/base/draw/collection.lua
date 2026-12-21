@@ -11,8 +11,8 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local fade = draw.fade
-  local P, R = theme.P, theme.radius
-  local X = theme.extra or {}
+  local P = theme.P
+  local SH = theme.shape or {}
   local SZ = theme.size
   local get, quick = draw.get, draw.quick
   local has = require("lib.kit.archetypes.press").has
@@ -179,17 +179,17 @@ return function(S, theme, draw)
         border = { width = function()
           local p = P()
           if p.strong then return 2 end
-          if X.halo and X.halo.lines then return 1 end
+          if SH.lift == "outline" then return 1 end
           return p.dark and 0 or 1
         end, color = function()
           local p = P()
           if p.strong then return p.border end
-          if X.halo and X.halo.lines then return p.line_strong or p.border end
+          if SH.lift == "outline" then return p.line_strong or p.border end
           return (p.shade or morf.color("#000006")):alpha(0.10)
         end },
         shadow = { color = function()
           local p = P()
-          if p.strong or (X.halo and X.halo.lines) then return (p.shade or morf.color("#000006")):alpha(0) end
+          if p.strong or SH.lift == "outline" then return (p.shade or morf.color("#000006")):alpha(0) end
           return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.14)
         end, blur = 6, offset_y = 1 } }
     end,
@@ -235,7 +235,7 @@ return function(S, theme, draw)
       local CW, CH = spec.cell_width or 128, spec.cell_height or 44
       return function(row, s)
         local function on() return s.selected() or s.current() end
-        local pill = not (R.small == 0 or (X.halo and X.halo.lines))
+        local pill = (SH.pill or "round") == "round"
         local node = ui.Item { width = CW, height = CH,
           draw.surface { anchors = { fill = true, margins = 5 }, size = pill and "full" or "small",
             fill = draw.wash("button"),

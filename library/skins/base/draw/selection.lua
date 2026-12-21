@@ -17,6 +17,7 @@ return function(S, theme, draw)
   local P = theme.P
   local R = theme.radius
   local X = theme.extra or {}
+  local PILL = theme.shape and theme.shape.pill or "round"
   local get, quick, wash = draw.get, draw.quick, draw.wash
   local has = require("lib.kit.archetypes.press").has
   local function label_of(v)
@@ -200,9 +201,9 @@ return function(S, theme, draw)
   --- trough under a raised plate; pills with the `round` class; with
   --- `flat` no trough, a grey plate and no hairlines.
   local function linked(t, spec)
-    local square = (X.halo and X.halo.square) or R.small == 0
+    local square = PILL == "square"
     local round = not square and (has(spec, "round") or G.round)
-    local pill_round = round and not (X.halo and X.halo.lines)
+    local pill_round = round and PILL == "round"
     local flat = has(spec, "flat")
     local d = G.inset or 3
     local track = glide(t, inset(d))
@@ -489,7 +490,7 @@ return function(S, theme, draw)
   --- A month: the day numbers, today's choice an accent disc that runs
   --- across the weeks; the blanks before the first draw nothing.
   function S.day_grid(t, spec)
-    local sq = R.small == 0
+    local sq = PILL == "square"
     local function size() return math.max(0, math.min(get(spec.item_width) or 40, get(spec.item_height) or 36) - 4) end
     local track = glide(t, function(x, y, w, h) local d = math.max(0, math.min(w, h) - 4) return x + (w - d) / 2, y + (h - d) / 2, d, d end)
     return delegated(spec, {
@@ -555,7 +556,7 @@ return function(S, theme, draw)
   --- dots are one grey field with a shape that follows the drop, so while it
   --- moves the dots it passes reach out and melt into it.
   function S.carousel_indicator_dots(t, spec)
-    local sq = R.small == 0
+    local sq = PILL == "square"
     local dr = sq and 0 or 4
     local field
     local track = glide(t, function(x, y, w, h) return x + w / 2 - 4, y + h / 2 - 4, 8, 8 end, function(duration)
@@ -612,7 +613,7 @@ return function(S, theme, draw)
   --- AdwCarouselIndicatorLines: a short bar per page, the current one dark,
   --- the bar running to it.
   function S.carousel_indicator_lines(t, spec)
-    local lr = R.small == 0 and 0 or 2
+    local lr = PILL == "square" and 0 or 2
     local track = glide(t, function(x, y, w, h) return x + 2, y + h / 2 - 2, math.max(0, w - 4), 4 end)
     return delegated(spec, {
       background = nothing(),

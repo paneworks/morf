@@ -113,6 +113,9 @@ outlined and lifted; `draw.surface` reads it for each layer it draws.
 | `depth` | `shadow`, `glow` and `inner`, each `{ offset_y, blur, spread, opacity }` (its `depth(offset_y, blur, spread, opacity)` builds one) |
 | `window_radius`, `dialog_radius`, `card_radius`, `button_radius`, `popover_radius` | radii in px |
 | `border_opacity`, `dim_opacity`, `focus_ring_width` | a border's and a dimmed control's opacity, the focus ring's width |
+| `pill` | how what is round-ended or round is cut: `round` (base), `cut` (a pill control or a title button at its size class's corner, a menu's radio square) or `square` (pills, discs, dots, bar ends and check boxes square) |
+| `lift` | how a card and a boxed list stand off their ground: `shade` (base: a soft shade under a faint edge) or `outline` (a line, no shade) |
+| `field` | how a search entry and a spin button are cut: `box` (base) or `pill` |
 
 The appearance's `corners` scales every radius, so a person can square
 or round any skin.
