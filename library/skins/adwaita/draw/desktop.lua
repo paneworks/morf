@@ -207,6 +207,10 @@ return function(S, theme, draw)
         draw.icon("notifications_off", 48, function() return fade(P().window_fg, 0.3) end),
         draw.text { text = spec.empty_text or "No Notifications", color = A.dim, font_weight = 700 } } }
   end
+  local rows = require("skins.base.draw.desktop.center_rows")(draw, { dim = A.dim, title = function(text)
+    return draw.text { text = text, font_weight = 700 }
+  end })
+  for _, part in ipairs { "section", "group", "undo", "more" } do S.NotificationList[part] = rows[part] end
 
   -- ---------------------------------------------------------------- osd --
 

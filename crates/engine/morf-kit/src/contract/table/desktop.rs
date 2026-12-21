@@ -103,8 +103,18 @@ pub(super) const NOTIFICATION: Contract = Contract {
 };
 
 pub(super) const NOTIFICATION_LIST: Contract = Contract {
-    settings: &["grouped", "peek"],
-    signals: &["dismissed", "activated", "group_toggled"],
+    settings: &["grouped", "peek", "owned", "headers", "has_more", "undo"],
+    signals: &[
+        "dismissed",
+        "cleared",
+        "activated",
+        "group_toggled",
+        "undo",
+        "load_more",
+        "section_action",
+        "section_toggled",
+        "group_action",
+    ],
     keys: &[
         "Up",
         "Down",

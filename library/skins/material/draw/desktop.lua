@@ -199,6 +199,10 @@ return function(S, theme, draw)
       draw.text { text = spec.empty_text or "No Notifications", color = H.dim } }
   end
   S.NotificationList.content = function() return ui.Item { anchors = { fill = true } } end
+  local rows = require("skins.base.draw.desktop.center_rows")(draw, { dim = H.dim, title = function(text)
+    return draw.text { text = text, font_weight = 500, font_size = theme.size.large }
+  end })
+  for _, part in ipairs { "section", "group", "undo", "more" } do S.NotificationList[part] = rows[part] end
 
   local ICONS = { volume = { "volume_up", "volume_off" }, brightness = { "brightness_medium", "brightness_low" },
     microphone = { "mic", "mic_off" }, keyboard_brightness = { "keyboard", "keyboard" } }

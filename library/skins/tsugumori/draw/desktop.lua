@@ -183,6 +183,13 @@ return function(S, theme, draw)
     end,
     content = function() return ui.Item { anchors = { fill = true } } end,
   }
+  local rows = require("skins.base.draw.desktop.center_rows")(draw, { dim = H.dim, title = function(text)
+    return ui.Row { gap = 8, align = "center",
+      draw.surface { width = 3, height = 12, size = "none", fill = H.accent },
+      draw.text { text = function() return tostring(text()):upper() end, font_weight = 600, letter_spacing = 2,
+        font_size = theme.size.small, color = function() return P().accent_text end } }
+  end })
+  for _, part in ipairs { "section", "group", "undo", "more" } do S.NotificationList[part] = rows[part] end
 
   -- The icon for a kind of level.
   local ICONS = { volume = { "volume_up", "volume_off" }, brightness = { "brightness_medium", "brightness_low" },

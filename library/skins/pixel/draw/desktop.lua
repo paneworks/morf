@@ -251,4 +251,8 @@ return function(S, theme, draw)
     end,
     content = empty,
   }
+  local rows = require("skins.base.draw.desktop.center_rows")(draw, { dim = dim, title = function(text)
+    return draw.text { text = text, font_weight = 700 }
+  end })
+  for _, part in ipairs { "section", "group", "undo", "more" } do S.NotificationList[part] = rows[part] end
 end
