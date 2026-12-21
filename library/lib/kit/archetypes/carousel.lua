@@ -276,13 +276,20 @@ function M.make(spec)
   for _, k in ipairs { "interactive", "allow_mouse_drag", "allow_long_swipes", "allow_scroll_wheel",
     "reveal_duration", "scroll_params", "spacing" } do
     handle["get_" .. k] = function()
+      if k == "scroll_params" then
+        return settings[k] or animation.spring_params(t.damping_ratio, t.mass, t.stiffness)
+      end
       local v = t[k]
       if v == nil then v = settings[k] end
       return v
     end
     handle["set_" .. k] = function(v)
       settings[k] = v
-      car.configure(k, v)
+      if k == "scroll_params" and type(v) == "table" then
+        car.configure(k, { damping_ratio = v.damping_ratio, mass = v.mass, stiffness = v.stiffness })
+      else
+        car.configure(k, v)
+      end
       local tell = tracker["set_" .. k]
       if tell then pcall(tell, v) end
     end

@@ -37,7 +37,7 @@ return function(S, theme, draw)
     props.x, props.text = x, spec.title or ""
     props.font_size = props.font_size or theme.size.normal
     props.color = props.color or ink
-    if props.width then props.elide = "right" end
+    if props.width and not props.wrap then props.elide = "right" end
     return draw.text(props)
   end
   local function room(t, used) return function() return math.max(0, (t.width or 0) - used) end end
@@ -63,7 +63,7 @@ return function(S, theme, draw)
     local function start() return 14 + (get(spec.header_start) or 0) end
     local function width() return math.max(0, (t.width or 0) - 62 - (get(spec.header_start) or 0) - (get(spec.header_end) or 0)) end
     local function lines(props, n)
-      if n then props.wrap, props.max_lines = true, n > 0 and n or nil end
+      if n then props.wrap, props.max_lines, props.elide = true, n > 0 and n or nil, nil end
       return props
     end
     return {

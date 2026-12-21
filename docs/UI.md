@@ -5797,7 +5797,8 @@ local node = composites.shortcuts_item {
 
 `accelerator` takes the shortcuts dialog's forms: a chord, a sequence
 of chords apart by spaces, alternatives apart by `|` or as a list.
-`direction` ("ltr", "rtl") keeps the item to one direction only;
+`direction` ("ltr", "rtl") keeps the item to one direction only, "none"
+(the default) shows it in both;
 `action_name` without an accelerator shows the action's (lib.kit.actions).
 
 #### shortcuts_section (AdwShortcutsSection)

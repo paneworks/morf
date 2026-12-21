@@ -162,9 +162,9 @@ local function toggle_names(full)
   if full.toggles then full.items, full.toggles = full.toggles, nil end
   -- Toggles given as a list are kept in a signal, so they can come and go.
   local store
-  if type(full.items) == "table" then
+  if full.items == nil or type(full.items) == "table" then
     -- The list stays in Lua (toggles carry functions); a count says it changed.
-    local kept, rev, n = full.items, morf.signal("kit.selection.toggles." .. tostring(full), 0), 0
+    local kept, rev, n = full.items or {}, morf.signal("kit.selection.toggles." .. tostring(full), 0), 0
     store = { get = function() rev:get() return kept end, set = function(_, v) kept = v n = n + 1 rev:set(n) end }
     full.items = function() return store:get() end
   end

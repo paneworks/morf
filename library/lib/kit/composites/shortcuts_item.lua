@@ -8,7 +8,8 @@
 --
 -- `accelerator` takes the shortcuts dialog's forms: a chord, a sequence
 -- of chords apart by spaces, alternatives apart by `|` or as a list.
--- `direction` ("ltr", "rtl") keeps the item to one direction only;
+-- `direction` ("ltr", "rtl") keeps the item to one direction only, "none"
+-- (the default) shows it in both;
 -- `action_name` without an accelerator shows the action's (lib.kit.actions).
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
@@ -59,7 +60,10 @@ function M.make(given)
     widgets.label { text = function() return sub() or "" end, width = tw, elide = "right", variant = "caption dim",
       visible = function() return sub() ~= nil end } }
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
-    layout_direction = function() return get(spec.direction) or "" end, accessible_role = "list_item",
+    layout_direction = function()
+      local d = get(spec.direction)
+      return (d == "ltr" or d == "rtl") and d or ""
+    end, accessible_role = "list_item",
     accessible_name = function() return (get(spec.title) or "") .. ", " .. (keys():gsub("|", " or ")) end,
     titles, caps }
   api.node = node

@@ -244,7 +244,7 @@ function M.tab_view(spec)
   end
   function view.add_shortcuts(names) shortcut_set(names, true) end
   function view.remove_shortcuts(names) shortcut_set(names, false) end
-  function view.get_shortcuts() return t.shortcuts end
+  function view.get_shortcuts() return keys_of(t.shortcuts) end
   --- A page's content, built if it was not: what a thumbnail shows.
   function view.content_of(page)
     if page.built == nil then

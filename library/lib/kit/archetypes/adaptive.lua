@@ -442,7 +442,11 @@ function M.multi_layout_view(spec)
   end
   local handle = { node = root }
   function handle.layout_names() return order end
-  function handle.get_layout(name) return trees[name] end
+  --- The layout shown, as `get_layout_by_name` gives it; with a name, that layout's tree.
+  function handle.get_layout(name)
+    if name == nil then return handle.get_layout_by_name(current:get()) end
+    return trees[name]
+  end
   function handle.get_child(id) return children[id] end
   --- A layout added after: `adaptive.layout(name, build)`.
   function handle.add_layout(layout)
