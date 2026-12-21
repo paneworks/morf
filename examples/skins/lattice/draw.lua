@@ -37,7 +37,7 @@ return function(S, theme, draw)
     local plate = hex(draw.surface { id = "lattice-plate", anchors = { fill = true }, t = t, control = node,
       focus = true, fill = ground, border = {},
       states = { hover = function() return P().window_fg:alpha(0.08) end,
-        checked = function() return P().accent_bg end,
+        checked = function() return P().view_bg:mix(P().accent_bg, 0.4) end,
         press = function() return P().window_fg:alpha(0.16) end } }, slant)
     if type(slots.background) == "userdata" then ui.destroy(slots.background, true) end
     slots.background = plate

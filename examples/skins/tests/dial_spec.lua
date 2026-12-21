@@ -61,6 +61,21 @@ test.it("draws the scale as a dial run by a Range in Lua", function()
   test.eq(errors(), "", "warnings or errors were logged")
 end)
 
+test.it("shows the pip over the body", function()
+  open()
+  local face = test.get { id = "gallery-scale-track" }
+  local pip
+  for _, node in ipairs(test.find_all { id = "dial-pip" }) do
+    if node.x >= face.x and node.x + node.width <= face.x + face.width and node.y >= face.y
+      and node.y + node.height <= face.y + face.height then pip = node end
+  end
+  test.truthy(pip, "a pip on the dial's face")
+  local frame = test.frame { surface = face.surface }
+  if not frame then return end
+  local function at(node) return frame.pixel(node.x + node.width / 2, node.y + node.height / 2) end
+  test.truthy(at(pip) ~= at(face), "the pip is drawn as the body")
+end)
+
 test.it("turns to where a press lands round the dial", function()
   open()
   local face = test.get { id = "gallery-scale-track" }
