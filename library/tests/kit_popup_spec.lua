@@ -51,12 +51,18 @@ local function focused()
   for _, node in ipairs(test.nodes()) do if node.focused then return node.id end end
 end
 
+--- Where a node's top is on the screen: its surface's place and its own.
+local function screen_y(node)
+  for _, s in ipairs(test.surfaces()) do if s.label == node.surface then return s.y + node.y end end
+  return node.y
+end
+
 test.it("a menu opens beside its button, runs an item and closes", function()
   load()
   test.click("opener") test.settle(50)
   test.truthy(test.ipc("menu_open"))
   local menu, opener = test.get("menu-item-1"), test.get("opener")
-  test.truthy(menu.y >= opener.y + opener.height, "the menu is not below its button")
+  test.truthy(screen_y(menu) >= opener.y + opener.height, "the menu is not below its button")
   test.click("menu-item-2") test.settle(50)
   test.eq(test.ipc("log"), "paste,menu-closed:closed")
   test.falsy(test.ipc("menu_open"))

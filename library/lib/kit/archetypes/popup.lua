@@ -1,6 +1,7 @@
--- Popups (the Popup archetype) on the engine's overlay layer: popovers and
--- their menus, tooltips, dialogs, a bottom sheet, toasts -- and a shell's
--- drawers, tracked where they already are.
+-- Popups (the Popup archetype) on surfaces of their own and on the
+-- engine's overlay layer: popovers and their menus, tooltips, dialogs, a
+-- bottom sheet, toasts -- and a shell's drawers, tracked where they
+-- already are.
 --
 --     local menu = popup.make("popover_menu", { items = {
 --       { label = "Copy", icon = "content_copy", on_clicked = copy },
@@ -73,6 +74,11 @@ local DEFAULTS = {
 }
 -- Those on the dark on-screen-display ground, written in white.
 local OSD = { tooltip = true, toast = true }
+-- Those that open on a surface of their own beside their anchor
+-- (lib.kit.archetypes.popup_surface) where there is one to be had; false
+-- keeps every popup in the window's overlay layer.
+local SURFACED = { popover_menu = true, popover_menu_bar = true, popover = true, dropdown = true, tooltip = true }
+M.surfaces = true
 
 -- The properties a skin's popup motion may pose, each at rest.
 local POSED = { transform_origin_x = 0.5, transform_origin_y = 0.5, scale = 1, scale_x = 1, scale_y = 1,
@@ -330,7 +336,13 @@ function M.make(widget, spec)
   -- Each opening's own on_close: a later one makes the earlier stale.
   local generation = 0
   local anchor_now
-  local function linger() local m = shut_motion() return m and tonumber(m.linger) or 0 end
+  -- Its own surface while `lifted`, made when first needed.
+  local layer, lifted
+  local function linger()
+    if lifted then return 0 end
+    local m = shut_motion()
+    return m and tonumber(m.linger) or 0
+  end
   local function leave()
     phase = "leaving"
     shown:set(false)
@@ -355,7 +367,7 @@ function M.make(widget, spec)
     if phase ~= "open" then return end
     if refuses(reason or "closed") then return end
     drop_dialog(handle)
-    morf.overlay.close(root)
+    if lifted then layer.close() else morf.overlay.close(root) end
   end
   -- Built when first opened: until then it would hang from nothing.
   -- Presented as a bottom sheet: hung from the root's bottom edge, as
@@ -364,6 +376,10 @@ function M.make(widget, spec)
   local function sheet() return t ~= nil and t.presented == "bottom_sheet" and spec.root ~= nil end
   -- An AdwBottomSheet hangs from the root's bottom edge too, at its own width.
   local function footed() return sheet() or (widget == "bottom_sheet" and spec.root ~= nil) end
+  local function surfaced()
+    return SURFACED[widget] and M.surfaces and spec.surface ~= false and anchor_now ~= nil and not footed()
+      and require("lib.kit.archetypes.popup_surface").available()
+  end
   local function build()
     if root then return end
     local content = build_content(widget, spec, close)
@@ -457,6 +473,10 @@ function M.make(widget, spec)
         return root.layout_x, root.layout_y, root.x, root.y, root.layout_width or 0, root.layout_height or 0
       end)
       if not ok_r then return end
+      if lifted and layer then
+        local lx, ly = layer.at()
+        if lx then px, py = lx, ly end
+      end
       local a = anchor_now
       if not a or footed() or pw <= 0 or ph <= 0 then
         t.flipped = false
@@ -511,6 +531,16 @@ function M.make(widget, spec)
       sheet_anchor = ui.Item { width = 1, height = 1, accessible_hidden = true,
         anchors = { bottom = true, horizontal_center = true, bottom_margin = -1 } }
       ui.reparent(sheet_anchor, spec.root)
+    end
+    lifted = not ghost and surfaced()
+    if lifted then
+      layer = layer or require("lib.kit.archetypes.popup_surface").layer()
+      root.enabled = true
+      layer.open(root, { anchor = anchor_now, placement = t.placement,
+        gap = spec.gap or (shut_motion() or {}).gap, escape = t.escape, outside = t.outside,
+        focus = t.focus_on_open, except = spec.except, grab = widget ~= "tooltip",
+        on_close = function(reason) if mine == generation then on_close(reason) end end })
+      return
     end
     local options = { anchor = footed() and sheet_anchor or anchor_now, root = spec.root,
       placement = footed() and "top" or t.placement, gap = footed() and 0 or (spec.gap or (shut_motion() or {}).gap),

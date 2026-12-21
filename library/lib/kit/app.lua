@@ -72,6 +72,13 @@ function M.free(s, side)
   return not (s.maximized or s.fullscreen or s["tiled_" .. side])
 end
 
+--- The kit window `node` is drawn in, or nil.
+function M.window_of(node)
+  for _, win in pairs(windows) do
+    if pcall(win.item_rect, win, node) then return win end
+  end
+end
+
 --- Where `node` is drawn, `{ x, y, width, height }` from `root`'s top left, or nil.
 function M.rect_in(node, root)
   for _, win in pairs(windows) do

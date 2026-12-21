@@ -168,6 +168,9 @@ impl Runtime {
         let changed = {
             let mut state = self.reactive.borrow_mut();
             let was = state.focus_mut().set_active(root, active);
+            if active {
+                state.focus_mut().note_root(root);
+            }
             match state.focus().owner(root) {
                 Some(owner) if was != active => {
                     write(&mut state, owner, "focused", active);

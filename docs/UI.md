@@ -2611,7 +2611,10 @@ it to, which is not always the size it asked for: a tiling compositor fills
 a tile, a person drags an edge. Its root is laid out at that size, and
 `win.width` / `win.height` read it — the asked-for size until the first
 configure — so a binding follows every resize. `on_resize(width, height)`
-hears the same change.
+hears the same change. A popup's `win.x` / `win.y` read where the
+compositor put it, its top left from its parent's, once it has flipped or
+slid to stay on screen. A popup hangs from a floating window, a layer
+surface or another popup (`parent`, or its `anchor.window`).
 
 A compositor's close button or keybinding asks a floating window to close.
 `on_close_requested` hears the request, and the window is hidden unless it
@@ -4063,9 +4066,9 @@ the same two.
 | slots | dim, background, content, enter, exit |
 | widgets | `popover`, `popover_menu`, `popover_menu_bar`, `tooltip`, `dialog`, `alert_dialog`, `bottom_sheet` |
 
-Popups (the Popup archetype) on the engine's overlay layer: popovers and
-their menus, tooltips, dialogs, a bottom sheet, toasts -- and a shell's
-drawers, tracked where they already are.
+Popups (the Popup archetype) on surfaces of their own and on the engine's
+overlay layer: popovers and their menus, tooltips, dialogs, a bottom
+sheet, toasts -- and a shell's drawers, tracked where they already are.
 
 ```lua
 local menu = popup.make("popover_menu", { items = {
@@ -4103,6 +4106,22 @@ fit). `require("lib.kit.uri_launcher").launch(uri, done)` (GtkUriLauncher)
 opens a link through the OpenURI portal. `popup.track(node, spec)`
 gives a node that stays where it is (a drawer) the same behaviour:
 Escape, a press outside, the stack.
+
+A popover, a menu, a drop-down list and a tooltip opened beside an anchor
+open on a surface of their own (`lib.kit.archetypes.popup_surface`): an
+xdg popup the compositor places by the anchor's rectangle and the
+`placement`, flips to the other side or slides along the screen's edge
+when it would not fit (`t.flipped` says which side it took), at its
+parent's scale, the skin's drawing inside it with 16 px of room round it
+for the shadow. A menu, a popover and a drop-down list take the keyboard
+while they are open; Escape, a press on the window outside it (or
+anywhere the compositor dismisses it) and its items close it, focus stays
+on the control that opened it, and one opened from inside another hangs
+from that one. It goes at once, without the skin's exit motion. With no
+anchor, where there are no popup surfaces, or with `popup.surfaces =
+false` (every popup) or `surface = false` in a popup's spec, it opens in
+the window's overlay layer instead. Dialogs, bottom sheets and toasts
+stay in the window.
 
 #### TextField (GtkEditable)
 

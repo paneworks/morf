@@ -55,7 +55,7 @@ impl HeadlessBackend {
         );
         self.configure(WindowId::Popup(id), (config.width, config.height));
         if opened && config.grab_focus {
-            self.give_keyboard(WindowId::Popup(id));
+            self.give_keyboard(WindowId::Popup(id), parent);
         }
     }
 
@@ -75,12 +75,14 @@ impl HeadlessBackend {
             return;
         };
         if popup.grabbed && self.seat.keyboard == Some(WindowId::Popup(id)) {
-            self.give_keyboard(popup.parent);
+            self.give_keyboard(popup.parent, WindowId::Popup(id));
         }
     }
 
-    fn give_keyboard(&mut self, to: WindowId) {
-        if let Some(from) = self.seat.keyboard.filter(|from| *from != to) {
+    /// Moves the keyboard to `to` from where it is, `held` when no
+    /// window has been given it yet.
+    fn give_keyboard(&mut self, to: WindowId, held: WindowId) {
+        if let Some(from) = Some(self.seat.keyboard.unwrap_or(held)).filter(|from| *from != to) {
             self.events.push_back(Event::SurfaceKeyboard {
                 surface: from,
                 focused: false,
@@ -168,11 +170,12 @@ mod tests {
     #[test]
     fn a_grabbing_popup_holds_the_keyboard_until_it_goes() {
         let mut backend = with_window();
-        backend.inject(Event::SurfaceKeyboard {
-            surface: WindowId::Toplevel(1),
-            focused: true,
-        });
         backend.open(WindowId::Popup(2), menu(100, true)).unwrap();
+        let events: Vec<_> = std::iter::from_fn(|| backend.next_event()).collect();
+        assert!(events.contains(&Event::SurfaceKeyboard {
+            surface: WindowId::Toplevel(1),
+            focused: false,
+        }));
         assert_eq!(backend.seat().keyboard, Some(WindowId::Popup(2)));
         backend.close(WindowId::Popup(2));
         assert_eq!(backend.seat().keyboard, Some(WindowId::Toplevel(1)));

@@ -28,6 +28,8 @@ local DEFAULT = [[
   local ui = require("morf.ui")
   local reduced = morf.env("POPUP_REDUCED") == "1"
   package.loaded.kit = require("lib.kit.skins.default").make { variant = "light", reduced_motion = reduced }
+  -- The menu in the window's own layer, where it leaves as a ghost.
+  require("lib.kit.archetypes.popup").surfaces = false
   local w = require("lib.kit.widgets")
   morf.surface.width, morf.surface.height = 800, 600
   local log, opener, popups = {}, nil, nil

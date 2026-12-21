@@ -40,9 +40,6 @@ pub(crate) fn install_module_api<'gc>(
                         .window_surfaces
                         .get(&parent)
                         .ok_or_else(|| HostError("popup parent is stale".into()))?;
-                    if !matches!(parent.kind, WindowSurfaceKind::Toplevel(_)) {
-                        return Err(HostError("popup parent must be a toplevel".into()).into());
-                    }
                     if let Some(anchor) = &node_anchor
                         && !scene_node_in_subtree(state.scene(), parent.root, anchor.node)
                     {
