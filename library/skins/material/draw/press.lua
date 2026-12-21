@@ -230,11 +230,12 @@ return function(S, theme, draw)
   end
 
   --- A menu row, M3's: its icon and label over the state layer, the press
-  --- a blob; `kind` "check" a tick at the end while on, "radio" a radio.
+  --- a blob; `kind` "check" a tick at the end while on, "radio" a radio; a
+  --- `submenu`'s row a chevron at the end.
   local function menu_item(t, spec)
     local left = spec.icon and 44 or 16
     local marked = spec.kind == "check" or spec.kind == "radio"
-    local right = marked and 40 or 16
+    local right = (marked or spec.submenu) and 40 or 16
     local liquid = spec.liquid
     local function ink() return P().ink end
     local slots = {
@@ -262,6 +263,9 @@ return function(S, theme, draw)
         { anchors = { right = true, right_margin = 14, vertical_center = true },
           fill = function() return t.checked == true end,
           visible = function() return spec.kind == "radio" or t.checked end })
+    elseif spec.submenu then
+      slots.indicator = draw.icon("chevron_right", 20, function() return P().ink_dim end,
+        { anchors = { right = true, right_margin = 14, vertical_center = true } })
     end
     return slots
   end
