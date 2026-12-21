@@ -23,19 +23,20 @@ return function(S, theme, draw)
   local LEFT, RIGHT = 52, 56
 
   S.Osd = {
-    background = function(t, spec) return H.ground("osd", { radius = (spec.height or 56) / 2 }) end,
+    background = function(t, spec) return H.ground("osd", { size = "full", radius = (spec.height or 56) / 2 }) end,
     icon = function(t, spec)
       return draw.icon(icon_of(spec, t), 22, white:alpha(0.9), { anchors = { left = true, vertical_center = true,
         left_margin = 18 } })
     end,
     track = function()
-      return ui.Rect { anchors = { left = true, right = true, vertical_center = true, left_margin = LEFT,
-        right_margin = RIGHT }, height = 6, radius = 3, color = white:alpha(0.25) }
+      return draw.surface { anchors = { left = true, right = true, vertical_center = true, left_margin = LEFT,
+        right_margin = RIGHT }, height = 6, size = "full", radius = 3, fill = white:alpha(0.25) }
     end,
     fill = function(t, spec, node)
-      return ui.Rect { anchors = { left = true, vertical_center = true, left_margin = LEFT }, height = 6, radius = 3,
-        z = 1, width = function() return math.max(0, (node.layout_width or 0) - LEFT - RIGHT) * t.fraction end,
-        color = function() return t.over and P().warning_bg or white:alpha(t.muted and 0.4 or 0.9) end,
+      return draw.surface { anchors = { left = true, vertical_center = true, left_margin = LEFT }, height = 6,
+        size = "full", radius = 3, z = 1,
+        width = function() return math.max(0, (node.layout_width or 0) - LEFT - RIGHT) * t.fraction end,
+        fill = function() return t.over and P().warning_bg or white:alpha(t.muted and 0.4 or 0.9) end,
         behavior = { width = H.quick() } }
     end,
     value_label = function(t)
@@ -65,15 +66,15 @@ return function(S, theme, draw)
     local function fill_w() return rail_w() * clamp01(t.visual_position) end
     local slots = {
       track = ui.Item { id = spec.id and spec.id .. "-track", x = rail_x, y = 0, width = rail_w, height = high },
-      background = ui.Rect { x = rail_x, y = cy - 2, width = rail_w, height = 4, radius = 2,
-        color = function() return fade(P().window_fg, P().dark and 0.18 or 0.16) end },
-      fill = ui.Rect { id = spec.id and spec.id .. "-level", x = rail_x, y = cy - 2, width = fill_w, height = 4,
-        radius = 2, color = function() return P().accent_bg end },
-      handle = ui.Rect { id = spec.id and spec.id .. "-handle", x = function() return rail_x() + fill_w() - knob / 2 end,
-        y = cy - knob / 2, width = knob, height = knob, radius = knob / 2, color = white,
-        border_width = 1, border_color = function() return morf.color("#000000"):alpha(P().dark and 0.45 or 0.22) end,
-        shadow_color = function() return morf.color("#000000"):alpha(P().strong and 0 or (P().dark and 0.48 or 0.20)) end,
-        shadow_blur = 4, shadow_offset_y = 1 },
+      background = draw.surface { x = rail_x, y = cy - 2, width = rail_w, height = 4, size = "full", radius = 2,
+        fill = function() return fade(P().window_fg, P().dark and 0.18 or 0.16) end },
+      fill = draw.surface { id = spec.id and spec.id .. "-level", x = rail_x, y = cy - 2, width = fill_w, height = 4,
+        size = "full", radius = 2, fill = function() return P().accent_bg end },
+      handle = draw.surface { id = spec.id and spec.id .. "-handle", x = function() return rail_x() + fill_w() - knob / 2 end,
+        y = cy - knob / 2, width = knob, height = knob, size = "full", radius = knob / 2, fill = white,
+        border = { width = 1, color = function() return morf.color("#000000"):alpha(P().dark and 0.45 or 0.22) end },
+        shadow = { blur = 4, offset_y = 1,
+          color = function() return morf.color("#000000"):alpha(P().strong and 0 or (P().dark and 0.48 or 0.20)) end } },
       second_handle = draw.ring(t, R.small or 6),
     }
     if spec.icon then

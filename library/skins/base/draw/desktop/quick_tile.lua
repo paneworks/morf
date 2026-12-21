@@ -14,8 +14,8 @@ return function(S, theme, draw)
   S.QuickTile = {
     background = function(t, spec)
       local radius = (spec.height or 56) / 2
-      return ui.Rect { anchors = { fill = true }, radius = radius, behavior = { color = H.quick() },
-        color = function()
+      return draw.surface { anchors = { fill = true }, size = "full", radius = radius, fill_motion = H.quick(),
+        t = t, focus = true, fill = function()
           local p = P()
           if t.active then
             local c = p.accent_bg
@@ -23,7 +23,7 @@ return function(S, theme, draw)
             return t.hovered and c:mix(p.accent_fg, 0.08) or c
           end
           return fade(p.window_fg, t.down and 0.2 or (t.hovered and 0.14 or 0.1))
-        end, draw.ring(t, radius)() }
+        end }
     end,
     indicator = function(t, spec)
       return ui.Rect { anchors = { right = true, top = true, bottom = true, right_margin = spec.detail_width or 40,
@@ -47,8 +47,8 @@ return function(S, theme, draw)
       local w = spec.detail_width or 40
       return ui.Item { anchors = { right = true, top = true, bottom = true }, width = w,
         visible = function() return t.has_detail end,
-        ui.Rect { anchors = { fill = true, margins = 6 }, radius = (w - 12) / 2,
-          color = function() return fade(ink(t)(), t.detail_hovered and 0.12 or 0) end },
+        draw.surface { anchors = { fill = true, margins = 6 }, size = "full", radius = (w - 12) / 2,
+          fill = function() return fade(ink(t)(), t.detail_hovered and 0.12 or 0) end },
         draw.icon("chevron_right", 18, ink(t), { anchors = { center_in = true },
           rotation = function() return t.detail_open and 90 or 0 end, behavior = { rotation = H.quick() } }) }
     end,
@@ -72,8 +72,8 @@ return function(S, theme, draw)
     local on = spec.on or function() return false end
     local function pressed() return (spec.area and spec.area.pressed) or (spec.pressed and spec.pressed()) or false end
     local function hovered() return (spec.area and spec.area.hovered) or false end
-    return ui.Rect { id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true }, radius = R.window or 15,
-      color = function()
+    return draw.surface { id = spec.id, z = spec.z or -1, anchors = spec.anchors or { fill = true }, size = "large",
+      radius = R.window or 15, fill_motion = H.quick(), fill = function()
         local p = P()
         if on() then
           local c = p.accent_bg or p.accent_fill
@@ -84,19 +84,17 @@ return function(S, theme, draw)
         if pressed() then return base:mix(p.window_fg, 0.14) end
         return hovered() and base:mix(p.window_fg, 0.06) or base
       end,
-      border_width = 1,
-      border_color = function()
+      border = { width = 1, color = function()
         local p = P()
         if on() then return morf.color("#00000000") end
         if p.strong then return p.border end
         return p.dark and morf.color("#ffffff"):alpha(0.05) or (p.shade or morf.color("#000006")):alpha(0.09)
-      end,
-      shadow_color = function()
+      end },
+      shadow = { blur = 4, offset_y = 1, color = function()
         local p = P()
         return (p.shade or morf.color("#000006")):alpha(p.strong and 0 or (p.dark and 0.22 or 0.07))
-      end,
-      shadow_blur = 4, shadow_offset_y = 1,
-      behavior = { color = H.quick(), border_color = H.quick() } }
+      end },
+      behavior = { stroke_color = H.quick() } }
   end
 
   --- A tab bar: `t.current`, `spec.items` (`{ name, icon, icon_build }`),
@@ -109,10 +107,10 @@ return function(S, theme, draw)
     local function width() local w = H.get(spec.width_of) or t.width return w > 0 and w or 360 end
     local function slot() return math.max(1, (width() - 2 * pad) / math.max(1, #list)) end
     return {
-      indicator = ui.Rect { id = spec.tab_id and spec.tab_id .. "-tab-indicator",
+      indicator = draw.surface { id = spec.tab_id and spec.tab_id .. "-tab-indicator",
         x = function() return (growing and 0 or pad) + (math.max(1, t.current) - 1) * slot() + 3 end,
         y = 4, width = function() return math.max(8, slot() - 6) end, height = high - 8, radius = R.small or 9,
-        color = function() return fade(P().window_fg, P().dark and 0.11 or 0.08) end,
+        fill = function() return fade(P().window_fg, P().dark and 0.11 or 0.08) end,
         behavior = { x = H.quick(), width = H.quick() } },
       background = ui.Item { anchors = { fill = true } },
       container = function()
@@ -127,8 +125,8 @@ return function(S, theme, draw)
         local name = spec.item_id and spec.item_id(i, entry) or ("tab-" .. i)
         local function color() return s.current() and P().window_fg or H.dim() end
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true, margins = 4 }, radius = R.small or 9, behavior = { color = H.quick() },
-            color = function() return (s.hovered() and not s.current()) and fade(P().window_fg, 0.06) or "transparent" end },
+          draw.surface { anchors = { fill = true, margins = 4 }, radius = R.small or 9, fill_motion = H.quick(),
+            fill = function() return (s.hovered() and not s.current()) and fade(P().window_fg, 0.06) or "transparent" end },
           ui.Column { anchors = { center_in = true }, gap = 3, align = "center",
             ui.Item { width = 20, height = 20,
               entry.icon_build and entry.icon_build(s.current, name .. "-icon")

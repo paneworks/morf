@@ -20,10 +20,10 @@ return function(S, theme, draw)
     end,
     field = function(t, spec)
       local pad = spec.padding or 12
-      local box = ui.Rect { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
-          top_margin = pad }, height = spec.field_height or 40, radius = R.medium or 9,
-        color = H.wash(0.08), border_width = function() return t.phase == "failed" and 2 or 0 end,
-        border_color = function() return P().destructive_bg end }
+      local box = draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad,
+          right_margin = pad, top_margin = pad }, height = spec.field_height or 40, size = "medium",
+        radius = R.medium or 9, fill = H.wash(0.08), border = { width = function() return t.phase == "failed" and 2 or 0 end,
+          color = function() return P().destructive_bg end } }
       return H.shake(box, function() return t.shake end)
     end,
     spinner = function(t, spec)

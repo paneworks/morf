@@ -15,8 +15,8 @@ return function(S, theme, draw)
       return function(_, entry, s)
         local name = tostring(entry.name or entry.real_name or "")
         return ui.Column { anchors = { horizontal_center = true }, gap = 6, align = "center",
-          ui.Rect { width = face + 8, height = face + 8, radius = (face + 8) / 2, color = "transparent",
-            border_width = 3, border_color = function() return s.current() and P().accent_bg or "transparent" end,
+          draw.surface { width = face + 8, height = face + 8, size = "full", radius = (face + 8) / 2,
+            border = { width = 3, color = function() return s.current() and P().accent_bg or "transparent" end },
             (draw.skins or S).avatar { text = name, size = face, custom_image = entry.avatar,
               anchors = { center_in = true } } },
           draw.text { text = name, font_weight = function() return s.current() and 700 or 400 end,

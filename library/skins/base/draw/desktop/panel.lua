@@ -18,10 +18,10 @@ return function(S, theme, draw)
     handle = function(t, spec)
       local anchors, at = H.side(H.get(spec.edge) or "top", true)
       local across = anchors.left and anchors.right
-      local props = { width = across and 32 or 4, height = across and 4 or 32, radius = 2, z = 2,
-        color = H.wash(0.35), visible = function() return not t.revealed end }
+      local props = { width = across and 32 or 4, height = across and 4 or 32, size = "full", radius = 2, z = 2,
+        fill = H.wash(0.35), visible = function() return not t.revealed end }
       props.anchors = { [at] = true, [across and "horizontal_center" or "vertical_center"] = true }
-      return ui.Rect(props)
+      return draw.surface(props)
     end,
     content = function(t, spec)
       local edge = H.get(spec.edge) or "top"

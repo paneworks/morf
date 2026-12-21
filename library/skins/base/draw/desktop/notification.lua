@@ -10,32 +10,32 @@ return function(S, theme, draw)
 
   S.Notification = {
     background = function(t)
-      return H.ground("card", { draw.ring(t, R.large or 12)() })
+      return H.ground("card", { draw.ring(t, R.large or 12, "large")() })
     end,
     urgency = function(t)
-      return ui.Rect { anchors = { left = true, top = true, bottom = true, top_margin = 10, bottom_margin = 10 },
-        width = 3, radius = 1.5, z = 1, visible = function() return t.urgency == "critical" end,
-        color = function() return P().destructive_bg end }
+      return draw.surface { anchors = { left = true, top = true, bottom = true, top_margin = 10, bottom_margin = 10 },
+        width = 3, size = "full", radius = 1.5, z = 1, visible = function() return t.urgency == "critical" end,
+        fill = function() return P().destructive_bg end }
     end,
     icon = function(t, spec)
       local size, pad = spec.icon_size or 32, spec.padding or 12
-      return ui.Rect { x = pad, y = pad, width = size, height = size, radius = size / 2, z = 1,
-        color = function() return fade(t.urgency == "critical" and P().destructive_bg or P().accent_bg, 0.18) end,
+      return draw.surface { x = pad, y = pad, width = size, height = size, size = "full", radius = size / 2, z = 1,
+        fill = function() return fade(t.urgency == "critical" and P().destructive_bg or P().accent_bg, 0.18) end,
         draw.icon(spec.icon or "notifications", math.floor(size * 0.56), function()
           return t.urgency == "critical" and P().destructive_bg or P().accent_bg
         end, { anchors = { center_in = true } }) }
     end,
     close = function(t, spec)
       local size, pad = spec.close_size or 24, spec.padding or 12
-      return ui.Rect { anchors = { top = true, right = true, top_margin = pad - 4, right_margin = pad - 4 },
-        width = size, height = size, radius = size / 2, z = 1,
-        color = function() return fade(P().window_fg, t.close_hovered and 0.1 or 0) end,
+      return draw.surface { anchors = { top = true, right = true, top_margin = pad - 4, right_margin = pad - 4 },
+        width = size, height = size, size = "full", radius = size / 2, z = 1,
+        fill = function() return fade(P().window_fg, t.close_hovered and 0.1 or 0) end,
         draw.icon("close", 16, H.dim, { anchors = { center_in = true } }) }
     end,
     progress = function(t, spec, node)
-      local bar = ui.Rect { anchors = { left = true, bottom = true, left_margin = R.large or 12,
-          bottom_margin = 1 }, height = 2, width = 0, radius = 1, z = 1,
-        color = function() return fade(P().accent_bg, 0.6) end }
+      local bar = draw.surface { anchors = { left = true, bottom = true, left_margin = R.large or 12,
+          bottom_margin = 1 }, height = 2, width = 0, size = "full", radius = 1, z = 1,
+        fill = function() return fade(P().accent_bg, 0.6) end }
       local running
       morf.effect("kit.base.notification.progress." .. tostring(bar), function()
         local ms, total = t.remaining, t.timeout

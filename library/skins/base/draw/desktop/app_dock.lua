@@ -5,7 +5,7 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local H = require("skins.base.draw.desktop.parts")(theme, draw)
-  local P, R, fade = theme.P, theme.radius, draw.fade
+  local P, R = theme.P, theme.radius
 
   S.AppDock = {
     background = function(t, spec)
@@ -18,14 +18,11 @@ return function(S, theme, draw)
     item = function()
       return function(_, entry, s)
         local size = function() return s.area.layout_width or 0 end
-        return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true }, radius = R.medium or 9,
-            color = function() return fade(P().window_fg, s.pressed() and 0.16 or (s.hovered() and 0.08 or 0)) end,
-            behavior = { color = H.quick() } },
+        return draw.surface { anchors = { fill = true }, size = "medium", radius = R.medium or 9, motion = H.quick(),
+          states = { hover = H.wash(0.08), press = H.wash(0.16) }, on = { hover = s.hovered, press = s.pressed },
+          focus = s.cursor, focus_color = function() return P().focus or P().accent_bg end,
           draw.icon(entry.icon or "apps", 30, H.ink, { anchors = { center_in = true },
-            scale = function() return size() / 48 end }),
-          ui.Rect { anchors = { fill = true }, radius = R.medium or 9, color = "transparent", border_width = 2,
-            border_color = function() return P().focus or P().accent_bg end, visible = s.cursor } }
+            scale = function() return size() / 48 end }) }
       end
     end,
     indicator = function(t, spec)
@@ -35,9 +32,9 @@ return function(S, theme, draw)
         local long = function() return s.focused() and 12 or 4 end
         local anchors = { [edge] = true, [across and "horizontal_center" or "vertical_center"] = true,
           [edge .. "_margin"] = -5 }
-        return ui.Rect { anchors = anchors, radius = 2, visible = s.running,
+        return draw.surface { anchors = anchors, size = "full", radius = 2, visible = s.running,
           width = across and long or 4, height = across and 4 or long,
-          color = function() return s.attention() and P().warning_bg or (s.focused() and P().accent_bg or H.ink()) end,
+          fill = function() return s.attention() and P().warning_bg or (s.focused() and P().accent_bg or H.ink()) end,
           behavior = { width = H.quick(), height = H.quick() } }
       end
     end,

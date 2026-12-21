@@ -10,24 +10,24 @@ return function(S, theme, draw)
   S.Workspaces = {
     background = function(t, spec)
       local thick = math.min(spec.item_width or 24, spec.item_height or 24) + 2 * (spec.padding or 4)
-      return ui.Rect { anchors = { fill = true }, radius = thick / 2, color = H.wash(0.06) }
+      return draw.surface { anchors = { fill = true }, size = "full", radius = thick / 2, fill = H.wash(0.06) }
     end,
     indicator = function(t, spec)
-      return ui.Rect { x = function() return t.current_x end, y = function() return t.current_y end,
+      return draw.surface { x = function() return t.current_x end, y = function() return t.current_y end,
         width = function() return t.current_width end, height = function() return t.current_height end,
-        radius = math.min(spec.item_width or 24, spec.item_height or 24) / 2,
+        size = "full", radius = math.min(spec.item_width or 24, spec.item_height or 24) / 2,
         visible = function() return t.current > 0 end,
-        color = function() return P().accent_bg end, behavior = { x = H.quick(), y = H.quick() } }
+        fill = function() return P().accent_bg end, behavior = { x = H.quick(), y = H.quick() } }
     end,
     item = function()
       return function(_, s)
-        return ui.Rect { anchors = { center_in = true }, width = 8, height = 8, radius = 4, z = 1,
-          color = function()
+        return draw.surface { anchors = { center_in = true }, width = 8, height = 8, size = "full", radius = 4, z = 1,
+          fill_motion = H.quick(), fill = function()
             local p = P()
             if s.current() then return p.accent_fg end
             if s.urgent() then return p.destructive_bg end
             return fade(p.window_fg, s.occupied() and 0.9 or (s.hovered() and 0.55 or 0.3))
-          end, behavior = { color = H.quick() } }
+          end }
       end
     end,
     content = function() return ui.Item { anchors = { fill = true } } end,

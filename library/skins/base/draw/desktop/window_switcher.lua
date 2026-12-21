@@ -10,16 +10,17 @@ return function(S, theme, draw)
   S.WindowSwitcher = {
     background = function() return H.ground("float", { radius = (R.large or 12) + 6 }) end,
     highlight = function(t, spec)
-      return ui.Rect { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
-        width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, radius = R.large or 12,
-        visible = function() return t.current > 0 end, color = function() return fade(P().accent_bg, 0.18) end,
-        border_width = 2, border_color = function() return P().accent_bg end, behavior = { x = H.quick(), y = H.quick() } }
+      return draw.surface { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
+        width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, size = "large",
+        radius = R.large or 12, visible = function() return t.current > 0 end,
+        fill = function() return fade(P().accent_bg, 0.18) end,
+        border = { width = 2, color = function() return P().accent_bg end }, behavior = { x = H.quick(), y = H.quick() } }
     end,
     item = function(t, spec)
       local w = spec.item_width or 120
       return function(_, entry, s)
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true }, radius = R.large or 12, color = H.wash(0.06),
+          draw.surface { anchors = { fill = true }, size = "large", radius = R.large or 12, fill = H.wash(0.06),
             visible = function() return s.hovered() and not s.current() end },
           ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
             draw.icon(entry.icon or "web_asset", 48, H.ink),

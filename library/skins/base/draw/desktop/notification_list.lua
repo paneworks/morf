@@ -28,18 +28,16 @@ return function(S, theme, draw)
   --- A card that holds a group of controls: `color` over the card ground.
   function S.shell_card(spec)
     spec = spec or {}
-    return ui.Rect { anchors = { fill = true }, z = -1, radius = R.large or 12,
-      color = function() return spec.color and H.get(spec.color) or P().card_bg end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = function()
+    return draw.surface { anchors = { fill = true }, z = -1, size = "large", radius = R.large or 12,
+      fill = function() return spec.color and H.get(spec.color) or P().card_bg end,
+      border = { width = function() return P().strong and 2 or 1 end, color = function()
         local p = P()
         if p.strong then return p.border end
         return p.dark and morf.color("#ffffff"):alpha(0.05) or (p.shade or morf.color("#000006")):alpha(0.10)
-      end,
-      shadow_color = function()
+      end },
+      shadow = { blur = 10, offset_y = 2, color = function()
         local p = P()
         return (p.shade or morf.color("#000006")):alpha(p.strong and 0 or (p.dark and 0.30 or 0.10))
-      end,
-      shadow_blur = 10, shadow_offset_y = 2 }
+      end } }
   end
 end

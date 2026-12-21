@@ -18,8 +18,8 @@ return function(S, theme, draw)
             { anchors = { center_in = true }, scale_x = key.mirror and -1 or 1 })
           or draw.text { anchors = { center_in = true }, text = key.label, color = ink,
             font_size = math.floor(key.height * (key.kind == "char" and 0.42 or 0.3)) }
-        return ui.Rect { anchors = { fill = true }, radius = R.medium or 9, behavior = { color = { duration = 90 } },
-          color = function()
+        return draw.surface { anchors = { fill = true }, size = "medium", radius = R.medium or 9,
+          fill_motion = { duration = 90 }, fill = function()
             local p = P()
             if key.down() then return fade(p.window_fg, 0.3) end
             if on() then return p.accent_bg end
