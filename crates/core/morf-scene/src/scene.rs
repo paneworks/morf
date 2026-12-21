@@ -37,7 +37,8 @@ impl Scene {
             masks: FastMap::default(),
             mask_owners: FastMap::default(),
             stretch: FastMap::default(),
-            stretch_clock: 0.0,
+            clock: 0.0,
+            field_motion: FastSet::default(),
             exit_specs: FastMap::default(),
             exit_placed: FastMap::default(),
             exiting: FastMap::default(),
@@ -276,6 +277,7 @@ impl Scene {
             self.detached_revisions.remove(&current);
             self.terminal_screens.remove(&current);
             self.glass_nodes.remove(&current);
+            self.field_motion.remove(&current);
             self.tracks.remove(&current);
             self.masks.remove(&current);
             if let Some(owner) = self.mask_owners.remove(&current) {

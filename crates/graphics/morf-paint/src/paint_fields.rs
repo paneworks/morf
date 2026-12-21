@@ -6,7 +6,8 @@ use crate::{commands::*, effects::*, sdf::*};
 
 mod looks;
 
-use looks::{layer_corners, layer_seam};
+pub(crate) use looks::field_look;
+use looks::{layer_corners, layer_look, layer_seam};
 
 /// What a field hands down to every layer that does not speak for itself.
 ///
@@ -173,6 +174,10 @@ fn shape_layer(
     let operation = Operation::parse(operation)
         .ok_or_else(|| RenderError::Scene(format!("unknown SdfShape operation `{operation}`")))?;
     let (profile, blend_steps) = layer_seam(scene, node, defaults)?;
+    let look = layer_look(scene, node, defaults)?;
+    let mut bounds = bounds;
+    bounds.x += f64::from(look.jitter[0]);
+    bounds.y += f64::from(look.jitter[1]);
     Ok(Some(SdfLayer {
         glyph,
         glyph_morph_to,
@@ -220,10 +225,10 @@ fn shape_layer(
         profile,
         blend_steps,
         corners: layer_corners(scene, node)?,
-        modifiers: Default::default(),
-        scanlines: [0.0; 2],
-        stroke_color: Color::rgba8(0, 0, 0, 0),
-        stroke_width: -1.0,
+        modifiers: look.modifiers,
+        scanlines: look.scanlines,
+        stroke_color: look.stroke_color,
+        stroke_width: look.stroke_width,
         radii,
         points: scene.number(node, "points")?.clamp(3.0, 64.0) as f32,
         inner_radius: scene.number(node, "inner_radius")?.clamp(0.01, 1.0) as f32,

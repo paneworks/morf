@@ -15,6 +15,7 @@ mod decoration;
 mod direction;
 mod error;
 mod exit;
+mod field_motion;
 mod fling;
 mod focus;
 mod glass;

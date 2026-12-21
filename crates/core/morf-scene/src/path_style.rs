@@ -117,6 +117,10 @@ impl PathViewBox {
     }
 }
 
+/// Most dash and gap lengths a field's outline takes, an odd list counted
+/// twice.
+pub const MAX_FIELD_DASHES: usize = 8;
+
 /// Reads a dash list: lengths, dash then gap. A negative length is none at
 /// all: a segment worked out from a size too small for it (a gauge on a
 /// narrow screen) draws nothing rather than failing the whole tree.

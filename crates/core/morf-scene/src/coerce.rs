@@ -81,7 +81,7 @@ pub(crate) fn coerce(
         message,
     };
     match property {
-        "gradient" => return Gradient::canonical(value).map_err(invalid),
+        "gradient" | "stroke_gradient" => return Gradient::canonical(value).map_err(invalid),
         "mask" => return crate::mask::MaskSpec::canonical(value).map_err(invalid),
         "glass" | "glass_frost" if matches!(element, Element::Rect | Element::ClipRect) => {
             return crate::glass::canonical(property, value).map_err(invalid);
@@ -259,6 +259,14 @@ pub(crate) fn coerce(
         }
         "dash" if element == Element::Path => {
             crate::path_dash(&value).map_err(invalid)?;
+        }
+        "stroke_dash" if element == Element::Sdf => {
+            let lengths = crate::path_dash(&value).map_err(invalid)?;
+            if lengths.len() * (1 + lengths.len() % 2) > crate::MAX_FIELD_DASHES {
+                return Err(invalid(
+                    "at most eight lengths, an odd list counted twice".to_owned(),
+                ));
+            }
         }
         "fill_mode" if element == Element::Path => {
             if let Value::String(name) = &value

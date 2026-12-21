@@ -1,7 +1,9 @@
 //! A field's look packed into its material.
 
 use super::SdfFieldMaterial;
-use crate::commands::{FieldLook, MAX_FIELD_DASHES};
+use morf_scene::MAX_FIELD_DASHES;
+
+use crate::commands::FieldLook;
 use crate::effects::color_array;
 use crate::gradient::gradient_material;
 

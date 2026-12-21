@@ -289,3 +289,63 @@ fn moving_a_layer_under_dashes_damages_the_whole_field() {
     );
     assert!(moved(Some(trimmed(0.5))).is_none());
 }
+
+#[test]
+fn a_scene_names_the_look_and_the_layer_modifiers_it_draws() {
+    let (mut scene, root, _) = super::fields::field_scene(&[(
+        Element::SdfShape,
+        &[
+            ("width", Value::Number(40.0)),
+            ("height", Value::Number(40.0)),
+            ("noise_amplitude", Value::Number(2.0)),
+            ("noise_speed", Value::Number(3.0)),
+            ("jitter_amplitude", Value::Number(4.0)),
+            ("jitter_rate", Value::Number(10.0)),
+            ("stroke_width", Value::Number(5.0)),
+            ("repeat_cell", Value::Number(6.0)),
+            ("scanline_period", Value::Number(3.0)),
+        ],
+    )]);
+    let size = morf_layout::Size {
+        width: 200.0,
+        height: 200.0,
+    };
+    let field = |scene: &Scene| {
+        let layout = Layout::compute(scene, root, size, &mut NoText).unwrap();
+        let list = DrawList::from_scene(scene, &layout).unwrap();
+        let command = list
+            .commands
+            .into_iter()
+            .find(|command| matches!(command, DrawCommand::Field { .. }))
+            .unwrap();
+        let shape = scene.children(root).unwrap()[0];
+        (command, layout.geometry(shape).unwrap())
+    };
+    let (plain, _) = field(&scene);
+    assert!(matches!(plain, DrawCommand::Field { look: None, .. }));
+    scene.assign(root, "glow_color", "#ff0000ff").unwrap();
+    scene.assign(root, "glow_radius", 6.0).unwrap();
+    scene.assign(root, "stroke_trim_end", 0.5).unwrap();
+    scene
+        .tick_animations(std::time::Duration::from_millis(500))
+        .unwrap();
+    let (command, placed) = field(&scene);
+    let DrawCommand::Field { look, layers, .. } = command else {
+        unreachable!()
+    };
+    let look = look.expect("a look");
+    assert_eq!((look.glow.radius, look.trim), (6.0, [0.0, 0.5]));
+    let layer = &layers[0];
+    assert_eq!(
+        layer.modifiers.noise_phase,
+        morf_value::region::noise_phase(scene.clock(), 3.0)
+    );
+    assert_eq!(
+        (layer.modifiers.repeat_cell, layer.scanlines[0]),
+        (6.0, 3.0)
+    );
+    assert_eq!(layer.stroke_width, 5.0);
+    let moved = [layer.bounds.x - placed.x, layer.bounds.y - placed.y];
+    assert!(moved.iter().all(|offset| offset.abs() <= 4.0), "{moved:?}");
+    assert!(moved != [0.0, 0.0], "the jitter moved it");
+}

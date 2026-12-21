@@ -976,6 +976,22 @@
 ---@field blend_steps (number|fun(): number)? default Number(3.0)
 ---@field edge (string|fun(): string)? default String("smooth")
 ---@field edge_grid (number|fun(): number)? default Number(2.0)
+---@field stroke_gradient (any|fun(): any)? default Map({})
+---@field stroke_dash (any|fun(): any)? default List([])
+---@field stroke_dash_offset (number|fun(): number)? default Number(0.0)
+---@field stroke_trim_start (number|fun(): number)? default Number(0.0)
+---@field stroke_trim_end (number|fun(): number)? default Number(1.0)
+---@field inner_shadow_color (string|morf.Color|fun(): string|morf.Color)? default Color(Color { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 })
+---@field inner_shadow_blur (number|fun(): number)? default Number(0.0)
+---@field inner_shadow_spread (number|fun(): number)? default Number(0.0)
+---@field inner_shadow_offset_x (number|fun(): number)? default Number(0.0)
+---@field inner_shadow_offset_y (number|fun(): number)? default Number(0.0)
+---@field glow_color (string|morf.Color|fun(): string|morf.Color)? default Color(Color { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 })
+---@field glow_radius (number|fun(): number)? default Number(0.0)
+---@field glow_falloff (number|fun(): number)? default Number(1.0)
+---@field rim_color (string|morf.Color|fun(): string|morf.Color)? default Color(Color { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 })
+---@field rim_angle (number|fun(): number)? default Number(0.0)
+---@field rim_width (number|fun(): number)? default Number(0.0)
 ---@field on_entered (fun(...): any)?
 ---@field on_exited (fun(...): any)?
 ---@field on_position_changed (fun(...): any)?
@@ -1097,6 +1113,17 @@
 ---@field angle (number|fun(): number)? default Number(90.0)
 ---@field matrix (any|fun(): any)? default Nil
 ---@field blend_group (number|fun(): number)? default Number(0.0)
+---@field stroke_color (string|morf.Color|fun(): string|morf.Color)? default Color(Color { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 })
+---@field stroke_width (number|fun(): number)? default Number(-1.0)
+---@field noise_amplitude (number|fun(): number)? default Number(0.0)
+---@field noise_scale (number|fun(): number)? default Number(16.0)
+---@field noise_speed (number|fun(): number)? default Number(0.0)
+---@field jitter_amplitude (number|fun(): number)? default Number(0.0)
+---@field jitter_rate (number|fun(): number)? default Number(0.0)
+---@field scanline_period (number|fun(): number)? default Number(0.0)
+---@field scanline_strength (number|fun(): number)? default Number(0.5)
+---@field repeat_cell (number|fun(): number)? default Number(0.0)
+---@field repeat_gap (number|fun(): number)? default Number(0.0)
 ---@field on_entered (fun(...): any)?
 ---@field on_exited (fun(...): any)?
 ---@field on_position_changed (fun(...): any)?

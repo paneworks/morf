@@ -184,7 +184,7 @@ pub(super) fn field_command(
         // was registered against the composite pass.
         shader: shader_binding(scene, node)?.filter(|shader| !shader.samples_behind),
         layers,
-        look: None,
+        look: crate::paint_fields::field_look(scene, node, color_overlay)?,
     }))
 }
 

@@ -52,6 +52,31 @@ pub(super) fn sdf() -> Vec<PropertySpec> {
         // which snaps positions to an `edge_grid`-pixel grid first.
         string("edge", "smooth"),
         number("edge_grid", 2.0),
+        // The outline's own gradient across the node, in place of
+        // `stroke_color`.
+        any("stroke_gradient", Value::Map(BTreeMap::new())),
+        // Dash then gap lengths along the outline, repeated from its top
+        // clockwise; an odd list is read twice over.
+        any("stroke_dash", Value::List(Vec::new())),
+        number("stroke_dash_offset", 0.0),
+        // The part of the outline drawn, as fractions of its length.
+        number("stroke_trim_start", 0.0),
+        number("stroke_trim_end", 1.0),
+        // A shadow inside the surface, beside the one behind it.
+        color("inner_shadow_color", Color::rgba8(0, 0, 0, 0)),
+        number("inner_shadow_blur", 0.0),
+        number("inner_shadow_spread", 0.0),
+        number("inner_shadow_offset_x", 0.0),
+        number("inner_shadow_offset_y", 0.0),
+        // Light around the surface, fading over its radius.
+        color("glow_color", Color::rgba8(0, 0, 0, 0)),
+        number("glow_radius", 0.0),
+        number("glow_falloff", 1.0),
+        // A highlight inside the edge that faces a light at `rim_angle`
+        // degrees, zero from above and turning clockwise.
+        color("rim_color", Color::rgba8(0, 0, 0, 0)),
+        number("rim_angle", 0.0),
+        number("rim_width", 0.0),
     ]
 }
 
@@ -144,6 +169,28 @@ pub(super) fn sdf_shape() -> Vec<PropertySpec> {
         // panels coming out of one frame blend into the frame and
         // not into one another.
         number("blend_group", 0.0),
+        // The layer's own outline: transparent and negative take the
+        // field's.
+        color("stroke_color", Color::rgba8(0, 0, 0, 0)),
+        number("stroke_width", -1.0),
+        // Noise pushing the edge out and in by up to its amplitude, in
+        // features `noise_scale` across, drifting `noise_speed` features
+        // a second.
+        number("noise_amplitude", 0.0),
+        number("noise_scale", 16.0),
+        number("noise_speed", 0.0),
+        // A shake of up to `jitter_amplitude`, to a new place
+        // `jitter_rate` times a second.
+        number("jitter_amplitude", 0.0),
+        number("jitter_rate", 0.0),
+        // Dark lines across the layer every `scanline_period`, each
+        // taking `scanline_strength` of its coverage.
+        number("scanline_period", 0.0),
+        number("scanline_strength", 0.5),
+        // Copies `repeat_cell` across, `repeat_gap` apart, filling the
+        // layer's rectangle.
+        number("repeat_cell", 0.0),
+        number("repeat_gap", 0.0),
     ]
 }
 

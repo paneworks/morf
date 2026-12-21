@@ -9,6 +9,9 @@ impl Scene {
         if property.starts_with("glass") {
             self.glass_nodes.insert(node);
         }
+        if property.starts_with("noise_") || property.starts_with("jitter_") {
+            self.field_motion.insert(node);
+        }
         if is_transform_property(property) {
             self.recompute_has_transform(node);
         }

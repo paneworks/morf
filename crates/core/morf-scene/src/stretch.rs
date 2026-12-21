@@ -292,7 +292,7 @@ impl Scene {
         centre: [f64; 2],
         to_local: [f64; 4],
     ) -> bool {
-        let now = self.stretch_clock;
+        let now = self.clock;
         let reduced = self.motion_scale == 0.0;
         let Some(state) = self.stretch.get_mut(&node.id()) else {
             return false;

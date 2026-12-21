@@ -71,6 +71,7 @@ impl Scene {
             })
             || self.groups.values().any(|group| !group.paused)
             || self.stretch_moving()
+            || !self.moving_fields().is_empty()
     }
 
     /// The animations that are running rather than paused: node, property,
@@ -111,7 +112,7 @@ impl Scene {
         // layout; here their clock only moves, so a second surface reporting
         // on the same tick is recognised as the same moment.
         if !snap {
-            self.stretch_clock += delta.as_secs_f64();
+            self.clock += delta.as_secs_f64();
         }
         let mut frame = AnimationFrame {
             groups: self.tick_groups(delta)?,
@@ -256,6 +257,10 @@ impl Scene {
             });
         }
         frame.exited = self.finished_exits();
+        for node in self.moving_fields() {
+            self.bump_paint(node);
+            seen_moving = true;
+        }
         // Only what is seen to move asks for the next frame; groups are
         // timelines that start their steps themselves, and stay motion.
         frame.active =

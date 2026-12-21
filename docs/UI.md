@@ -1723,6 +1723,104 @@ another and a seam between two can be smooth. Each `SdfShape` says
   combination while it fades, none once it has settled. The `Sdf`'s own
   `opacity` still fades the whole field as one picture.
 
+#### Outlines
+
+A field's outline is `stroke_width` logical pixels of `stroke_color`, placed
+by `stroke_alignment` (`"inside"`, `"centre"` (the default, also `"center"`)
+or `"outside"`) against the composed edge.
+
+- `stroke_gradient` on the `Sdf` paints the outline with a gradient across
+  the node, written as `gradient` is, in place of `stroke_color`.
+- `stroke_dash = { on, off, … }` dashes it, lengths in logical pixels
+  measured along the outline from its top clockwise round each loop (a hole
+  runs the other way); an odd list is read twice over, and the list may hold
+  eight lengths once read. `stroke_dash_offset` slides the dashes along.
+- `stroke_trim_start` and `stroke_trim_end` (0 and 1 by default) keep only
+  that part of the outline, as fractions of its whole length, every loop in
+  turn from the highest: animating `stroke_trim_end` from 0 to 1 draws the
+  line in.
+- `stroke_color` and `stroke_width` on an `SdfShape` give that layer an
+  outline of its own; transparent and a negative width (the defaults) take
+  the field's. Across a smooth seam the two outlines blend as the fills do.
+- Dashes and trim are measured along the outline as the CPU traces it, so
+  they follow the shapes a field composes from `SdfShape` families; a field
+  holding a letter or a drawing draws its outline whole.
+
+```lua
+ui.Sdf {
+  width = 120, height = 120, fill_color = "#00000000",
+  stroke_width = 4, stroke_alignment = "inside",
+  stroke_gradient = { angle = 90, stops = { "#7dd3fc", "#c084fc" } },
+  stroke_dash = { 12, 6 }, stroke_trim_end = 0,
+  behavior = { stroke_trim_end = { duration = 900 }, stroke_dash_offset = { duration = 900 } },
+  ui.SdfShape { shape = "circle", anchors = { fill = true } },
+  ui.SdfShape { shape = "box", x = 70, width = 50, height = 50, stroke_color = "#f43f5e", stroke_width = 2 },
+}
+```
+
+#### Effects
+
+Each comes from the field's distance, so it follows every shape, seam and
+corner, stacks with the others and with the drop shadow, and on a `"grid"`
+edge is drawn in the same whole cells (on `"hard"` its edge is not
+antialiased either).
+
+- `inner_shadow_color`, `inner_shadow_blur`, `inner_shadow_spread`,
+  `inner_shadow_offset_x` and `inner_shadow_offset_y`: a shadow inside the
+  surface, darkest along the edges it is cast from; spread reaches further
+  in. It sits beside the drop shadow (`shadow_*`), so a field may have both.
+- `glow_color`, `glow_radius` and `glow_falloff` (1 by default): light
+  around the surface, fading to nothing `glow_radius` past the edge; a
+  larger falloff pulls it in towards the edge.
+- `rim_color`, `rim_angle` and `rim_width`: a highlight `rim_width` deep
+  inside the edge, strongest where the edge faces the light. `rim_angle` is
+  where the light comes from in degrees, 0 from above and turning clockwise.
+
+```lua
+ui.Sdf {
+  width = 160, height = 64, fill_color = "#1e1b4b", edge = "grid", edge_grid = 2,
+  inner_shadow_color = "#00000080", inner_shadow_offset_y = 4, inner_shadow_blur = 3,
+  glow_color = "#818cf8", glow_radius = 12, glow_falloff = 2,
+  rim_color = "#c7d2fe", rim_width = 2, rim_angle = 0,
+  ui.SdfShape { shape = "box", radius = 16, anchors = { fill = true } },
+}
+```
+
+#### Modifiers
+
+On an `SdfShape`, read on the engine's clock: nothing runs in Lua per frame.
+
+- `noise_amplitude`, `noise_scale` (16 by default) and `noise_speed`: noise
+  pushes the edge out and in by up to the amplitude, in features
+  `noise_scale` logical pixels across, drifting `noise_speed` features a
+  second.
+- `jitter_amplitude` and `jitter_rate`: the layer shakes by up to the
+  amplitude, jumping to a new place `jitter_rate` times a second and holding
+  there between.
+- `scanline_period` and `scanline_strength` (0.5 by default): dark lines
+  across the layer, half of every period, each taking that much of its
+  coverage.
+- `repeat_cell` and `repeat_gap`: the shape repeated in copies
+  `repeat_cell` across, `repeat_gap` apart, as many as fit in the layer's
+  rectangle and centred in it: blocks and specks from one layer.
+
+A drifting or jittering layer keeps its field drawing while it shows and
+motion is on (a reduced-motion scale of 0 holds it still), and each frame
+repaints only where that layer reaches. A displaced or repeated layer is
+clickable where it is drawn: hit testing reads the same noise and copies.
+
+```lua
+ui.Sdf {
+  width = 200, height = 80, fill_color = "#22d3ee",
+  ui.SdfShape { shape = "circle", width = 80, height = 80, noise_amplitude = 4, noise_scale = 12, noise_speed = 0.6 },
+  ui.SdfShape { shape = "box", x = 96, width = 104, height = 80, repeat_cell = 8, repeat_gap = 4, jitter_amplitude = 1, jitter_rate = 8 },
+  ui.SdfShape { shape = "box", x = 96, width = 104, height = 80, scanline_period = 3, scanline_strength = 0.6 },
+}
+```
+
+Every number above animates like any other (`behavior`, `enter`,
+`morf.animation`).
+
 A field whose layers alone moved repaints only where those layers were and
 are, widened by the seam: a panel sliding in a fullscreen frame costs the
 panel, not the screen.

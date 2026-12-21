@@ -247,9 +247,12 @@ pub struct Scene {
     pub(crate) mask_owners: FastMap<NodeId, NodeHandle>,
     /// Squash-and-stretch springs, by node: see [`crate::Stretch`].
     pub(crate) stretch: FastMap<NodeId, crate::stretch::StretchState>,
-    /// Seconds of motion ticked so far, the clock stretch velocities are
-    /// measured against.
-    pub(crate) stretch_clock: f64,
+    /// Seconds of motion ticked so far: the clock stretch velocities are
+    /// measured against and moving field layers are read at.
+    pub(crate) clock: f64,
+    /// Every node one of whose `noise_` or `jitter_` properties has ever
+    /// moved: the only layers a tick asks whether they move with the clock.
+    pub(crate) field_motion: FastSet<NodeId>,
     /// How nodes that declared one leave: see [`crate::ExitSpec`].
     pub(crate) exit_specs: FastMap<NodeId, crate::ExitSpec>,
     /// Where each node that declared an exit was last placed, relative to

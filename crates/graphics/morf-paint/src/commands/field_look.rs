@@ -5,9 +5,6 @@ use morf_scene::{Color, Gradient};
 
 use super::{BorderAlignment, DrawCommand};
 
-/// Most dash and gap lengths a field's outline takes.
-pub const MAX_FIELD_DASHES: usize = 8;
-
 /// The outline's gradient, dashes and trim, and the effects the field's
 /// distance gives. A field that uses none of them carries no look at all.
 #[derive(Clone, Debug, PartialEq)]
