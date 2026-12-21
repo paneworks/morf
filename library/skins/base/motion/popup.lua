@@ -76,7 +76,10 @@ return function(theme, draw, verbs)
       or (widget == "dropdown" and (theme.extra or {}).dropdown_beak ~= false)) and spec.has_arrow ~= false
     return {
       -- How long it stays in the layer once shut, while it goes.
-      linger = (theme.reduced or (theme.duration.small or 0) <= 0) and 0 or (how == "drip" and 480 or 220),
+      linger = function()
+        if theme.reduced or (theme.duration.small or 0) <= 0 then return 0 end
+        return how == "drip" and 480 or 220
+      end,
       -- How far it hangs from its anchor: past the beak's tip.
       gap = beak and 12 or nil,
       behavior = { scale = grow, scale_x = grow, translate_x = glide, translate_y = rise,

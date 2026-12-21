@@ -84,6 +84,14 @@ function M.styled(timing, style)
   return out
 end
 
+--- How long on the wall clock motion of `ms` takes at the style's rate:
+--- 0 with motion reduced, half as long at a rate of 2.
+function M.wall(ms, style)
+  style = style or M.style()
+  if style.rate <= 0 then return 0 end
+  return ms / style.rate
+end
+
 --- A `ui.spring` of `spec` bent by the style (`M.styled`).
 function M.spring(spec, style)
   local bent = M.styled(spec, style)

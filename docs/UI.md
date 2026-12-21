@@ -2192,7 +2192,9 @@ layer; opening it again shows it there, and destroying it closes it.
 
 A kit popup (`lib.kit.archetypes.popup`) closes at once -- focus back, what is under
 it live again -- and then plays its theme's exit: it stays in the layer
-for the theme's `linger` (`popup_motion`'s) as a ghost that takes no input
+for the theme's `linger` (`popup_motion`'s, motion ms or a function giving
+them, on the wall clock as `motion.wall` turns them: none with motion
+reduced, half as long at speed 2) as a ghost that takes no input
 and gives no focus back, and is taken back if it opens again meanwhile.
 The pose its theme gives, shut and open, is held by two `ui.claims` on its
 node, so the properties that pose sets are not written by hand.
@@ -3407,6 +3409,9 @@ duration, spring, sequence and ticker of the process runs at that rate
 and none is scaled twice. `motion.styled(timing, style)` bends one timing
 -- a spring's damping ratio by the preset, `{ duration = 0 }` with motion
 reduced -- and `motion.spring(spec)` is a `ui.spring` bent so.
+`motion.wall(ms)` is how long motion of `ms` takes on the wall clock at
+that rate (0 with motion reduced), for a timer that waits on a motion --
+a popup's exit, on the window's overlay or a surface of its own.
 `motion.follow(theme, restyle)` calls `restyle(theme, style)` now and on
 every change: the base kit refills `theme.duration`, `theme.motion` (the
 tokens' springs) and `theme.reduced` in place, so whatever reads them when

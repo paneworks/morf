@@ -307,7 +307,9 @@ function M.make(widget, spec)
   local layer, lifted
   local function linger()
     local m = shut_motion()
-    return m and tonumber(m.linger) or 0
+    local ms = m and m.linger
+    if type(ms) == "function" then ms = ms() end
+    return require("lib.kit.motion").wall(tonumber(ms) or 0)
   end
   local function leave()
     phase = "leaving"

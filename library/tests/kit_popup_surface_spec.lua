@@ -2,7 +2,8 @@
 -- (lib.kit.archetypes.popup_surface): an xdg popup beside the control,
 -- flipped when the screen runs out, with the keyboard while it is open,
 -- closed by Escape, by a press outside and by its items, playing the
--- skin's exit before its surface goes (at once with motion reduced),
+-- skin's exit before its surface goes (at once with motion reduced, in
+-- half the time at speed 2, both set live in the appearance),
 -- blended as the window it hangs from, a menu hanging from a popover;
 -- and kept in the window when told to or where nothing could catch a
 -- press outside it.
@@ -58,6 +59,7 @@ local HOST = [[
   morf.ipc.flipped = function() return menu.t.flipped end
   morf.ipc.pop = function() return pop.is_open() end
   morf.ipc.blend = function(space) morf.surface.blend = space end
+  morf.ipc.appearance = function(name, value) require("lib.kit.appearance").override(name, value) end
   return ui.Item { width = 800, height = 600, opener, low, nest, away, tip_target }
 ]]
 
@@ -175,6 +177,41 @@ test.it("with motion reduced its surface goes at once", function()
   test.key("Escape") test.settle(16)
   test.falsy(test.ipc("open"))
   test.eq(#popups(), 0)
+end)
+
+-- The default kit, the appearance read from an empty home.
+local function load_styled()
+  local home = "/tmp/morf-popup-surface-spec-" .. tostring(morf.process_id)
+  morf.fs.remove(home, { recursive = true })
+  morf.fs.mkdir(home .. "/morf", { parents = true })
+  load { KIT = "default", XDG_CONFIG_HOME = home, XDG_CONFIG_DIRS = home .. "/etc" }
+end
+
+-- How many popup surfaces show `ms` after the menu is closed.
+local function left_after(ms)
+  test.click("opener") test.settle(300)
+  test.key("Escape") test.settle(16)
+  test.advance(ms)
+  return #popups()
+end
+
+test.it("its exit on its surface follows the appearance's speed, live", function()
+  load_styled()
+  test.ipc("appearance", "speed", 0.5)
+  test.settle(16)
+  test.eq(left_after(300), 1, "at half speed the exit is still playing")
+  test.advance(300) test.settle(50)
+  test.eq(#popups(), 0)
+  test.ipc("appearance", "speed", 2)
+  test.settle(16)
+  test.eq(left_after(150), 0, "at speed 2 the exit has played")
+end)
+
+test.it("with motion reduced in the appearance, live, its surface goes at once", function()
+  load_styled()
+  test.ipc("appearance", "reduce_motion", true)
+  test.settle(16)
+  test.eq(left_after(0), 0)
 end)
 
 test.it("it blends as the window it hangs from, and follows it", function()
