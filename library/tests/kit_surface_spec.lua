@@ -1,0 +1,81 @@
+-- Surfaces (lib.kit.surface) read the shape tokens: `stroke` dashes and
+-- trims every outline a surface draws, a border or a focus ring alike, and
+-- the `depth` tokens a surface names give its drop shadow, a glow round it
+-- and a shadow within it, alone or together, a field of the token's
+-- replaced where the surface gives one.
+--
+--     MORF_SPEC_FILTER=kit_surface_spec cargo test -p morf --test lua_specs
+
+local test = morf.test
+
+local HOST = [[
+  local ui = require("morf.ui")
+  local tokens = require("skins.base.tokens")
+  local base = require("skins.base.kit")
+  local shape = setmetatable({ stroke = { width = 2, dash = { 4, 2 }, dash_offset = 1, trim_end = 0.5 },
+    depth = { shadow = tokens.depth(3, 8, 1, 0.5), glow = tokens.depth(0, 6, 0, 0.6),
+      inner = tokens.depth(2, 3, 1, 0.4) } }, { __index = tokens.shape })
+  local kit = base.make { variant = "light", name = "surface_spec", use = false,
+    tokens = setmetatable({ shape = shape }, { __index = tokens }) }
+  local plain = base.make { variant = "light", name = "surface_spec_plain", use = false }
+  local draw = kit.draw
+  local focused = morf.signal("spec.focused", false)
+  local made = {
+    edged = draw.surface { width = 40, height = 20, border = {} },
+    ringed = draw.surface { width = 40, height = 20, focus = function() return focused:get() end },
+    deep = draw.surface { width = 40, height = 20, depth = { "glow", "inner" } },
+    lifted = draw.surface { width = 40, height = 20, depth = "shadow" },
+    over = draw.surface { width = 40, height = 20, depth = { "glow", blur = 10, falloff = 2 } },
+    plain = plain.draw.surface { width = 40, height = 20, border = {} },
+  }
+  local root = ui.Item { width = 400, height = 100 }
+  for _, node in pairs(made) do ui.reparent(node, root) end
+  morf.ipc.prop = function(name, key)
+    local v = made[name][key]
+    if type(v) == "table" then
+      local out = {}
+      for i, x in ipairs(v) do out[i] = ("%g"):format(x) end
+      return table.concat(out, ",")
+    end
+    return v
+  end
+  morf.ipc.alpha = function(name, key) return morf.color(made[name][key]).a end
+  morf.ipc.focus = function(on) focused:set(on) end
+]]
+
+local function load() test.load { source = HOST, size = { 400, 100 } } test.settle(50) end
+
+test.it("dashes and trims a border as the stroke token says", function()
+  load()
+  test.eq(test.ipc("prop", "edged", "stroke_width"), 2, "the token's width")
+  test.eq(test.ipc("prop", "edged", "stroke_dash"), "4,2", "the token's dashes")
+  test.eq(test.ipc("prop", "edged", "stroke_dash_offset"), 1, "the token's dash offset")
+  test.eq(test.ipc("prop", "edged", "stroke_trim_end"), 0.5, "the token's trim")
+  test.eq(test.ipc("prop", "plain", "stroke_dash"), "", "base draws whole lines")
+  test.eq(test.ipc("prop", "plain", "stroke_trim_end"), 1, "base draws all of the outline")
+end)
+
+test.it("draws a focus ring alone, dashed as the border would be", function()
+  load()
+  test.eq(test.ipc("prop", "ringed", "stroke_width"), 0, "no outline at rest without a border")
+  test.ipc("focus", true)
+  test.settle(50)
+  test.eq(test.ipc("prop", "ringed", "stroke_width"), 2, "the focus ring's width")
+  test.eq(test.ipc("prop", "ringed", "stroke_dash"), "4,2", "the ring takes the token's dashes")
+end)
+
+test.it("lights and shades a surface from its depth tokens", function()
+  load()
+  test.eq(test.ipc("prop", "deep", "glow_radius"), 6, "the glow token's reach")
+  test.near(test.ipc("alpha", "deep", "glow_color"), 0.6, 0.01, "the glow token's opacity")
+  test.eq(test.ipc("prop", "deep", "inner_shadow_blur"), 3, "the inner token's blur")
+  test.eq(test.ipc("prop", "deep", "inner_shadow_spread"), 1, "the inner token's spread")
+  test.eq(test.ipc("prop", "deep", "inner_shadow_offset_y"), 2, "the inner token's offset")
+  test.truthy(test.ipc("alpha", "deep", "inner_shadow_color") > 0, "a shade within")
+  test.eq(test.ipc("prop", "deep", "shadow_blur"), 0, "no drop shadow unless named")
+  test.eq(test.ipc("prop", "lifted", "shadow_blur"), 8, "the shadow token's blur")
+  test.eq(test.ipc("prop", "lifted", "shadow_offset_y"), 3, "the shadow token's offset")
+  test.eq(test.ipc("prop", "lifted", "glow_radius"), 0, "no glow unless named")
+  test.eq(test.ipc("prop", "over", "glow_radius"), 10, "a field the surface gives over the token's")
+  test.eq(test.ipc("prop", "over", "glow_falloff"), 2, "and the glow's falloff")
+end)

@@ -24,6 +24,8 @@ local SHOWN = {
 local FIELD = { stroke_color = true, stroke_width = true, shadow_color = true, shadow_blur = true,
   shadow_spread = true, shadow_offset_x = true, shadow_offset_y = true, softness = true, blend = true }
 
+local EMPTY = {}
+
 -- Base's look, for a tokens table that names no shape.
 local FALLBACK = { corner = { small = { kind = "round", radius = 6 } }, edge = "smooth", edge_grid = 1,
   seam = { profile = "quadratic", blend = 0 }, stroke = { width = 1 }, focus_ring_width = 2, depth = {} }
@@ -47,7 +49,10 @@ function M.attach(theme, draw)
   local grid = shape.edge_grid or 1
   local edge = shape.edge or "smooth"
   local seam = shape.seam or FALLBACK.seam
-  local stroke = (shape.stroke or FALLBACK.stroke).width
+  local line = shape.stroke or FALLBACK.stroke
+  local stroke = line.width or 1
+  local traced = line.dash ~= nil or line.trim_start ~= nil or line.trim_end ~= nil
+  local depths = shape.depth or FALLBACK.depth
   local ring = shape.focus_ring_width or 2
   local made = setmetatable({}, { __mode = "k" })
 
@@ -103,30 +108,49 @@ function M.attach(theme, draw)
   end
   draw.edged = edged
 
-  -- A drop shadow from `shadow` (the field's own shadow_* values) or a
-  -- `depth` token: a name, or `{ name, ... }` with fields over the token's.
+  -- One depth token on field `props`: `d` a name or `{ name, ... }` with
+  -- fields over the token's. `shadow` drops a shadow, `glow` lights round
+  -- the edge in the accent, `inner` shades within it.
+  local function deepened(props, d)
+    local name, over = d, EMPTY
+    if type(d) == "table" then name, over = d[1], d end
+    local token = depths[name] or EMPTY
+    local opacity = over.opacity or token.opacity or 0
+    local color = over.color or function()
+      local p = theme.P()
+      local c = name == "glow" and (p.accent_bg or p.focus) or p.shade
+      return c:alpha((c.a or 1) * get(opacity))
+    end
+    local blur, spread, dy = over.blur or token.blur, over.spread or token.spread, over.offset_y or token.offset_y
+    if name == "glow" then
+      props.glow_color, props.glow_radius, props.glow_falloff = color, blur, over.falloff
+    elseif name == "inner" then
+      props.inner_shadow_color, props.inner_shadow_blur, props.inner_shadow_spread = color, blur, spread
+      props.inner_shadow_offset_x, props.inner_shadow_offset_y = over.offset_x, dy
+    else
+      props.shadow_color, props.shadow_blur, props.shadow_spread = color, blur, spread
+      props.shadow_offset_x, props.shadow_offset_y = over.offset_x, dy
+    end
+  end
+
+  -- A drop shadow from `shadow` (`{ color, blur, spread, offset_x,
+  -- offset_y }`) and the depth tokens `depth` names: one, or a list.
   local function lifted(props, o)
     local s, d = o.shadow, o.depth
-    if s == nil and d == nil then return props end
-    if d ~= nil then
-      local name = type(d) == "table" and d[1] or d
-      local token = (shape.depth or {})[name] or {}
-      local over = type(d) == "table" and d or {}
-      local opacity = over.opacity or token.opacity or 0
-      s = { offset_y = over.offset_y or token.offset_y, blur = over.blur or token.blur,
-        spread = over.spread or token.spread, inner = name == "inner",
-        color = over.color or function()
-          local p = theme.P()
-          local c = name == "glow" and (p.accent_bg or p.focus) or p.shade
-          return c:alpha((c.a or 1) * get(opacity))
-        end }
+    if s ~= nil then
+      props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, s.blur, s.spread
+      props.shadow_offset_x, props.shadow_offset_y = s.offset_x, s.offset_y
     end
-    props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, s.blur, s.spread
-    props.shadow_offset_x, props.shadow_offset_y, props.shadow_inner = s.offset_x, s.offset_y, s.inner
+    if type(d) == "table" and (d[2] ~= nil or type(d[1]) == "table") then
+      for i = 1, #d do deepened(props, d[i]) end
+    elseif d ~= nil then
+      deepened(props, d)
+    end
     return props
   end
 
-  -- The outline: the border, given way to the focus ring while `focus()`.
+  -- The outline: the border, given way to the focus ring while `focus()`,
+  -- dashed and trimmed as the `stroke` token says.
   local function outlined(props, o)
     local border, focus = o.border, o.focus
     if not border and not focus then return props end
@@ -134,11 +158,16 @@ function M.attach(theme, draw)
       local t = o.t
       focus = function() return t.visual_focus == true end
     end
-    local bw, bc
-    if border then bw, bc = border.width, border.color end
-    if bw == nil then bw = stroke end
-    if bc == nil then bc = border_color end
+    local bw, bc = 0, border_color
+    if border then
+      bw, bc = border.width, border.color or border_color
+      if bw == nil then bw = stroke end
+    end
     props.stroke_alignment = "inside"
+    if traced then
+      props.stroke_dash, props.stroke_dash_offset = line.dash, line.dash_offset
+      props.stroke_trim_start, props.stroke_trim_end = line.trim_start, line.trim_end
+    end
     if focus then
       local fw, fc = o.focus_width or ring, o.focus_color or focus_color
       props.stroke_width = function() if focus() then return fw end return get(bw) end

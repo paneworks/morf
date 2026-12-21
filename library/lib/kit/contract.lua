@@ -95,7 +95,9 @@ M.tokens = {
 --- steps of `edge_grid`; `full` takes a radius past half the shorter
 --- side); `edge`, one of `edges`, and `edge_grid`, the grid in px a
 --- `grid` edge snaps to; `seam`, `{ profile, blend }` where shapes join
---- (`profile` one of `seams`, `blend` its radius); `stroke`, `{ width }`;
+--- (`profile` one of `seams`, `blend` its radius); `stroke`, `{ width,
+--- dash, dash_offset, trim_start, trim_end }` (dash and gap lengths, where
+--- along them it starts, the part of the outline drawn);
 --- `depth`, for each of `depths` (a drop shadow, a glow around, a shadow
 --- within) the fields `depth` names, each `{ name, least, most }`.
 M.shape = {

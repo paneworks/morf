@@ -63,8 +63,18 @@ function M.shape(kit)
       if not within(shape.seam.blend, 0) then wrong("seam.blend", "a number of 0 or more") end
     end
   end
-  if shape.stroke ~= nil and not (type(shape.stroke) == "table" and within(shape.stroke.width, 0)) then
+  local line = shape.stroke
+  if line ~= nil and not (type(line) == "table" and within(line.width, 0)) then
     wrong("stroke", "a { width } of 0 or more")
+  elseif line ~= nil then
+    local dash = line.dash
+    local dashes = dash == nil or (type(dash) == "table" and #dash > 0)
+    for _, length in ipairs(type(dash) == "table" and dash or {}) do dashes = dashes and within(length, 0) end
+    if not dashes then wrong("stroke.dash", "a list of lengths of 0 or more") end
+    if line.dash_offset ~= nil and not within(line.dash_offset) then wrong("stroke.dash_offset", "a number") end
+    for _, k in ipairs { "trim_start", "trim_end" } do
+      if line[k] ~= nil and not within(line[k], 0, 1) then wrong("stroke." .. k, "a number from 0 to 1") end
+    end
   end
   if shape.depth ~= nil then
     for _, layer in ipairs(S.depths) do

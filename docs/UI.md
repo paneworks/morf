@@ -3085,12 +3085,12 @@ placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any
 | `size` | the size class whose corner token cuts every layer: `none`, `small` (the default), `medium`, `large`, `full` |
 | `radius` | the corners' radius instead of the token's: a number, a binding, or four from the top left |
 | `fill`, `fill_motion` | the plate's colour (a colour or a binding), and the behavior every fill changes by |
-| `border` | `{ width, color }` drawn inside the edge; the tokens' `stroke.width` and the palette's `border` unless given |
+| `border` | `{ width, color }` drawn inside the edge; the tokens' `stroke.width` and the palette's `border` unless given; without it, no outline but the focus ring |
 | `focus`, `focus_width`, `focus_color` | `true` (the control's `t.visual_focus`) or a binding: while it holds, the outline is the focus ring, the tokens' `focus_ring_width` wide in the palette's `focus` unless given |
 | `states` | a colour (or binding) per state layer: `hover`, `selected`, `checked`, `press`, `disabled`, painted over the plate in that order |
 | `t`, `on` | when each state holds: the control's live state `t` (`hovered`, `selected`, `checked`, `down`, `enabled == false`), or a binding of its own in `on[state]` |
 | `motion` | the behavior the layers fade by, or one per state (`motion.press`); `draw.quick()` unless given |
-| `shadow`, `depth` | a drop shadow `{ color, blur, spread, offset_x, offset_y }`, or a `depth` token: `"shadow"`, `"glow"`, `"inner"`, or `{ name, ... }` with fields over the token's |
+| `shadow`, `depth` | a drop shadow `{ color, blur, spread, offset_x, offset_y }`, and depth tokens by name: `"shadow"` (a drop shadow), `"glow"` (light round the edge in the accent, `blur` px out), `"inner"` (a shadow within), `{ name, ... }` with fields over the token's (a glow's `falloff` too), or a list of them |
 | `track` | a node every layer follows instead of filling the field |
 | `control` | the control it is drawn for, so `draw.surface_of(control)` finds it |
 | `plate` | `false` for the state layers alone |
@@ -3557,10 +3557,12 @@ shapes are cut, edged, joined, outlined and lifted (`contract.shape`):
 `edge`, `smooth`, `hard` or `grid`, and `edge_grid`, the grid in px a
 grid edge snaps to; `seam`, `{ profile, blend }` where shapes join
 (`quadratic`, `circular`, `chamfer`, `stairs` or `groove`, and its
-radius); `stroke`, `{ width }`; and `depth`, `shadow`, `glow` and `inner`,
-each `{ offset_y, blur, spread, opacity }`. Base's describe its look: round
-corners on its radii, smooth edges, joins that butt. Adwaita's are round with circular
-fillets, material's round with wide liquid (quadratic) seams, tsugumori's
+radius); `stroke`, `{ width, dash, dash_offset, trim_start, trim_end }`, every
+outline a surface draws (the `stroke_*` of *Outlines* under *Fields*); and
+`depth`, `shadow`, `glow` and `inner`, each `{ offset_y, blur, spread,
+opacity }`, what a surface's `depth` names. Base's describe its look: round
+corners on its radii, smooth edges, joins that butt, whole lines. Adwaita's
+are round with circular fillets, material's round with wide liquid (quadratic) seams, tsugumori's
 chamfered and hard, pixel's cut in steps on a 2 px grid.
 `skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
 blur, spread, opacity)` to write them; `check.kit` (and so `check.skin`)
