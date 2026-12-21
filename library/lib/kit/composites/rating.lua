@@ -8,13 +8,12 @@
 -- direction), Home and End go to the ends; `read_only` takes no input.
 -- `value` may be a binding; `on_value_changed(v)` (`on_changed`) hears
 -- each change. `size` (24), `gap` (4), `filled_icon`, `empty_icon`,
--- `tone` (a colour token). The handle: `get_value()`, `set_value(v)`.
+-- `tone` (a colour token): the skin draws the stars with them
+-- (`kit.skins.rating`). The handle: `get_value()`, `set_value(v)`.
 -- Ids: `<id>`, `<id>-star-<i>`.
 local morf = require("morf")
 local ui = require("morf.ui")
-local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
-local style = require("lib.kit.style")
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
 
@@ -38,15 +37,13 @@ function M.make(spec)
     enabled = enabled, wheel = false,
     accessible_name = spec.accessible_name or "Rating",
     ring_radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
+    max = max_n, size = sz, gap = gap, filled_icon = spec.filled_icon, empty_icon = spec.empty_icon, tone = spec.tone,
+    preview = function() return hover_idx:get() end,
     on_value_changed = function(v) if changed then changed(whole(v)) end end,
   })
   local function current() return whole(t.value or 0) end
   local row = { gap = gap, align = "center", anchors = { fill = true } }
   for i = 1, max_n do
-    local function lit()
-      local shown = hover_idx:get() > 0 and hover_idx:get() or current()
-      return i <= shown
-    end
     row[#row + 1] = ui.MouseArea {
       id = spec.id and (spec.id .. "-star-" .. i) or nil,
       width = sz + 4, height = sz + 4,
@@ -55,14 +52,6 @@ function M.make(spec)
       on_exited = function() if hover_idx:get() == i then hover_idx:set(0) end end,
       on_pressed = function() if not read_only then morf.focus.set(node, false) end end,
       on_clicked = function() if not read_only then ctl.send("set", i) end end,
-      widgets.image {
-        icon = function() return lit() and (spec.filled_icon or "star") or (spec.empty_icon or "star_border") end,
-        pixel_size = sz, anchors = { center_in = true },
-        color = function()
-          if lit() then return tokens.color(spec.tone or "warning_bg")() end
-          return tokens.color("window_fg")():alpha(style.dark() and 0.32 or 0.28)
-        end,
-      },
     }
   end
   ui.reparent(ui.Row(row), node)

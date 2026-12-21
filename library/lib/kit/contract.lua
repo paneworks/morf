@@ -182,7 +182,9 @@ local function archetype(name, entry)
   end })
 end
 
-local function c(name, adw, parts, variants) return { name = name, adw = adw, parts = parts, variants = variants } end
+local function c(name, adw, parts, variants, drawn)
+  return { name = name, adw = adw, parts = parts, variants = variants, drawn = drawn }
+end
 
 -- ---------------------------------------------------------------- widgets --
 --
@@ -284,9 +286,10 @@ M.widgets.display = {
 
 -- Built from archetypes (library/lib/kit/composites/), shared by every
 -- theme; `parts` are the archetypes each is made of. Those with no Adw or
--- GTK class (`adw` nil) are the kit's own.
+-- GTK class (`adw` nil) are the kit's own; those `drawn` a skin draws by
+-- name (`kit.skins.<name>`), the rest draw themselves.
 M.widgets.composites = {
-  c("accordion", nil, { "Disclosure" }),
+  c("accordion", nil, { "Disclosure" }, nil, true),
   c("action_row", "AdwActionRow", { "Press" }, { "property" }),
   c("activity_timeline", nil, {}),
   c("badge", nil, {}),
@@ -326,8 +329,8 @@ M.widgets.composites = {
   c("preferences_page", "AdwPreferencesPage", { "Scroll" }),
   c("preferences_row", "AdwPreferencesRow", {}),
   c("progress_ring", nil, {}),
-  c("range_slider", nil, { "Range" }),
-  c("rating", nil, { "Range" }),
+  c("range_slider", nil, { "Range" }, nil, true),
+  c("rating", nil, { "Range" }, nil, true),
   c("search_bar", "GtkSearchBar", { "TextField", "Disclosure" }),
   c("shortcuts_item", "AdwShortcutsItem", {}),
   c("shortcuts_section", "AdwShortcutsSection", { "Collection" }),

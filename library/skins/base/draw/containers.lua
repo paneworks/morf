@@ -1,7 +1,8 @@
 -- The default kit's containers: `box` and `frame`, and the state helpers
 -- every control's skin is built with -- `draw.quick`, `draw.spring` and
 -- `draw.timing` (its motion), `draw.wash` (the ink at a state layer's alpha), `draw.ring` (the
--- keyboard's focus ring), `draw.get` (a value or a binding's).
+-- keyboard's focus ring), `draw.get` (a value or a binding's), `draw.none` (a slot that draws
+-- nothing).
 --
 -- A box is GtkBox: children packed along `orientation` ("horizontal",
 -- "vertical"; left out, placed by their own `x`, `y` and anchors) with
@@ -59,6 +60,13 @@ return function(S, theme, draw)
         visible = function() return t.visual_focus end }
     end
   end
+
+  local none = setmetatable({}, { __mode = "k" })
+  --- `node` marked as drawing nothing: a slot a composite fills itself.
+  --- The skin checker takes a drawing whose slots are all so as empty;
+  --- `draw.is_none(node)` reads the mark.
+  function draw.none(node) none[node] = true return node end
+  function draw.is_none(node) return none[node] == true end
 
   function draw.card_fill(p)
     return p.card_bg

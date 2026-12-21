@@ -3311,6 +3311,11 @@ as a number, an easing as a string or table, a spring given its numbers
 -- is a note (`timing draw/press.lua:190 writes a duration inline`):
 motion comes from the tokens and the verbs, so the appearance's speed and
 preset reach it.
+A composite a skin draws by name (the contract's `drawn`: `accordion`,
+`rating`, `range_slider`) must draw something: `lib.kit.check.empty(kit,
+name)` builds its drawing over a bare state, and one that gives no slots,
+or only slots `draw.none` marks, is a problem (`widgets range_slider:
+kit.skins.range_slider is missing: it draws nothing`).
 `lib.kit.check.skin(id)` returns the same problems and notes;
 `lib.kit.check.shell(kit)` returns a kit's undrawn shell slots and its
 coverage, `{ slots, drawn, own }`, read from `kit.drawn` (per shell
@@ -3407,6 +3412,8 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.flat(props)` | a `ui.Rect` a drawing means to be flat (a hairline, a scrim, a swatch), which the skin report does not count among its rectangles |
 | `draw.clip(props, size, radius)` | an `Item` of `props` whose children show only inside a box cut as size class `size` is (at `radius` when given): a field masks them, so a clip has the skin's corners |
 | `draw.timing(name)` | the tokens' named motion as a behaviour takes it: a spring, or a tween `{ duration, easing }` (no length with motion reduced, its curve kept); base's when the skin's tokens lack the name (docs/SKINS.md) |
+| `draw.none(node)` | `node` marked as drawing nothing, a slot a composite that draws itself leaves empty; the skin checker takes a drawing whose slots are all so as empty |
+| `draw.is_none(node)` | whether `node` is so marked |
 
 What is drawn outside a skin's drawings, a composite's plate or an
 application's, takes the same helpers from `lib.kit.draw` (*The default look*).
@@ -5511,9 +5518,9 @@ local node, accordion = composites.accordion { width = 440, expanded = 1, items 
 A press on a header, Space or Return toggles its section; Right opens
 and Left closes it (the other way right to left); Tab goes from header
 to header. `on_expanded_changed(i, open)` (`on_changed`) hears each
-section that opens or closes. The handle: `get_expanded(i)`
-(`is_open`), `set_expanded(i, open)`, `toggle(i)`. Ids: `<id>`,
-`<id>-header-<i>`.
+section that opens or closes. The skin draws each header
+(`kit.skins.accordion`). The handle: `get_expanded(i)` (`is_open`),
+`set_expanded(i, open)`, `toggle(i)`. Ids: `<id>`, `<id>-header-<i>`.
 
 #### action_row (AdwActionRow)
 
@@ -6211,9 +6218,9 @@ never cross. The keys move the handle last pressed (their sense
 following the text direction); Tab passes from the low handle to the
 high one before focus leaves, Shift+Tab back. `step` (1) snaps.
 `low` and `high` may be bindings; `on_value_changed(low, high)`
-(`on_changed`) hears each change. The handle: `get_low()`,
-`get_high()`, `set_range(low, high)`. Ids: `<id>`, `<id>-low`,
-`<id>-high`.
+(`on_changed`) hears each change. The skin draws it
+(`kit.skins.range_slider`). The handle: `get_low()`, `get_high()`,
+`set_range(low, high)`. Ids: `<id>`, `<id>-low`, `<id>-high`.
 
 #### rating
 
@@ -6231,7 +6238,8 @@ would set. The arrows step it (their sense following the text
 direction), Home and End go to the ends; `read_only` takes no input.
 `value` may be a binding; `on_value_changed(v)` (`on_changed`) hears
 each change. `size` (24), `gap` (4), `filled_icon`, `empty_icon`,
-`tone` (a colour token). The handle: `get_value()`, `set_value(v)`.
+`tone` (a colour token): the skin draws the stars with them
+(`kit.skins.rating`). The handle: `get_value()`, `set_value(v)`.
 Ids: `<id>`, `<id>-star-<i>`.
 
 #### search_bar (GtkSearchBar)

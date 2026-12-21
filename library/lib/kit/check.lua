@@ -6,7 +6,8 @@
 -- for every archetype (`kit.skins.<Archetype>`, a function of the state or
 -- a table of one per slot), for every display widget and every shell
 -- control (`kit.skins.<name>`, a function), and -- the library's own -- a
--- module for every composite, and a skin for every shell archetype
+-- module for every composite, a drawing that draws something for each a
+-- skin draws by name (`check.empty`), and a skin for every shell archetype
 -- (`check.shell(kit)` reads each of their slots). `check.editor(kit)`
 -- lists what it lacks of the editor group, which a theme may skip. Both
 -- return a list of problems, empty when all is well; an archetype written
@@ -139,12 +140,37 @@ function M.kit(kit, options)
       for _, entry in ipairs(list) do
         if not composites.has(entry.name) then
           problems[#problems + 1] = ("%s %s: lib.kit.composites.%s is missing"):format(section, entry.name, entry.name)
+        elseif entry.drawn and M.empty(kit, entry.name) then
+          problems[#problems + 1] = ("%s %s: kit.skins.%s is missing: it draws nothing"):format(section, entry.name,
+            entry.name)
         end
       end
     end
   end
   table.sort(problems)
   return problems
+end
+
+--- Whether `kit`'s drawing `name`, built over a bare state, draws
+--- nothing: it gives no slots, or only slots `draw.none` marks (lazy
+--- slots aside). One it lacks falls to its archetype's; one that fails
+--- over a bare state is not judged.
+function M.empty(kit, name)
+  local drawing = type(kit) == "table" and type(kit.skins) == "table" and kit.skins[name]
+  if type(drawing) ~= "function" then return false end
+  local ok, slots = pcall(drawing, {}, { width = 160, height = 40, title = "" })
+  if not ok then return false end
+  if type(slots) ~= "table" then return true end
+  local ui = require("morf.ui")
+  local none = type(kit.draw) == "table" and kit.draw.is_none or function() return false end
+  local drawn = false
+  for _, node in pairs(slots) do
+    if type(node) ~= "function" then
+      drawn = drawn or not none(node)
+      pcall(ui.destroy, node, true)
+    end
+  end
+  return not drawn
 end
 
 --- What `kit` leaves undrawn of the archetypes written in Lua, as

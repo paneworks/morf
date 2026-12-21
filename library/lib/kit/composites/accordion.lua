@@ -9,14 +9,12 @@
 -- A press on a header, Space or Return toggles its section; Right opens
 -- and Left closes it (the other way right to left); Tab goes from header
 -- to header. `on_expanded_changed(i, open)` (`on_changed`) hears each
--- section that opens or closes. The handle: `get_expanded(i)`
--- (`is_open`), `set_expanded(i, open)`, `toggle(i)`. Ids: `<id>`,
--- `<id>-header-<i>`.
+-- section that opens or closes. The skin draws each header
+-- (`kit.skins.accordion`). The handle: `get_expanded(i)` (`is_open`),
+-- `set_expanded(i, open)`, `toggle(i)`. Ids: `<id>`, `<id>-header-<i>`.
 local ui = require("morf.ui")
-local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local draw = require("lib.kit.draw")
-local style = require("lib.kit.style")
 local disclosure = require("lib.kit.archetypes.disclosure")
 local props = require("lib.kit.props")
 local read = props.read
@@ -47,35 +45,12 @@ function M.make(spec)
       id = spec.id and (spec.id .. "-header-" .. i) or nil,
       width = W, header_height = 46, cursor = "pointer", content = body,
       title = tostring(item.title or ""), expanded = spec.expanded == i, group = group,
-      animated = spec.animated,
+      animated = spec.animated, icon = item.icon, index = i, first = i == 1, last = i == #items,
+      over_header = function() return over:get() end,
       on_position_changed = function(_, _, _, _, _, y) over:set((y or 0) < 46) end,
       on_exited = function() over:set(false) end,
       on_toggled = function(open) if ready and changed then changed(i, open) end end,
     })
-    local function hovered() return t.hovered == true and over:get() end
-    local top = i == 1 and draw.corner("large").radius or 0
-    local function bottom() return i == #items and not t.expanded and draw.corner("large").radius or 0 end
-    local head = ui.Item { width = W, height = 46,
-      draw.surface { anchors = { fill = true }, size = "large", radius = { top, top, bottom, bottom }, fill = function()
-        local fg = tokens.color("window_fg")()
-        return hovered() and fg:alpha(style.dark() and 0.06 or 0.04) or fg:alpha(0)
-      end },
-      draw.surface { anchors = { fill = true, margins = 2 }, size = "small",
-        focus = function() return t.visual_focus == true end } }
-    if item.icon then
-      ui.reparent(widgets.image { icon = item.icon, pixel_size = 18,
-        anchors = { left = true, left_margin = 16, vertical_center = true },
-        color = tokens.color("window_fg", 0.78) }, head)
-    end
-    ui.reparent(widgets.label { anchors = { left = true, left_margin = item.icon and 44 or 16, vertical_center = true },
-      width = function() return math.max(60, read(W) - (item.icon and 84 or 56)) end,
-      text = tostring(item.title or ""), variant = "heading", elide = "right" }, head)
-    ui.reparent(widgets.image {
-      icon = function() return t.expanded and "expand_less" or "expand_more" end,
-      pixel_size = 20, anchors = { right = true, right_margin = 14, vertical_center = true },
-      color = tokens.color("window_fg", 0.65),
-    }, head)
-    ui.reparent(head, node)
     sections[i] = { t = t, ctl = ctl }
     if i > 1 then
       col[#col + 1] = ui.Rect { width = W, height = 1, color = tokens.color("border") }

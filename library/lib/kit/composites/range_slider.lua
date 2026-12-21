@@ -10,14 +10,9 @@
 -- following the text direction); Tab passes from the low handle to the
 -- high one before focus leaves, Shift+Tab back. `step` (1) snaps.
 -- `low` and `high` may be bindings; `on_value_changed(low, high)`
--- (`on_changed`) hears each change. The handle: `get_low()`,
--- `get_high()`, `set_range(low, high)`. Ids: `<id>`, `<id>-low`,
--- `<id>-high`.
-local morf = require("morf")
-local ui = require("morf.ui")
-local tokens = require("lib.kit.tokens")
-local draw = require("lib.kit.draw")
-local style = require("lib.kit.style")
+-- (`on_changed`) hears each change. The skin draws it
+-- (`kit.skins.range_slider`). The handle: `get_low()`, `get_high()`,
+-- `set_range(low, high)`. Ids: `<id>`, `<id>-low`, `<id>-high`.
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
 local read = props.read
@@ -26,10 +21,6 @@ local M = {}
 
 function M.make(spec)
   spec = spec or {}
-  local W = spec.width or 320
-  local H = spec.height or 36
-  local K = 20
-  local TR = 4
   local lo_bound = spec.from or 0
   local hi_bound = spec.to or 100
   local step = spec.step or 1
@@ -42,9 +33,9 @@ function M.make(spec)
   local function whole(v) return math.tointeger(v) or v end
   local node, t, ctl = control.make("Range", "range_slider", {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
-    width = W, height = H, cursor = "pointer", enabled = spec.enabled,
+    width = spec.width or 320, height = spec.height or 36, cursor = "pointer", enabled = spec.enabled,
     from = lo_bound, to = hi_bound, step = step, snap = step > 0 and "always" or "none",
-    range = true, handle_size = K,
+    range = true,
     first = bound and function() return (ends()) end or first,
     second = bound and function() return select(2, ends()) end or second,
     accessible_name = spec.accessible_name or "Range slider",
@@ -55,38 +46,6 @@ function M.make(spec)
     ctl.configure("first", math.min(a, b))
     ctl.configure("second", math.max(a, b))
   end
-
-  local function track_w() return math.max(1, read(W) - K) end
-  local function at(which) return (which == "low" and t.first_visual_position or t.second_visual_position) * track_w() end
-  local function active(which) return t.active_handle == (which == "low" and 1 or 2) end
-  local function knob(which)
-    return draw.surface {
-      id = spec.id and (spec.id .. "-" .. which) or nil,
-      x = function() return at(which) end,
-      y = (H - K) / 2,
-      width = K, height = K, size = draw.pill(),
-      fill = tokens.role("knob"),
-      border = { width = function() return active(which) and (t.dragging or t.visual_focus) and 2 or 1 end,
-        color = function()
-          if active(which) and t.visual_focus then return tokens.role("focus")() end
-          if active(which) and t.dragging then return tokens.color("accent_bg")() end
-          return tokens.color("window_fg")():alpha(style.dark() and 0.25 or 0.22)
-        end },
-      depth = "shadow",
-    }
-  end
-  for _, child in ipairs {
-    draw.surface { x = K / 2, y = (H - TR) / 2, width = track_w, height = TR, size = draw.pill(),
-      fill = tokens.role("track") },
-    draw.surface {
-      x = function() return K / 2 + math.min(at("low"), at("high")) end,
-      y = (H - TR) / 2,
-      width = function() return math.abs(at("high") - at("low")) end,
-      height = TR, size = draw.pill(), fill = tokens.color("accent_bg"),
-    },
-    knob("low"),
-    knob("high"),
-  } do ui.reparent(child, node) end
 
   local handle = { node = node, set_range = set_range }
   function handle.get_low() return whole(t.first) end

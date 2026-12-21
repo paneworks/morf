@@ -423,7 +423,9 @@ A skin that leaves a slot of a Lua archetype undrawn is not refused;
 
 `morf check --skin <id>` (`lib.kit.check.skin(id)` in Lua) makes the
 package's kit in its light, dark and high-contrast variants and holds each
-to the contract, to the contrast ratios and to the verbs; it notes the
+to the contract, to the contrast ratios and to the verbs, and each
+composite it draws by name (an accordion, a rating, a range slider) to
+draw something (`check.empty`); it notes the
 chain, missing faces, the shell's coverage and each place a drawing
 writes timing inline. `lib.kit.check_report.report(id)` (in Rust
 `morf::testing::skin_report`) says how far a package has come, per

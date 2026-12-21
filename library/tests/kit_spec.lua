@@ -72,6 +72,16 @@ local HOST = [[
       count(contract.shell.archetypes)
   end
   morf.ipc.selection_slots = function() return #contract.widgets.archetypes.Selection.slots end
+  -- The base kit, then its range slider drawing no slots and its rating
+  -- only a slot marked as drawing nothing.
+  morf.ipc.empty_drawings = function()
+    local ui = require("morf.ui")
+    local kit = assert(require("lib.kit.skin_package").try("base", { use = false }))
+    local before = join(check.kit(kit))
+    kit.skins.range_slider = function() return {} end
+    kit.skins.rating = function() return { background = kit.draw.none(ui.Item {}) } end
+    return before, join(check.kit(kit))
+  end
   -- Each composite a module whose `make` builds it.
   morf.ipc.modules = function()
     local rows = { action_row = true, switch_row = true, combo_row = true, entry_row = true, password_entry_row = true,
@@ -114,6 +124,15 @@ test.it("names every token and skin an empty kit lacks", function()
   test.contains(problems, "display label: kit.skins.label is missing")
   test.contains(problems, "shell shell_card: kit.skins.shell_card is missing")
   test.contains(problems, "shell Panel: kit.skins.Panel is missing")
+end)
+
+test.it("names a composite a skin draws by name as missing when its drawing draws nothing", function()
+  load()
+  local before, after = test.ipc("empty_drawings")
+  test.eq(before, "")
+  test.contains(after, "widgets range_slider: kit.skins.range_slider is missing: it draws nothing")
+  test.contains(after, "widgets rating: kit.skins.rating is missing: it draws nothing")
+  test.falsy(after:find("accordion", 1, true), "the accordion draws: " .. after)
 end)
 
 test.it("refuses a kit that is not a table", function()
