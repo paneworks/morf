@@ -281,11 +281,11 @@ return function(S, theme, draw)
     local function busy() return get(spec.pulse) and true or false end
     local function osd_ink() local p = P() return p.ink_inverse or morf.color("#ffffff") end
     local function ink() return osd and osd_ink() or P().accent_bg end
-    ui.reparent(ui.Rect { anchors = { left = true, right = true, bottom = true }, height = th, radius = pr,
-      color = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
-    ui.reparent(ui.Rect { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
-      height = th, radius = pr, width = function() return busy() and 0 or w() * fraction() end, color = ink,
-      behavior = { width = draw.quick() } }, node)
+    ui.reparent(draw.surface { anchors = { left = true, right = true, bottom = true }, height = th, size = "full",
+      radius = pr, fill = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
+    ui.reparent(draw.surface { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
+      height = th, size = "full", radius = pr, width = function() return busy() and 0 or w() * fraction() end,
+      fill = ink, behavior = { width = draw.quick() } }, node)
     if spec.pulse ~= nil then
       local lane = ui.Item { id = spec.id and (spec.id .. "-pulse") or nil, anchors = { left = true, right = true, bottom = true },
         height = th, visible = busy }
@@ -299,7 +299,8 @@ return function(S, theme, draw)
         if not built then
           if theme.reduced then
             local L = math.max(24, W * 0.22)
-            built = { W = W, node = ui.Rect { x = (W - L) / 2, width = L, height = th, radius = pr, color = ink } }
+            built = { W = W, node = draw.surface { x = (W - L) / 2, width = L, height = th, size = "full", radius = pr,
+              fill = ink } }
           else
             local sdf, tracks = draw.motion.busy_bar(W, th, ink)
             built = { W = W, node = sdf, tracks = tracks }
@@ -378,10 +379,10 @@ return function(S, theme, draw)
       end
       local function at() return (i - 1) * (extent() + gap) end
       local function full() return clamp01((fraction() - from()) * blocks) end
-      ui.reparent(ui.Rect { radius = lr, color = function() return P().track end,
+      ui.reparent(draw.surface { size = "full", radius = lr, fill = function() return P().track end,
         x = not vertical and at or 0, y = vertical and at or 0,
         width = vertical and th or extent, height = vertical and extent or th }, node)
-      local fill = ui.Rect { radius = lr, color = tone,
+      local fill = draw.surface { size = "full", radius = lr, fill = tone,
         visible = function() return extent() > 0 and full() > 0 end,
         x = not vertical and at or 0,
         y = vertical and function() return at() + extent() * (1 - full()) end or 0,
@@ -532,13 +533,12 @@ return function(S, theme, draw)
         out[#out + 1] = ui.Item {
           width = function() return math.max(h + 2, math.ceil((lbl.layout_width or 0) + 14)) end,
           height = h,
-          ui.Rect { anchors = { fill = true }, radius = R.small, color = draw.wash("button"),
-            border_width = 1, border_color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end,
-            shadow_color = function()
+          draw.surface { anchors = { fill = true }, size = "small", fill = draw.wash("button"),
+            border = { width = 1, color = function() local p = P() return p.strong and p.border or fade(p.window_fg, 0.12) end },
+            shadow = { color = function()
               local p = P()
               return p.strong and fade(p.shade, 0) or (p.shade or morf.color("#000006")):alpha(p.dark and 0.25 or 0.12)
-            end,
-            shadow_offset_y = 1, shadow_blur = 1 },
+            end, offset_y = 1, blur = 1 } },
           lbl }
       end
       return out

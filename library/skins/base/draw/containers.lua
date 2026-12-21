@@ -16,7 +16,6 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local X = theme.extra or {}
   local press = require("lib.kit.archetypes.press")
 
@@ -34,20 +33,14 @@ return function(S, theme, draw)
   --- The ink at the alpha the palette gives a state layer.
   function draw.wash(kind) return function() local p = P() return fade(p.window_fg, p.wash[kind]) end end
 
-  --- The keyboard's ring: 2 px of the focus tone just inside the edge,
+  --- The keyboard's ring: the focus tone just inside the edge, as wide as
+  --- the tokens' `focus_ring_width`, cut as size class `size` at `radius`,
   --- built the first time the control is reached (most never are).
-  function draw.ring(t, radius)
+  function draw.ring(t, radius, size)
     return function()
-      local props = { anchors = { fill = true }, z = 50, color = "transparent",
-        border_width = 2, border_color = function() return P().focus end,
+      return draw.surface { anchors = { fill = true }, z = 50, size = size, radius = radius,
+        border = { width = (theme.shape or {}).focus_ring_width or 2, color = function() return P().focus end },
         visible = function() return t.visual_focus end }
-      if type(radius) == "table" then
-        props.top_left_radius, props.top_right_radius = radius[1], radius[2]
-        props.bottom_right_radius, props.bottom_left_radius = radius[3], radius[4]
-      else
-        props.radius = radius
-      end
-      return ui.Rect(props)
     end
   end
 
@@ -125,7 +118,6 @@ return function(S, theme, draw)
 
   local GROUND = {
     card = function(props)
-      props.radius = props.radius or R.large
       props.color = props.color or function() return draw.card_fill(P()) end
       props.border_width = function()
         local p = P()
@@ -149,7 +141,6 @@ return function(S, theme, draw)
     end,
     view = function(props)
       props.color = props.color or function() return P().view_bg end
-      if props.radius == nil then props.radius = R.medium end
       if props.border_width == nil then
         props.border_width = function() return P().strong and 2 or 1 end
         props.border_color = props.border_color or function() return P().border end
@@ -157,7 +148,6 @@ return function(S, theme, draw)
       if props.clip == nil then props.clip = true end
     end,
     osd = function(props, children)
-      props.radius = props.radius or R.large
       props.color = props.color or function()
         return morf.color("#000000"):alpha(P().strong and 0.9 or 0.7)
       end
@@ -165,6 +155,56 @@ return function(S, theme, draw)
     end,
   }
   GROUND.boxed_list = GROUND.card
+  local SIZE = { card = "large", boxed_list = "large", view = "medium", osd = "large" }
+
+  -- The keys of a grounded box's props its surfaces draw.
+  local LOOK = { "radius", "color", "border_width", "border_color", "shadow_color", "shadow_blur",
+    "shadow_offset_x", "shadow_offset_y", "shadow_spread", "clip" }
+
+  -- A grounded box: an Item holding its ground (a surface), `content`
+  -- clipped to the ground's corners when `clip`, and its outline in the
+  -- ground or, when `over`, in a surface over the content.
+  local function grounded(props, size, content, clip, over)
+    local look = {}
+    for _, k in ipairs(LOOK) do look[k] = props[k] props[k] = nil end
+    if look.clip ~= nil then clip = look.clip end
+    local border = look.border_width ~= nil and { width = look.border_width, color = look.border_color } or nil
+    local box = ui.Item(props)
+    local ground = { anchors = { fill = true }, size = size, radius = look.radius, fill = look.color,
+      border = not over and border or nil, control = box }
+    if look.shadow_color then
+      ground.shadow = { color = look.shadow_color, blur = look.shadow_blur, spread = look.shadow_spread,
+        offset_x = look.shadow_offset_x, offset_y = look.shadow_offset_y }
+    end
+    ui.reparent(draw.surface(ground), box)
+    if clip then
+      local r = look.radius
+      if r == nil then r = draw.corner(size).radius end
+      local body = { anchors = { fill = true }, radius = r, color = "transparent", clip = true }
+      for i, n in ipairs(content) do body[i] = n end
+      ui.reparent(ui.Rect(body), box)
+    else
+      for _, n in ipairs(content) do ui.reparent(n, box) end
+    end
+    if over and border then
+      ui.reparent(draw.surface { anchors = { fill = true }, z = 40, size = size, radius = look.radius,
+        border = border }, box)
+    end
+    return box
+  end
+
+  -- The flex `inner` filling a box of `props`, which takes what the flex
+  -- lays out on each axis it was not given.
+  local function fitted(props, inner)
+    if props.anchors ~= nil then inner.anchors = { fill = true }
+    else
+      if props.width ~= nil then inner.width = props.width
+      else props.width = function() return inner.layout_width or 0 end end
+      if props.height ~= nil then inner.height = props.height
+      else props.height = function() return inner.layout_height or 0 end end
+    end
+    return inner
+  end
 
   --- GtkBox.
   function S.box(spec)
@@ -173,38 +213,19 @@ return function(S, theme, draw)
       if type(k) == "number" then children[k] = v
       elseif k ~= "variant" and k ~= "widget" and k ~= "orientation" and k ~= "spacing" then props[k] = v end
     end
-    local grounded
+    local size
     for class, ground in pairs(GROUND) do
-      if press.has(spec, class) then ground(props, children) grounded = true end
+      if press.has(spec, class) then ground(props, children) size = size or SIZE[class] end
     end
     local toolbar, linked, boxed = press.has(spec, "toolbar"), press.has(spec, "linked"), press.has(spec, "boxed_list")
     local orientation = spec.orientation or ((toolbar and "horizontal") or (boxed and "vertical") or nil)
+    local card = press.has(spec, "card")
     if not orientation then
-      if not grounded then
+      if not size then
         for i, child in ipairs(children) do props[i] = child end
         return draw.holds(ui.Item(props), children)
       end
-      -- A card separates its outer shadow/border from an inner clipped rect.
-      if press.has(spec, "card") then
-        local should_clip = props.clip ~= false
-        props.clip = nil
-        local bw, bc = props.border_width, props.border_color
-        props.border_width, props.border_color = nil, nil
-        if should_clip then
-          local body = { anchors = { fill = true }, radius = props.radius, color = "transparent", clip = true }
-          for i, child in ipairs(children) do body[i] = child end
-          props[#props + 1] = ui.Rect(body)
-        else
-          for i, child in ipairs(children) do props[#props + 1] = child end
-        end
-        if bw ~= nil then
-          props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
-            border_width = bw, border_color = bc }
-        end
-        return ui.Rect(props)
-      end
-      for i, child in ipairs(children) do props[i] = child end
-      return ui.Rect(props)
+      return grounded(props, size, children, card, card)
     end
     local flex = { direction = orientation == "vertical" and "column" or "row",
       gap = (linked or boxed) and 0 or (spec.spacing or (toolbar and 6 or 0)),
@@ -216,20 +237,19 @@ return function(S, theme, draw)
       end
       flex[#flex + 1] = child
     end
-    if not grounded then
+    if linked and not size then
+      -- Linked children's own surfaces join one region, met by the seam.
+      local region = draw.region { anchors = { fill = true } }
+      props[1], props[2] = region.node, fitted(props, ui.Flex(flex))
+      for _, child in ipairs(children) do region.adopt(child) end
+      return draw.holds(ui.Item(props), children)
+    end
+    if not size then
       for k, v in pairs(props) do flex[k] = v end
       return draw.holds(ui.Flex(flex), children)
     end
-    local inner = ui.Flex(flex)
-    -- The box takes what the flex lays out on each axis it was not given.
-    if props.anchors ~= nil then inner.anchors = { fill = true }
-    else
-      if props.width ~= nil then inner.width = props.width
-      else props.width = function() return inner.layout_width or 0 end end
-      if props.height ~= nil then inner.height = props.height
-      else props.height = function() return inner.layout_height or 0 end end
-    end
-    local is_card = boxed or press.has(spec, "card")
+    local inner = fitted(props, ui.Flex(flex))
+    local is_card = boxed or card
     -- A boxed list's rows that can be activated share one liquid hover
     -- under them, which runs from row to row with the pointer.
     local rows = {}
@@ -250,26 +270,8 @@ return function(S, theme, draw)
         end }
     end
     content_nodes[#content_nodes + 1] = inner
-    if is_card then
-      local should_clip = props.clip ~= false
-      props.clip = nil
-      if should_clip then
-        local body = { anchors = { fill = true }, radius = props.radius, color = "transparent", clip = true }
-        for i, n in ipairs(content_nodes) do body[i] = n end
-        props[#props + 1] = ui.Rect(body)
-      else
-        for _, n in ipairs(content_nodes) do props[#props + 1] = n end
-      end
-    else
-      for _, n in ipairs(content_nodes) do props[#props + 1] = n end
-    end
     -- A card's outline lies over its rows, whatever ground they paint.
-    if props.border_width ~= nil then
-      props[#props + 1] = ui.Rect { anchors = { fill = true }, z = 40, radius = props.radius, color = "transparent",
-        border_width = props.border_width, border_color = props.border_color }
-      props.border_width, props.border_color = nil, nil
-    end
-    return ui.Rect(props)
+    return grounded(props, size, content_nodes, is_card or props.clip == true, true)
   end
 
   --- GtkFrame: a hairline round its child, with `label` above it.
@@ -285,8 +287,9 @@ return function(S, theme, draw)
       ui.reparent(draw.text { x = 2, y = 0, height = 20, text = spec.label, font_size = theme.size.small,
         font_weight = 700, color = function() return P().dim_fg end }, node)
     end
-    local well = ui.Rect { anchors = { fill = true, top_margin = top }, radius = R.large, color = "transparent",
-      border_width = function() return P().strong and 2 or 1 end, border_color = function() return P().border end }
+    local well = ui.Item { anchors = { fill = true, top_margin = top },
+      draw.surface { anchors = { fill = true }, size = "large",
+        border = { width = function() return P().strong and 2 or 1 end } } }
     for _, child in ipairs(children) do ui.reparent(child, well) end
     ui.reparent(well, node)
     return draw.holds(node, children)

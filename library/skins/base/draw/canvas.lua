@@ -100,27 +100,22 @@ return function(S, theme, draw)
       return holder
     elseif shape == "point" then
       local function r() return (s.item().r or 6) * (s.hovered() and 1.25 or 1) end
-      return ui.Rect { x = function() return (s.item().x or 0) - r() / zoom() end,
+      return draw.surface { x = function() return (s.item().x or 0) - r() / zoom() end,
         y = function() return (s.item().y or 0) - r() / zoom() end,
         width = function() return 2 * r() / zoom() end, height = function() return 2 * r() / zoom() end,
-        radius = function() return r() / zoom() end,
-        color = function() local it = s.item() return (it.fill and get(it.fill)) or tone(it.tone) or P().accent_bg end,
-        border_width = function() return 2 / zoom() end, border_color = function() return P().view_bg end }
+        size = "full",
+        fill = function() local it = s.item() return (it.fill and get(it.fill)) or tone(it.tone) or P().accent_bg end,
+        border = { width = function() return 2 / zoom() end, color = function() return P().view_bg end } }
     end
     local round = shape == "ellipse" or shape == "circle"
-    local holder = ui.Rect { anchors = { fill = true }, color = fill,
-      radius = function()
-        if round then return math.min(s.item().w or 0, s.item().h or 0) / 2 end
-        return (look.radius or R.medium) / math.max(1, zoom())
-      end,
-      border_width = function() return (look.border or 1) / zoom() end, border_color = stroke,
-      behavior = { border_color = quick() } }
-    if item.label then
-      ui.reparent(draw.text { anchors = { fill = true, margins = 6 }, text = function() return s.item().label or "" end,
+    return draw.surface { anchors = { fill = true }, fill = fill, size = round and "full" or (look.size or "medium"),
+      radius = not round and function() return (look.radius or draw.corner(look.size or "medium").radius) / math.max(1, zoom()) end
+        or nil,
+      border = { width = function() return (look.border or 1) / zoom() end, color = stroke },
+      behavior = { stroke_color = quick() },
+      item.label and draw.text { anchors = { fill = true, margins = 6 }, text = function() return s.item().label or "" end,
         color = ink, font_size = look.label_size or theme.size.normal, elide = "right",
-        horizontal_alignment = "center", vertical_alignment = "center" }, holder)
-    end
-    return holder
+        horizontal_alignment = "center", vertical_alignment = "center" } or nil }
   end
 
   --- A wire between two world points as a curve, `width` px (2), its
@@ -169,10 +164,9 @@ return function(S, theme, draw)
     -- the accent's ring, swelling under the pointer.
     grip = function()
       return function(s)
-        return ui.Rect { x = -5, y = -5, width = 10, height = 10, radius = 5,
-          color = function() return P().knob end, border_width = 2,
-          border_color = function() return P().accent_bg end,
-          shadow_color = "#00000033", shadow_blur = 3, shadow_offset_y = 1,
+        return draw.surface { x = -5, y = -5, width = 10, height = 10, size = "full",
+          fill = function() return P().knob end, border = { width = 2, color = function() return P().accent_bg end },
+          shadow = { color = "#00000033", blur = 3, offset_y = 1 },
           scale = function() return (s.hovered() or s.held()) and 1.35 or 1 end,
           behavior = { scale = draw.spring(520, 24) } }
       end
@@ -183,14 +177,14 @@ return function(S, theme, draw)
         local shape = s.item().shape or "rect"
         local round = shape == "ellipse" or shape == "circle"
         local m = shape == "point" and -12 or -4
-        return ui.Rect { anchors = { fill = true, margins = m }, color = "transparent",
+        return draw.surface { anchors = { fill = true, margins = m }, size = round and "full" or "medium",
           radius = function()
             local it = s.item()
             if shape == "point" then return math.min(12, R.large) end
             if round then return math.min(it.w or 0, it.h or 0) * s.zoom() / 2 + 4 end
             return R.medium + 4
           end,
-          border_width = 2, border_color = function() return P().accent_bg end,
+          border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.06, opacity = 0 },
           behavior = { scale = draw.spring(420, 22), opacity = quick() } }
       end
@@ -207,13 +201,13 @@ return function(S, theme, draw)
           visible = function() return t.gesture == "connect" end } }
     end,
     band = function(t)
-      return ui.Rect { x = function() return (select(1, canvas.band_box(t))) end,
+      return draw.surface { x = function() return (select(1, canvas.band_box(t))) end,
         y = function() return (select(2, canvas.band_box(t))) end,
         width = function() return (select(3, canvas.band_box(t))) end,
         height = function() return (select(4, canvas.band_box(t))) end,
         visible = function() return t.band ~= nil and t.band ~= "" and t.gesture ~= "none" end,
-        color = function() local p = P() return fade(p.accent_bg, p.dark and 0.18 or 0.12) end,
-        border_width = 1, border_color = function() return P().accent_bg end, radius = math.min(2, R.small) }
+        fill = function() local p = P() return fade(p.accent_bg, p.dark and 0.18 or 0.12) end,
+        border = { width = 1, color = function() return P().accent_bg end }, size = "small", radius = math.min(2, R.small) }
     end,
     crosshair = function(t, spec)
       if not asked(spec, "crosshair", spec.widget == "chart_inspector" or spec.widget == "timeline_track") then
@@ -230,9 +224,8 @@ return function(S, theme, draw)
     overlay = function(t, spec)
       local zoomed = spec.widget == "zoomable_canvas" or spec.widget == "node_graph" or spec.widget == "drawing_board"
       if not asked(spec, "zoom_readout", zoomed) then return nil end
-      return ui.Rect { anchors = { right = true, bottom = true, margins = 10 }, width = 64, height = 28,
-        radius = math.min(14, R.large), color = function() return P().popover_bg end, border_width = 1,
-        border_color = function() return P().border end,
+      return draw.surface { anchors = { right = true, bottom = true, margins = 10 }, width = 64, height = 28,
+        size = "large", radius = math.min(14, R.large), fill = function() return P().popover_bg end, border = { width = 1 },
         draw.text { anchors = { fill = true }, text = function() return ("%d%%"):format(math.floor((t.zoom or 1) * 100 + 0.5)) end,
           color = function() return P().dim_fg end, font_size = theme.size.small,
           horizontal_alignment = "center", vertical_alignment = "center" } }
@@ -254,9 +247,9 @@ return function(S, theme, draw)
     props.cursor, props.accessible_role, props.accessible_name = "pointer", "button", name
     props.on_clicked = action
     area = ui.MouseArea(props)
-    ui.reparent(ui.Rect { anchors = { fill = true }, radius = props.height / 2,
-      color = function() return area.pressed and "#000000cc" or (area.hovered and "#000000b3" or "#00000099") end,
-      behavior = { color = quick() } }, area)
+    ui.reparent(draw.surface { anchors = { fill = true }, size = "full", fill = "#00000099",
+      states = { hover = "#000000b3", press = "#000000cc" },
+      on = { hover = function() return area.hovered == true end, press = function() return area.pressed == true end } }, area)
     ui.reparent(draw.icon(icon, 20, "#ffffff", { anchors = { center_in = true } }), area)
     return area
   end
@@ -281,22 +274,23 @@ return function(S, theme, draw)
       item = function(item, s)
         local function zoom() return math.max(0.0001, s.zoom()) end
         local function hue() local p = P() return tone(s.item().tone) or p.accent_bg end
-        local card = ui.Rect { anchors = { fill = true }, radius = R.large, clip = false,
-          color = function() return P().card_bg end,
-          border_width = function() return 1 / zoom() end,
-          border_color = function()
-            local p = P()
-            if s.selected() then return p.accent_bg end
-            return s.hovered() and fade(p.window_fg, 0.3) or p.border
-          end, behavior = { border_color = quick() } }
         -- (A shadow under the card: a soft darker plate a touch lower.)
-        ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 2, bottom_margin = -3 }, z = -1, radius = R.large,
-          color = function() local p = P() return fade(p.shade, p.dark and 0.5 or 0.35) end }, card)
-        ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, margins = 1 }, height = HEADER - 1,
-          radius = R.large - 1, color = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.78, p.card_bg) end }, card)
+        local card = ui.Item { anchors = { fill = true },
+          draw.surface { anchors = { fill = true, top_margin = 2, bottom_margin = -3 }, z = -1, size = "large",
+            fill = function() local p = P() return fade(p.shade, p.dark and 0.5 or 0.35) end },
+          draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().card_bg end,
+            border = { width = function() return 1 / zoom() end, color = function()
+              local p = P()
+              if s.selected() then return p.accent_bg end
+              return s.hovered() and fade(p.window_fg, 0.3) or p.border
+            end }, behavior = { stroke_color = quick() } } }
+        ui.reparent(draw.surface { anchors = { left = true, right = true, top = true, margins = 1 }, height = HEADER - 1,
+          size = "large", radius = math.max(0, draw.corner("large").radius - 1),
+          fill = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.78, p.card_bg) end }, card)
         ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, top_margin = HEADER - 1 }, height = 1,
           color = function() return P().border end }, card)
-        ui.reparent(ui.Rect { x = 12, y = HEADER / 2 - 4, width = 8, height = 8, radius = math.min(4, R.small), color = hue }, card)
+        ui.reparent(draw.surface { x = 12, y = HEADER / 2 - 4, width = 8, height = 8, size = "small",
+          radius = math.min(4, R.small), fill = hue }, card)
         ui.reparent(draw.text { x = 28, y = 0, height = HEADER, text = function() return s.item().title or s.item().label or "" end,
           font_size = theme.size.small, font_weight = 700, vertical_alignment = "center", elide = "right",
           width = function() return math.max(10, (s.item().w or 100) - 36) end,
@@ -319,13 +313,13 @@ return function(S, theme, draw)
               horizontal_alignment = is_in and "left" or "right", font_size = theme.size.small,
               vertical_alignment = "center", elide = "right", color = function() return P().dim_fg end }, built)
             local function r() return hot() and 7 or 5 end
-            ui.reparent(ui.Rect { x = function() return lx() - r() end, y = function() return ly() - r() end,
-              width = function() return r() * 2 end, height = function() return r() * 2 end,
+            ui.reparent(draw.surface { x = function() return lx() - r() end, y = function() return ly() - r() end,
+              width = function() return r() * 2 end, height = function() return r() * 2 end, size = "full",
               radius = function() return draw.canvas_port_round and draw.canvas_port_round(hot(), r()) or r() end,
-              color = function() local p = P() return hot() and p.accent_bg or (is_in and p.card_bg or hue()) end,
-              border_width = 2, border_color = function() local p = P() return hot() and p.accent_bg or hue() end,
-              behavior = { x = draw.spring(520, 30), y = draw.spring(520, 30), width = draw.spring(520, 30), height = draw.spring(520, 30),
-                radius = draw.spring(520, 30) } },
+              fill = function() local p = P() return hot() and p.accent_bg or (is_in and p.card_bg or hue()) end,
+              border = { width = 2, color = function() local p = P() return hot() and p.accent_bg or hue() end },
+              behavior = { x = draw.spring(520, 30), y = draw.spring(520, 30), width = draw.spring(520, 30),
+                height = draw.spring(520, 30) } },
               built)
           end
           ui.reparent(built, holder)
@@ -356,8 +350,8 @@ return function(S, theme, draw)
         end, function() return lit() and 3 or 2 end)
       end,
       selection = function(s)
-        return ui.Rect { anchors = { fill = true, margins = -4 }, color = "transparent", radius = R.large + 4,
-          border_width = 2, border_color = function() return P().accent_bg end,
+        return draw.surface { anchors = { fill = true, margins = -4 }, size = "large", radius = draw.corner("large").radius + 4,
+          border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.05, opacity = 0 },
           behavior = { scale = draw.spring(420, 22), opacity = quick() } }
       end,
@@ -377,18 +371,19 @@ return function(S, theme, draw)
       item = function(item, s)
         if item.kind == "note" then
           local function zoom() return math.max(0.0001, s.zoom()) end
-          local note = ui.Rect { anchors = { fill = true }, radius = function() return 4 / math.max(1, zoom()) end,
-            color = function()
-              local p = P()
-              return draw.canvas_fill(s.item().tone or "warning", p.dark and 0.65 or 0.72, p.dark and p.view_bg or p.accent_fg)
-            end,
-            border_width = function() return 1 / zoom() end,
-            border_color = function()
-              local p = P()
-              return (tone(s.item().tone or "warning") or p.warning_bg):mix(p.view_bg, p.dark and 0.35 or 0.45)
-            end }
-          ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 3, bottom_margin = -4, left_margin = 2, right_margin = -2 },
-            z = -1, radius = math.min(4, R.small), color = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.45) end }, note)
+          local note = ui.Item { anchors = { fill = true },
+            draw.surface { anchors = { fill = true }, size = "small", radius = function() return 4 / math.max(1, zoom()) end,
+              fill = function()
+                local p = P()
+                return draw.canvas_fill(s.item().tone or "warning", p.dark and 0.65 or 0.72, p.dark and p.view_bg or p.accent_fg)
+              end,
+              border = { width = function() return 1 / zoom() end, color = function()
+                local p = P()
+                return (tone(s.item().tone or "warning") or p.warning_bg):mix(p.view_bg, p.dark and 0.35 or 0.45)
+              end } },
+            draw.surface { anchors = { fill = true, top_margin = 3, bottom_margin = -4, left_margin = 2, right_margin = -2 },
+              size = "small", radius = math.min(4, R.small),
+              fill = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.45) end } }
           ui.reparent(draw.text { anchors = { fill = true, margins = 12 }, text = function() return s.item().label or "" end,
             font_size = theme.size.normal, font_weight = 600, wrap = true, vertical_alignment = "top",
             color = function() return P().window_fg end }, note)
@@ -419,7 +414,7 @@ return function(S, theme, draw)
       grid = canvas.grid(t, { kind = "dots", stroke_width = 2, lo = 14, hi = 40,
         stroke_color = function() local p = P() return fade(p.window_fg, p.strong and 0.45 or (p.dark and 0.1 or 0.2)) end }),
       item = function(item, s)
-        return draw.canvas_item(item, s, { radius = R.small, border = 1.5, label_size = theme.size.normal })
+        return draw.canvas_item(item, s, { size = "small", border = 1.5, label_size = theme.size.normal })
       end,
     }
   end
@@ -496,8 +491,8 @@ return function(S, theme, draw)
               return m >= 1000 and ("%g km"):format(m / 1000) or ("%d m"):format(m)
             end, font_size = theme.size.small, font_weight = 700, color = function() return P().window_fg end } },
         -- Where the data comes from.
-        spec.attribution and ui.Rect { anchors = { right = true, bottom = true, margins = 8 }, height = 24, width = 136,
-          radius = math.min(12, R.large), color = function() return fade(P().view_bg, 0.85) end,
+        spec.attribution and draw.surface { anchors = { right = true, bottom = true, margins = 8 }, height = 24, width = 136,
+          size = "full", fill = function() return fade(P().view_bg, 0.85) end,
           draw.text { anchors = { fill = true }, text = spec.attribution, font_size = theme.size.small,
             horizontal_alignment = "center", vertical_alignment = "center", color = function() return P().dim_fg end } }
           or nil },
@@ -542,24 +537,23 @@ return function(S, theme, draw)
           width = function() return (t.width or 0) + CHECK * 4 end, height = function() return (t.height or 0) + CHECK * 4 end,
           d = checker_d, fill_color = function() local p = P() return fade(p.window_fg, 0.08) end } },
       item = function(item, s)
-        local box = ui.Rect { anchors = { fill = true }, color = "transparent",
-          radius = function() return (item.shape == "ellipse") and math.min(s.item().w or 0, s.item().h or 0) / 2 or 0 end,
-          border_width = function() return 2 / math.max(0.0001, s.zoom()) end,
-          border_color = function() local p = P() return (s.selected() or s.hovered()) and p.accent_bg or (p.paper or p.accent_fg):alpha(0.9) end }
-        if item.label then
-          ui.reparent(ui.Rect { x = 0, y = function() return -30 / math.max(0.0001, s.zoom()) end,
-            width = 72, height = 24, radius = math.min(12, R.large), scale = function() return 1 / math.max(0.0001, s.zoom()) end,
-            transform_origin_x = 0, transform_origin_y = 0, color = function() return P().accent_bg end,
+        return draw.surface { anchors = { fill = true }, size = item.shape == "ellipse" and "full" or "none",
+          border = { width = function() return 2 / math.max(0.0001, s.zoom()) end, color = function()
+            local p = P()
+            return (s.selected() or s.hovered()) and p.accent_bg or (p.paper or p.accent_fg):alpha(0.9)
+          end },
+          item.label and draw.surface { x = 0, y = function() return -30 / math.max(0.0001, s.zoom()) end,
+            width = 72, height = 24, size = "full", scale = function() return 1 / math.max(0.0001, s.zoom()) end,
+            transform_origin_x = 0, transform_origin_y = 0, fill = function() return P().accent_bg end,
             draw.text { anchors = { fill = true }, text = item.label, font_size = theme.size.small, font_weight = 700,
-              horizontal_alignment = "center", vertical_alignment = "center", color = function() return P().accent_fg end } }, box)
-        end
-        return box
+              horizontal_alignment = "center", vertical_alignment = "center", color = function() return P().accent_fg end } }
+            or nil }
       end,
       selection = function() return ui.Item {} end,
       overlay = ui.Row { anchors = { horizontal_center = true, bottom = true, bottom_margin = 14 }, gap = 6, align = "center",
         osd_button("zoom_out", "Zoom out", function() send("zoom_by", 1 / 1.25, (t.width or 0) / 2, (t.height or 0) / 2) end),
         (draw.canvas_osd_label or function(text)
-          return ui.Rect { width = 72, height = 36, radius = 18, color = "#00000099",
+          return draw.surface { width = 72, height = 36, size = "full", fill = "#00000099",
             draw.text { anchors = { fill = true }, text = text, font_size = theme.size.small, font_weight = 700,
               color = "#ffffff", horizontal_alignment = "center", vertical_alignment = "center" } }
         end)(function() return ("%d%%"):format(math.floor((t.zoom or 1) * 100 + 0.5)) end),
@@ -626,17 +620,17 @@ return function(S, theme, draw)
         color = function() local p = P() return fade(p.accent_bg, p.dark and 0.2 or 0.12) end },
       crosshair = ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside and value() ~= nil end,
         ui.Rect { width = 1, height = H, x = px, color = function() return fade(P().window_fg, 0.45) end },
-        ui.Rect { width = 12, height = 12, radius = math.min(6, R.large), border_width = 2,
+        draw.surface { width = 12, height = 12, size = "full", border = { width = 2, color = function() return P().accent_bg end },
           x = function() return px() - 6 end, y = function() return sy(value() or 0) - 6 end,
-          color = function() return P().view_bg end, border_color = function() return P().accent_bg end },
-        ui.Rect { height = 26, radius = math.min(13, R.large), y = 8, width = function() return 26 + utf8.len(label()) * 8 end,
+          fill = function() return P().view_bg end },
+        draw.surface { height = 26, size = "large", radius = math.min(13, R.large), y = 8, width = function() return 26 + utf8.len(label()) * 8 end,
           x = function()
             local w = 26 + utf8.len(label()) * 8
             local x = px() + 10
             if x + w > (t.width or 0) - 6 then x = px() - 10 - w end
             return x
           end,
-          color = function() return P().popover_bg end, border_width = 1, border_color = function() return P().border end,
+          fill = function() return P().popover_bg end, border = { width = 1 },
           draw.text { anchors = { fill = true }, text = label, font_size = theme.size.small, font_weight = 700,
             horizontal_alignment = "center", vertical_alignment = "center", color = function() return P().window_fg end } } },
     }
@@ -715,9 +709,14 @@ return function(S, theme, draw)
         ruler },
       item = function(item, s)
         local function hue() return tone(s.item().tone) or P().accent_bg end
-        local clip = ui.Rect { anchors = { fill = true }, radius = R.small, clip = true,
-          color = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.74) end,
-          border_width = 1, border_color = function() local p = P() return s.selected() and p.accent_bg or hue():mix(p.view_bg, 0.3) end }
+        local clip = ui.Rect { anchors = { fill = true }, radius = draw.corner("small").radius, color = "transparent",
+          clip = true,
+          draw.surface { anchors = { fill = true }, size = "small",
+            fill = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.74) end,
+            border = { width = 1, color = function()
+              local p = P()
+              return s.selected() and p.accent_bg or hue():mix(p.view_bg, 0.3)
+            end } } }
         ui.reparent(ui.Rect { anchors = { left = true, top = true, bottom = true }, width = 4, color = hue }, clip)
         ui.reparent(draw.text { anchors = { fill = true, left_margin = 12, right_margin = 6 }, text = item.label or "",
           font_size = theme.size.small, font_weight = 600, vertical_alignment = "center", elide = "right",
@@ -725,8 +724,8 @@ return function(S, theme, draw)
         return clip
       end,
       selection = function()
-        return ui.Rect { anchors = { fill = true, margins = -3 }, color = "transparent", radius = R.small + 3,
-          border_width = 2, border_color = function() return P().accent_bg end,
+        return draw.surface { anchors = { fill = true, margins = -3 }, size = "small", radius = draw.corner("small").radius + 3,
+          border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.04, opacity = 0 },
           behavior = { scale = draw.spring(420, 22), opacity = quick() } }
       end,
@@ -767,8 +766,8 @@ return function(S, theme, draw)
           color = function() local it = s.item() return (it.fill and get(it.fill)) or tone(it.tone) or P().window_fg end }
       end,
       selection = function()
-        return ui.Rect { anchors = { fill = true, margins = -2 }, color = "transparent", border_width = 2,
-          border_color = function() return P().accent_bg end, enter = { opacity = 0 }, opacity = 1,
+        return draw.surface { anchors = { fill = true, margins = -2 }, size = "none",
+          border = { width = 2, color = function() return P().accent_bg end }, enter = { opacity = 0 }, opacity = 1,
           behavior = { opacity = quick() } }
       end,
     }

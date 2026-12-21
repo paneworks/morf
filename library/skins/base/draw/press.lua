@@ -21,7 +21,7 @@ return function(S, theme, draw)
   --- GtkButton, by its classes; a toggle button is one that stays checked.
   --- `use_underline` underlines the letter after an underscore; `child` (a
   --- node, button_content's) is drawn in place of the icon and label.
-  local function button(t, spec)
+  local function button(t, spec, node)
     local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
     local flat, raised, osd = has(spec, "flat"), has(spec, "raised"), has(spec, "osd")
     local round = has(spec, "pill") or has(spec, "circular")
@@ -59,41 +59,47 @@ return function(S, theme, draw)
     -- A press pours out from where it went down (draw.motion.press) in place
     -- of the ground's own pressed tone; a title button only changes tone.
     local pouring = not theme.reduced and not titlebutton
-    local function ground_of(down)
+    local function ground_of(down, hovered, checked)
       local p = P()
       local w = p.wash
       if filled then
         local c = fill()
         if down then return c:mix(p.shade, 0.3) end
-        if t.hovered then return c:mix(p.accent_fg, 0.1) end
+        if hovered then return c:mix(p.accent_fg, 0.1) end
         return c
       end
       if tinted then
-        return fade(destructive and p.destructive or p.accent, down and 0.3 or (t.hovered and 0.2 or 0.15))
+        return fade(destructive and p.destructive or p.accent, down and 0.3 or (hovered and 0.2 or 0.15))
       end
-      if titlebutton then return fade(p.window_fg, down and 0.3 or (t.hovered and 0.15 or 0.1)) end
+      if titlebutton then return fade(p.window_fg, down and 0.3 or (hovered and 0.15 or 0.1)) end
       if on_toast then
         local ti = p.toast_fg or p.ink_inverse or morf.color("#ffffff")
-        if flat then return fade(ti, down and 0.30 or (t.hovered and 0.18 or 0)) end
-        return fade(ti, down and 0.32 or (t.hovered and 0.22 or 0.15))
+        if flat then return fade(ti, down and 0.30 or (hovered and 0.18 or 0)) end
+        return fade(ti, down and 0.32 or (hovered and 0.22 or 0.15))
       end
       if osd then
-        if flat then return morf.color("#ffffff"):alpha(down and 0.25 or (t.hovered and 0.15 or 0)) end
-        local a = down and 0.9 or (t.hovered and 0.78 or 0.65)
+        if flat then return morf.color("#ffffff"):alpha(down and 0.25 or (hovered and 0.15 or 0)) end
+        local a = down and 0.9 or (hovered and 0.78 or 0.65)
         return morf.color("#000000"):alpha(a)
       end
       if flat then
         if down then return fade(p.window_fg, w.active) end
-        if t.checked then return fade(p.window_fg, w.checked) end
-        if t.hovered then return fade(p.window_fg, w.hover) end
+        if checked then return fade(p.window_fg, w.checked) end
+        if hovered then return fade(p.window_fg, w.hover) end
         return fade(p.window_fg, 0)
       end
       if down then return fade(p.window_fg, w.checked + 0.06) end
-      if t.checked then return fade(p.window_fg, w.checked) end
-      if t.hovered then return fade(p.window_fg, w.raised_hover) end
+      if checked then return fade(p.window_fg, w.checked) end
+      if hovered then return fade(p.window_fg, w.raised_hover) end
       return fade(p.window_fg, w.button)
     end
-    local function ground() return ground_of(t.down and not pouring) end
+    local function now(down) return ground_of(down, t.hovered, t.checked) end
+    -- The ground at rest and the state layers over it: hover, checked where
+    -- the look shows it, and the pressed tone where nothing pours.
+    local checks = not (filled or tinted or titlebutton or on_toast or osd) and spec.widget ~= "button"
+    local states = { hover = function() return ground_of(false, true, false) end,
+      checked = checks and function() return ground_of(false, false, true) end or nil,
+      press = not pouring and function() return ground_of(true) end or nil }
     local function edge()
       local p = P()
       if raised then return 1 end
@@ -156,49 +162,40 @@ return function(S, theme, draw)
           active = function() return get(spec.loading) == true end,
           visible = function() return get(spec.loading) == true end }) }
     end
+    local rest = function() return ground_of(false, false, false) end
     if titlebutton then
-      local tr = R.small == 0 and 0 or (X.halo and X.halo.lines and R.small or 12)
+      local size = R.small == 0 and "none" or (X.halo and X.halo.lines and "small" or "full")
       return {
-        background = ui.Rect { anchors = { center_in = true }, width = 24, height = 24, radius = tr, color = ground,
-          border_width = edge, border_color = function() return P().border end,
-          behavior = { color = quick() } },
+        background = draw.surface { anchors = { center_in = true }, width = 24, height = 24, size = size, t = t,
+          control = node, fill = rest, states = states, fill_motion = quick(), border = { width = edge }, focus = true },
         content = content,
-        indicator = ring(t, tr),
       }
     end
-    local plate_props = { anchors = { fill = true }, color = ground,
-      border_width = edge,
-      border_color = function()
+    local plate = draw.surface { anchors = { fill = true }, t = t, control = node,
+      size = round and "full" or (has(spec, "response") and "large" or "small"),
+      radius = corners ~= nil and { corner(1), corner(2), corner(3), corner(4) } or nil,
+      fill = rest, states = states, fill_motion = quick(), focus = true,
+      border = { width = edge, color = function()
         local p = P()
         if raised and not p.strong then return fade(p.shade, p.dark and 0.9 or 0.7) end
         return p.border
-      end,
-      shadow_color = raised and function() return fade(P().shade, 0.45) end or nil,
-      shadow_blur = raised and 2 or nil, shadow_offset_y = raised and function() return t.down and 0 or 1 end or nil,
-      behavior = { color = quick() } }
-    if corners ~= nil then
-      plate_props.top_left_radius, plate_props.top_right_radius = corner(1), corner(2)
-      plate_props.bottom_right_radius, plate_props.bottom_left_radius = corner(3), corner(4)
-    else
-      plate_props.radius = radius
-    end
-    local plate = ui.Rect(plate_props)
+      end },
+      shadow = raised and { color = function() return fade(P().shade, 0.45) end, blur = 2,
+        offset_y = function() return t.down and 0 or 1 end } or nil }
     local press_layer
     if pouring then
       if corners ~= nil then
         press_layer = ui.Rect { anchors = { fill = true }, clip = true, color = "transparent",
           top_left_radius = corner(1), top_right_radius = corner(2),
           bottom_right_radius = corner(3), bottom_left_radius = corner(4),
-          draw.motion.press(t, function() return 0 end, function() return ground_of(true) end, function() return ground_of(false) end) }
+          draw.motion.press(t, function() return 0 end, function() return ground_of(true) end, function() return now(false) end) }
       else
-        press_layer = draw.motion.press(t, radius, function() return ground_of(true) end, function() return ground_of(false) end)
+        press_layer = draw.motion.press(t, radius, function() return ground_of(true) end, function() return now(false) end)
       end
     end
-    local ring_r = corners ~= nil and { corner(1), corner(2), corner(3), corner(4) } or radius
     return {
       background = pouring and ui.Item { anchors = { fill = true }, plate, press_layer } or plate,
       content = content,
-      indicator = ring(t, ring_r),
     }
   end
 
@@ -206,7 +203,7 @@ return function(S, theme, draw)
   --- pulls out of its end of the trough, thins across it and pools into
   --- the other; moved by the layout alone, it is put there.
   local function knob(t, TW, TH, K, ox, oy)
-    local body = draw.motion.body { radius = K / 2, depth = 1,
+    local body = draw.motion.body { radius = K / 2, size = "full", depth = 1,
       color = function() local p = P() return (t.checked and not p.strong) and morf.color("#ffffff") or p.knob end,
       stroke = function() local p = P() return p.strong and p.window_fg or (p.dark and fade(p.shade, 0.5) or p.shade:alpha(0.35)) end }
     local was
@@ -225,17 +222,19 @@ return function(S, theme, draw)
     local TW, TH, K = 46, 26, 22
     local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
     local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
+    local function off(hovered)
+      local p = P()
+      local a = (p.dark and not p.strong) and math.min(p.wash.raised_hover, 0.12) or p.wash.raised_hover
+      return fade(p.window_fg, hovered and a + (p.dark and 0.03 or 0.05) or a)
+    end
     return {
-      background = ui.Rect { x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
-        color = function()
+      background = draw.surface { x = ox, y = oy, width = TW, height = TH, size = "full", t = t,
+        fill = function() return off(false) end, fill_motion = quick(),
+        states = { hover = function() return off(true) end, checked = function()
           local p = P()
-          if t.checked then return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-          local off = (p.dark and not p.strong) and math.min(p.wash.raised_hover, 0.12) or p.wash.raised_hover
-          return fade(p.window_fg, t.hovered and off + (p.dark and 0.03 or 0.05) or off)
-        end,
-        border_width = function() return P().strong and 1 or 0 end,
-        border_color = function() return P().border end,
-        behavior = { color = quick() } },
+          return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
+        end },
+        border = { width = function() return P().strong and 1 or 0 end } },
       indicator = knob(t, TW, TH, K, ox, oy),
       badge = ring(t, TH / 2),
     }
@@ -254,37 +253,38 @@ return function(S, theme, draw)
     local R0 = sq and 0 or (radio and S0 / 2 or math.min(6, R.small))
     local function on() return t.checked or (not radio and t.partial) end
     local flood = theme.reduced and { duration = 0 } or { duration = 260, easing = "out_cubic" }
+    local size = sq and "none" or (radio and "full" or "small")
     local box = ui.Item { x = 3, width = S0, height = S0,
       y = function() return math.floor((((t.height and t.height > 0) and t.height or 26) - S0) / 2) end,
-      ui.Rect { anchors = { fill = true }, radius = R0,
-        color = function()
+      draw.surface { anchors = { fill = true }, size = size, radius = R0,
+        fill = function()
           local p = P()
           return (t.down and not on()) and fade(p.window_fg, 0.25) or fade(p.window_fg, 0)
         end,
-        border_width = 2,
-        border_color = function()
+        fill_motion = quick(),
+        border = { width = 2, color = function()
           local p = P()
           if p.strong then return fade(p.window_fg, on() and 0 or 1) end
           return fade(p.window_fg, (on() or t.down) and 0 or (t.hovered and 0.2 or 0.15))
-        end,
-        behavior = { color = quick(), border_color = flood } },
-      ui.Sdf { anchors = { fill = true }, blend = 2,
+        end },
+        behavior = { stroke_color = flood } },
+      ui.Sdf(draw.edged { anchors = { fill = true }, blend = 2,
         opacity = function() return on() and 1 or 0 end,
         behavior = { opacity = theme.reduced and { duration = 0 } or { duration = 260, easing = "in_quad" } },
         fill_color = function()
           local p = P()
           return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
         end,
-        ui.SdfShape { shape = "box", anchors = { fill = true }, radius = R0 },
+        draw.box({ anchors = { fill = true } }, size, R0),
         ui.SdfShape { shape = "circle", operation = "smooth_intersect", anchors = { center_in = true },
           width = function() return on() and S0 * 1.5 or 0 end,
           height = function() return on() and S0 * 1.5 or 0 end,
-          behavior = { width = flood, height = flood } } } }
+          behavior = { width = flood, height = flood } } }) }
     local mark
     local pop = theme.reduced and { duration = 0 } or draw.spring(520, 26)
     if radio then
-      mark = ui.Rect { anchors = { center_in = true }, width = 8, height = 8, radius = sq and 0 or 4,
-        color = function() return P().accent_fg end,
+      mark = draw.surface { anchors = { center_in = true }, width = 8, height = 8, size = sq and "none" or "full",
+        fill = function() return P().accent_fg end,
         scale = function() return t.checked and 1 or 0 end, behavior = { scale = pop } }
     else
       mark = draw.icon(function() return t.partial and "remove" or "check" end, 14, function() return P().accent_fg end,
@@ -323,13 +323,10 @@ return function(S, theme, draw)
     -- is under the pointer and washes only while pressed.
     local liquid = spec.liquid
     local slots = {
-      background = ui.Rect { anchors = { fill = true }, radius = R.small,
-        color = function()
-          local p = P()
-          if t.down then return fade(p.window_fg, p.wash.active) end
-          if liquid then return fade(p.window_fg, 0) end
-          return (t.hovered or t.visual_focus) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
-        end, behavior = { color = quick() } },
+      background = draw.surface { anchors = { fill = true }, size = "small", t = t,
+        states = { hover = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
+          press = function() local p = P() return fade(p.window_fg, p.wash.active) end },
+        on = { hover = function() return not liquid and (t.hovered or t.visual_focus) == true end } },
       icon = spec.icon and draw.icon(spec.icon, 16, function() return P().popover_fg end,
         { x = 12, anchors = { vertical_center = true } }) or nil,
       label = draw.text { x = left, anchors = { vertical_center = true }, text = spec.label,
@@ -343,10 +340,11 @@ return function(S, theme, draw)
     end
     if marked then
       if spec.kind == "radio" and (R.small == 0 or (X.halo and X.halo.lines)) then
-        slots.indicator = ui.Rect { anchors = { right = true, right_margin = 13, vertical_center = true },
-          width = 14, height = 14, radius = 0, color = "transparent", border_width = 2,
-          border_color = function() return P().popover_fg end,
-          ui.Rect { anchors = { center_in = true }, width = 6, height = 6, radius = 0,
+        slots.indicator = ui.Item { anchors = { right = true, right_margin = 13, vertical_center = true },
+          width = 14, height = 14,
+          draw.surface { anchors = { fill = true }, size = "none",
+            border = { width = 2, color = function() return P().popover_fg end } },
+          ui.Rect { anchors = { center_in = true }, width = 6, height = 6,
             color = function() return P().popover_fg end,
             visible = function() return t.checked end } }
       else
@@ -365,11 +363,12 @@ return function(S, theme, draw)
     local slots = button(t, { widget = "button", variant = "flat", width = spec.width })
     local br = math.min(4, R.small)
     slots.content = ui.Item { anchors = { center_in = true }, width = 18, height = 18,
-      ui.Rect { anchors = { fill = true }, radius = br, color = "transparent", border_width = 2,
-        border_color = function() return P().window_fg end },
+      draw.surface { anchors = { fill = true }, size = "small", radius = br,
+        border = { width = 2, color = function() return P().window_fg end } },
       draw.text { anchors = { center_in = true }, font_size = 10, font_weight = 800,
         text = function() local n = tonumber(get(spec.count)) or 0 return n > 99 and ":)" or tostring(n) end },
-      ui.Rect { x = 14, y = -4, width = 8, height = 8, radius = br, color = function() return P().accent_bg end,
+      draw.surface { x = 14, y = -4, width = 8, height = 8, size = "small", radius = br,
+        fill = function() return P().accent_bg end,
         visible = function() return get(spec.needs_attention) == true end } }
     return slots
   end
@@ -377,9 +376,9 @@ return function(S, theme, draw)
   local DRAW = { switch = switch, check_button = check_button, link_button = link_button, menu_item = menu_item,
     tab_button = tab_button }
 
-  function S.Press(t, spec)
+  function S.Press(t, spec, node)
     local look = DRAW[spec.widget]
-    if look then return look(t, spec) end
-    return button(t, spec)
+    if look then return look(t, spec, node) end
+    return button(t, spec, node)
   end
 end

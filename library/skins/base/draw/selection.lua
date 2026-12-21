@@ -79,22 +79,23 @@ return function(S, theme, draw)
   end
 
   --- The moving layer: a liquid body (draw.motion.body) riding `track`, boxes
-  --- of `radius` in `color`; `look` may give a `stroke` and a `depth`,
-  --- `extra` nodes (a check) ride the track.
+  --- of `radius` in `color`; `look` may give a `stroke`, a `depth` and the
+  --- `size` class that cuts it; `extra` nodes (a check) ride the track.
   local function plate(track, radius, color, extra, look)
     look = look or {}
     local body = draw.motion.body { track = track, radius = radius, color = color, extra = extra,
-      stroke = look.stroke, depth = look.depth, rail = look.rail }
+      stroke = look.stroke, depth = look.depth, rail = look.rail, size = look.size }
     bodies[track] = body
     return body.node
   end
 
   --- One wash for all the entries, a liquid plate (draw.motion.hover) that runs
   --- from the entry under the pointer to the next; `fit` (the box a look
-  --- wants in an entry) and `radius` as `plate`'s; none on the current one.
-  local function flowing_hover(t, fit, radius)
+  --- wants in an entry), `radius` and `size` as `plate`'s; none on the
+  --- current one.
+  local function flowing_hover(t, fit, radius, size)
     return draw.motion.hover {
-      radius = radius,
+      radius = radius, size = size,
       color = function() local p = P() return fade(p.window_fg, p.wash.hover) end,
       at = function()
         local i = t.hover
@@ -105,39 +106,42 @@ return function(S, theme, draw)
   end
 
   --- `top` (the chosen entry's plate) over `flowing_hover`'s.
-  local function beneath(t, fit, radius, top)
-    return ui.Item { anchors = { fill = true }, flowing_hover(t, fit, radius), top }
+  local function beneath(t, fit, radius, top, size)
+    return ui.Item { anchors = { fill = true }, flowing_hover(t, fit, radius, size), top }
   end
 
-  --- The pointer's wash and the keyboard's ring on one entry; `props.flowing`,
-  --- with the wash drawn by `flowing_hover`, only a press's.
-  local function hover(t, s, radius, props)
+  --- The pointer's wash and the keyboard's ring on one entry, a surface of
+  --- size class `size` (at `radius` when given); `props.flowing`, with the
+  --- wash drawn by `flowing_hover`, only a press's.
+  local function hover(t, s, size, radius, props)
     props = props or {}
     local flowing = props.flowing
     props.flowing = nil
     props.anchors = props.anchors or { fill = true, margins = props.margins or 0 }
     props.margins = nil
-    props.radius = radius
-    props.color = function()
-      local p = P()
-      if s.current() then return fade(p.window_fg, 0) end
-      if s.down() then return fade(p.window_fg, flowing and math.max(0, p.wash.active - p.wash.hover) or p.wash.active) end
-      return (s.hovered() and not flowing) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
-    end
-    props.border_width = function() return t.visual_focus and s.current() and 2 or 0 end
-    props.border_color = focus_color
-    props.behavior = { color = quick() }
-    return ui.Rect(props)
+    props.size, props.radius = size, radius
+    props.states = {
+      hover = not flowing and function() local p = P() return fade(p.window_fg, p.wash.hover) end or nil,
+      press = function()
+        local p = P()
+        return fade(p.window_fg, flowing and math.max(0, p.wash.active - p.wash.hover) or p.wash.active)
+      end,
+    }
+    props.on = { hover = function() return s.hovered() and not s.current() end,
+      press = function() return s.down() and not s.current() end }
+    props.focus = function() return t.visual_focus and s.current() end
+    props.border = { width = 0 }
+    return draw.surface(props)
   end
 
-  local function trough(radius)
-    return ui.Rect { anchors = { fill = true }, radius = radius,
-      color = function()
+  local function trough(size, radius)
+    return draw.surface { anchors = { fill = true }, size = size, radius = radius,
+      fill = function()
         local p = P()
         if p.dark and X.recessed_trough then return morf.color("#000000"):alpha(0.28) end
         return fade(p.window_fg, p.dark and math.min(p.wash.hover, 0.025) or 0.06)
       end,
-      border_width = function() return P().strong and 1 or 0 end, border_color = function() return P().border end }
+      border = { width = function() return P().strong and 1 or 0 end } }
   end
 
   -- A skin's own linked choices (`tokens.extra.group`): `inset` of the plate,
@@ -204,45 +208,47 @@ return function(S, theme, draw)
     local track = glide(t, inset(d))
     local edge = pill_round and function(h) return h / 2 end or (round and R.large or (G.radius or R.toggle or R.small))
     local ground = pill_round and function() return (t.height or 0) / 2 end or (round and R.large or (R.group or (R.medium + 2)))
+    local ground_size = pill_round and "full" or (round and "large" or "medium")
+    local hover_size = pill_round and "full" or (round and "large" or "small")
     local chosen
     if flat then
       local flat_plate = G.plate and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
-      chosen = plate(track, edge, flat_plate, nil, { stroke = strong_stroke })
+      chosen = plate(track, edge, flat_plate, nil, { stroke = strong_stroke, size = hover_size })
     elseif G.plate then
       chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
         ui.Rect { width = 3, anchors = { top = true, bottom = true, left = true }, color = function() return P().accent_fill end },
-      } or nil)
+      } or nil, { size = hover_size })
     else
-      chosen = plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1 })
+      chosen = plate(track, edge, raised, nil, { stroke = raised_edge, depth = 1, size = hover_size })
     end
     local background
     local lines_r = round and ground or R.small
     if flat then
       background = nothing()
     elseif G.trough == "lines" then
-      background = ui.Rect { anchors = { fill = true }, radius = lines_r,
-        color = function() return P().surface_raised end,
-        border_width = 1, border_color = function() return P().line_strong end }
+      background = draw.surface { anchors = { fill = true }, size = round and ground_size or "small",
+        radius = round and ground or nil, fill = function() return P().surface_raised end,
+        border = { width = 1, color = function() return P().line_strong end } }
     elseif G.trough == "soft" then
-      background = ui.Rect { anchors = { fill = true }, radius = ground,
-        color = function()
+      background = draw.surface { anchors = { fill = true }, size = ground_size, radius = ground,
+        fill = function()
           local p = P()
           return p.highest or p.surface_side or fade(p.ink or p.window_fg, 0.08)
         end,
-        border_width = function() return P().strong and 1 or 0 end,
-        border_color = function() return P().border end }
+        border = { width = function() return P().strong and 1 or 0 end } }
     else
-      background = trough(ground)
+      background = trough(ground_size, ground)
     end
-    local indicator = beneath(t, inset(d), edge, chosen)
+    local indicator = beneath(t, inset(d), edge, chosen, hover_size)
     if not flat and G.trough == "lines" then
       indicator = ui.Rect { anchors = { fill = true }, clip = true, radius = lines_r, color = "transparent", indicator }
     end
     local look = {
       background = background,
       indicator = indicator,
+      hover_size = hover_size,
       hover = pill_round and function() return math.max(0, ((t.current_height or 0) - 2 * d) / 2) end
-        or (round and R.large or (G.radius or R.toggle or R.small)),
+        or (not round and (G.radius or R.toggle) or nil),
     }
     -- The hairline between two toggles neither of which is chosen.
     function look.hairline(s, parent)
@@ -282,7 +288,7 @@ return function(S, theme, draw)
         local ink = linked_ink(s, flat)
         local own = get(spec.homogeneous) == false
         local look = ui.Item { anchors = { fill = true },
-          hover(t, s, linking.hover, { margins = G.inset or 3, flowing = true }),
+          hover(t, s, linking.hover_size, linking.hover, { margins = G.inset or 3, flowing = true }),
           opacity = (type(value) == "table" and value.enabled == false) and 0.5 or 1 }
         linking.hairline(s, look)
         local content
@@ -331,7 +337,6 @@ return function(S, theme, draw)
   --- an accent pill whose digits morph as it changes, or a dot when the page
   --- needs attention.
   local function badge_of(value, x, y)
-    local sq = R.small == 0
     local count = function() local n = type(value) == "table" and get(value.badge) or nil return tonumber(n) or 0 end
     local attention = function() return type(value) == "table" and get(value.needs_attention) == true end
     local probe = draw.text { text = function() return tostring(count()) end, font_size = 9, font_weight = 700, opacity = 0 }
@@ -342,23 +347,22 @@ return function(S, theme, draw)
       digits, drawn = draw.motion.morph { text = function() return tostring(count()) end, font_size = 9,
         font_weight = 700, align = "center", width = pill, height = 14, max = 3, color = on_pill }
     end
-    local badge = ui.Rect { x = x, y = y, height = 14, radius = sq and 0 or 7, color = function() return P().accent_bg end,
-      width = pill, behavior = { width = draw.quick() },
+    local badge = ui.Item { x = x, y = y, height = 14, width = pill, behavior = { width = draw.quick() },
       visible = function() return count() > 0 end,
+      draw.surface { anchors = { fill = true }, size = "full", fill = function() return P().accent_bg end },
       draw.text { anchors = { center_in = true }, text = function() return tostring(count()) end,
         visible = function() return not drawn or not drawn() end,
         font_size = 9, font_weight = 700, color = on_pill } }
     if digits then ui.reparent(digits, badge) end
     return ui.Item { ui.Item { width = 1, height = 1, clip = true, probe }, badge,
-      ui.Rect { x = function() return get(x) + 4 end, y = function() return get(y) + 2 end, width = 6, height = 6,
-        radius = sq and 0 or 3, color = function() return P().accent_bg end,
+      draw.surface { x = function() return get(x) + 4 end, y = function() return get(y) + 2 end, width = 6, height = 6,
+        size = "full", fill = function() return P().accent_bg end,
         visible = function() return count() == 0 and attention() end } }
   end
 
   --- An inline badge sized to its pill or dot, collapsed when inactive.
   local function inline_badge_of(value)
     if type(value) ~= "table" or (value.badge == nil and value.needs_attention == nil) then return nil end
-    local sq = R.small == 0
     local count = function() local n = get(value.badge) return tonumber(n) or 0 end
     local attention = function() return get(value.needs_attention) == true end
     local probe = draw.text { text = function() return tostring(count()) end, font_size = 9, font_weight = 700, opacity = 0 }
@@ -369,9 +373,9 @@ return function(S, theme, draw)
       digits, drawn = draw.motion.morph { text = function() return tostring(count()) end, font_size = 9,
         font_weight = 700, align = "center", width = pill, height = 14, max = 3, color = on_pill }
     end
-    local badge = ui.Rect { anchors = { center_in = true }, height = 14, radius = sq and 0 or 7,
-      color = function() return P().accent_bg end, width = pill, behavior = { width = draw.quick() },
+    local badge = ui.Item { anchors = { center_in = true }, height = 14, width = pill, behavior = { width = draw.quick() },
       visible = function() return count() > 0 end,
+      draw.surface { anchors = { fill = true }, size = "full", fill = function() return P().accent_bg end },
       draw.text { anchors = { center_in = true }, text = function() return tostring(count()) end,
         visible = function() return not drawn or not drawn() end,
         font_size = 9, font_weight = 700, color = on_pill } }
@@ -380,8 +384,8 @@ return function(S, theme, draw)
       width = function() return count() > 0 and pill() or (attention() and 6 or 0) end,
       visible = function() return count() > 0 or attention() end,
       ui.Item { width = 1, height = 1, clip = true, probe }, badge,
-      ui.Rect { anchors = { center_in = true }, width = 6, height = 6, radius = sq and 0 or 3,
-        color = function() return P().accent_bg end,
+      draw.surface { anchors = { center_in = true }, width = 6, height = 6, size = "full",
+        fill = function() return P().accent_bg end,
         visible = function() return count() == 0 and attention() end } }
   end
 
@@ -402,12 +406,13 @@ return function(S, theme, draw)
     local track = glide(t, fit)
     return delegated(spec, {
       background = nothing(),
-      indicator = beneath(t, fit, R.medium, plate(track, R.medium, wash("selected"), nil, { stroke = strong_stroke })),
+      indicator = beneath(t, fit, R.medium, plate(track, R.medium, wash("selected"), nil,
+        { stroke = strong_stroke, size = "medium" }), "medium"),
       item = function(_, value, s)
         local function ink() return P().window_fg end
         local cell = ui.Item { anchors = { fill = true } }
         return ui.Item { anchors = { fill = true }, cell,
-          hover(t, s, R.medium, { flowing = true,
+          hover(t, s, "medium", nil, { flowing = true,
             anchors = { left = true, right = true, vertical_center = true, left_margin = 4, right_margin = 4 },
             height = function() return tall(cell.layout_height or 0) end }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
@@ -434,7 +439,7 @@ return function(S, theme, draw)
         local glyph = icon_of(value)
         local ink = linked_ink(s, flat)
         local look = ui.Item { anchors = { fill = true },
-          hover(t, s, linking.hover, { margins = G.inset or 3, flowing = true }),
+          hover(t, s, linking.hover_size, linking.hover, { margins = G.inset or 3, flowing = true }),
           ui.Row { anchors = { center_in = true, horizontal_center_offset = bar_pad / 2 }, gap = 6, align = "center",
             glyph and draw.icon(glyph, 16, ink, { visible = function() return get(spec.display_mode) ~= "labels" end })
               or nil,
@@ -453,7 +458,7 @@ return function(S, theme, draw)
     local track = glide(t, inset(0))
     local pill = G.round and R.small > 0
     local edge = pill and function(h) return h / 2 end or R.small
-    local hover_r = pill and function() return (t.current_height or 0) / 2 end or R.small
+    local hover_r = pill and function() return (t.current_height or 0) / 2 end or nil
     local toned = G.plate ~= nil
     local plate_color = toned and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
     local function item_ink(s)
@@ -466,12 +471,12 @@ return function(S, theme, draw)
     return delegated(spec, {
       background = nothing(),
       indicator = beneath(t, inset(0), edge, plate(track, edge, plate_color, nil,
-        { stroke = strong_stroke, rail = true })),
+        { stroke = strong_stroke, rail = true, size = pill and "full" or "small" }), pill and "full" or "small"),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local ink = item_ink(s)
         return ui.Item { anchors = { fill = true },
-          hover(t, s, hover_r, { flowing = true }),
+          hover(t, s, pill and "full" or "small", hover_r, { flowing = true }),
           glyph and draw.icon(glyph, 18, ink,
             { x = 12, anchors = { vertical_center = true }, fill = s.current }) or nil,
           draw.text { anchors = { fill = true, left_margin = glyph and 42 or 12, right_margin = 8 }, text = label_of(value),
@@ -489,14 +494,15 @@ return function(S, theme, draw)
     local track = glide(t, function(x, y, w, h) local d = math.max(0, math.min(w, h) - 4) return x + (w - d) / 2, y + (h - d) / 2, d, d end)
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, sq and 0 or function(h) return h / 2 end, function() return P().accent_bg end),
+      indicator = plate(track, sq and 0 or function(h) return h / 2 end, function() return P().accent_bg end, nil,
+        { size = sq and "none" or "full" }),
       item = function(index, value, s)
         if label_of(value) == "" or (type(value) == "table" and value.blank) then return ui.Item {} end
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { center_in = true }, width = size, height = size, radius = sq and 0 or 999,
-            color = function() local p = P() return (s.hovered() and not s.current()) and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0) end,
-            border_width = function() return t.visual_focus and s.current() and 2 or 0 end,
-            border_color = function() local p = P() return p.strong and p.window_fg or p.focus end },
+          draw.surface { anchors = { center_in = true }, width = size, height = size, size = "full",
+            states = { hover = wash("hover") }, on = { hover = function() return s.hovered() and not s.current() end },
+            focus = function() return t.visual_focus and s.current() end, border = { width = 0 },
+            focus_color = function() local p = P() return p.strong and p.window_fg or p.focus end },
           draw.text { anchors = { center_in = true }, text = label_of(value), font_size = theme.size.small,
             font_weight = function() return s.current() and 700 or 400 end,
             color = function() local p = P() return s.current() and p.accent_fg or p.window_fg end,
@@ -513,13 +519,13 @@ return function(S, theme, draw)
     return delegated(spec, {
       background = nothing(),
       indicator = plate(track, ring_r, function() return fade(P().window_fg, 0) end, {
-        ui.Rect { anchors = { fill = true }, color = "transparent", radius = ring_r, border_width = 2,
-          border_color = function() return P().window_fg end } }),
+        draw.surface { anchors = { fill = true }, size = "medium", radius = ring_r,
+          border = { width = 2, color = function() return P().window_fg end } } }, { size = "medium" }),
       item = function(_, value, s)
         local color = type(value) == "table" and value.color or nil
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true, margins = 4 }, radius = R.small,
-            color = function() return get(color) or P().accent_bg end,
+          draw.surface { anchors = { fill = true, margins = 4 }, size = "small",
+            fill = function() return get(color) or P().accent_bg end,
             scale = function() return s.hovered() and 1.06 or 1 end, behavior = { scale = draw.spring(420, 30) } },
           draw.icon("check", 18, function() return P().accent_fg end, { anchors = { center_in = true },
             opacity = function() return s.current() and 1 or 0 end, behavior = { opacity = quick() } }) }
@@ -533,10 +539,11 @@ return function(S, theme, draw)
     local track = glide(t, inset(2))
     return delegated(spec, {
       background = nothing(),
-      indicator = beneath(t, inset(2), R.medium, plate(track, R.medium, wash("checked"))),
+      indicator = beneath(t, inset(2), R.medium, plate(track, R.medium, wash("checked"), nil, { size = "medium" }),
+        "medium"),
       item = function(_, value, s)
         return ui.Item { anchors = { fill = true },
-          hover(t, s, R.medium, { margins = 2, flowing = true }),
+          hover(t, s, "medium", nil, { margins = 2, flowing = true }),
           draw.text { anchors = { center_in = true }, text = type(value) == "table" and (value.emoji or value.label) or tostring(value),
             font_size = math.floor((spec.item_height or 40) * 0.55), color = function() return P().window_fg end } }
       end,
@@ -557,14 +564,14 @@ return function(S, theme, draw)
       morf.time.timer(duration, function() if field then field.blend = 0 end end, false)
     end)
     local grey = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end
-    field = ui.Sdf { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
-      ui.SdfShape { shape = "box", radius = dr, track = track, operation = "smooth_union", fill_color = grey } }
+    field = ui.Sdf(draw.edged { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
+      draw.box({ track = track, operation = "smooth_union", fill_color = grey }, sq and "none" or "full", dr) })
     local dot = X.dot_ink or "window_fg"
     local pill = plate(track, dr, function()
       local p = P()
       if dot ~= "window_fg" then return p[dot] end
       return fade(p.window_fg, p.strong and 1 or 0.85)
-    end)
+    end, nil, { size = sq and "none" or "full" })
     local dots = {}
     return delegated(spec, {
       background = nothing(),
@@ -576,9 +583,9 @@ return function(S, theme, draw)
         end
         local dot = ui.Item { anchors = { center_in = true }, width = 6, height = 6 }
         if field then
-          dots[#dots + 1] = ui.SdfShape { shape = sq and "box" or "circle", radius = sq and 0 or nil,
-            track = dot, operation = "smooth_union",
-            fill_color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end }
+          dots[#dots + 1] = draw.box({ track = dot, operation = "smooth_union",
+            fill_color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end },
+            sq and "none" or "full", sq and 0 or 3)
           ui.reparent(dots[#dots], field)
         end
         return ui.Item { anchors = { fill = true }, dot }
@@ -609,12 +616,15 @@ return function(S, theme, draw)
     local track = glide(t, function(x, y, w, h) return x + 2, y + h / 2 - 2, math.max(0, w - 4), 4 end)
     return delegated(spec, {
       background = nothing(),
-      indicator = plate(track, lr, function() local p = P() return fade(p.window_fg, p.strong and 1 or 0.85) end),
+      indicator = plate(track, lr, function() local p = P() return fade(p.window_fg, p.strong and 1 or 0.85) end, nil,
+        { size = "small" }),
       item = function(_, _, s)
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { left = true, right = true, vertical_center = true, left_margin = 2, right_margin = 2 },
-            height = 4, radius = lr,
-            color = function() local p = P() return fade(p.window_fg, s.hovered() and 0.5 or (p.strong and 0.6 or 0.25)) end } }
+          draw.surface { anchors = { left = true, right = true, vertical_center = true, left_margin = 2, right_margin = 2 },
+            height = 4, size = "small", radius = lr,
+            fill = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end,
+            states = { hover = function() return fade(P().window_fg, 0.5) end }, on = { hover = s.hovered },
+            motion = { duration = 0 } } }
       end,
     })
   end
@@ -625,14 +635,11 @@ return function(S, theme, draw)
     return {
       item = function(_, value, s)
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true, margins = 2 }, radius = R.small,
-            color = function()
-              local p = P()
-              if s.current() then return p.accent_bg end
-              return s.hovered() and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
-            end,
-            border_width = function() return t.visual_focus and s.current() and 2 or 0 end,
-            border_color = focus_color, behavior = { color = quick() } },
+          draw.surface { anchors = { fill = true, margins = 2 }, size = "small",
+            states = { hover = wash("hover"), selected = function() return P().accent_bg end },
+            on = { hover = s.hovered, selected = s.current },
+            focus = function() return t.visual_focus and s.current() end, border = { width = 0 },
+            focus_color = focus_color },
           draw.text { anchors = { center_in = true }, text = label_of(value), font_size = theme.size.small,
             color = function() local p = P() return s.current() and p.accent_fg or p.window_fg end } }
       end,

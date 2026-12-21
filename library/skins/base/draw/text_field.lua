@@ -12,7 +12,6 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local X = theme.extra or {}
   local get, quick = draw.get, draw.quick
 
@@ -28,20 +27,23 @@ return function(S, theme, draw)
 
   -- --------------------------------------------------------- pieces --
 
-  --- The well: `radius` (a number or a binding), `color`, `edge` (a border
-  --- binding, none by default).
+  --- The well: `size` (a size class, small by default), `radius` (a number
+  --- or a binding), `color`, `edge` (a border binding, none by default).
+  --- Without a `color` it lightens under the pointer unless focused.
   local function well(t, spec, o)
     o = o or {}
-    return ui.Rect { anchors = { left = true, right = true, top = true }, radius = o.radius or R.small,
+    local function tone(hovered)
+      local p = P()
+      if bad(t) then return fade(p.error_bg, 0.1) end
+      return fade(p.window_fg, hovered and (p.dark and 0.11 or 0.1) or (p.dark and 0.08 or 0.07))
+    end
+    return draw.surface { anchors = { left = true, right = true, top = true }, size = o.size, radius = o.radius,
       height = function() return math.max(0, (t.height or 0) - foot(spec)) end,
-      color = o.color or function()
-        local p = P()
-        if bad(t) then return fade(p.error_bg, 0.1) end
-        return fade(p.window_fg, (t.hovered and not t.focused) and (p.dark and 0.11 or 0.1) or (p.dark and 0.08 or 0.07))
-      end,
-      border_width = o.edge and function() return P().strong and 2 or 1 end or function() return P().strong and 1 or 0 end,
-      border_color = o.edge or function() return P().border end,
-      behavior = { color = quick() } }
+      fill = o.color or function() return tone(false) end, fill_motion = quick(), t = t,
+      states = not o.color and { hover = function() return tone(true) end } or nil,
+      on = { hover = function() return t.hovered == true and not t.focused end },
+      border = { width = o.edge and function() return P().strong and 2 or 1 end or function() return P().strong and 1 or 0 end,
+        color = o.edge } }
   end
 
   --- Where the caret is across the field, near enough: its share of the
@@ -58,8 +60,8 @@ return function(S, theme, draw)
   --- be accepted), one field of the well's outline cut by a disc that
   --- swells from the caret as focus arrives, so the accent runs round the
   --- edge both ways from where the click landed, and drains back to it.
-  local function ring(t, spec, radius)
-    radius = radius or R.small
+  local function ring(t, spec, radius, size)
+    radius = radius or draw.corner(size).radius
     local function H() return math.max(0, (t.height or 0) - foot(spec)) end
     local holder = ui.Item { anchors = { left = true, right = true, top = true }, z = 6, height = H, visible = false }
     local built = false
@@ -69,7 +71,7 @@ return function(S, theme, draw)
       holder.visible = true
       require("lib.kit.props").untracked(function()
         local disc = ui.SdfShape { shape = "circle", operation = "smooth_intersect", width = 0, height = 0 }
-        local node = ui.Sdf { anchors = { fill = true }, blend = 6,
+        local node = ui.Sdf(draw.edged { anchors = { fill = true }, blend = 6,
           fill_color = function()
             local p = P()
             if bad(t) then return p.error_bg end
@@ -77,10 +79,10 @@ return function(S, theme, draw)
           end,
           opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
           behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
-          ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius },
-          ui.SdfShape { shape = "box", operation = "subtract", anchors = { fill = true, margins = 2 },
-            radius = function() return math.max(0, get(radius) - 2) end },
-          disc }
+          draw.box({ anchors = { fill = true } }, size, radius),
+          draw.box({ operation = "subtract", anchors = { fill = true, margins = 2 } }, size,
+            function() return math.max(0, get(radius) - 2) end),
+          disc })
         draw.motion.focus(node, disc, { on = function() return t.focused or bad(t) end,
           x = function() return caret_x(spec) end, size = function() return t.width or 0, H() end })
         ui.reparent(node, holder)
@@ -192,17 +194,18 @@ return function(S, theme, draw)
 
   --- GtkSearchEntry: a round-ended well and a magnifier.
   function LOOK.search_entry(t, spec)
-    local pill = R.small > 0 and (X.halo and X.halo.round)
-    local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or R.small
-    return { background = well(t, spec, { radius = r }), placeholder = title(t, spec),
-      error = ring(t, spec, r), leading = leading(t, spec) }
+    local pill = X.halo and X.halo.round
+    local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or nil
+    local size = pill and "full" or "small"
+    return { background = well(t, spec, { radius = r, size = size }), placeholder = title(t, spec),
+      error = ring(t, spec, r, size), leading = leading(t, spec) }
   end
 
   --- GtkTextView: the view's white page in a hairline, the
   --- title fixed above the text, a count and a grip in the corner.
   function LOOK.text_view(t, spec)
-    local s = { error = ring(t, spec, R.medium), placeholder = title(t, spec, true), counter = supporting(t, spec) }
-    s.background = well(t, spec, { radius = R.medium, color = function() return P().view_bg end,
+    local s = { error = ring(t, spec, nil, "medium"), placeholder = title(t, spec, true), counter = supporting(t, spec) }
+    s.background = well(t, spec, { size = "medium", color = function() return P().view_bg end,
       edge = function() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 1 or 0.9) end })
     s.content = ui.Path { anchors = { right = true, bottom = true, right_margin = 4, bottom_margin = FOOT + 4 },
       width = 10, height = 10, view_box = { 0, 0, 10, 10 }, d = "M9 2 L2 9 M9 6 L6 9", fill_color = "transparent",
@@ -238,11 +241,12 @@ return function(S, theme, draw)
   function LOOK.entry_row(t, spec)
     return {
       background = ui.Rect { anchors = { fill = true }, color = "transparent" },
-      placeholder = title(t, spec), error = ring(t, spec, R.small),
-      trailing = spec.icon and ui.Rect { anchors = { right = true, right_margin = 12, vertical_center = true },
-        width = 30, height = 30, radius = R.small == 0 and 0 or 15,
-        color = function() local p = P() return t.focused and p.accent_bg or fade(p.window_fg, 0) end,
-        behavior = { color = quick() },
+      placeholder = title(t, spec), error = ring(t, spec),
+      trailing = spec.icon and ui.Item { anchors = { right = true, right_margin = 12, vertical_center = true },
+        width = 30, height = 30,
+        draw.surface { anchors = { fill = true }, size = "full", t = t,
+          states = { selected = function() return P().accent_bg end },
+          on = { selected = function() return t.focused == true end } },
         draw.icon(spec.icon, 18, function() local p = P() return t.focused and p.accent_fg or p.dim_fg end,
           { anchors = { center_in = true } }) } or nil,
       counter = supporting(t, spec),
@@ -257,24 +261,23 @@ return function(S, theme, draw)
   --- clear or reveal button, and a counter.
   S.TextField = {
     error = function(t)
-      return ui.Rect { anchors = { fill = true }, radius = R.small, color = "transparent", border_width = 2,
-        border_color = function()
+      return draw.surface { anchors = { fill = true }, size = "small",
+        border = { width = 2, color = function()
           local p = P()
           if bad(t) then return p.error_bg end
           return p.strong and p.accent_bg or p.focus
-        end,
+        end },
         opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
         behavior = { opacity = quick() } }
     end,
     background = function(t, spec)
       if not spec.well then return nil end
-      return ui.Rect { anchors = { fill = true }, radius = R.small,
-        color = function()
+      return draw.surface { anchors = { fill = true }, size = "small",
+        fill = function()
           local p = P()
           return bad(t) and fade(p.error_bg, 0.12) or fade(p.window_fg, p.dark and 0.08 or 0.07)
         end,
-        border_width = function() return P().strong and 1 or 0 end,
-        border_color = function() return P().border end }
+        border = { width = function() return P().strong and 1 or 0 end } }
     end,
     trailing = function(t, spec, _, send)
       if not (spec.clear or spec.reveal) then return nil end

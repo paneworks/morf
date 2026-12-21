@@ -52,7 +52,7 @@ return function(S, theme, draw)
       opacity = function() return t.can_go_back and 1 or 0 end,
       on_clicked = function() send("pop") end,
       behavior = { opacity = quick() },
-      ui.Rect { anchors = { fill = true }, radius = R.small == 0 and 0 or 17, color = function() return fade(P().window_fg, P().wash.hover) end },
+      draw.surface { anchors = { fill = true }, size = "full", fill = draw.wash("hover") },
       draw.icon("arrow_back", 20, function() return P().window_fg end, { anchors = { center_in = true } }) }
   end
 
@@ -64,8 +64,9 @@ return function(S, theme, draw)
     local text = draw.text { anchors = { vertical_center = true }, text = function() return title_of(spec, t.current) end, font_weight = 700,
       font_size = opts.size or theme.size.normal, color = function() return P().window_fg end }
     local holder = ui.Item { y = 0, width = function() return t.width end, height = H,
-      ui.Rect { anchors = { fill = true }, top_left_radius = R.large, top_right_radius = R.large,
-        color = function() return P().headerbar_bg end },
+      draw.surface { anchors = { fill = true }, size = "large",
+        radius = { draw.corner("large").radius, draw.corner("large").radius, 0, 0 },
+        fill = function() return P().headerbar_bg end },
       hairline(H - 1),
       ui.Item { y = 0, height = H,
         x = function()
@@ -79,9 +80,8 @@ return function(S, theme, draw)
   end
 
   local function ground()
-    return ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().window_bg end,
-      border_width = function() return P().strong and 2 or 1 end,
-      border_color = function() return P().border end }
+    return draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().window_bg end,
+      border = { width = function() return P().strong and 2 or 1 end } }
   end
 
   -- ------------------------------------------------------------ widgets --
@@ -135,11 +135,11 @@ return function(S, theme, draw)
     for i, name in ipairs(names) do
       ui.reparent(ui.MouseArea { x = function() return row_x() + (i - 1) * (DOT + GAP) - 4 end, y = 8, width = DOT + 8,
         height = 16, cursor = "pointer", accessible_name = title_of(spec, name), on_clicked = function() send("go", name) end,
-        ui.Rect { x = 4, y = 4, width = DOT, height = DOT, radius = dr,
-          color = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end } }, dots)
+        draw.surface { x = 4, y = 4, width = DOT, height = DOT, size = "full",
+          fill = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end } }, dots)
     end
     -- The accent pill is a liquid drop (draw.motion.body) that runs between dots.
-    local pill = draw.motion.body { radius = dr, color = function() return P().accent_bg end }
+    local pill = draw.motion.body { radius = dr, size = sq and "none" or "full", color = function() return P().accent_bg end }
     ui.reparent(pill.node, dots)
     local was
     morf.effect("kit.default.carousel.pill." .. tostring(pill.track), function()
@@ -153,7 +153,7 @@ return function(S, theme, draw)
         cursor = "pointer", accessible_role = "button", accessible_name = event,
         opacity = function() return show() and 1 or 0 end, visible = show, behavior = { opacity = quick() },
         on_clicked = function() send(event) end,
-        ui.Rect { anchors = { fill = true }, radius = sq and 0 or 14, color = function() return fade(P().window_fg, P().wash.hover) end },
+        draw.surface { anchors = { fill = true }, size = "full", fill = draw.wash("hover") },
         draw.icon(icon, 18, function() return P().window_fg end, { anchors = { center_in = true } }) }
     end
     slots.background = ground()

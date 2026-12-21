@@ -9,25 +9,19 @@ local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
-  local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local get, quick = draw.get, draw.quick
   local turn = draw.spring(320, 36)
 
   local function ink() return P().window_fg end
   local function dim() return P().dim_fg end
-  local function wash(t)
-    return function()
-      local p = P()
-      if t.down then return fade(p.window_fg, p.wash.active) end
-      return t.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0)
-    end
+  local function washed(t, H, size)
+    return draw.surface { width = function() return t.width end, height = H, size = size, t = t,
+      states = { hover = draw.wash("hover"), press = draw.wash("active") } }
   end
-  local function ring(t, radius, H)
-    return ui.Rect { width = function() return t.width end, height = H, radius = radius, color = "transparent", z = 5,
-      border_width = function() return t.visual_focus and 2 or 0 end,
-      border_color = function() return P().focus end }
+  local function ring(t, size, H)
+    return draw.surface { width = function() return t.width end, height = H, size = size, z = 5, t = t,
+      focus = true, border = { width = 0 } }
   end
   local function chevron(t, H, size, props)
     props = props or {}
@@ -52,10 +46,9 @@ return function(S, theme, draw)
   function S.expander(t, spec, node)
     local H = spec.header_height or 44
     return {
-      background = ui.Rect { width = function() return t.width end, height = H, radius = R.large, color = wash(t),
-        behavior = { color = quick() } },
+      background = washed(t, H, "large"),
       header = ui.Item { width = function() return t.width end, height = H,
-        title(spec, 14, { anchors = { vertical_center = true }, width = room(t, 58) }), ring(t, R.large, H) },
+        title(spec, 14, { anchors = { vertical_center = true }, width = room(t, 58) }), ring(t, "large", H) },
       indicator = ui.Item { chevron(t, H, 20), draw.motion.reveal(t, node, { header = H }) },
     }
   end
@@ -81,11 +74,10 @@ return function(S, theme, draw)
             local p = P()
             return p.shade:alpha(p.strong and 0 or (p.dark and 0.18 or 0.035))
           end },
-        ui.Rect { width = function() return t.width end, height = H, radius = 0, color = wash(t),
-          behavior = { color = quick() } } },
+        washed(t, H, "none") },
       -- The title, and a subtitle under it while there is one, made again when set.
       header = require("lib.kit.props").fill(ui.Item { width = function() return t.width end, height = H,
-        ring(t, 0, H) }, "kit.default.expander.header." .. tostring(node), function()
+        ring(t, "none", H) }, "kit.default.expander.header." .. tostring(node), function()
         return { get(spec.subtitle), get(spec.title_lines), get(spec.subtitle_lines) }
       end, function(v)
         local sub = v[1]

@@ -27,7 +27,7 @@ local HOST = [[
   ui.Item { width = 400, height = 200, osd,
     (w.window_title { id = "title", y = 100, title = "Files", subtitle = "~/Documents", width = 200 }) }
   local function hex(c) c = morf.color(c) return c:hex():sub(1, 7), math.floor(c.a * 100 + 0.5) / 100 end
-  morf.ipc.osd = function() return hex(osd.color) end
+  morf.ipc.osd = function() return hex(kit.draw.surface_of(osd).layers.plate.fill_color) end
   morf.ipc.ink = function(name) return hex(ink[name].color) end
   morf.ipc.aligned = function(text) return aligned[text] end
 ]]

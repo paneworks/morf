@@ -29,24 +29,31 @@ return function(S, theme, draw)
     local r = s.row() or row
     return type(r) == "table" and r[key] or nil
   end
-  -- The wash a row wears: chosen, held, under the pointer, or a stripe.
-  -- (A table's or a tree's chosen row takes the accent, as a file
-  -- manager's does; a list's the selected wash.)
-  local function row_tone(s, stripe)
-    local p = P()
-    if s.selected() or s.current() then
+  --- A row's ground, a surface of `props` (its placement, `size`,
+  --- `radius`): a stripe, and the washes it wears chosen, held and under the
+  --- pointer as state layers, the keyboard's ring on the current row. A
+  --- table's or a tree's chosen row takes the accent, as a file manager's
+  --- does, a list's the selected wash, unless `chosen` gives its tone.
+  local function ground(t, s, props, stripe, chosen)
+    props.fill = function()
+      local p = P()
+      if stripe and s.index() % 2 == 0 then return fade(p.window_fg, p.dark and 0.025 or 0.02) end
+      return fade(p.window_fg, 0)
+    end
+    props.states = { hover = draw.wash("hover"), press = draw.wash("active"), selected = chosen or function()
+      local p = P()
       if s.layout == "table" or s.layout == "tree" then
         return fade(p.accent_bg, (p.dark and 0.32 or 0.16) + (s.hovered() and 0.05 or 0))
       end
       return fade(p.window_fg, p.wash.selected + (s.hovered() and 0.04 or 0))
-    end
-    if s.down() then return fade(p.window_fg, p.wash.active) end
-    if s.hovered() then return fade(p.window_fg, p.wash.hover) end
-    if stripe and s.index() % 2 == 0 then return fade(p.window_fg, p.dark and 0.025 or 0.02) end
-    return fade(p.window_fg, 0)
+    end }
+    local function on() return s.selected() or s.current() end
+    props.on = { hover = function() return s.hovered() and not on() end,
+      press = function() return s.down() and not on() end, selected = on }
+    props.focus = function() return t.visual_focus and s.current() end
+    props.border = props.border or { width = 0 }
+    return draw.surface(props)
   end
-  local function focus_edge(t, s) return function() return t.visual_focus and s.current() and 2 or 0 end end
-  local function focus_color() return P().focus end
   -- A value as a cell shows it: whole numbers grouped by thousands.
   local function show(v)
     if type(v) ~= "number" then return tostring(v == nil and "" or v) end
@@ -127,9 +134,7 @@ return function(S, theme, draw)
       local tx = function() return lead + (o.number and 44 or 0) + (has_icon() and 30 or 0) end
       local right = function() return 12 + inset + (o.chevron and 22 or 0) + ((r("trailing") or r("value")) and 70 or 0) end
       local node = ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true, margins = inset }, radius = o.radius or R.small,
-          color = function() return row_tone(s, o.stripe) end, behavior = { color = quick() },
-          border_width = focus_edge(t, s), border_color = focus_color },
+        ground(t, s, { anchors = { fill = true, margins = inset }, size = "small", radius = o.radius }, o.stripe),
         o.separator and ui.Rect { anchors = { left = true, right = true, bottom = true, left_margin = inset },
           height = 1, color = function() return P().border end,
           visible = function() return s.index() < s.count() end } or nil,
@@ -165,27 +170,25 @@ return function(S, theme, draw)
     background = function(t, spec)
       if spec.delegate or not has(spec, "boxed_list") then return nil end
       local RH = spec.row_height or 50
-      return ui.Rect { width = function() return t.width end,
+      return draw.surface { width = function() return t.width end,
         height = function() return math.min(t.height or 0, (t.count or 0) * RH) end,
-        radius = R.large, color = function() return draw.card_fill(P()) end,
-        border_width = function()
+        size = "large", fill = function() return draw.card_fill(P()) end,
+        border = { width = function()
           local p = P()
           if p.strong then return 2 end
           if X.halo and X.halo.lines then return 1 end
           return p.dark and 0 or 1
-        end,
-        border_color = function()
+        end, color = function()
           local p = P()
           if p.strong then return p.border end
           if X.halo and X.halo.lines then return p.line_strong or p.border end
           return (p.shade or morf.color("#000006")):alpha(0.10)
-        end,
-        shadow_color = function()
+        end },
+        shadow = { color = function()
           local p = P()
           if p.strong or (X.halo and X.halo.lines) then return (p.shade or morf.color("#000006")):alpha(0) end
           return (p.shade or morf.color("#000006")):alpha(p.dark and 0.28 or 0.14)
-        end,
-        shadow_blur = 6, shadow_offset_y = 1 }
+        end, blur = 6, offset_y = 1 } }
     end,
     row = function(t, spec)
       if has(spec, "boxed_list") then
@@ -204,15 +207,10 @@ return function(S, theme, draw)
       return function(row, s)
         local function r(key) return field(s, row, key) end
         local node = ui.Item { width = CW, height = CH,
-          ui.Rect { anchors = { fill = true, margins = 4 }, radius = R.large,
-            color = function()
-              local p = P()
-              if s.selected() or s.current() then return fade(p.accent_bg, p.dark and 0.24 or 0.14) end
-              return row_tone(s)
-            end,
-            border_width = function() return (s.selected() or s.current()) and 2 or 0 end,
-            border_color = function() local p = P() return t.visual_focus and s.current() and p.focus or fade(p.accent_bg, 0.7) end,
-            behavior = { color = quick() } },
+          ground(t, s, { anchors = { fill = true, margins = 4 }, size = "large",
+            border = { width = function() return (s.selected() or s.current()) and 2 or 0 end,
+              color = function() return fade(P().accent_bg, 0.7) end } }, false,
+            function() local p = P() return fade(p.accent_bg, p.dark and 0.24 or 0.14) end),
           ui.Item { anchors = { horizontal_center = true }, y = CH * 0.16, width = 40, height = 40,
             scale = function() return s.down() and 0.92 or (s.hovered() and 1.06 or 1) end,
             behavior = { scale = draw.spring(520, 26) },
@@ -234,18 +232,18 @@ return function(S, theme, draw)
       local CW, CH = spec.cell_width or 128, spec.cell_height or 44
       return function(row, s)
         local function on() return s.selected() or s.current() end
-        local fr = (R.small == 0 or (X.halo and X.halo.lines)) and R.small or (CH - 10) / 2
+        local pill = not (R.small == 0 or (X.halo and X.halo.lines))
         local node = ui.Item { width = CW, height = CH,
-          ui.Rect { anchors = { fill = true, margins = 5 }, radius = fr,
-            color = function()
+          draw.surface { anchors = { fill = true, margins = 5 }, size = pill and "full" or "small",
+            fill = draw.wash("button"),
+            states = { hover = draw.wash("raised_hover"), press = draw.wash("checked"), selected = function()
               local p = P()
-              if on() then return s.hovered() and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg end
-              if s.down() then return fade(p.window_fg, p.wash.checked) end
-              return fade(p.window_fg, s.hovered() and p.wash.raised_hover or p.wash.button)
-            end,
-            border_width = function() local p = P() return (t.visual_focus and s.current() and 2) or (p.strong and 1) or 0 end,
-            border_color = function() local p = P() return t.visual_focus and s.current() and p.focus or p.border end,
-            behavior = { color = quick() } },
+              return s.hovered() and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
+            end },
+            on = { hover = function() return s.hovered() and not on() end,
+              press = function() return s.down() and not on() end, selected = on },
+            focus = function() return t.visual_focus and s.current() end,
+            border = { width = function() return P().strong and 1 or 0 end } },
           draw.icon("check", 16, function() return P().accent_fg end,
             { x = 16, anchors = { vertical_center = true }, opacity = function() return on() and 1 or 0 end,
               behavior = { opacity = quick() } }),
@@ -301,9 +299,8 @@ return function(S, theme, draw)
       color = function() local p = P() return column.index == 1 and p.window_fg or p.dim_fg end }
   end
   local function row_ground(t, s)
-    return ui.Rect { width = function() return s.width() end, anchors = { top = true, bottom = true },
-      color = function() return row_tone(s, true) end, behavior = { color = quick() },
-      border_width = focus_edge(t, s), border_color = focus_color }
+    return ground(t, s, { width = function() return s.width() end, anchors = { top = true, bottom = true },
+      size = "none" }, true)
   end
   local function table_cell(t, spec)
     return function(row, column, s)
@@ -358,9 +355,7 @@ return function(S, theme, draw)
   local function tree_row(t, spec)
     return function(row, s)
       local node = ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true, margins = 1 }, radius = R.small,
-          color = function() return row_tone(s) end, behavior = { color = quick() },
-          border_width = focus_edge(t, s), border_color = focus_color } }
+        ground(t, s, { anchors = { fill = true, margins = 1 }, size = "small" }) }
       for _, part in ipairs(tree_parts(t, s, row, 6, function() return s.width() end)) do ui.reparent(part, node) end
       return node, function() end
     end

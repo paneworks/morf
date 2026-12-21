@@ -11,27 +11,23 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
-  local R = theme.radius
   local get, quick = draw.get, draw.quick
 
   --- A dock's tab: flat, the current one raised to the view's ground with
   --- a line under it (the accent while its stack has focus) that grows out
-  --- from the middle as it is chosen. `look`: `top` (margin), `radius`,
+  --- from the middle as it is chosen. `look`: `top` (margin), `size` (a size
+  --- class, small by default), `radius`,
   --- `current()` (the chosen tab's ground), `underline` (false: none;
   --- "always": also in a stack without focus).
   function draw.dock_tab(s, look)
     look = look or {}
     local close_area
-    local tab = ui.Rect { anchors = { fill = true, left_margin = 2, right_margin = 2, top_margin = look.top or 4 },
-      radius = look.radius or R.small,
-      color = function()
-        local p = P()
-        if s.current() then return look.current and look.current() or p.view_bg end
-        if s.hovered() then return fade(p.window_fg, p.wash.hover) end
-        return fade(p.window_fg, 0)
-      end,
-      border_width = function() local p = P() return (p.strong and s.current()) and 1 or 0 end,
-      border_color = function() return P().border end, behavior = { color = quick() } }
+    local tab = ui.Item { anchors = { fill = true, left_margin = 2, right_margin = 2, top_margin = look.top or 4 },
+      draw.surface { anchors = { fill = true }, size = look.size or "small", radius = look.radius,
+        states = { hover = draw.wash("hover"),
+          selected = function() return look.current and look.current() or P().view_bg end },
+        on = { hover = function() return s.hovered() and not s.current() end, selected = s.current },
+        border = { width = function() local p = P() return (p.strong and s.current()) and 1 or 0 end } } }
     local row = ui.Row { anchors = { fill = true, left_margin = 10, right_margin = 6 }, gap = 6, align = "center" }
     if s.icon then
       ui.reparent(draw.icon(s.icon, 16, function() local p = P() return s.current() and p.window_fg or p.dim_fg end), row)
@@ -49,8 +45,8 @@ return function(S, theme, draw)
         width = 22, height = 22, cursor = "pointer", accessible_role = "button", accessible_name = "Close " .. s.title,
         visible = function() return (s.current() or s.hovered()) and (tab.layout_width or 0) >= 76 end,
         on_clicked = function() s.close() end,
-        ui.Rect { anchors = { fill = true }, radius = math.min(11, R.large),
-          color = function() local p = P() return close_area and close_area.hovered and fade(p.window_fg, p.wash.hover) or fade(p.window_fg, 0) end },
+        draw.surface { anchors = { fill = true }, size = "full", states = { hover = draw.wash("hover") },
+          on = { hover = function() return close_area and close_area.hovered == true end } },
         draw.icon("close", 14, function() return P().dim_fg end, { anchors = { center_in = true } }) }
       ui.reparent(close_area, tab)
     end
@@ -65,7 +61,7 @@ return function(S, theme, draw)
   end
 
   --- A plate where a dragged tab would land, springing from zone to zone:
-  --- `spec` (the dock's), `props` for the plate (a Rect's), `inset` (4).
+  --- `spec` (the dock's), `props` for the plate (a surface's), `inset` (4).
   function draw.dock_drop(spec, props, inset)
     inset = inset or 4
     props.x = function() local x = spec.drop_box() return x + inset end
@@ -76,7 +72,7 @@ return function(S, theme, draw)
     props.motion = nil
     props.behavior = props.behavior or {}
     for _, k in ipairs { "x", "y", "width", "height" } do props.behavior[k] = motion end
-    return ui.Item { anchors = { fill = true }, ui.Rect(props) }
+    return ui.Item { anchors = { fill = true }, draw.surface(props) }
   end
 
   --- A dock: stacks on the view's ground under a strip of flat tabs,
@@ -111,17 +107,18 @@ return function(S, theme, draw)
     floating = function(_, spec)
       local TAB = spec.tab_height or 34
       return function(s)
-        return ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().popover_bg end,
-          border_width = 1, border_color = function() return P().border end, clip = true,
+        return ui.Rect { anchors = { fill = true }, radius = draw.corner("large").radius, color = "transparent", clip = true,
+          draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().popover_bg end,
+            border = { width = 1 } },
           ui.Rect { anchors = { left = true, right = true }, height = TAB, color = function() return P().headerbar_bg end },
           draw.text { x = 12, height = TAB, text = s.title, font_size = theme.size.small, font_weight = 700,
             color = function() return P().window_fg end, vertical_alignment = "center" } }
       end
     end,
     drop_indicator = function(_, spec)
-      return draw.dock_drop(spec, { radius = R.medium,
-        color = function() return fade(P().accent_bg, 0.18) end,
-        border_width = 2, border_color = function() return P().accent_bg end })
+      return draw.dock_drop(spec, { size = "medium",
+        fill = function() return fade(P().accent_bg, 0.18) end,
+        border = { width = 2, color = function() return P().accent_bg end } })
     end,
   }
   --- Documents: the strip in the header's tone, each tab a pill, the
@@ -131,10 +128,10 @@ return function(S, theme, draw)
     local TAB = spec.tab_height or 34
     return {
       tab = function(s)
-        local tab = draw.dock_tab(s, { top = 4, radius = R.medium, underline = false,
+        local tab = draw.dock_tab(s, { top = 4, size = "medium", underline = false,
           current = function() return P().view_bg end })
-        ui.reparent(ui.Rect { anchors = { fill = true, top_margin = 1, bottom_margin = -1 }, z = -1, radius = R.medium,
-          color = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.5) end,
+        ui.reparent(draw.surface { anchors = { fill = true, top_margin = 1, bottom_margin = -1 }, z = -1, size = "medium",
+          fill = function() local p = P() return fade(p.shade, p.dark and 0.6 or 0.5) end,
           visible = function() return s.current() end }, tab)
         return tab
       end,
@@ -154,7 +151,7 @@ return function(S, theme, draw)
     local TAB = spec.tab_height or 34
     return {
       tab = function(s)
-        return draw.dock_tab(s, { top = 0, radius = 0, underline = "always",
+        return draw.dock_tab(s, { top = 0, size = "none", underline = "always",
           current = function() local p = P() return fade(p.window_fg, p.wash.selected * 0.6) end })
       end,
       stack = function(s)
@@ -178,28 +175,30 @@ return function(S, theme, draw)
     return {
       background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
       tab = function(s)
-        return draw.dock_tab(s, { top = 5, radius = 14, underline = false,
+        return draw.dock_tab(s, { top = 5, size = "full", radius = 14, underline = false,
           current = function() local p = P() return fade(p.window_fg, p.wash.selected + 0.04) end })
       end,
       stack = function(s)
-        return ui.Rect { anchors = { fill = true, margins = 2 }, radius = R.large, clip = true,
-          color = function() return P().view_bg end, border_width = 1,
-          border_color = function() local p = P() return s.focused() and fade(p.accent_bg, 0.6) or p.border end,
-          behavior = { border_color = quick() },
+        return ui.Rect { anchors = { fill = true, margins = 2 }, radius = draw.corner("large").radius,
+          color = "transparent", clip = true,
+          draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().view_bg end,
+            border = { width = 1, color = function()
+              local p = P()
+              return s.focused() and fade(p.accent_bg, 0.6) or p.border
+            end }, behavior = { stroke_color = quick() } },
           ui.Rect { anchors = { left = true, right = true, top = true }, height = TAB,
             color = function() return P().sidebar_bg end } }
       end,
       divider = function(s)
         local vertical = s.orientation == "vertical"
         local function on() return s.hovered() or s.dragging() end
-        return ui.Rect { anchors = { center_in = true }, radius = 2,
+        return draw.surface { anchors = { center_in = true }, size = "full",
           width = function() return vertical and 32 or 4 end, height = function() return vertical and 4 or 32 end,
-          color = function() local p = P() return on() and p.accent_bg or fade(p.window_fg, 0) end,
-          behavior = { color = quick() } }
+          states = { selected = function() return P().accent_bg end }, on = { selected = on } }
       end,
-      drop_indicator = draw.dock_drop(spec, { radius = R.large,
-        color = function() return fade(P().accent_bg, 0.16) end,
-        border_width = 2, border_color = function() return P().accent_bg end }, 6),
+      drop_indicator = draw.dock_drop(spec, { size = "large",
+        fill = function() return fade(P().accent_bg, 0.16) end,
+        border = { width = 2, color = function() return P().accent_bg end } }, 6),
     }
   end
 
@@ -210,11 +209,12 @@ return function(S, theme, draw)
     local TAB = spec.tab_height or 34
     return {
       tab = function(s)
-        return draw.dock_tab(s, { top = 0, radius = 0, underline = "always", current = function() return fade(P().view_bg, 0) end })
+        return draw.dock_tab(s, { top = 0, size = "none", underline = "always",
+          current = function() return fade(P().view_bg, 0) end })
       end,
       stack = function()
-        return ui.Rect { anchors = { fill = true }, radius = R.large, clip = true, color = function() return P().view_bg end,
-          border_width = 1, border_color = function() return P().border end,
+        return draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().view_bg end,
+          border = { width = 1 },
           ui.Rect { y = TAB - 1, height = 1, anchors = { left = true, right = true }, color = function() return P().border end } }
       end,
       background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },

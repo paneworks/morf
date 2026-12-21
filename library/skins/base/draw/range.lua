@@ -30,13 +30,14 @@ return function(S, theme, draw)
   --- a drop that squashes and stretches with its own speed and swells a
   --- little while it is held.
   local function knob(t, K, x, y, id)
-    return ui.Rect { id = id, width = K, height = K, radius = K / 2,
+    return draw.surface { id = id, width = K, height = K, size = "full", t = t,
       x = function() return x() - K / 2 end, y = function() return y() - K / 2 end,
       scale = function() return t.down and 1.15 or 1 end,
       behavior = { scale = draw.spring(500) },
       stretch = draw.motion.stretch("knob"),
-      color = function() local p = P() return t.down and p.knob:mix(p.window_fg, 0.03) or p.knob end,
-      border_width = 1, border_color = knob_edge, shadow_color = shadow, shadow_blur = 4, shadow_offset_y = 1 }
+      fill = function() return P().knob end, motion = { duration = 0 },
+      states = { press = function() local p = P() return p.knob:mix(p.window_fg, 0.03) end },
+      border = { width = 1, color = knob_edge }, shadow = { color = shadow, blur = 4, offset_y = 1 } }
   end
 
   -- A scale's `marks`: { value = v, label = s } or plain values, a short
@@ -69,15 +70,16 @@ return function(S, theme, draw)
   --- A thin upright bar for a thumb, `size` { width, height }, centred on (`x`, `y`).
   local function bar(t, size, x, y, id)
     local br = SC.thumb_radius ~= nil and SC.thumb_radius or (R.small == 0 and 0 or 1)
-    return ui.Rect { id = id, width = size[1], height = size[2], radius = br,
+    return draw.surface { id = id, width = size[1], height = size[2], size = "small", radius = br, t = t,
       x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
       scale = function() return t.down and 1.1 or 1 end, behavior = { scale = quick() },
-      color = function() local p = P() return t.hovered and p.accent_fill:mix(p.ink, 0.15) or p.accent_fill end }
+      fill = function() return P().accent_fill end, motion = { duration = 0 },
+      states = { hover = function() local p = P() return p.accent_fill:mix(p.ink, 0.15) end } }
   end
 
   local function scale(t, spec)
     local TR, K = SC and SC.track or 4, 20
-    local TRR = SC and SC.radius or (R.small == 0 and 0 or TR / 2)
+    local TRR = SC and SC.radius or nil
     local osd = has(spec, "osd")
     if spec.orientation == "vertical" then
       local function VW() return get(spec.width) or 30 end
@@ -87,27 +89,25 @@ return function(S, theme, draw)
       local function cx() return VW() / 2 end
       local bars = SC and SC.thumb and not osd
       local vthumb = bars and { SC.thumb[2], SC.thumb[1] } or nil
-      local fill = ui.Rect { x = function() return cx() - TR / 2 end, width = TR, radius = TRR,
+      local fill = draw.surface { x = function() return cx() - TR / 2 end, width = TR, size = "full", radius = TRR,
         visible = spec.has_origin ~= false,
-        color = function()
+        fill = function()
           if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
           return P().accent_bg
         end,
-        y = hy, height = function() return math.max(0, VH() - K / 2 - hy()) end }
-      if SC and SC.hatch and not osd then
-        ui.reparent(ui.Item { clip = true, width = TR,
+        y = hy, height = function() return math.max(0, VH() - K / 2 - hy()) end,
+        SC and SC.hatch and not osd and ui.Item { clip = true, width = TR,
           height = function() return math.max(0, VH() - K / 2 - hy()) end,
           ui.Path { width = TR, height = travel, fill_color = "transparent", stroke_width = 1.5,
             stroke_color = function() return P().accent_fill end,
-            d = function() return morf.geometry.hatch(TR, travel(), SC.hatch) end } }, fill)
-      end
+            d = function() return morf.geometry.hatch(TR, travel(), SC.hatch) end } } or nil }
       return {
         track = ui.Item { x = 0, y = K / 2, width = VW, height = travel },
-        background = ui.Rect { x = function() return cx() - TR / 2 end, y = K / 2, width = TR, height = travel,
-          radius = TRR, color = function() return P().track end },
+        background = draw.surface { x = function() return cx() - TR / 2 end, y = K / 2, width = TR, height = travel,
+          size = "full", radius = TRR, fill = function() return P().track end },
         fill = fill,
         handle = vthumb and bar(t, vthumb, cx, hy) or knob(t, K, cx, hy),
-        second_handle = ring(t, R.small),
+        second_handle = ring(t),
       }
     end
     local function W() return get(spec.width) or 200 end
@@ -123,22 +123,22 @@ return function(S, theme, draw)
     local slots = {
       track = ui.Item { x = x0, y = 0, width = travel, height = Hh },
       background = ui.Item { width = W, height = Hh,
-        osd and ui.Rect { anchors = { fill = true }, radius = R.small == 0 and 0 or function() return Hh() / 2 end,
-          color = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
-        ui.Rect { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
-          width = function() return travel() + TR end, height = TR, radius = TRR,
-          color = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
-      fill = ui.Rect { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
-        height = TR, radius = TRR,
+        osd and draw.surface { anchors = { fill = true }, size = "full",
+          fill = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
+        draw.surface { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
+          width = function() return travel() + TR end, height = TR, size = "full", radius = TRR,
+          fill = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
+      fill = draw.surface { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
+        height = TR, size = "full", radius = TRR,
         visible = function() return spec.has_origin ~= false and clamp01(t.position) > 0 end,
         width = function() return math.max(0, hx() - x0 + (bars and TR / 2 or TR)) end,
-        color = function()
+        fill = function()
           if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
           return osd and morf.color("#ffffff") or P().accent_bg
         end },
       handle = bars and bar(t, SC.thumb, hx, cy, spec.id and spec.id .. "-handle")
         or knob(t, K, hx, cy, spec.id and spec.id .. "-handle"),
-      second_handle = ring(t, R.small),
+      second_handle = ring(t),
     }
     if SC and SC.hatch and not osd then
       ui.reparent(ui.Item { clip = true, width = function() return math.max(0, hx() - x0 + TR / 2) end, height = TR,
@@ -239,25 +239,25 @@ return function(S, theme, draw)
         value_label = typed_value(t, send, format, W - 2 * C - gap - 22, Hh, "right", spec.input),
         decrease = stepper(send, "remove", "decrease", W - 2 * C - gap, top, C, "circular"),
         increase = stepper(send, "add", "increase", W - C, top, C, "circular"),
-        second_handle = ring(t, R.small),
+        second_handle = ring(t),
       }
     end
-    local sr = (X.halo and X.halo.round) and Hh / 2 or R.small
+    local sr = (X.halo and X.halo.round) and "full" or "small"
     return {
       track = ui.Item { width = W - 2 * B, height = Hh },
-      background = ui.Rect { width = W, height = Hh, radius = sr,
-        color = function()
+      background = draw.surface { width = W, height = Hh, size = sr,
+        fill = function()
           local p = P()
           return p.field or p.surface_side or fade(p.window_fg, p.dark and 0.08 or 0.07)
         end,
-        border_width = function() local p = P() return (p.strong or p.line_strong) and 1 or 0 end,
-        border_color = function() local p = P() return p.strong and p.border or (p.line_strong or p.border) end },
+        border = { width = function() local p = P() return (p.strong or p.line_strong) and 1 or 0 end,
+          color = function() local p = P() return p.strong and p.border or (p.line_strong or p.border) end } },
       value_label = typed_value(t, send, format, W - 2 * B - 14, Hh, nil, spec.input),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
       ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16,
         color = function() local p = P() return p.line_strong or p.border end },
-      second_handle = ring(t, sr),
+      second_handle = ring(t, nil, sr),
     }
   end
 
@@ -271,12 +271,12 @@ return function(S, theme, draw)
     local function offset() return t.visual_position * (extent() - length()) end
     return {
       track = ui.Item { anchors = { fill = true } },
-      handle = ui.Rect { anchors = vertical and { right = true } or { bottom = true },
-        radius = R.small == 0 and 0 or 4,
+      handle = draw.surface { anchors = vertical and { right = true } or { bottom = true },
+        size = "small", radius = R.small == 0 and 0 or 4,
         width = vertical and thickness or length, height = vertical and length or thickness,
         x = not vertical and offset or nil, y = vertical and offset or nil,
-        border_width = 1, border_color = function() return fade(P().scrollbar_outline, 0.4) end,
-        color = function() local p = P() return fade(p.window_fg, (t.hovered or t.down) and 0.5 or (p.strong and 0.7 or 0.3)) end,
+        border = { width = 1, color = function() return fade(P().scrollbar_outline, 0.4) end },
+        fill = function() local p = P() return fade(p.window_fg, (t.hovered or t.down) and 0.5 or (p.strong and 0.7 or 0.3)) end,
         behavior = { [vertical and "width" or "height"] = quick() } },
     }
   end

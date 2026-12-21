@@ -106,9 +106,24 @@ test.it("draws a spinner as a picture in a status page", function()
   test.truthy(paintable.y > status.y and paintable.y < status.y + status.height / 2, "where the icon goes")
 end)
 
-test.it("runs a clean pill pulse along a busy progress bar without SDF and fills an idle one", function()
+-- Counts the fields that blend and the shapes that join smoothly: liquid.
+local LIQUID = [[
+    local liquid, Sdf, SdfShape = 0, ui.Sdf, ui.SdfShape
+    ui.Sdf = function(props)
+      if props.blend ~= nil and props.blend ~= 0 then liquid = liquid + 1 end
+      return Sdf(props)
+    end
+    ui.SdfShape = function(props)
+      if tostring(props.operation or ""):find("^smooth") then liquid = liquid + 1 end
+      return SdfShape(props)
+    end
+    morf.ipc.liquid = function() return liquid end
+]]
+
+test.it("runs a clean pill pulse along a busy progress bar without liquid and fills an idle one", function()
   test.load { size = { 400, 100 }, source = [[
     local ui = require("morf.ui")
+  ]] .. LIQUID .. [[
     package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "light" }
     local w = require("lib.kit.widgets")
     local busy = morf.signal("busy", true)
@@ -118,16 +133,17 @@ test.it("runs a clean pill pulse along a busy progress bar without SDF and fills
   ]] }
   test.settle(400)
   test.truthy(test.get({ id = "bar-pulse" }).visible, "the pulse lane shows")
-  test.falsy(test.find({ element = "Sdf" }), "adwaita progress pulse avoids liquid SDF")
+  test.eq(test.ipc("liquid"), 0, "adwaita progress pulse avoids liquid SDF")
   test.near(test.get({ id = "bar-fill" }).width, 0, 0.5, "no fraction while busy")
   test.ipc("busy", "0") test.settle(400)
   test.eq(test.get({ id = "bar-pulse" }).visible, false)
   test.near(test.get({ id = "bar-fill" }).width, 150, 1)
 end)
 
-test.it("uses subtle non-SDF motion across core adwaita controls", function()
+test.it("uses subtle non-liquid motion across core adwaita controls", function()
   test.load { size = { 500, 260 }, source = [[
     local ui = require("morf.ui")
+  ]] .. LIQUID .. [[
     package.loaded.kit = require("lib.kit.skins.adwaita").make { variant = "dark" }
     local w = require("lib.kit.widgets")
     local checked = morf.signal("checked", false)
@@ -147,7 +163,7 @@ test.it("uses subtle non-SDF motion across core adwaita controls", function()
   test.click("chk")
   test.click("ent")
   test.settle(250)
-  test.falsy(test.find({ element = "Sdf" }), "adwaita controls should not create SDF elements")
+  test.eq(test.ipc("liquid"), 0, "adwaita controls should not blend liquid SDF")
 end)
 
 test.it("cuts a closing revealer's content away from below, and pours a banner", function()

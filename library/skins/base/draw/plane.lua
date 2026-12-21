@@ -17,10 +17,9 @@ return function(S, theme, draw)
           gradient = function() return { angle = 90, stops = { "#ffffff", hue() } } end },
         ui.Rect { anchors = { fill = true }, radius = R.small,
           gradient = { angle = 180, stops = { "#00000000", "#000000" } } } },
-      handle = ui.Rect { width = 18, height = 18, radius = 9, color = "transparent", border_width = 3,
-        border_color = "#ffffff",
+      handle = draw.surface { width = 18, height = 18, size = "full", border = { width = 3, color = "#ffffff" },
         x = function() return t.visual_x * W - 9 end, y = function() return t.visual_y * Hh - 9 end },
-      crosshair = draw.ring(t, R.small),
+      crosshair = draw.ring(t),
     }
   end
 end
