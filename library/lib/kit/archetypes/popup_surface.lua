@@ -57,7 +57,9 @@ local function whole(v) return math.max(1, math.ceil(v)) end
 --- A layer for one popup: `open(root, options)` takes `morf.overlay.open`'s
 --- options (`anchor`, `placement`, `gap`, `escape`, `outside`, `focus`,
 --- `except`, `on_close`) and `grab`, or `ghost` to keep what is open
---- showing, taking no input, while its exit plays; `close(reason)` takes it
+--- showing, taking no input, while its exit plays, and says whether it
+--- opened (not beside an anchor on no surface it can watch for presses);
+--- `close(reason)` takes it
 --- down and tells `on_close(reason)` ("closed" by default); `drop()`
 --- takes it down untold; `at()` is where the popup's top left is on its
 --- anchor's surface, once placed.
@@ -94,6 +96,13 @@ function M.layer()
       return
     end
     hide()
+    local mine
+    local function heard(reason) if mine and win == mine and not ghost and reason ~= "closed" then closed(reason) end end
+    -- A press outside it on the anchor's surface, the anchor and `except` aside.
+    if not pcall(morf.overlay.track, o.anchor, { escape = o.escape, outside = o.outside, focus = false,
+      restore = false, except = o.except, on_close = heard }) then
+      return false
+    end
     root = node
     local parent = M.window_of(o.anchor)
     local holder = ui.Item {}
@@ -102,7 +111,7 @@ function M.layer()
     ui.reparent(root, frame)
     local function size(axis) return whole((root["layout_" .. axis] or 0) + 2 * M.room) end
     local p = M.positioner(o.placement, o.gap)
-    local mine = morf.window.popup {
+    mine = morf.window.popup {
       root = holder, anchor = { node = o.anchor, window = parent },
       width = size("width"), height = size("height"),
       anchor_edge = p.anchor_edge, gravity = p.gravity, offset_x = p.offset_x, offset_y = p.offset_y,
@@ -113,17 +122,14 @@ function M.layer()
     win, told, tracked = mine, o.on_close, { root, o.anchor }
     showing[mine] = true
     mine:on_closed(function() if win == mine and not ghost then closed("outside") end end)
-    local function heard(reason) if win == mine and not ghost and reason ~= "closed" then closed(reason) end end
-    -- Escape and the focus on its own surface; a press outside it on the
-    -- anchor's, the anchor and `except` aside.
+    -- Escape and the focus on its own surface.
     morf.overlay.track(root, { escape = o.escape, outside = o.outside, focus = o.focus, restore = false,
       on_close = heard })
-    morf.overlay.track(o.anchor, { escape = o.escape, outside = o.outside, focus = false, restore = false,
-      except = o.except, on_close = heard })
     morf.effect("kit.popup.surface." .. tostring(holder), function()
       local w, h = size("width"), size("height")
       if win == mine then mine:size(w, h) end
     end, { owner = holder })
+    return true
   end
   function layer.close(reason) if win then closed(reason or "closed") end end
   layer.drop = hide

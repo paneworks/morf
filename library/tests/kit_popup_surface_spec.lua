@@ -4,7 +4,8 @@
 -- closed by Escape, by a press outside and by its items, playing the
 -- skin's exit before its surface goes (at once with motion reduced),
 -- blended as the window it hangs from, a menu hanging from a popover;
--- and kept in the window when told to.
+-- and kept in the window when told to or where nothing could catch a
+-- press outside it.
 --
 --     cargo test -p morf --test lua_specs  (MORF_SPEC_FILTER=kit_popup_surface)
 
@@ -182,6 +183,22 @@ test.it("it blends as the window it hangs from, and follows it", function()
   test.eq(popups()[1].blend, "srgb")
   test.ipc("blend", "linear") test.settle(50)
   test.eq(popups()[1].blend, "linear")
+end)
+
+test.it("beside an anchor whose root places its children it stays in the window", function()
+  test.load { source = [[
+    local ui = require("morf.ui")
+    local w = require("lib.kit.widgets")
+    local menu = w.popover_menu { id = "menu", width = 160, items = { { label = "Copy" } } }
+    local opener
+    opener = w.button { id = "opener", width = 100, height = 30, label = "Menu",
+      on_clicked = function() menu.toggle(opener) end }
+    return ui.Column { width = 800, height = 600, opener }
+  ]], size = { 800, 600 } }
+  test.settle(100)
+  test.click("opener") test.settle(50)
+  test.eq(#popups(), 0)
+  test.eq(test.get("menu-item-1").surface, test.get("opener").surface)
 end)
 
 test.it("told to, it stays in the window", function()

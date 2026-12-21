@@ -288,6 +288,12 @@ fn track<'gc>(
         .scene()
         .root_of(content)
         .ok_or("morf.overlay.track: the node is on no surface")?;
+    if matches!(
+        state.borrow().scene().element(root),
+        Ok(Element::Row | Element::Column | Element::Grid)
+    ) {
+        return Err("morf.overlay.track: the node's root places its children, so no catcher can lie behind them".to_owned());
+    }
     let on_close = match get("on_close") {
         LuaValue::Function(Function::Closure(closure)) => Some(ctx.stash(closure)),
         LuaValue::Nil => None,

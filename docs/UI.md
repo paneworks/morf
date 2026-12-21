@@ -2420,7 +2420,8 @@ send the nodes that changed. `MORF_DEBUG=no_a11y` turns it off for a run.
 gives a node the layer's behaviour where it already stands -- a drawer, a
 panel a layout placed itself: the stack, Escape, focus in and back, and a
 press anywhere else on its surface closing it, for which the engine puts a
-catcher behind everything on that surface while it is open. A press is
+catcher behind everything on that surface while it is open (refused
+where that root is a Row, Column or Grid, which places it). A press is
 outside by where it lands, not by what it hits: empty space inside the
 node is inside. Its `on_close(reason)` shuts it; `morf.overlay.close(node)`
 ends the tracking. `lib.kit.archetypes.popup` builds menus, dialogs, tooltips and
@@ -4143,7 +4144,7 @@ closes closes its submenus first.
 ```lua
 popup.make("popover_menu", { items = {
   { label = "Copy", on_clicked = copy },
-  { label = "Share", submenu = { { label = "Mail", on_clicked = mail }, { label = "Chat", on_clicked = chat } } },
+  { label = "Share", submenu = { { label = "Mail", on_clicked = open_mail }, { label = "Link", on_clicked = share } } },
 } })
 ```
 

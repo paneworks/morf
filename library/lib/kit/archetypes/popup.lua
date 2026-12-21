@@ -508,11 +508,11 @@ function M.make(widget, spec)
     if lifted then
       layer = layer or require("lib.kit.archetypes.popup_surface").layer()
       root.enabled = true
-      layer.open(root, { anchor = anchor_now, placement = t.placement,
+      lifted = layer.open(root, { anchor = anchor_now, placement = t.placement,
         gap = spec.gap or (shut_motion() or {}).gap, escape = t.escape, outside = t.outside,
         focus = t.focus_on_open, except = spec.except, grab = widget ~= "tooltip",
         on_close = function(reason) if mine == generation then on_close(reason) end end })
-      return
+      if lifted then return end
     end
     local options = { anchor = footed() and sheet_anchor or anchor_now, root = spec.root,
       placement = footed() and "top" or t.placement, gap = footed() and 0 or (spec.gap or (shut_motion() or {}).gap),
