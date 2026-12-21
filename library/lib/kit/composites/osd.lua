@@ -13,15 +13,14 @@
 -- `<id>`, `<id>-level` (the OSD).
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
+local read = require("lib.kit.props").read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local W = spec.width or 280
-  local function level()
-    local v = spec.value
-    if type(v) == "function" then v = v() end
-    return tonumber(v) or 0
-  end
+  local function level() return tonumber(read(spec.value)) or 0 end
   local box = ui.Item { id = spec.id, width = W, height = 56 }
   local open = false
   local function shut()
@@ -47,3 +46,5 @@ return function(spec)
   function handle.is_open() return open end
   return nil, handle
 end
+
+return M

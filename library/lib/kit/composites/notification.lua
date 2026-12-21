@@ -37,7 +37,9 @@ local card = require("lib.kit.archetypes.notification")
 
 local serial = 0
 
-local function make(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   if spec.mode == "toast" then return require("lib.kit.composites.toast_overlay").make(spec) end
   serial = serial + 1
@@ -276,4 +278,4 @@ local function make(spec)
   return node, handle
 end
 
-return make
+return M

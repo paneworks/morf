@@ -12,7 +12,9 @@
 local popup = require("lib.kit.archetypes.popup")
 local widgets = require("lib.kit.widgets")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local node, ctl
   local function open_menu()
@@ -40,3 +42,5 @@ return function(spec)
     on_menu_requested = open_menu }
   return node, { node = node, open_menu = open_menu, t = t, ctl = ctl }
 end
+
+return M
