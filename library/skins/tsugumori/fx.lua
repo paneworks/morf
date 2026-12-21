@@ -1,128 +1,263 @@
 -- The tsugumori skin's pieces of motion, after halo's Tsugumori
 -- (halo-protocol styles/themes.css, halo-bff tsugumori.js) and eva's port of
--- it: the reticle a control wears under the pointer (four brackets that
--- close in from further out, a wash, a glint) and the flash and scan beam a
--- press sends across it; the cover a panel arrives under, naming its unit;
--- the vertical lock a small one opens with; a danger hatch; corner ticks
--- that engage.
+-- it, every one a distance field: four corner brackets joined by the
+-- tokens' chamfer seam, which travel out to their control's corners in held
+-- steps; the wash and glint a control wears under the pointer; the flash
+-- and cover a press sends across it; the boot pass a popup comes in under
+-- (an outline that traces itself in, a scanline shutter, brackets that lock
+-- on); corner ticks that engage. Timings are the tokens' (`M.ms`), held
+-- in steps (`M.stepped`).
 local morf = require("morf")
 local ui = require("morf.ui")
 
 local M = {}
 
+--- The parts of each reticle and press made, by node, for the specs.
+M.parts = setmetatable({}, { __mode = "k" })
+
 local function get(v) if type(v) == "function" then return v() end return v end
 
---- halo's --ts-ease and --ts-snap.
+--- halo's --ts-ease, --ts-snap and the uncovering curve.
 M.EASE = { 0.33, 1, 0.68, 1 }
 M.SNAP = { 0.25, 1.4, 0.45, 1 }
 M.OUT = { 0.16, 1, 0.3, 1 }
 
 -- Outward, per corner: top left, top right, bottom left, bottom right.
 local OUTWARD = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
-local CORNER = { { left = true, top = true }, { right = true, top = true }, { left = true, bottom = true },
-  { right = true, bottom = true } }
+M.OUTWARD = OUTWARD
+local SIDES = { { "left", "top" }, { "right", "top" }, { "left", "bottom" }, { "right", "bottom" } }
 
---- Four corner brackets of `leg()` px legs `weight` thick in `ink` (a
---- binding), `glow` px of it round them, over a box: returns the node and
---- `marks`, one node per corner to move outward along OUTWARD.
-function M.brackets(leg, weight, ink)
-  local node = ui.Item { anchors = { fill = true } }
-  local marks = {}
-  local paths = {
-    ("M0 0H%gV%gH%gV%gH0Z"):format(leg, weight, weight, leg),
-    ("M0 0H%gV%gH%gV%gH0Z"):format(leg, leg, leg - weight, weight),
-    ("M0 0H%gV%gH%gV%gH0Z"):format(weight, leg - weight, leg, leg),
-    ("M%g 0H%gV%gH0V%gH%gZ"):format(leg - weight, leg, leg, leg - weight, leg - weight),
-  }
-  for i, corner in ipairs(CORNER) do
-    marks[i] = ui.Path { anchors = corner, width = leg, height = leg, view_box = { 0, 0, leg, leg },
-      d = paths[i], fill_color = ink }
-    ui.reparent(marks[i], node)
+local function kit_tokens()
+  local ok, tokens = pcall(function() return require("lib.kit.tokens").all() end)
+  return ok and tokens or nil
+end
+
+--- A motion token of the installed kit: a duration in ms (0 with motion
+--- reduced), or the step count.
+function M.ms(name)
+  local tokens = kit_tokens()
+  local v = tokens and tokens.motion and tokens.motion[name]
+  if v == nil then v = require("skins.tsugumori.tokens").motion(false)[name] end
+  return tonumber(v) or 0
+end
+
+--- A keyframe track behind a pause of its `delay`.
+function M.timed(track)
+  local d = track.delay
+  if not track.keyframes or not d or d <= 0 then return track end
+  track.delay = nil
+  return { sequence = { { pause = d }, track } }
+end
+
+--- A ruler's path data, `len` long and `size` tall: a tick each 8 px,
+--- every fifth one tall.
+function M.ruler(len, size)
+  local w = math.max(1, math.floor((tonumber(len) or 1) + 0.5))
+  local h = math.max(1, math.floor((tonumber(size) or 4) + 0.5))
+  local minor = math.max(1, math.floor(h * 0.5))
+  local n = math.max(4, math.floor(w / 8))
+  local out = {}
+  for k = 0, n do
+    out[#out + 1] = ("M%d 0 h1 v%d h-1 Z "):format(math.floor((w - 1) * k / n + 0.5), (k % 5 == 0) and h or minor)
   end
-  return node, marks
+  return table.concat(out)
 end
 
---- A press as Tsugumori answers it, over `t`'s box in `ink`: a flash that
---- fades from 19 % and a beam -- a bright 3 px bar with a 13 px trail --
---- that crosses it left to right. Made at the first press.
-function M.scan(t, ink)
-  local holder = ui.Item { anchors = { fill = true }, clip = true }
-  local flash, beam, running, was
-  morf.effect("tsugumori.scan." .. tostring(holder), function()
-    local on = t.down == true
-    if on == was then return end
-    was = on
-    if not on then return end
-    local W = t.width or 0
-    if W <= 2 then return end
-    if not flash then
-      flash = ui.Rect { anchors = { fill = true }, color = ink, opacity = 0 }
-      beam = ui.Item { x = -16, width = 16, anchors = { top = true, bottom = true }, opacity = 0,
-        ui.Rect { width = 13, anchors = { top = true, bottom = true },
-          gradient = function() local c = get(ink) return { angle = 90, stops = { c:alpha(0), c:alpha(0.5) } } end },
-        ui.Rect { x = 13, width = 3, anchors = { top = true, bottom = true }, color = ink,
-          shadow_color = function() return get(ink):alpha(0.8) end, shadow_blur = 5 } }
-      ui.reparent(flash, holder)
-      ui.reparent(beam, holder)
-    end
-    if running then running:stop() end
-    running = morf.animation.play { { parallel = {
-      { node = flash, property = "opacity", from = 0.19, to = 0, duration = 330, easing = M.EASE },
-      { node = beam, property = "x", from = -16, to = W, duration = 320, easing = M.EASE },
-      { node = beam, property = "opacity", duration = 330, keyframes = {
-        { at = 0, value = 0 }, { at = 0.08, value = 1 }, { at = 0.7, value = 0.8 }, { at = 1, value = 0 } } },
-    } }, on_finished = function() running = nil end }
-  end, { owner = holder })
-  return holder
+--- An easing of `n` held steps, the tokens' count when not given.
+function M.stepped(n)
+  if n == nil then n = M.ms("steps") end
+  return ("steps(%d)"):format(math.max(1, math.floor(n)))
 end
 
---- The reticle a control wears while the pointer is on it (halo's
---- ts-reticle), in `ink` (a binding) with its wash in `wash`: brackets of
---- legs a third of its shorter side (10 at most) that close in from 12 px
---- out to 1 in and settle 2 out; a diagonal glint that crosses it once; a
---- wash of 5.5 %, 18 % while pressed, when the brackets sit on its edges.
+-- The installed shape tokens.
+local function shape()
+  local tokens = kit_tokens()
+  return (tokens and tokens.shape and tokens.shape.corner) and tokens.shape or require("skins.tsugumori.tokens").shape
+end
+
+--- Field `props` edged as the tokens edge every field.
+function M.edged(props)
+  local s = shape()
+  if s.edge and s.edge ~= "smooth" then props.edge, props.edge_grid = s.edge, s.edge_grid end
+  return props
+end
+
+--- Field `props` joined by the tokens' seam, `blend` px when given.
+function M.seamed(props, blend)
+  local seam = shape().seam or {}
+  props.blend = blend or seam.blend or 0
+  if seam.profile and seam.profile ~= "quadratic" then props.blend_profile = seam.profile end
+  return M.edged(props)
+end
+
+--- An SdfShape box of `props`, cut as the tokens cut size class `size`.
+function M.box(props, size)
+  local c = shape().corner[size or "small"] or shape().corner.small
+  props.shape = "box"
+  if props.radius == nil then props.radius = c.radius end
+  if c.kind ~= "round" then props.corner = c.kind end
+  return ui.SdfShape(props)
+end
+
+-- Each corner's bracket as an SVG drawing `l` px a leg, `w` thick.
+local drawings = {}
+local function bracket(i, l, w)
+  local key = i .. ":" .. l .. ":" .. w
+  if drawings[key] then return drawings[key] end
+  local d
+  if i == 1 then d = ("M0 0H%gV%gH%gV%gH0Z"):format(l, w, w, l)
+  elseif i == 2 then d = ("M0 0H%gV%gH%gV%gH0Z"):format(l, l, l - w, w)
+  elseif i == 3 then d = ("M0 0H%gV%gH%gV%gH0Z"):format(w, l - w, l, l)
+  else d = ("M%g 0H%gV%gH0V%gH%gZ"):format(l - w, l, l, l - w, l - w) end
+  drawings[key] = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 %g %g'><path d='%s'/></svg>"):format(l, l, d)
+  return drawings[key]
+end
+
+--- Four corner brackets as one field: legs `o.leg` px, `o.weight` thick
+--- (1.5), in `o.ink`, resting `o.gap` px outside the box they fill, each
+--- a layer tracking a corner of its own, the four joined by the tokens'
+--- chamfer seam (`o.seam` px) where they meet; `o.reach` px of room round
+--- the box for them to travel in, `o.glow` a glow round them. Returns
+--- `{ node, field, corners }`: move a corner (its `translate_x`,
+--- `translate_y`) and its bracket follows.
+function M.brackets(o)
+  local l, w, gap = math.floor(o.leg + 0.5), o.weight or 1.5, o.gap or 0
+  local room = (o.reach or 0) + gap + (o.glow and 6 or 0)
+  local field = ui.Sdf(M.seamed({ anchors = { fill = true, margins = -room }, fill_color = o.ink,
+    glow_color = o.glow, glow_radius = o.glow and 4 or nil, glow_falloff = o.glow and 2 or nil }, o.seam))
+  local node = ui.Item { anchors = { fill = true }, z = o.z, visible = o.visible, field }
+  local corners = {}
+  for i, side in ipairs(SIDES) do
+    corners[i] = ui.Item { width = l, height = l, anchors = { [side[1]] = true, [side[2]] = true,
+      [side[1] .. "_margin"] = -gap, [side[2] .. "_margin"] = -gap } }
+    ui.reparent(corners[i], node)
+    ui.reparent(ui.SdfShape { source = bracket(i, l, w), fit = "canvas", track = corners[i],
+      operation = i > 1 and "smooth_union" or nil }, field)
+  end
+  return { node = node, field = field, corners = corners }
+end
+
+--- Where each corner of brackets `b` (`l` px legs, `gap` out) stands
+--- when all four meet in the middle of a `W` x `H` box.
+local function middle(i, W, H, l, gap)
+  return -OUTWARD[i][1] * (W / 2 - l / 2 + gap), -OUTWARD[i][2] * (H / 2 - l / 2 + gap)
+end
+M.middle = middle
+
+--- Tracks moving brackets `b` from their pose `from(i)` (x, y) to rest
+--- in held steps over `ms`, `delay` ms on.
+function M.travel(b, from, ms, steps, delay)
+  local tracks = {}
+  for i, corner in ipairs(b.corners) do
+    local x, y = from(i)
+    corner.translate_x, corner.translate_y = x, y
+    tracks[#tracks + 1] = { node = corner, property = "translate_x", to = 0, duration = ms, delay = delay,
+      easing = M.stepped(steps) }
+    tracks[#tracks + 1] = { node = corner, property = "translate_y", to = 0, duration = ms, delay = delay,
+      easing = M.stepped(steps) }
+  end
+  return tracks
+end
+
+--- The reticle a control wears while the pointer is on it (`t` its live
+--- state), halo's ts-reticle as fields: a wash of `wash` (`ink` unless
+--- given), 5.5 % under the pointer and 18 % pressed; four brackets of `ink`
+--- meeting in its middle that travel out to its corners in held steps,
+--- joined by chamfer seams until they part; a slanted glint that crosses it
+--- once in steps. Hidden off the control, so an idle one costs nothing.
 function M.reticle(t, ink, wash)
   local function leg() return math.max(4, math.min(10, math.min(t.width or 30, t.height or 30) / 3)) end
-  local tint = ui.Rect { anchors = { fill = true }, color = wash or ink, opacity = 0,
-    behavior = { opacity = { duration = 140, easing = M.EASE } } }
-  local glint = ui.Path { x = -36, width = 28, height = function() return math.max(1, t.height or 1) end,
-    view_box = { 0, 0, 28, 100 }, d = "M20 0 H28 L8 100 H0 Z", fill_color = ink, opacity = 0 }
-  local frame, marks = M.brackets(leg(), 1, ink, 3)
-  frame.opacity = 0
-  local node = ui.Item { anchors = { fill = true }, z = 30, tint, ui.Item { anchors = { fill = true }, clip = true, glint },
-    frame, M.scan(t, ink) }
-  local hovered, closing, sweeping
+  local tint = M.box({ anchors = { fill = true }, opacity = 0 }, "small")
+  local tint_field = ui.Sdf(M.edged { anchors = { fill = true }, fill_color = wash or ink, tint })
+  local glint = ui.SdfShape { shape = "box", x = -36, y = -8, width = 10, rotation = 24,
+    height = function() return (t.height or 30) + 16 end }
+  local glint_field = ui.Sdf(M.edged { anchors = { fill = true }, fill_color = ink, opacity = 0, glint })
+  local b = M.brackets { leg = leg(), ink = ink, gap = 2, glow = function() return get(ink):alpha(0.45) end }
+  b.node.visible = false
+  local node = ui.Item { anchors = { fill = true }, z = 30, tint_field, glint_field, b.node }
+  local hovered, closing, sweeping, leaving
   morf.effect("tsugumori.reticle." .. tostring(node), function()
     local over, down = t.hovered == true and t.enabled ~= false, t.down == true
     local entering = over and not hovered
     hovered = over
     tint.opacity = down and 0.18 or (over and 0.055 or 0)
-    frame.opacity = (over or down) and 1 or 0
+    if leaving then leaving:cancel() leaving = nil end
+    if not (over or down) then
+      if closing then closing:stop() closing = nil end
+      b.node.visible = false
+      return
+    end
+    b.node.visible = true
+    if not entering then return end
+    local ms, W, H, l = M.ms("duration_normal"), t.width or 0, t.height or 0, leg()
     if closing then closing:stop() closing = nil end
-    local tracks = {}
-    for i, mark in ipairs(marks) do
-      for axis, property in ipairs { "translate_x", "translate_y" } do
-        local out = OUTWARD[i][axis]
-        local rest = down and 0 or out * 2
-        if entering and not down then
-          tracks[#tracks + 1] = { node = mark, property = property, duration = 290, keyframes = {
-            { at = 0, value = out * 12 }, { at = 0.55, value = -out, easing = M.EASE },
-            { at = 1, value = rest, easing = { 0.5, 1, 0.89, 1 } } } }
-        else mark[property] = rest end
-      end
+    if ms <= 0 then
+      for _, corner in ipairs(b.corners) do corner.translate_x, corner.translate_y = 0, 0 end
+      return
     end
-    if #tracks > 0 then closing = morf.animation.play { { parallel = tracks }, on_finished = function() closing = nil end } end
-    if entering then
-      local W = t.width or 0
-      if sweeping then sweeping:stop() end
-      sweeping = morf.animation.play { { parallel = {
-        { node = glint, property = "x", from = -36, to = W + 64, duration = 440, easing = { 0.27, 0.75, 0.45, 1 } },
-        { node = glint, property = "opacity", duration = 440, keyframes = {
-          { at = 0, value = 0 }, { at = 0.13, value = 0.33 }, { at = 0.65, value = 0.27 }, { at = 1, value = 0 } } },
-      } }, on_finished = function() sweeping = nil end }
-    end
+    closing = morf.animation.play { { parallel = M.travel(b, function(i) return middle(i, W, H, l, 2) end, ms) },
+      on_finished = function() closing = nil end }
+    if sweeping then sweeping:stop() end
+    local sweep = M.ms("duration_long")
+    sweeping = morf.animation.play { { parallel = {
+      { node = glint, property = "x", from = -36, to = W + 24, duration = sweep, easing = M.stepped(6) },
+      { node = glint_field, property = "opacity", duration = sweep, keyframes = {
+        { at = 0, value = 0 }, { at = 0.13, value = 0.33 }, { at = 0.65, value = 0.27 }, { at = 1, value = 0 } } },
+    } }, on_finished = function() sweeping = nil end }
   end, { owner = node })
+  M.parts[node] = { brackets = b, tint = tint, glint = glint }
   return node
+end
+
+--- A press as Tsugumori answers it, over `t`'s box: the pressed tone
+--- (`o.tone`, a binding) covers it from where the press went down out to
+--- both edges in held steps while it is held, and `o.ink` flashes over it
+--- from 19 %; let go, the cover goes in steps. Cut as size class `o.size`
+--- is (at `o.radius` when given); made at the first press.
+function M.press(t, o)
+  local tone, ink, size, radius = o.tone, o.ink, o.size, o.radius
+  local holder = ui.Item { anchors = { fill = true } }
+  local parts, cover, field, flash, running, was = {}, nil, nil, nil, nil, nil
+  local function make()
+    cover = M.box({ y = 0, width = 0, height = function() return t.height or 0 end, radius = radius }, size)
+    field = ui.Sdf(M.edged { anchors = { fill = true }, fill_color = tone, visible = false, cover })
+    flash = ui.Sdf(M.edged { anchors = { fill = true }, fill_color = ink, opacity = 0,
+      M.box({ anchors = { fill = true }, radius = radius }, size) })
+    ui.reparent(field, holder)
+    ui.reparent(flash, holder)
+    parts.cover, parts.field, parts.flash = cover, field, flash
+  end
+  morf.effect("tsugumori.press." .. tostring(holder), function()
+    local on = t.down == true
+    if on == was then return end
+    was = on
+    if not cover then make() end
+    if running then running:stop() running = nil end
+    local W = t.width or 0
+    local ms = M.ms("duration_short")
+    if on then
+      local x = t.press_x or -1
+      if x < 0 or x > W then x = W / 2 end
+      field.visible, field.opacity = true, 1
+      if ms <= 0 then cover.x, cover.width = 0, W return end
+      cover.x, cover.width = x, 0
+      running = morf.animation.play { { parallel = {
+        { node = cover, property = "x", to = 0, duration = ms, easing = M.stepped() },
+        { node = cover, property = "width", to = W, duration = ms, easing = M.stepped() },
+        { node = flash, property = "opacity", duration = M.ms("duration_long"), keyframes = {
+          { at = 0, value = 0.19 }, { at = 1, value = 0, easing = M.stepped(3) } } },
+      } }, on_finished = function() running = nil end }
+    else
+      if ms <= 0 then field.visible = false return end
+      running = morf.animation.play { { node = field, property = "opacity", to = 0, duration = ms,
+        easing = M.stepped(3) }, on_finished = function(reason)
+          running = nil
+          if reason == "completed" and not was then field.visible = false end
+        end }
+    end
+  end, { owner = holder })
+  M.parts[holder] = parts
+  return holder
 end
 
 --- Path data for halo's danger hatch over `w` x `h`: 1 px lines rising at
@@ -138,22 +273,13 @@ function M.hatch(w, h)
   return table.concat(parts, " ")
 end
 
--- --------------------------------------------------------------- panels --
+-- ------------------------------------------------------------- boot --
 
---- `node` (a panel) arriving as halo's Tsugumori brings its panels in:
---- clipped in from its left over `o.hold` (140) ms under a cover of the
---- primary that names its unit (`o.unit`, `o.code`, `o.size` px) between four
---- brackets, which then uncovers to the right in 220 ms with a bar riding
---- its edge; leaving, the cover comes back in 130 ms and the panel is
---- clipped away to its left in 110. Colours: `o.fill`, `o.on_fill`, `o.bar`
---- (bindings); `o.font`, `o.mono`. `play(open)`, `stop()`.
 local owned_mask = setmetatable({}, { __mode = "k" })
-
 local function set_mask(node, mask)
   owned_mask[node] = mask
   node.mask = mask
 end
-
 local function clear_mask(node, mask)
   if mask and owned_mask[node] == mask then
     owned_mask[node] = nil
@@ -161,173 +287,140 @@ local function clear_mask(node, mask)
   end
 end
 
-function M.cover(node, o)
-  local h, running, shutter, mask, waiting, defer, token = {}, nil, nil, nil, nil, nil, 0
+--- `node` (a popup) booting in, as eva's Tsugumori brings its panels in:
+--- an outline in `o.ink` that traces itself in from its top (trim 0 to
+--- 1), a shutter of scanlines in `o.fill` over it that withdraws downward
+--- under a lit edge, and four brackets that lock onto its corners from
+--- `o.reach` (12) px out; all in held steps. Shutting, the shutter comes
+--- back up and the brackets leave. Cut as size class `o.size` ("large").
+--- `play(open)`, `stop()`.
+function M.boot(node, o)
+  o = o or {}
+  local size, reach = o.size or "large", o.reach or 12
+  local h, parts, running, waiting, token, mask = {}, nil, nil, nil, 0, nil
+  local function build()
+    local outline = M.box({ anchors = { fill = true } }, size)
+    local trace = ui.Sdf(M.edged { anchors = { fill = true }, z = 2001, fill_color = "transparent",
+      stroke_color = o.ink, stroke_width = 1.5, stroke_alignment = "inside", stroke_trim_end = 0, outline })
+    local shutter = M.box({ anchors = { left = true, right = true, bottom = true }, height = 0,
+      scanline_period = 3, scanline_strength = 0.7 }, size)
+    local lit = ui.SdfShape { shape = "box", anchors = { left = true, right = true }, height = 2, y = 0 }
+    local scan = ui.Sdf(M.edged { anchors = { fill = true }, z = 2000, fill_color = o.fill,
+      glow_color = o.ink, glow_radius = 3, shutter, lit })
+    local b = M.brackets { leg = 10, ink = o.ink, gap = 0, reach = reach, z = 2002 }
+    parts = { trace = trace, outline = outline, shutter = shutter, lit = lit, scan = scan, brackets = b }
+    M.parts[node] = parts
+    for _, piece in ipairs { trace, scan, b.node } do
+      piece.visible = false
+      ui.reparent(piece, node)
+    end
+  end
+  local function hide()
+    if not parts then return end
+    for _, piece in ipairs { parts.trace, parts.scan, parts.brackets.node } do piece.visible = false end
+  end
   local function clear()
     token = token + 1
-    if defer then defer:cancel() defer = nil end
-    if waiting then waiting:dispose() waiting = nil end
+    if waiting then waiting:cancel() waiting = nil end
     if running then local r = running running = nil r:stop() end
-    if shutter then ui.destroy(shutter, true) shutter = nil end
     clear_mask(node, mask)
     mask = nil
-  end
-  local function size_of()
-    local W, H = node.layout_width or 0, node.layout_height or 0
-    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
-    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
-    return W, H
-  end
-  local function inside(W, H)
-    local size = o.size or 24
-    local box = ui.Item { width = W, height = H, ui.Rect { anchors = { fill = true }, color = o.fill } }
-    for i, corner in ipairs(CORNER) do
-      local mark = ui.Item { anchors = corner, width = 10, height = 10,
-        ui.Rect { anchors = corner, width = 10, height = 2, color = o.on_fill },
-        ui.Rect { anchors = corner, width = 2, height = 10, color = o.on_fill } }
-      mark.translate_x, mark.translate_y = -OUTWARD[i][1] * 8, -OUTWARD[i][2] * 8
-      ui.reparent(mark, box)
-    end
-    if H >= size + 12 and o.unit then
-      ui.reparent(ui.Text { x = 0, width = W, y = H / 2 - 8 - size / 2, height = size + 4, text = o.unit,
-        font_family = o.font, font_size = size, font_weight = 500, letter_spacing = 3, color = o.on_fill,
-        horizontal_alignment = "center", vertical_alignment = "center" }, box)
-    end
-    if H >= size + 44 and o.code then
-      ui.reparent(ui.Text { x = 0, width = W, y = H / 2 + (size + 10) / 2 - 6, height = 12, text = o.code,
-        font_family = o.mono, font_size = 10, font_weight = 600, letter_spacing = 1.5, color = o.on_fill,
-        horizontal_alignment = "center", vertical_alignment = "center" }, box)
-    end
-    ui.reparent(ui.Rect { width = 4, height = H, color = o.bar }, box)
-    return box
+    hide()
   end
   local function run(open, mine)
     if mine ~= token then return end
-    local W, H = size_of()
-    if W <= 0 or H <= 0 then
-      if open then mask = ui.Item {} set_mask(node, mask) end
-      local eff
-      eff = morf.effect("tsugumori.cover.wait." .. tostring(node) .. "." .. mine, function()
-        local w, ht = node.layout_width or 0, node.layout_height or 0
-        if w > 0 and ht > 0 and mine == token then
-          if waiting == eff then waiting = nil end
-          if eff then eff:dispose() eff = nil end
-          if open then
-            defer = morf.time.timer(32, function()
-              defer = nil
-              require("lib.kit.props").untracked(function() run(open, mine) end)
-            end, false)
-          else
-            require("lib.kit.props").untracked(function() run(open, mine) end)
-          end
-        end
-      end, { owner = node })
-      waiting = eff
-      return
-    end
-    local hold = o.hold or 140
-    local reveal = ui.Rect { width = open and 0 or W, height = H, color = "#ffffff" }
-    mask = ui.Item { width = W, height = H, reveal }
-    set_mask(node, mask)
-    shutter = ui.Item { z = 2000, clip = true, x = open and 0 or W, width = open and W or 0, height = H }
-    ui.reparent(inside(W, H), shutter)
-    ui.reparent(shutter, node)
+    clear_mask(node, mask)
+    mask = nil
+    local W, H = node.layout_width or 0, node.layout_height or 0
+    local ms = M.ms("duration_long")
+    if W <= 0 or H <= 0 or ms <= 0 then return end
+    if not parts then build() end
+    local p, steps = parts, M.stepped(8)
+    for _, piece in ipairs { p.trace, p.scan, p.brackets.node } do piece.visible = true end
     local tracks
     if open then
+      p.trace.stroke_trim_end, p.trace.opacity, p.shutter.height, p.lit.y = 0, 1, H, 0
       tracks = {
-        { node = reveal, property = "width", to = W, duration = hold, easing = M.EASE },
-        { node = shutter, property = "x", to = W, delay = hold, duration = 220, easing = M.OUT },
-        { node = shutter, property = "width", to = 0, delay = hold, duration = 220, easing = M.OUT },
+        { node = p.trace, property = "stroke_trim_end", to = 1, duration = ms, easing = steps },
+        { node = p.trace, property = "opacity", duration = ms * 2, keyframes = {
+          { at = 0, value = 1 }, { at = 0.6, value = 1 }, { at = 1, value = 0, easing = M.stepped(3) } } },
+        { node = p.shutter, property = "height", to = 0, duration = ms, easing = steps },
+        { node = p.lit, property = "y", to = H - 2, duration = ms, easing = steps },
+        { node = p.scan, property = "opacity", duration = ms, keyframes = {
+          { at = 0, value = 1 }, { at = 0.85, value = 1 }, { at = 1, value = 0 } } },
+        { node = p.brackets.node, property = "opacity", duration = ms * 2, keyframes = {
+          { at = 0, value = 1 }, { at = 0.6, value = 1 }, { at = 1, value = 0, easing = M.stepped(3) } } },
       }
+      for _, track in ipairs(M.travel(p.brackets, function(i)
+        return OUTWARD[i][1] * reach, OUTWARD[i][2] * reach end, math.floor(ms * 0.6), 3)) do
+        tracks[#tracks + 1] = track
+      end
     else
+      local quick = M.ms("duration_short")
+      p.trace.stroke_trim_end, p.trace.opacity, p.scan.opacity, p.brackets.node.opacity = 1, 1, 1, 1
+      p.shutter.height, p.lit.y = 0, H - 2
       tracks = {
-        { node = shutter, property = "x", to = 0, duration = 130, easing = "in_quad" },
-        { node = shutter, property = "width", to = W, duration = 130, easing = "in_quad" },
-        { node = reveal, property = "width", to = 0, delay = 130, duration = 110, easing = "in_quad" },
+        { node = p.shutter, property = "height", to = H, duration = quick, easing = M.stepped(3) },
+        { node = p.lit, property = "y", to = 0, duration = quick, easing = M.stepped(3) },
+        { node = p.trace, property = "stroke_trim_start", from = 0, to = 1, duration = quick, easing = M.stepped(3) },
       }
+      for i, corner in ipairs(p.brackets.corners) do
+        tracks[#tracks + 1] = { node = corner, property = "translate_x", to = OUTWARD[i][1] * reach, duration = quick,
+          easing = M.stepped(3) }
+        tracks[#tracks + 1] = { node = corner, property = "translate_y", to = OUTWARD[i][2] * reach, duration = quick,
+          easing = M.stepped(3) }
+      end
     end
     running = morf.animation.play { { parallel = tracks }, on_finished = function()
       if mine ~= token then return end
       running = nil
-      if open then
-        if shutter then ui.destroy(shutter, true) shutter = nil end
-        clear_mask(node, mask)
-        mask = nil
-      end
+      p.trace.stroke_trim_start = 0
+      if open then hide() end
     end }
   end
   function h.play(open)
     clear()
     local mine = token
-    if open then
+    -- Hidden, then a beat late, so a popup made this turn is laid out.
+    if open and M.ms("duration_long") > 0 then
       mask = ui.Item {}
       set_mask(node, mask)
-      defer = morf.time.timer(32, function()
-        defer = nil
-        require("lib.kit.props").untracked(function() run(open, mine) end)
-      end, false)
-      return
     end
-    run(open, mine)
+    waiting = morf.time.timer(16, function()
+      waiting = nil
+      require("lib.kit.props").untracked(function() run(open, mine) end)
+    end, false)
   end
   h.stop = clear
   return h
 end
 
---- `node` opening from a band across its middle (halo's ts-lock): 6 %, half
---- by 40 % of `o.duration` (280 ms), whole; shutting, the reverse in 120.
-function M.lock(node, o)
-  o = o or {}
-  local h, running, mask, waiting, defer, token = {}, nil, nil, nil, nil, 0
+--- `node` (a small popup) opening from a band across its middle in held
+--- steps (halo's ts-lock), as a mask; shutting, closing back to it.
+--- `play(open)`, `stop()`.
+function M.lock(node)
+  local h, running, mask, waiting, token = {}, nil, nil, nil, 0
   local function clear()
     token = token + 1
-    if defer then defer:cancel() defer = nil end
-    if waiting then waiting:dispose() waiting = nil end
+    if waiting then waiting:cancel() waiting = nil end
     if running then local r = running running = nil r:stop() end
     clear_mask(node, mask)
     mask = nil
   end
-  local function size_of()
-    local W, H = node.layout_width or 0, node.layout_height or 0
-    if W <= 0 then W = tonumber(node.width) or (o and o.width) or 0 end
-    if H <= 0 then H = tonumber(node.height) or (o and o.height) or 0 end
-    return W, H
-  end
   local function run(open, mine)
     if mine ~= token then return end
-    local W, H = size_of()
-    if W <= 0 or H <= 0 then
-      if open then mask = ui.Item {} set_mask(node, mask) end
-      local eff
-      eff = morf.effect("tsugumori.lock.wait." .. tostring(node) .. "." .. mine, function()
-        local w, ht = node.layout_width or 0, node.layout_height or 0
-        if w > 0 and ht > 0 and mine == token then
-          if waiting == eff then waiting = nil end
-          if eff then eff:dispose() eff = nil end
-          if open then
-            defer = morf.time.timer(32, function()
-              defer = nil
-              require("lib.kit.props").untracked(function() run(open, mine) end)
-            end, false)
-          else
-            require("lib.kit.props").untracked(function() run(open, mine) end)
-          end
-        end
-      end, { owner = node })
-      waiting = eff
-      return
-    end
-    local band = ui.Rect { width = W, color = "#ffffff", y = open and H * 0.47 or 0, height = open and H * 0.06 or H }
-    mask = ui.Item { width = W, height = H, band }
+    clear_mask(node, mask)
+    mask = nil
+    local W, H = node.layout_width or 0, node.layout_height or 0
+    local d = M.ms(open and "duration_normal" or "duration_short")
+    if W <= 0 or H <= 0 or d <= 0 then return end
+    local band = ui.SdfShape { shape = "box", x = 0, width = W, y = open and H * 0.47 or 0, height = open and H * 0.06 or H }
+    mask = ui.Sdf { width = W, height = H, fill_color = "#ffffff", band }
     set_mask(node, mask)
-    local d = open and (o.duration or 280) or 120
-    local function keys(full, mid, low)
-      if open then return { { at = 0, value = low }, { at = 0.4, value = mid }, { at = 1, value = full } } end
-      return { { at = 0, value = full }, { at = 1, value = low } }
-    end
+    local steps = M.stepped(open and 3 or 2)
     running = morf.animation.play { { parallel = {
-      { node = band, property = "y", duration = d, keyframes = keys(0, H * 0.26, H * 0.47) },
-      { node = band, property = "height", duration = d, keyframes = keys(H, H * 0.48, H * 0.06) },
+      { node = band, property = "y", to = open and 0 or H * 0.47, duration = d, easing = steps },
+      { node = band, property = "height", to = open and H or H * 0.06, duration = d, easing = steps },
     } }, on_finished = function()
       if mine ~= token then return end
       running = nil
@@ -337,16 +430,14 @@ function M.lock(node, o)
   function h.play(open)
     clear()
     local mine = token
-    if open then
+    if open and M.ms("duration_normal") > 0 then
       mask = ui.Item {}
       set_mask(node, mask)
-      defer = morf.time.timer(32, function()
-        defer = nil
-        require("lib.kit.props").untracked(function() run(open, mine) end)
-      end, false)
-      return
     end
-    run(open, mine)
+    waiting = morf.time.timer(16, function()
+      waiting = nil
+      require("lib.kit.props").untracked(function() run(open, mine) end)
+    end, false)
   end
   h.stop = clear
   return h
@@ -379,27 +470,20 @@ function M.engage(page)
   for _, each in pairs(pages[page] or {}) do pcall(each.play) end
 end
 
---- Corner ticks of `leg` px on `node`'s box in `ink`, `z` over it, that engage
---- (halo's ts-engage: from 10 px out, unseen, to 2 in, then home) when
---- `play()` is called; returns `{ node, play }`.
+--- Corner ticks of `leg` px on `node`'s box in `ink`, `z` over it, that
+--- engage (halo's ts-engage) when `play()` is called: from 10 px out in
+--- held steps onto the corners. Returns `{ node, play }`.
 function M.ticks(node, ink, leg, z)
-  local frame, marks = M.brackets(leg or 9, 1, ink)
-  frame.z = z or 41
-  ui.reparent(frame, node)
+  local b = M.brackets { leg = leg or 9, weight = 1, ink = ink, reach = 10, z = z or 41 }
+  ui.reparent(b.node, node)
   local running
-  local h = { node = frame }
+  local h = { node = b.node }
   function h.play()
-    if running then running:stop() end
-    local tracks = { { node = frame, property = "opacity", duration = 380, keyframes = {
-      { at = 0, value = 0 }, { at = 0.65, value = 1 }, { at = 1, value = 1 } } } }
-    for i, mark in ipairs(marks) do
-      for axis, property in ipairs { "translate_x", "translate_y" } do
-        local out = OUTWARD[i][axis]
-        tracks[#tracks + 1] = { node = mark, property = property, duration = 380, keyframes = {
-          { at = 0, value = out * 10 }, { at = 0.65, value = -out * 2, easing = M.SNAP }, { at = 1, value = 0 } } }
-      end
-    end
-    running = morf.animation.play { { parallel = tracks }, on_finished = function() running = nil end }
+    local ms = M.ms("duration_long")
+    if running then running:stop() running = nil end
+    if ms <= 0 then return end
+    running = morf.animation.play { { parallel = M.travel(b, function(i)
+      return OUTWARD[i][1] * 10, OUTWARD[i][2] * 10 end, ms, 3) }, on_finished = function() running = nil end }
   end
   return h
 end

@@ -1,112 +1,116 @@
--- The tsugumori skin's motion verbs (lib.kit.motion), halo's Tsugumori:
--- nothing is liquid. A plate snaps where it goes on the panel's curve and
--- locks four brackets onto its box; a press flashes and sends a beam
--- across; panels arrive under their unit's cover (skins.tsugumori.draw
--- .popup); a page gives way under three bands of the primary carrying its
--- register (eva's page wipe); revealed content reads in; digits decode
--- through symbols; a spinner is a turning reticle, a busy bar a hatched
--- block; a skin change is cut away by a sweeping band.
+-- The tsugumori skin's motion verbs (lib.kit.motion), halo's Tsugumori on
+-- distance fields (skins.tsugumori.fx): nothing is liquid and nothing
+-- glides; everything moves in held steps on the tokens' durations. A plate
+-- jumps where it goes and four brackets lock onto it; under the pointer a
+-- control's brackets meet in its middle and travel out to its corners; a
+-- press flashes and covers it from where it went down; a popup boots in
+-- (skins.tsugumori.draw.popup); a page gives way under three bands of the
+-- primary carrying its register; revealed content reads in; digits and
+-- words decode through symbols; a spinner is a turning reticle, a busy bar
+-- a run of blocks; a skin change is cut away by a sweeping band.
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
+local gesture = require("lib.kit.gesture")
 
 local M = { needs_pointer = false, has_feedback = true }
 
-local EASE, SNAP = fx.EASE, fx.SNAP
-local function reduced() return require("lib.kit.appearance").reduced() end
+local ms, stepped, OUTWARD = fx.ms, fx.stepped, fx.OUTWARD
 local function role(name, alpha) return require("lib.kit.tokens").role(name, alpha) end
 local function get(v) if type(v) == "function" then return v() end return v end
+--- The tokens' stepped tween, `name`'s duration long.
+local function held(name, steps) return { duration = ms(name or "duration_normal"), easing = stepped(steps) } end
 
---- A node carried from box `a` to box `b` on halo's --ts-ease, quick.
+--- A node carried from box `a` to box `b` in held steps, never slower
+--- than the normal duration.
 function M.travel(_, node, a, b, duration)
-  local d = math.max(160, math.min(duration or 240, 260))
+  local d = math.max(ms("duration_short"), math.min(duration or ms("duration_normal"), ms("duration_normal")))
   local tracks = {}
   for i, property in ipairs { "x", "y", "width", "height" } do
     node[property] = a[i]
-    tracks[i] = { node = node, property = property, to = b[i], duration = d, easing = EASE }
+    tracks[i] = { node = node, property = property, to = b[i], duration = d, easing = stepped() }
   end
   return morf.animation.play { { parallel = tracks } }
 end
 
---- A plate of `o.color` riding `o.track` (made when not given), square,
---- edged with `o.stroke`; with `o.rail`, wears a 3 px lit line at its start,
---- anything else four brackets that lock onto it as it lands. `o.extra` ride it.
+--- A plate of `o.color` riding `o.track` (made when not given), one field
+--- cut as size class `o.size` ("small"), edged in `o.stroke`; with `o.rail`
+--- it wears a 3 px lit line at its start, anything else four brackets that
+--- lock onto it as it lands (`lock(delay, from)`: from 8 px out, or from
+--- `from(i)`). `o.extra` ride it.
 function M.body(_, o)
   local track = o.track or ui.Item { visible = o.visible }
-  local radius = o.radius or 0
-  local plate = ui.Rect { anchors = { fill = true }, z = -1, color = o.color,
-    radius = type(radius) == "function" and function() return radius(track.layout_height or 0) end or radius,
-    border_width = o.stroke and 1 or 0, border_color = o.stroke or "transparent" }
+  local field = { anchors = { fill = true }, fill_color = o.color,
+    fx.box({ track = track, radius = type(o.radius) == "number" and o.radius or nil }, o.size or "small") }
+  if o.stroke then field.stroke_color, field.stroke_width, field.stroke_alignment = o.stroke, 1, "inside" end
+  local sdf = ui.Sdf(fx.edged(field))
   local function is_rail() return o.rail == true or (type(o.rail) == "function" and o.rail() == true) end
-  local function boxed() return not is_rail() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
-  ui.reparent(plate, track)
+  local rail
   if o.rail then
-    local line = ui.Rect { width = 3, anchors = { left = true, top = true, bottom = true },
-      visible = type(o.rail) == "function" and o.rail or true,
-      color = role("accent_fill"), shadow_color = role("accent_fill", 0.6), shadow_blur = 6 }
-    ui.reparent(ui.Item { anchors = { fill = true }, clip = true, line }, track)
+    local line = ui.Item { width = 3, anchors = { left = true, top = true, bottom = true },
+      visible = type(o.rail) == "function" and o.rail or true }
+    ui.reparent(line, track)
+    rail = ui.Sdf(fx.edged { anchors = { fill = true }, fill_color = role("accent_fill"),
+      glow_color = role("accent_fill", 0.6), glow_radius = 6, ui.SdfShape { shape = "box", track = line } })
   end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
-  local h = { track = track, node = ui.Item { anchors = { fill = true }, track } }
-  local running, locking, frame, marks
-  local OUT = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
-  local function ensure_brackets()
-    if frame then return true end
-    if o.static or o.rail == true or not boxed() then return false end
-    frame, marks = fx.brackets(6, 1, role("accent_fill"), 3)
-    frame.visible = boxed
-    frame.opacity = 0
-    ui.reparent(frame, track)
-    return true
-  end
-  local function lock(delay)
-    if not ensure_brackets() then return end
-    if locking then locking:stop() end
-    local tracks = { { node = frame, property = "opacity", duration = 260, delay = delay, keyframes = {
-      { at = 0, value = 0 }, { at = 0.3, value = 1 }, { at = 0.7, value = 1 }, { at = 1, value = 0 } } } }
-    for i, mark in ipairs(marks) do
-      for axis, property in ipairs { "translate_x", "translate_y" } do
-        local out = OUT[i][axis]
-        tracks[#tracks + 1] = { node = mark, property = property, duration = 260, delay = delay, keyframes = {
-          { at = 0, value = out * 8 }, { at = 0.5, value = -out, easing = EASE }, { at = 1, value = out * 2 } } }
-      end
+  local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, rail, track } }
+  local running, locking, b
+  local function boxed() return not is_rail() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
+  function h.lock(delay, from)
+    if o.rail == true or not boxed() then return end
+    local d = ms("duration_normal")
+    if d <= 0 then return end
+    if not b then
+      b = fx.brackets { leg = 6, weight = 1, ink = role("accent_fill"), gap = 2, reach = 8 }
+      ui.reparent(b.node, track)
     end
-    locking = morf.animation.play { { parallel = tracks }, on_finished = function() locking = nil end }
+    if locking then locking:stop() end
+    b.node.visible, b.node.opacity = true, 0
+    from = from or function(i) return OUTWARD[i][1] * 8, OUTWARD[i][2] * 8 end
+    local tracks = fx.travel(b, from, d, 3, delay)
+    tracks[#tracks + 1] = fx.timed { node = b.node, property = "opacity", duration = 2 * d, delay = delay, keyframes = {
+      { at = 0, value = 1 }, { at = 0.7, value = 1 }, { at = 1, value = 0, easing = stepped(3) } } }
+    locking = morf.animation.play { { parallel = tracks }, on_finished = function(reason)
+      locking = nil
+      if reason == "completed" then b.node.visible = false end
+    end }
   end
-  function h.place(b)
+  function h.place(box)
     if running then running:stop() running = nil end
-    track.x, track.y, track.width, track.height = b[1], b[2], b[3], b[4]
+    track.x, track.y, track.width, track.height = box[1], box[2], box[3], box[4]
   end
-  function h.go(b, duration)
-    local a = { track.x or b[1], track.y or b[2], track.width or b[3], track.height or b[4] }
-    if a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4] then return end
-    if reduced() then return h.place(b) end
+  function h.go(box, duration)
+    local a = { track.x or box[1], track.y or box[2], track.width or box[3], track.height or box[4] }
+    if a[1] == box[1] and a[2] == box[2] and a[3] == box[3] and a[4] == box[4] then return end
+    if ms("duration_normal") <= 0 then return h.place(box) end
     if running then running:stop() end
-    duration = math.max(160, math.min(duration or 240, 260))
-    running = M.travel(nil, track, a, b, duration)
-    lock(math.floor(duration * 0.55))
+    duration = math.max(ms("duration_short"), math.min(duration or ms("duration_normal"), ms("duration_normal")))
+    running = M.travel(nil, track, a, box, duration)
+    if not o.static then h.lock(math.floor(duration * 0.55)) end
     return duration
   end
   return h
 end
 
 --- A plate of `o.color` put on the box `o.at()` gives (and a key for the
---- place) that reads in there (halo's ts-read: from 40 % and 5 px back, 200
---- ms), and goes a moment after nothing is under the pointer.
+--- place); at each new place it reads in over three steps while four
+--- brackets meet in its middle and travel out to its corners; it goes a
+--- moment after nothing is under the pointer.
 function M.hover(_, o)
-  local plate = M.body(nil, { radius = o.radius, color = o.color, static = true })
+  local plate = M.body(nil, { radius = o.radius, color = o.color, size = o.size or "small", static = true })
   local node = ui.Item { anchors = { fill = true }, opacity = 0, visible = false,
-    behavior = { opacity = { duration = reduced() and 0 or 120, easing = EASE } }, plate.node }
+    behavior = { opacity = held("duration_short", 3) }, plate.node }
   local was, leaving, hiding, reading
   morf.effect("tsugumori.hover." .. tostring(node), function()
     local box, key = o.at()
     if leaving then leaving:cancel() leaving = nil end
     if not box then
       if was ~= nil then
-        leaving = morf.time.timer(80, function()
+        leaving = morf.time.timer(math.floor(ms("duration_short") / 2), function()
           leaving, was = nil, nil
           node.opacity = 0
-          hiding = morf.time.timer(reduced() and 0 or 130, function() hiding = nil node.visible = false end, false)
+          hiding = morf.time.timer(ms("duration_short"), function() hiding = nil node.visible = false end, false)
         end, false)
       end
       return
@@ -114,43 +118,39 @@ function M.hover(_, o)
     if hiding then hiding:cancel() hiding = nil end
     key = key or true
     plate.place(box)
-    if was ~= key and not reduced() then
+    if was ~= key and ms("duration_normal") > 0 then
       if reading then reading:stop() end
-      reading = morf.animation.play { { parallel = {
-        { node = plate.track, property = "opacity", from = 0.4, to = 1, duration = 200, easing = EASE },
-        { node = plate.track, property = "translate_x", from = -5, to = 0, duration = 200, easing = EASE },
-      } }, on_finished = function() reading = nil end }
+      reading = morf.animation.play { { node = plate.track, property = "opacity", from = 0.4, to = 1,
+        duration = ms("duration_normal"), easing = stepped(3) }, on_finished = function() reading = nil end }
+      plate.lock(0, function(i) return fx.middle(i, box[3], box[4], 6, 2) end)
     end
     node.visible, node.opacity, was = true, 1, key
   end, { owner = node })
   return node
 end
 
---- A press: the pressed tone `down()` over `up()`, a flash and a beam across
---- (fx.scan) in the primary.
+--- A press: the pressed tone `down()` over `up()` covers the control from
+--- where it went down in held steps, under a flash of the primary
+--- (fx.press), cut as a small control at `radius()`.
 function M.press(_, t, radius, down, up)
-  local tone = ui.Rect { anchors = { fill = true }, radius = radius,
-    color = function()
+  return fx.press(t, { size = "small", radius = radius, ink = role("accent_fill"),
+    tone = function()
       local top, under = down(), up()
       if top.a >= 0.999 or under.a >= 0.999 then return top end
       return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
-    end,
-    opacity = function() return t.down and 1 or 0 end,
-    behavior = { opacity = { duration = reduced() and 0 or 140, easing = EASE } } }
-  return ui.Item { anchors = { fill = true }, tone, fx.scan(t, role("accent_fill")) }
+    end })
 end
 
---- halo's reticle over a control or an entry (`t` its live state):
---- brackets closing in, a glint and a wash under the pointer, a flash and a
---- beam on a press (fx.reticle), in `o.ink` and `o.wash` (the primary's by
---- default).
+--- halo's reticle over a control or an entry (`t` its live state): a wash,
+--- brackets travelling out to its corners and a glint under the pointer
+--- (fx.reticle), in `o.ink` and `o.wash` (the primary's by default).
 function M.feedback(_, t, o)
   o = o or {}
   return fx.reticle(t, o.ink or role("accent_fill"), o.wash)
 end
 
---- Focus: `disc` opens over the field from `o.x()` on the panel's curve
---- while `o.on()`, and closes quicker.
+--- Focus: `disc` opens over the field from `o.x()` in held steps while
+--- `o.on()`, and closes in fewer.
 function M.focus(_, node, disc, o)
   local was, running
   morf.effect("tsugumori.focus." .. tostring(node), function()
@@ -162,28 +162,44 @@ function M.focus(_, node, disc, o)
     local reach = 2 * math.sqrt(math.max(cx, w - cx) ^ 2 + (h / 2) ^ 2) + 8
     local D = on and reach or 0
     if running then running:stop() running = nil end
-    if reduced() then disc.x, disc.y, disc.width, disc.height = cx - D / 2, h / 2 - D / 2, D, D return end
+    local d = ms(on and "duration_normal" or "duration_short")
+    if d <= 0 then disc.x, disc.y, disc.width, disc.height = cx - D / 2, h / 2 - D / 2, D, D return end
     if on then disc.x, disc.y, disc.width, disc.height = cx, h / 2, 0, 0 end
     local tracks = {}
     for property, value in pairs { x = cx - D / 2, y = h / 2 - D / 2, width = D, height = D } do
-      tracks[#tracks + 1] = { node = disc, property = property, to = value, duration = on and 220 or 120,
-        easing = on and EASE or "in_quad" }
+      tracks[#tracks + 1] = { node = disc, property = property, to = value, duration = d, easing = stepped(on and 4 or 2) }
     end
     running = morf.animation.play { { parallel = tracks } }
   end, { owner = node })
 end
 
---- A popup holds still as it comes and goes: the skin's popups arrive
---- under their cover instead, and stay `linger` ms on the way out.
+-- Each popup's boot pass, by its node.
+local passes = setmetatable({}, { __mode = "k" })
+-- Those that open from a band across their middle instead.
+local QUIET = { tooltip = true, toast = true }
+
+--- A popup holds still as it comes and goes and boots in instead
+--- (fx.boot): its outline traces itself in under a withdrawing shutter of
+--- scanlines and brackets lock onto its corners; a tooltip or a toast
+--- opens from a band across its middle (fx.lock). It stays the long
+--- duration on the way out, while the pass runs backwards.
 function M.appear(base, widget, spec, state)
   local out = base(widget, spec, state)
-  if reduced() then return out end
   out.scale, out.scale_x, out.scale_y, out.translate_x, out.translate_y, out.opacity = 1, 1, 1, 0, 0, 1
-  out.linger = 260
+  out.linger = ms("duration_long")
+  function out.play(node, open)
+    local pass = passes[node]
+    if not pass then
+      pass = QUIET[widget] and fx.lock(node)
+        or fx.boot(node, { ink = role("accent_fill"), fill = require("lib.kit.tokens").color("popover_bg") })
+      passes[node] = pass
+    end
+    pass.play(open)
+  end
   return out
 end
 
---- A dialog's ground as it rests: it arrives with its cover, not poured.
+--- A dialog's ground as it rests: it boots in, not poured.
 function M.pour(_, _, spec, o)
   o.plain.opacity = 1
   if spec.pour and spec.pour.content then spec.pour.content.opacity = 1 end
@@ -191,10 +207,14 @@ function M.pour(_, _, spec, o)
 end
 
 local owned_mask = setmetatable({}, { __mode = "k" })
+local function set_mask(node, mask) owned_mask[node] = mask node.mask = mask end
+local function clear_mask(node, mask)
+  if mask and owned_mask[node] == mask then owned_mask[node] = nil pcall(function() node.mask = nil end) end
+end
 
---- Content revealed: with `o.edge = "top"`, clipped at the edge the control
---- has reached with a lit line of the primary on it; otherwise the part
---- under the `o.header` px header reads in (200 ms) or cuts out (90).
+--- Content revealed: with `o.edge = "top"`, cut at the edge the control has
+--- reached with a lit line of the primary on it; otherwise the part under
+--- the `o.header` px header reads in over three steps, or goes in one.
 function M.reveal(_, t, node, o)
   o = o or {}
   local cleanup
@@ -205,7 +225,7 @@ function M.reveal(_, t, node, o)
     local function clear()
       if settle then settle:cancel() settle = nil end
       cut = nil
-      if mask and owned_mask[node] == mask then owned_mask[node] = nil pcall(function() node.mask = nil end) end
+      clear_mask(node, mask)
       mask = nil
       if line then pcall(ui.destroy, line, true) line = nil end
     end
@@ -213,29 +233,23 @@ function M.reveal(_, t, node, o)
     morf.effect("tsugumori.reveal.edge." .. tostring(owner), function()
       local open = t.expanded == true
       local now = node.layout_height or 0
-      if open ~= was_open then
-        was_open = open
-        armed = true
-      end
+      if open ~= was_open then was_open, armed = open, true end
       if last == nil then last = now return end
-      if not armed or now == last or reduced() then last = now return end
+      if not armed or now == last or ms("duration_normal") <= 0 then last = now return end
       last = now
       if not cut then
-        cut = ui.Rect { width = 4096, color = "#ffffff" }
-        mask = ui.Item { width = 4096, height = 4096, cut }
-        owned_mask[node] = mask
-        node.mask = mask
-        line = ui.Rect { z = 1000, height = 2, anchors = { left = true, right = true }, color = role("accent_fill"),
-          shadow_color = role("accent_fill", 0.7), shadow_blur = 6 }
+        cut = ui.SdfShape { shape = "box", width = 4096, height = 0 }
+        mask = ui.Sdf { width = 4096, height = 4096, fill_color = "#ffffff", cut }
+        set_mask(node, mask)
+        line = ui.Sdf(fx.edged { z = 1000, height = 2, anchors = { left = true, right = true },
+          fill_color = role("accent_fill"), glow_color = role("accent_fill", 0.7), glow_radius = 6,
+          ui.SdfShape { shape = "box", anchors = { fill = true } } })
         ui.reparent(line, node)
       end
       cut.height = math.max(0, now - 1)
       line.y = math.max(0, now - 2)
       if settle then settle:cancel() end
-      settle = morf.time.timer(60, function()
-        armed = false
-        clear()
-      end, false)
+      settle = morf.time.timer(math.floor(ms("duration_short") / 2), function() armed = false clear() end, false)
     end, { owner = owner })
     return owner
   end
@@ -243,54 +257,52 @@ function M.reveal(_, t, node, o)
   local active_mask, running
   cleanup = function()
     if running then running:stop() running = nil end
-    if active_mask and owned_mask[node] == active_mask then
-      owned_mask[node] = nil
-      pcall(function() node.mask = nil end)
-    end
+    clear_mask(node, active_mask)
     active_mask = nil
   end
   morf.effect("tsugumori.reveal." .. tostring(owner), function()
     local now = t.expanded == true
     if now == was then return end
     was = now
-    if reduced() or not node then return end
+    if ms("duration_normal") <= 0 or not node then return end
     if running then running:stop() running = nil end
-    local part = ui.Rect { anchors = { fill = true, top_margin = H }, color = "#ffffff", opacity = now and 0 or 1 }
-    local mask = ui.Item { anchors = { fill = true },
-      ui.Rect { anchors = { left = true, right = true, top = true }, height = H, color = "#ffffff" }, part }
+    local part = ui.SdfShape { shape = "box", anchors = { fill = true, top_margin = H }, opacity = now and 0 or 1 }
+    local mask = ui.Sdf { anchors = { fill = true }, fill_color = "#ffffff",
+      ui.SdfShape { shape = "box", anchors = { left = true, right = true, top = true }, height = H }, part }
     active_mask = mask
-    owned_mask[node] = mask
-    node.mask = mask
-    running = morf.animation.play { { node = part, property = "opacity", duration = now and 200 or 90,
-      keyframes = now and { { at = 0, value = 0 }, { at = 0.01, value = 0.4 }, { at = 1, value = 1, easing = EASE } }
-        or { { at = 0, value = 1 }, { at = 1, value = 0 } } },
+    set_mask(node, mask)
+    running = morf.animation.play { { node = part, property = "opacity", to = now and 1 or 0,
+      duration = ms(now and "duration_normal" or "duration_short"), easing = stepped(now and 3 or 1) },
       on_finished = function()
         running = nil
-        if owned_mask[node] == mask then owned_mask[node] = nil node.mask = nil end
+        clear_mask(node, mask)
         if active_mask == mask then active_mask = nil end
       end }
   end, { owner = owner })
   return owner
 end
 
---- A drawer's edge: a lit line of the primary rides its leading side.
+--- A drawer's edge: a lit line of the primary rides its leading side and
+--- goes in held steps.
 function M.edge(_, node, o)
-  if reduced() or (o.width or 0) <= 0 then return end
-  local line = ui.Rect { z = 1000, width = 2, anchors = { top = true, bottom = true, [o.lead_left and "left" or "right"] = true },
-    color = role("accent_fill"), shadow_color = role("accent_fill", 0.7), shadow_blur = 8, opacity = o.opening and 1 or 0 }
+  local d = o.duration or ms("duration_normal")
+  if ms("duration_normal") <= 0 or (o.width or 0) <= 0 then return end
+  local line = ui.Sdf(fx.edged { z = 1000, width = 2, opacity = o.opening and 1 or 0,
+    anchors = { top = true, bottom = true, [o.lead_left and "left" or "right"] = true },
+    fill_color = role("accent_fill"), glow_color = role("accent_fill", 0.7), glow_radius = 8,
+    ui.SdfShape { shape = "box", anchors = { fill = true } } })
   ui.reparent(line, node)
-  morf.animation.play { { node = line, property = "opacity", to = o.opening and 0 or 1, duration = o.duration or 240,
-    easing = o.opening and "in_quad" or EASE }, on_finished = function() ui.destroy(line, true) end }
+  morf.animation.play { { node = line, property = "opacity", to = o.opening and 0 or 1, duration = d,
+    easing = stepped(3) }, on_finished = function() ui.destroy(line, true) end }
 end
 
--- The page cover in three bands, 15 ms apart (eva's page wipe): covering in
--- 140 ms, uncovering in 220.
-local SLICES, SLICE_STEP, COVER, REVEAL = 3, 15, 140, 220
+-- The page cover's bands.
+local SLICES = 3
 
 --- A page giving way under eva's Tsugumori page wipe: three bands of the
---- primary cover the old one from the left, a register naming the new one
---- on them; under them the pages change, and the bands go on off to the
---- right with a flash bar and a glow leading.
+--- primary (one field) cover the old one from the left a step apart, a
+--- register naming the new one on them; under them the pages change, and
+--- the bands go on off to the right behind a lit edge.
 function M.swap(base, t, spec, o)
   if o.duration == 0 then return base(t, spec, o) end
   local latest, running, generation = nil, nil, 0
@@ -304,16 +316,30 @@ function M.swap(base, t, spec, o)
     end
     return ("%02d / %s"):format(index, name:upper())
   end
-  -- The bands (and, uncovering, the flash, glow and register) over `host`.
-  local function bands(host, W, H, at)
-    local made = {}
+  -- The bands over `host`, `W` x `H`, each `width` wide from `x`; with
+  -- `lit`, a lit edge rides ahead of them.
+  local function bands(host, W, H, x, width, lit)
+    local layers = {}
+    local field = { z = 990, anchors = { fill = true }, fill_color = role("accent_fill") }
     for k = 0, SLICES - 1 do
       local top, bottom = math.floor(H * k / SLICES), math.floor(H * (k + 1) / SLICES)
-      made[#made + 1] = ui.Rect { z = 990, x = at.x, width = at.width, y = top, height = bottom - top,
-        color = role("accent_fill") }
-      ui.reparent(made[#made], host)
+      layers[#layers + 1] = ui.SdfShape { shape = "box", x = x, width = width, y = top, height = bottom - top }
+      field[#field + 1] = layers[#layers]
     end
-    return made
+    if lit then
+      layers.lit = ui.SdfShape { shape = "box", x = 0, width = 4, y = 0, height = H, opacity = 0 }
+      field.glow_color, field.glow_radius = role("accent_soft"), 12
+      field[#field + 1] = layers.lit
+    end
+    local node = ui.Sdf(fx.edged(field))
+    ui.reparent(node, host)
+    return node, layers
+  end
+  local function tag(host, W, opacity)
+    local text = ui.Text { z = 993, x = 22, y = 18, height = 22, width = math.max(1, W - 44), text = register(),
+      font_size = 12, letter_spacing = 2, color = role("accent_ink"), opacity = opacity }
+    ui.reparent(text, host)
+    return text
   end
   return function(from, to, _, done)
     done = done or function() end
@@ -323,59 +349,50 @@ function M.swap(base, t, spec, o)
     if running then running:stop() running = nil end
     reset(to)
     fx.claim(to)
-    if reduced() or not from or from == to then
+    local cover, reveal = ms("duration_short"), ms("duration_normal")
+    if cover <= 0 or not from or from == to then
       if from and from ~= to then from.visible = false reset(from) end
-      if not reduced() then fx.engage(to) end
+      if cover > 0 then fx.engage(to) end
       return done()
     end
     reset(from)
     local W, H = from.layout_width or to.layout_width or 0, from.layout_height or to.layout_height or 0
     if W <= 0 or H <= 0 then from.visible = false return done() end
     from.z, to.z, to.opacity = 1, 0, 0
-    local cover = bands(from, W, H, { x = 0, width = 0 })
-    local text = ui.Text { z = 993, x = 22, y = 18, height = 22, width = math.max(1, W - 44), text = register(),
-      font_size = 12, letter_spacing = 2, color = role("accent_ink"), opacity = 0 }
-    ui.reparent(text, from)
-    local covering = { { node = text, property = "opacity", to = 0.85, duration = COVER, easing = "out_cubic" } }
-    local step_in = COVER - (SLICES - 1) * SLICE_STEP
-    for k, band in ipairs(cover) do
-      covering[#covering + 1] = { node = band, property = "width", to = W, delay = (k - 1) * SLICE_STEP,
-        duration = step_in, easing = "in_out_quint" }
+    local step = math.floor(cover / (SLICES + 2))
+    local over, layers = bands(from, W, H, 0, 0)
+    local text = tag(from, W, 0)
+    local covering = { { node = text, property = "opacity", to = 0.85, duration = cover, easing = stepped(3) } }
+    for k, band in ipairs(layers) do
+      covering[#covering + 1] = { node = band, property = "width", to = W, delay = (k - 1) * step,
+        duration = cover - (SLICES - 1) * step, easing = stepped() }
     end
     running = morf.animation.play { { parallel = covering }, on_finished = function(reason)
-      for _, band in ipairs(cover) do ui.destroy(band, true) end
+      ui.destroy(over, true)
       ui.destroy(text, true)
       if reason ~= "completed" or mine ~= generation then return done() end
       if from ~= latest then from.visible = false reset(from) end
       to.opacity, to.z = 1, 1
       fx.engage(to)
-      local slices = bands(to, W, H, { x = 0, width = W })
-      local flash = ui.Rect { z = 992, width = 4, height = H, color = role("ink"), opacity = 0 }
-      local glow = ui.Rect { z = 991, x = -12, width = 16, height = H, color = role("accent_soft"), opacity = 0 }
-      local tag = ui.Text { z = 993, x = 22, y = 18, height = 22, width = math.max(1, W - 44), text = register(),
-        font_size = 12, letter_spacing = 2, color = role("accent_ink"), opacity = 0.85 }
-      for _, node in ipairs { flash, glow, tag } do ui.reparent(node, to) end
-      local step_out = REVEAL - (SLICES - 1) * SLICE_STEP
+      local under, slices = bands(to, W, H, 0, W, true)
+      local register_tag = tag(to, W, 0.85)
       local revealing = {
-        { node = tag, property = "opacity", to = 0, duration = 100, easing = "out_cubic" },
-        { node = tag, property = "x", to = W + 22, duration = REVEAL, easing = "out_expo" },
-        { node = flash, property = "x", to = W, duration = REVEAL, easing = "out_expo" },
-        { node = glow, property = "x", to = W - 12, duration = REVEAL, easing = "out_expo" },
-        { node = glow, property = "opacity", duration = REVEAL, keyframes = {
-          { at = 0, value = 0 }, { at = 0.12, value = 0.22 }, { at = 0.68, value = 0.17 }, { at = 1, value = 0 } } },
-        { node = flash, property = "opacity", duration = REVEAL, keyframes = {
+        { node = register_tag, property = "opacity", to = 0, duration = math.floor(reveal / 2), easing = stepped(2) },
+        { node = register_tag, property = "x", to = W + 22, duration = reveal, easing = stepped() },
+        { node = slices.lit, property = "x", to = W, duration = reveal, easing = stepped() },
+        { node = slices.lit, property = "opacity", duration = reveal, keyframes = {
           { at = 0, value = 0 }, { at = 0.12, value = 0.9 }, { at = 0.68, value = 0.72 }, { at = 1, value = 0 } } },
       }
       for k, band in ipairs(slices) do
-        local delay = (k - 1) * SLICE_STEP
-        revealing[#revealing + 1] = { node = band, property = "x", to = W, delay = delay, duration = step_out,
-          easing = "out_expo" }
-        revealing[#revealing + 1] = { node = band, property = "width", to = 0, delay = delay, duration = step_out,
-          easing = "out_expo" }
+        local delay = (k - 1) * step
+        revealing[#revealing + 1] = { node = band, property = "x", to = W, delay = delay,
+          duration = reveal - (SLICES - 1) * step, easing = stepped() }
+        revealing[#revealing + 1] = { node = band, property = "width", to = 0, delay = delay,
+          duration = reveal - (SLICES - 1) * step, easing = stepped() }
       end
       running = morf.animation.play { { parallel = revealing }, on_finished = function()
-        for _, node in ipairs(slices) do ui.destroy(node, true) end
-        for _, node in ipairs { flash, glow, tag } do ui.destroy(node, true) end
+        ui.destroy(under, true)
+        ui.destroy(register_tag, true)
         if mine == generation then running = nil if to == latest then to.z = 0 end end
         done()
       end }
@@ -384,9 +401,41 @@ function M.swap(base, t, spec, o)
 end
 
 local SYMBOLS = "!<>-_/[]{}=+*^?#"
---- Digits that decode as they change (halo's title decode): each place runs
---- through symbols every 40 ms and settles on its new digit from the
---- seventh step, left to right. Returns the node and `drawn()`.
+-- Text `value()` shown through `shown` (a signal): on each change every
+-- place runs through symbols a step at a time and settles on its new
+-- character from the seventh step, left to right; at once with motion
+-- reduced. Watched by an effect owned by `owner`.
+local function decoding(owner, value, shown)
+  local was, timer, seed = nil, nil, 0
+  morf.effect("tsugumori.decode." .. tostring(owner), function()
+    local now = value()
+    local tick_ms = math.floor(ms("duration_short") / 4)
+    if was == nil or was == "" or now == was or tick_ms <= 0 then was = now shown:set(now) return end
+    was = now
+    if timer then timer:cancel() timer = nil end
+    local step, n = 0, utf8.len(now) or #now
+    local function tick()
+      step = step + 1
+      local out, i = {}, 0
+      for _, code in utf8.codes(now) do
+        i = i + 1
+        if step >= 6 + i or code == 32 then out[i] = utf8.char(code)
+        else
+          seed = (seed * 1103515245 + 12345) % 2147483648
+          local k = seed % #SYMBOLS + 1
+          out[i] = SYMBOLS:sub(k, k)
+        end
+      end
+      shown:set(table.concat(out))
+      if step >= 6 + n then timer = nil return end
+      timer = morf.time.timer(tick_ms, tick, false)
+    end
+    tick()
+  end, { owner = owner })
+end
+
+--- Digits that decode as they change (halo's title decode). Returns the
+--- node and `drawn()`.
 function M.morph(_, o)
   local tokens = require("lib.kit.tokens").all()
   local fs = o.font_size or (tokens.size and tokens.size.normal) or 14
@@ -397,57 +446,46 @@ function M.morph(_, o)
     font_weight = o.font_weight or 400, color = o.color or role("ink"), width = o.width, height = height,
     vertical_alignment = "center", horizontal_alignment = o.align or "left" }
   local node = ui.Item { width = o.width, height = height, text }
-  local was, timer, seed = nil, nil, 0
-  morf.effect("tsugumori.digits." .. tostring(node), function()
-    local now = value()
-    if was == nil or was == "" or now == was or reduced() then was = now shown:set(now) return end
-    was = now
-    if timer then timer:cancel() timer = nil end
-    local step = 0
-    local function tick()
-      step = step + 1
-      local out = {}
-      for i = 1, #now do
-        if step >= 6 + i then out[i] = now:sub(i, i)
-        else
-          seed = (seed * 1103515245 + 12345) % 2147483648
-          local k = seed % #SYMBOLS + 1
-          out[i] = SYMBOLS:sub(k, k)
-        end
-      end
-      shown:set(table.concat(out))
-      if step >= 6 + #now then timer = nil return end
-      timer = morf.time.timer(40, tick, false)
-    end
-    tick()
-  end, { owner = node })
+  decoding(node, value, shown)
   return node, function() return value() ~= "" end
 end
 
+--- Text in the kit's face that decodes into each new value as digits do.
+--- Returns the node.
+function M.text_morph(_, props)
+  local source = props.text
+  local function value() return tostring(get(source) or "") end
+  local shown = morf.signal("tsugumori.words." .. tostring(props), value())
+  props.text = function() return shown:get() end
+  local ok, kit = pcall(require, "kit")
+  local node = (ok and type(kit) == "table" and kit.draw and kit.draw.text or ui.Text)(props)
+  decoding(node, value, shown)
+  return node
+end
+
 --- A spinner as a reticle, `size` across in `color` (the primary): four
---- brackets that turn a quarter on the snap every 600 ms, breathing in as
---- they go. `props.active()` runs it.
+--- brackets round a block, one field, that turn a quarter in two held steps
+--- each long beat and close in as they go. `props.active()` runs it.
 function M.busy(_, size, color, props)
   props = props or {}
   local active = props.active or function() return true end
   color = color or role("accent_fill")
   local leg = math.max(3, math.floor(size * 0.32))
-  local weight = math.max(1.5, size / 14)
-  local frame, marks = fx.brackets(leg, weight, color)
-  local turn = ui.Item { anchors = { fill = true }, frame }
+  local b = fx.brackets { leg = leg, weight = math.max(1.5, size / 14), ink = color, seam = 2 }
+  local dot = math.max(2, math.floor(size / 8))
+  ui.reparent(ui.SdfShape { shape = "box", anchors = { center_in = true }, width = dot, height = dot }, b.field)
+  local turn = ui.Item { anchors = { fill = true }, b.node }
   local node = ui.Item { id = props.id, x = props.x, y = props.y, anchors = props.anchors, width = size, height = size,
-    visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading",
-    ui.Rect { anchors = { center_in = true }, width = math.max(2, size / 8), height = math.max(2, size / 8),
-      color = color }, turn }
-  if reduced() then return node end
-  local OUT = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
-  local tracks = { { node = turn, property = "rotation", duration = 600, keyframes = {
-    { at = 0, value = 0 }, { at = 0.35, value = 0 }, { at = 1, value = 90, easing = SNAP } } } }
-  for i, mark in ipairs(marks) do
+    visible = props.visible, accessible_role = "progress", accessible_name = props.accessible_name or "Loading", turn }
+  local beat = ms("duration_long") * 2
+  if beat <= 0 then return node end
+  local tracks = { { node = turn, property = "rotation", duration = beat, keyframes = {
+    { at = 0, value = 0 }, { at = 0.4, value = 0 }, { at = 1, value = 90, easing = stepped(2) } } } }
+  for i, corner in ipairs(b.corners) do
     for axis, property in ipairs { "translate_x", "translate_y" } do
-      local out = OUT[i][axis]
-      tracks[#tracks + 1] = { node = mark, property = property, duration = 600, keyframes = {
-        { at = 0, value = 0 }, { at = 0.5, value = -out * size * 0.08 }, { at = 1, value = 0 } } }
+      tracks[#tracks + 1] = { node = corner, property = property, duration = beat, keyframes = {
+        { at = 0, value = 0 }, { at = 0.5, value = -OUTWARD[i][axis] * size * 0.08, easing = stepped(2) },
+        { at = 1, value = 0, easing = stepped(2) } } }
     end
   end
   local running
@@ -459,25 +497,27 @@ function M.busy(_, size, color, props)
   return node
 end
 
---- A busy bar's block of hatched primary, a quarter of `W` long and `th`
---- tall, snapping from end to end and back. Returns the node and its tracks.
+--- A busy bar's run of blocks of the primary, a quarter of `W` long and
+--- `th` tall, one field of repeated cells, hopping from end to end and
+--- back. Returns the node and its tracks.
 function M.busy_bar(_, W, th, color)
   local L = math.max(24, math.floor(W * 0.25))
-  local block = ui.Item { x = -L, width = L, height = th,
-    ui.Rect { anchors = { fill = true }, color = color, opacity = 0.35 },
-    ui.Path { width = L, height = th, view_box = { 0, 0, L, th }, d = fx.hatch(L, th), fill_color = color },
-    ui.Rect { width = 3, height = th, color = color } }
-  local node = ui.Item { anchors = { fill = true }, clip = true, block }
-  return node, { { node = block, property = "x", duration = 1400, keyframes = {
-    { at = 0, value = -L }, { at = 0.5, value = W - L * 0.2, easing = EASE }, { at = 1, value = -L, easing = EASE } } } }
+  local block = ui.SdfShape { shape = "box", x = -L, width = L, height = th, repeat_cell = math.max(3, th),
+    repeat_gap = 2 }
+  local node = ui.Item { anchors = { fill = true }, clip = true,
+    ui.Sdf(fx.edged { anchors = { fill = true }, fill_color = color, block }) }
+  local period = ms("duration_long") * 4
+  return node, { { node = block, property = "x", duration = math.max(1, period), keyframes = {
+    { at = 0, value = -L }, { at = 0.5, value = W - L * 0.2, easing = stepped(8) },
+    { at = 1, value = -L, easing = stepped(8) } } } }
 end
 
 --- Nothing squashes or stretches.
 function M.stretch() return nil end
 
 --- The old look held over `root` (`o.picture`, a scrim until it shows) and
---- cut away left to right behind a band of the primary with a lit edge,
---- in 420 ms; `o.held` waits for `go()`.
+--- cut away left to right in held steps behind a band of the primary that
+--- glows at its edge; `o.held` waits for `go()`.
 function M.change_skin(_, root, o)
   o = o or {}
   local finished = false
@@ -488,23 +528,23 @@ function M.change_skin(_, root, o)
   end
   local W = o.width or root.layout_width or 0
   local H = o.height or root.layout_height or 0
-  if W <= 0 or H <= 0 then
+  local d = ms("duration_page") + ms("duration_normal")
+  if W <= 0 or H <= 0 or d <= 0 then
     finish()
     return { stop = function() end, go = function() end }
   end
   local BAND = math.max(48, math.floor(W * 0.12))
-  local keep = ui.Rect { x = 0, width = W, height = H, color = "#ffffff" }
+  local keep = ui.SdfShape { shape = "box", x = 0, width = W, height = H }
   local picture = o.picture and ui.Image { source = o.picture, anchors = { fill = true } }
   local tokens = require("lib.kit.tokens")
   local cover = ui.Item { id = "kit-change-skin", anchors = { fill = true }, z = 100000,
-    mask = ui.Item { width = W, height = H, keep },
+    mask = ui.Sdf { width = W, height = H, fill_color = "#ffffff", keep },
     ui.Rect { anchors = { fill = true }, color = tokens.role("scrim"),
       visible = function() return picture == nil or picture.status ~= "ready" end } }
   if picture then ui.reparent(picture, cover) end
-  local band = ui.Item { z = 100001, x = -BAND, width = BAND, height = H,
-    ui.Rect { anchors = { fill = true }, color = role("accent_fill") },
-    ui.Rect { x = BAND - 3, width = 3, height = H, color = role("accent_ink"),
-      shadow_color = role("accent_fill", 0.8), shadow_blur = 8 } }
+  local slab = ui.SdfShape { shape = "box", x = -BAND, width = BAND, height = H }
+  local band = ui.Sdf(fx.edged { z = 100001, anchors = { fill = true }, fill_color = role("accent_fill"),
+    glow_color = role("accent_ink", 0.8), glow_radius = 8, slab })
   ui.reparent(cover, root)
   ui.reparent(band, root)
   local running, started
@@ -517,8 +557,8 @@ function M.change_skin(_, root, o)
     if started or not cover then return end
     started = true
     running = morf.animation.play { { parallel = {
-      { node = band, property = "x", to = W, duration = 420, easing = EASE },
-      { node = keep, property = "x", to = W + BAND, duration = 420, easing = EASE },
+      { node = slab, property = "x", to = W, duration = d, easing = stepped(8) },
+      { node = keep, property = "x", to = W + BAND, duration = d, easing = stepped(8) },
     } }, on_finished = function() running = nil done() end }
   end
   if not o.held then go() end
@@ -526,6 +566,43 @@ function M.change_skin(_, root, o)
     if running then local r = running running = nil r:stop() end
     done()
   end }
+end
+
+--- A surface swiped away: it follows the finger and dims in quarters as it
+--- nears gone; let go, it goes or comes back in held steps.
+function M.dismiss(_, node, o)
+  local along = o.axis == "y" and "translate_y" or "translate_x"
+  local gone = math.floor(math.min(1, o.progress or 0) * 4) / 4
+  return gesture.pose(node, { [along] = o.offset, opacity = 1 - gone * gone }, o.release, held())
+end
+
+--- A view pulled past its end runs on that far; let go, it comes back in
+--- held steps.
+function M.overscroll(_, view, o)
+  return gesture.pose(view, { [o.property] = o.rest - o.offset }, o.release, held())
+end
+
+--- Parts `{ node, hidden, rest, order }` standing `o.progress` of the way
+--- from hidden to rest; released, each comes in held steps `o.lead` +
+--- `order` * `o.stagger` ms late, `on_done` once the last has landed.
+function M.arrive(_, parts, o)
+  local progress, release = o.progress or 1, o.release
+  local left = #parts
+  local function landed()
+    left = left - 1
+    if left == 0 and release.on_done then release.on_done() end
+  end
+  for i, part in ipairs(parts) do
+    local hidden, rest, props = get(part.hidden), get(part.rest), {}
+    for property, value in pairs(rest) do
+      local from = hidden[property] or value
+      props[property] = from + (value - from) * progress
+    end
+    local own = release and { velocity = release.velocity, land = release.land, on_done = landed,
+      delay = (o.lead or 0) + (part.order or i - 1) * (o.stagger or 35) }
+    gesture.pose(part.node, props, own, held())
+  end
+  if release and #parts == 0 and release.on_done then release.on_done() end
 end
 
 return M
