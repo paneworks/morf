@@ -177,3 +177,42 @@ fn capabilities_reach_the_configuration_and_the_wire() {
         ["screencopy=true", "gpu=Intel", "scale_120=240"]
     );
 }
+
+#[test]
+fn a_container_resized_after_its_layout_is_not_reported() {
+    // A part sized by a binding on the size the layout gave: the layout
+    // before the binding ran is passed over, and the next one is linted.
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "resized.lua",
+            br#"
+                local ui = require("morf.ui")
+                _G.part = ui.Rect { width = 0, height = 0, ui.Text { text = "soon seen" } }
+                ui.Rect { _G.part }
+            "#,
+        )
+        .unwrap();
+    let root = runtime.scene().roots()[0];
+    let layout = morf_layout::Layout::compute(
+        &runtime.scene(),
+        root,
+        morf_layout::Size {
+            width: 100.0,
+            height: 100.0,
+        },
+        &mut NoText,
+    )
+    .unwrap();
+    runtime.lint_layout(&layout, root);
+    runtime
+        .execute("grown.lua", b"_G.part.width = 40 _G.part.height = 20")
+        .unwrap();
+    runtime.poll_services();
+    let logs = runtime.take_logs();
+    assert!(
+        logs.iter()
+            .all(|log| !log.message.contains("laid out to nothing")),
+        "a part its binding sizes is not lost: {logs:?}"
+    );
+}

@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub(crate) mod cover;
-mod lint;
+pub(crate) mod lint;
 pub(crate) mod reload_band;
 mod shell_manifest;
 

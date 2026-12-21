@@ -237,8 +237,25 @@ impl Headless {
         surface.layout.as_ref()
     }
 
+    /// The revision of its tree the host last laid an open surface out at,
+    /// when the host keeps it.
+    fn laid_at(&self, surface: &Surface) -> Option<u64> {
+        let host = self.host.as_ref().filter(|_| surface.kind != "lock")?;
+        let cached = match surface.role {
+            WindowId::Layer(PRIMARY_LAYER) => Some(&host.state.layout),
+            role => host
+                .state
+                .windows
+                .by_window(role)
+                .and_then(|window| window.layout.as_ref()),
+        }?;
+        (cached.revision != u64::MAX).then_some(cached.revision)
+    }
+
     /// Lints what the host laid out for each surface it has open, once per
     /// layout: what the turns settled on, as the host's own paint does not.
+    /// A layout its tree has changed since (a binding on the size it gave)
+    /// waits for the next frame's.
     pub fn lint_open(&mut self) {
         let mut linted = std::mem::take(&mut self.linted);
         for surface in self.surfaces.iter().filter(|surface| surface.open) {
@@ -246,7 +263,9 @@ impl Headless {
                 continue;
             };
             let revision = self.runtime.scene().layout_revision_of(surface.root);
-            if linted.get(&surface.role) == Some(&revision) {
+            if linted.get(&surface.role) == Some(&revision)
+                || self.laid_at(surface).is_some_and(|laid| laid != revision)
+            {
                 continue;
             }
             self.runtime.lint_layout(layout, surface.root);

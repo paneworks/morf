@@ -175,7 +175,7 @@ pub struct Runtime {
     /// Its own cell rather than a push straight into the log, because the
     /// lint runs while whoever laid the scene out still holds it borrowed --
     /// and the log lives behind the same borrow. Drained on the next poll.
-    pub(crate) lint_queue: RefCell<Vec<(morf_scene::NodeHandle, String, usize)>>,
+    pub(crate) lint_queue: RefCell<Vec<crate::vm::config::lint::Finding>>,
     /// The engine-owned reload-error band, while one is shown: a failed
     /// reload no `on_reload_failed` handler reported.
     pub(crate) reload_error: RefCell<Option<crate::vm::config::reload_band::ReloadBand>>,

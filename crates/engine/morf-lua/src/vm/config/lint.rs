@@ -3,6 +3,16 @@
 
 use super::*;
 
+/// A node the lint found laid out to nothing: its name, how many children it
+/// hides, and the revision of its tree that layout was made at.
+pub(crate) struct Finding {
+    node: NodeHandle,
+    element: String,
+    seen: usize,
+    root: NodeHandle,
+    revision: u64,
+}
+
 impl Runtime {
     /// Complains about items that laid out to nothing and have children.
     ///
@@ -13,6 +23,7 @@ impl Runtime {
     /// resolved geometry says it resolved to nothing. Said once per node.
     pub fn lint_layout(&self, layout: &morf_layout::Layout, root: NodeHandle) {
         let scene = self.scene();
+        let revision = scene.layout_revision_of(root);
         let mut pending = vec![root];
         let mut queue = self.lint_queue.borrow_mut();
         while let Some(node) = pending.pop() {
@@ -39,8 +50,13 @@ impl Runtime {
                 .filter(|&&child| would_show(&scene, layout, child))
                 .count();
             if seen > 0 && !growing_from_nothing(&scene, node) {
-                let element = lint_path(&scene, node);
-                queue.push((node, element, seen));
+                queue.push(Finding {
+                    node,
+                    element: lint_path(&scene, node),
+                    seen,
+                    root,
+                    revision,
+                });
             }
         }
     }
@@ -54,8 +70,23 @@ impl Runtime {
         if found.is_empty() {
             return;
         }
+        // A finding whose tree has changed since (a binding on the size the
+        // layout gave) is dropped: the next layout of the tree is linted.
+        let found = {
+            let scene = self.scene();
+            found
+                .into_iter()
+                .filter(|finding| scene.layout_revision_of(finding.root) == finding.revision)
+                .collect::<Vec<_>>()
+        };
         let mut state = self.reactive.borrow_mut();
-        for (node, element, count) in found {
+        for Finding {
+            node,
+            element,
+            seen: count,
+            ..
+        } in found
+        {
             if !state.logs_mut().first_lint(node) {
                 continue;
             }
