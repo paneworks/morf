@@ -542,7 +542,7 @@ function M.header_bar(spec)
     local child = name ~= "back" and window_slot("title_button", { name = name }) or nil
     local node = press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = not child and icon or nil,
       child = child, variant = name == "back" and "flat circular" or "flat circular titlebutton",
-      accessible_name = label, on_clicked = action })
+      accessible_name = label, on_clicked = action, hit = "box" })
     -- A button the compositor cannot honour is not shown.
     if offered then node.visible = function() return app.capabilities(win)[offered] ~= false end end
     return node

@@ -51,6 +51,15 @@ test.it("a floating window wears its shadow round it, outside the window", funct
   test.eq({ test.get("window-box").x, test.get("window-box").width }, { 0, 1280 })
 end)
 
+test.it("a title button takes a press anywhere in its box, past its plate", function()
+  load()
+  test.falsy(test.ipc("maximized"))
+  local b = test.get("hb-maximize")
+  test.click(b.x + 1, b.y + 1, { surface = b.surface })
+  test.settle(100)
+  test.truthy(test.ipc("maximized"), "a press in the button's corner maximized it")
+end)
+
 test.it("the maximize button and a double press follow what the compositor gives", function()
   load()
   test.falsy(test.ipc("maximized"))
