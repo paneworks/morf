@@ -7,8 +7,10 @@ local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local P, fade = theme.P, draw.fade
-  -- How many blocks an OSD's level is drawn in.
+  -- How many blocks an OSD's level is drawn in, and the icon for each kind.
   local BLOCKS = 16
+  local OSD_ICONS = { volume = { "volume_up", "volume_off" }, brightness = { "brightness_medium", "brightness_low" },
+    microphone = { "mic", "mic_off" }, keyboard_brightness = { "keyboard", "keyboard" } }
 
   local function steps(ms, n)
     return theme.reduced and { duration = 0 } or { duration = ms, easing = ("steps(%d)"):format(n) }
@@ -68,6 +70,16 @@ return function(S, theme, draw)
   end
 
   S.Osd.background = function() return S.shell_card { z = 0 } end
+  S.Osd.icon = function(t, spec)
+    local name = function()
+      if type(spec.icon) == "function" then return spec.icon(t.kind, t.muted) end
+      if spec.icon then return spec.icon end
+      local pair = OSD_ICONS[t.kind] or { t.kind, t.kind }
+      return pair[t.muted and 2 or 1]
+    end
+    return draw.icon(name, 22, function() return P().ink or P().window_fg end,
+      { anchors = { left = true, vertical_center = true, left_margin = 18 } })
+  end
   S.Osd.track = function()
     return ui.Item { anchors = { left = true, right = true, vertical_center = true, left_margin = 52, right_margin = 56 },
       height = 10 }
