@@ -98,8 +98,6 @@ function M.finish(p, accent_bg, style)
   p.focus = p.accent:alpha(p.strong and 0.8 or 0.5)
 end
 
--- ------------------------------------------------------------------ type --
-
 -- The document font at 11 pt, in px; the type classes as its percentages.
 local PT = 11 * 96 / 72
 local function px(percent) return math.floor(PT * percent + 0.5) / 100 end
@@ -117,8 +115,6 @@ M.type = {
   numeric = { size = px(100), weight = 400, family = base.font },
 }
 
--- ----------------------------------------------------------------- sizes --
-
 -- Buttons, entries and toggle groups 9 (a toggle in one 6); cards 12;
 -- popovers and windows 15; alert dialogs 18.
 M.radius = { small = 9, medium = 9, large = 12, window = 15, popover = 15, alert = 18, tooltip = 9, group = 9,
@@ -131,9 +127,8 @@ M.extra = { destructive_tint = true, plain_initials = true, recessed_trough = tr
 M.control_height = 34
 M.heights = { control = 34, row = 50, header_bar = 47, toolbar = 46 }
 
--- Round corners (buttons and entries 9, cards 12, pills full), smooth
--- edges, linked neighbours meeting square with no fillet, a hairline, and
--- a card's three-layer shade at its strongest layer.
+-- Round corners, smooth edges, linked neighbours meeting square, a
+-- hairline, and a card's shade at its strongest layer.
 M.shape = {
   window_radius = 15, dialog_radius = 15, alert_radius = 18, card_radius = 12, button_radius = 9,
   popover_radius = 15, border_opacity = 0.15, dim_opacity = 0.55, disabled_opacity = 0.5, focus_ring_width = 2,
@@ -141,8 +136,6 @@ M.shape = {
   seam = { profile = "circular", blend = 0 }, stroke = { width = 1 },
   depth = { shadow = base.depth(1, 3, 1, 0.07), glow = base.depth(0, 0, 0, 0), inner = base.depth(0, 0, 0, 0) },
 }
-
--- ---------------------------------------------------------------- motion --
 
 -- The stylesheet's transitions (ease-out-quad), AdwEasing's ADW_EASE and
 -- ease-out-cubic (GtkRevealer, toasts, the switch).
@@ -160,11 +153,7 @@ function M.duration(reduced)
 end
 
 --- libadwaita's timed animations and springs (AdwSpringParams: damping
---- ratio, mass, stiffness), each instant when `reduced`: a state's colour
---- (`transition`), the switch's slider, a revealer, a view stack's
---- crossfade, a toast in and out, a tab, a progress bar's pulse, a
---- GtkStack slide, GNOME Shell's banner, the navigation view's slide, a
---- dialog's, a bottom sheet's and a swipe's springs, and the spinner's turn.
+--- ratio, mass, stiffness) by what they move, each instant when `reduced`.
 function M.motion(reduced)
   local function spring(ratio, mass, stiffness)
     if reduced then return { duration = 0 } end

@@ -498,7 +498,8 @@ function M.busy_bar(_, W, th, color)
   local m = motion("pulse")
   local pill = ui.SdfShape { shape = "box", x = 0, y = 0, width = L, height = th, radius = th / 2 }
   local node = ui.Sdf { anchors = { fill = true }, fill_color = color, pill }
-  return node, { { node = pill, property = "x", duration = math.max(1, m.duration or 0), keyframes = {
+  if (m.duration or 0) <= 0 then return node, nil end
+  return node, { { node = pill, property = "x", duration = m.duration, keyframes = {
     { at = 0, value = 0 }, { at = 0.5, value = travel, easing = m.easing }, { at = 1, value = 0, easing = m.easing } } } }
 end
 
@@ -562,6 +563,27 @@ end
 --- A view pulled past its end, let go on the swipe spring.
 function M.overscroll(_, view, o)
   return gesture.pose(view, { [o.property] = o.rest - o.offset }, o.release, motion("swipe"))
+end
+
+--- Parts coming in from where they hide (`o.progress` of the way while
+--- held), all together on the bottom sheet's spring once let go.
+function M.arrive(_, parts, o)
+  local progress, release = o.progress or 1, o.release
+  local left = #parts
+  local function landed()
+    left = left - 1
+    if left == 0 and release.on_done then release.on_done() end
+  end
+  for _, part in ipairs(parts) do
+    local hidden, rest, props = get(part.hidden), get(part.rest), {}
+    for property, value in pairs(rest) do
+      local from = hidden[property] or value
+      props[property] = from + (value - from) * progress
+    end
+    local own = release and { velocity = release.velocity, land = release.land, on_done = landed }
+    gesture.pose(part.node, props, own, motion("sheet"))
+  end
+  if release and #parts == 0 and release.on_done then release.on_done() end
 end
 
 return M

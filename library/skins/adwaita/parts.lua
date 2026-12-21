@@ -1,7 +1,5 @@
 -- What the adwaita skin's drawings share: libadwaita's shades, hairlines,
 -- shadows and grounds, each a surface (draw.surface) over the palette.
---
---     local A = require("skins.adwaita.parts")(theme, draw)
 local morf = require("morf")
 
 return function(theme, draw)
@@ -36,8 +34,7 @@ return function(theme, draw)
   end
   function A.edge() return P().strong and 2 or 1 end
 
-  -- The grounds: their fill, hairline shade, shadow (offset, blur, spread,
-  -- alpha) and size class.
+  -- Each ground's fill, hairline, shadow (offset, blur, spread, alpha), size.
   local GROUNDS = {
     popover = { fill = "popover_bg", line = "popover_shade", shadow = { 1, 5, 1, 0.09 }, size = "large" },
     dialog = { fill = "dialog_bg", line = "popover_shade", shadow = { 2, 14, 5, 0.15 }, size = "large" },

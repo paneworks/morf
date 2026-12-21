@@ -211,6 +211,21 @@ return function(S, theme, draw)
   -- ---------------------------------------------------------------- osd --
 
   S.Osd.background = function() return osd() end
+  local LEVELS = { volume = { "volume_up", "volume_off" }, brightness = { "brightness_medium", "brightness_low" },
+    microphone = { "mic", "mic_off" }, keyboard_brightness = { "keyboard", "keyboard" } }
+  S.Osd.icon = function(t, spec)
+    return draw.icon(function()
+      if type(spec.icon) == "function" then return spec.icon(t.kind, t.muted) end
+      if spec.icon then return spec.icon end
+      local pair = LEVELS[t.kind] or { t.kind, t.kind }
+      return pair[t.muted and 2 or 1]
+    end, 20, ink, { anchors = { left = true, vertical_center = true, left_margin = 20 } })
+  end
+  S.Osd.value_label = function(t)
+    return draw.text { anchors = { right = true, vertical_center = true, right_margin = 18 }, width = 36,
+      horizontal_alignment = "right", font_size = theme.size.small, font_weight = 700, color = ink,
+      text = function() return ("%d%%"):format(math.floor(t.level * 100 + 0.5)) end }
+  end
   S.Osd.track = function()
     return draw.surface { anchors = { left = true, right = true, vertical_center = true, left_margin = 52,
       right_margin = 56 }, height = 6, size = "full", fill = function() return fade(P().window_fg, P().dark and 0.1 or 0.3) end }

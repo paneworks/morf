@@ -117,7 +117,7 @@ return function(S, theme, draw)
       end
     end
     local shape = corners ~= nil and { corner(1), corner(2), corner(3), corner(4) } or radius
-    local function edge() return (P().strong and not flat) and 1 or 0 end
+    local function edge() return (P().strong and (titlebutton or not flat)) and 1 or 0 end
     if titlebutton then
       return { background = draw.surface { anchors = { center_in = true }, width = 24, height = 24, size = "full",
         control = node, fill = now, fill_motion = eased(), border = { width = edge }, focus = function() return t.visual_focus end,

@@ -1,21 +1,13 @@
--- The adwaita skin's TextField, Selection and Range drawings. A text field is
--- base's well, title and marks (aliases: entry, password entry, search
--- entry, text view, editable label, entry row) with libadwaita's focus
--- ring in place of base's: 2 px of the focus colour on the well's inner
--- edge, drawn in from outside as focus arrives (the focus verb), the
--- error tone while what is typed would not be accepted. A selection is
--- base's (aliases), its plate and wash the body and hover verbs', but for
--- AdwCarouselIndicatorDots: 6 px dots at 30 %, the current one 8 px at 90 %.
--- A range is base's (aliases) with a scale's handle kept its size as it
--- moves, as GtkScale's slider does.
+-- The adwaita skin's TextField, Selection and Range drawings: base's text
+-- fields (aliases) with libadwaita's 2 px focus ring drawn in by the focus
+-- verb; base's selections (aliases) but AdwCarouselIndicatorDots; base's
+-- ranges (aliases) with a scale's handle never stretched.
 local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local P, fade = theme.P, draw.fade
   local function eased() return theme.motion.transition or draw.quick() end
-
-  -- ------------------------------------------------------------ fields --
 
   local LOOKS = { "entry", "password_entry", "search_entry", "text_view", "editable_label", "entry_row" }
   local looks, rest = {}, S.TextField
@@ -64,8 +56,6 @@ return function(S, theme, draw)
     return out
   end
 
-  -- --------------------------------------------------------- selection --
-
   local NAMES = { "toggle_group", "view_switcher", "inline_view_switcher", "sidebar_list", "day_grid", "swatch_grid",
     "emoji_grid", "stack_switcher", "view_switcher_sidebar", "view_switcher_bar", "carousel_indicator_lines" }
   local chosen, other = {}, S.Selection
@@ -96,8 +86,6 @@ return function(S, theme, draw)
     local look = chosen[spec.widget] or other
     return look(t, spec, node, send)
   end
-
-  -- ------------------------------------------------------------- range --
 
   local ranged = S.Range
   --- Every range as base's, a scale's handle neither stretched nor scaled.
