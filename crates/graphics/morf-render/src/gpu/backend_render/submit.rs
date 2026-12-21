@@ -162,7 +162,7 @@ impl WgpuBackend {
                 |command| command_layers[command].is_some(),
                 scale_120,
             );
-            profile.report(&self.device, &shading);
+            profile.report(&self.device, &shading, self.draw_stats);
         }
         Ok(())
     }

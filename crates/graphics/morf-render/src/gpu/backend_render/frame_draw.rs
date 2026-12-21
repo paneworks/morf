@@ -1,17 +1,11 @@
-//! Drawing one command or one layer into a pass, as every pass of a frame does,
-//! and where each command can put pixels.
+//! Drawing one command or one layer into a pass, as every pass of a frame does.
 
 use crate::{DamageRect, DrawList, SdfFieldInstance, ShaderBinding};
 use morf_paint::effects::physical_damage;
 
 use super::super::{
-    backdrops::BackdropDraw,
-    backend_types::*,
-    batches::FieldBatch,
-    field_pass::FieldVariant,
-    glyphs::{GlyphBatch, GlyphInstance},
-    targets::*,
-    textures::*,
+    backdrops::BackdropDraw, backend_types::*, field_pass::FieldVariant, glyphs::GlyphBatch,
+    targets::*, textures::*,
 };
 use super::batch_draw::{BatchDrawer, BatchKey};
 
@@ -29,15 +23,22 @@ pub(super) struct FrameDraw<'a> {
     pub(super) backdrop_draws: &'a [Option<BackdropDraw>],
     pub(super) glyph_batch: Option<&'a GlyphBatch>,
     pub(super) layer_targets: &'a [Option<LayerTarget>],
+    pub(super) stats: std::cell::Cell<DrawStats>,
+    /// The frame's field instances, and those its batches copied end to end.
+    pub(super) field_instances: &'a [SdfFieldInstance],
+    pub(super) gathered: std::cell::RefCell<Vec<SdfFieldInstance>>,
 }
 
-/// Tracks active render-pass bindings to skip redundant state changes.
+/// Tracks active render-pass bindings to skip redundant state changes, and
+/// counts the draws and pipeline changes the pass issues.
 #[derive(Default)]
 pub(super) struct PassState {
     scissor: Option<(u32, u32, u32, u32)>,
     pipeline: Option<usize>,
     bind_groups: [Option<usize>; 4],
     vertex_buffer: Option<usize>,
+    draws: u32,
+    pipelines: u32,
 }
 
 impl PassState {
@@ -62,7 +63,18 @@ impl PassState {
             pass.set_pipeline(pipeline);
             self.pipeline = Some(id);
             self.bind_groups = [None; 4];
+            self.pipelines += 1;
         }
+    }
+
+    pub(super) fn draw(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        vertices: std::ops::Range<u32>,
+        instances: std::ops::Range<u32>,
+    ) {
+        pass.draw(vertices, instances);
+        self.draws += 1;
     }
 
     pub(super) fn set_bind_group(
@@ -93,6 +105,32 @@ impl PassState {
 }
 
 impl FrameDraw<'_> {
+    /// Adds what one pass issued to the frame's count.
+    pub(super) fn tally(&self, state: &PassState) {
+        self.tally_raw(state.draws, state.pipelines);
+    }
+
+    /// Copies the instances of `ranges` end to end after those already
+    /// gathered, for one draw from the gather buffer; `None` when they do not
+    /// fit in it this frame.
+    pub(super) fn gather(&self, ranges: &[std::ops::Range<u32>]) -> Option<std::ops::Range<u32>> {
+        let mut gathered = self.gathered.borrow_mut();
+        let start = gathered.len();
+        for range in ranges {
+            gathered
+                .extend_from_slice(&self.field_instances[range.start as usize..range.end as usize]);
+        }
+        let end = gathered.len();
+        (end <= self.backend.field_gather_capacity).then_some(start as u32..end as u32)
+    }
+
+    /// Adds draws and pipeline changes made outside a `PassState`.
+    pub(super) fn tally_raw(&self, draws: u32, pipelines: u32) {
+        let mut stats = self.stats.get();
+        stats.add(draws, pipelines);
+        self.stats.set(stats);
+    }
+
     /// Computes the clipped command footprint and effective scissor rect, eliding redundant clips.
     fn command_scissor(
         &self,
@@ -236,14 +274,14 @@ impl FrameDraw<'_> {
                 }
                 state.set_bind_group(pass, 0, &self.backend.field_bind_group);
                 state.set_vertex_buffer(pass, &self.backend.field_buffer);
-                pass.draw(0..4, instances);
+                state.draw(pass, 0..4, instances);
             }
             if let Some(instance) = self.texture_batch.command_instances[command_index] {
                 let image = &self.texture_batch.images[instance as usize];
                 state.set_pipeline(pass, self.backend.glyph_pipeline());
                 state.set_bind_group(pass, 0, &image.bind_group);
                 state.set_vertex_buffer(pass, &self.backend.texture_buffer);
-                pass.draw(0..6, instance..instance + 1);
+                state.draw(pass, 0..6, instance..instance + 1);
             }
             if let Some(draw) = &self.backdrop_draws[command_index]
                 && let Some(entry) = self.backend.backdrops.entries.get(&draw.node)
@@ -251,7 +289,7 @@ impl FrameDraw<'_> {
                 state.set_pipeline(pass, self.backend.glyph_pipeline());
                 state.set_bind_group(pass, 0, &entry.bind_group);
                 state.set_vertex_buffer(pass, &self.backend.texture_buffer);
-                pass.draw(0..6, draw.instance..draw.instance + 1);
+                state.draw(pass, 0..6, draw.instance..draw.instance + 1);
             }
             if let Some(batch) = self.glyph_batch {
                 for span in &batch.command_spans[command_index] {
@@ -270,7 +308,7 @@ impl FrameDraw<'_> {
                     state.set_pipeline(pass, pipeline);
                     state.set_bind_group(pass, 0, bind_group);
                     state.set_vertex_buffer(pass, &self.backend.glyph_buffer);
-                    pass.draw(0..6, span.range.clone());
+                    state.draw(pass, 0..6, span.range.clone());
                 }
             }
             if let Some(end) = measured {
@@ -320,7 +358,7 @@ impl FrameDraw<'_> {
             {
                 state.set_bind_group(pass, 0, bind_group);
                 state.set_vertex_buffer(pass, &self.backend.texture_buffer);
-                pass.draw(0..6, instance..instance + 1);
+                state.draw(pass, 0..6, instance..instance + 1);
             }
             let masked = match (&target.alpha_mask, &self.backend.mask_pipeline) {
                 (Some(mask), Some(pipeline)) => {
@@ -337,134 +375,8 @@ impl FrameDraw<'_> {
             if !hidden {
                 state.set_bind_group(pass, 0, &target.bind_group);
                 state.set_vertex_buffer(pass, &self.backend.texture_buffer);
-                pass.draw(0..6, target.instance..target.instance + 1);
+                state.draw(pass, 0..6, target.instance..target.instance + 1);
             }
         }
     }
-}
-
-fn field_instance_reach(instance: &SdfFieldInstance) -> DamageRect {
-    let [bx, by, _, _] = instance.bounds;
-    let [a, b, c, d] = instance.transform;
-    let [tx, ty, _, _] = instance.transform_offset;
-    let [x0, y0, x1, y1] = instance.area;
-    let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
-    let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for (cx, cy) in corners {
-        let px = bx + cx;
-        let py = by + cy;
-        let sx = a * px + c * py + tx;
-        let sy = b * px + d * py + ty;
-        left = left.min(sx);
-        top = top.min(sy);
-        right = right.max(sx);
-        bottom = bottom.max(sy);
-    }
-    let left = (left.floor() - 1.0).max(0.0) as u32;
-    let top = (top.floor() - 1.0).max(0.0) as u32;
-    let right = (right.ceil() + 1.0).max(0.0) as u32;
-    let bottom = (bottom.ceil() + 1.0).max(0.0) as u32;
-    DamageRect {
-        x: left,
-        y: top,
-        width: right.saturating_sub(left),
-        height: bottom.saturating_sub(top),
-    }
-}
-
-/// Computes each command's pixel reach and whether its clip encloses its unclipped geometry.
-pub(super) fn command_reach(
-    backend: &WgpuBackend,
-    list: &DrawList,
-    scale_120: u32,
-    fields: &FieldBatch,
-    texture_batch: &TextureBatch,
-    backdrop_draws: &[Option<BackdropDraw>],
-    glyph_batch: Option<&GlyphBatch>,
-) -> (Vec<Option<DamageRect>>, Vec<bool>) {
-    let field_indices = &fields.indices;
-    let field_instances = &fields.instances;
-    let field_shaders = &fields.shaders;
-    let target = (backend.width, backend.height);
-    let mut reach: Vec<Option<DamageRect>> = list
-        .commands
-        .iter()
-        .enumerate()
-        .map(|(index, command)| {
-            let shaded = field_indices[index].as_ref().is_some_and(|instances| {
-                !instances.is_empty() && field_shaders[instances.start as usize].is_some()
-            });
-            if shaded {
-                return Some(DamageRect {
-                    x: 0,
-                    y: 0,
-                    width: backend.width,
-                    height: backend.height,
-                });
-            }
-            physical_damage(command.bounds(), scale_120).map(grow_damage)
-        })
-        .collect();
-    let mut unclipped: Vec<Option<DamageRect>> = vec![None; list.commands.len()];
-    let mut widen_unclipped = |index: usize, rect: DamageRect| {
-        unclipped[index] = Some(unclipped[index].map_or(rect, |seen| union_damage(seen, rect)));
-    };
-    for (index, range) in field_indices.iter().enumerate() {
-        if let Some(range) = range
-            && !range.is_empty()
-            && field_shaders[range.start as usize].is_none()
-        {
-            for instance in &field_instances[range.start as usize..range.end as usize] {
-                widen_unclipped(index, field_instance_reach(instance));
-            }
-        }
-    }
-    let mut widen = |index: usize, instance: &GlyphInstance| {
-        let quad = quad_reach(instance, target);
-        reach[index] = Some(reach[index].map_or(quad, |seen| union_damage(seen, quad)));
-        unclipped[index] = Some(unclipped[index].map_or(quad, |seen| union_damage(seen, quad)));
-    };
-    for (index, instance) in texture_batch.command_instances.iter().enumerate() {
-        if let Some(instance) = instance {
-            widen(index, &texture_batch.instances[*instance as usize]);
-        }
-    }
-    for (index, draw) in backdrop_draws.iter().enumerate() {
-        if let Some(draw) = draw {
-            widen(index, &texture_batch.instances[draw.instance as usize]);
-        }
-    }
-    if let Some(batch) = glyph_batch {
-        for (index, spans) in batch.command_spans.iter().enumerate() {
-            for span in spans {
-                for instance in &batch.instances[span.range.start as usize..span.range.end as usize]
-                {
-                    widen(index, instance);
-                }
-            }
-        }
-    }
-    let clip_elided = list
-        .commands
-        .iter()
-        .enumerate()
-        .map(|(index, command)| match command.clip() {
-            None => true,
-            Some(clip) => {
-                let shaded = field_indices[index]
-                    .as_ref()
-                    .is_some_and(|instances| field_shaders[instances.start as usize].is_some());
-                if shaded {
-                    return false;
-                }
-                let (Some(clip_px), Some(raw)) =
-                    (physical_damage(clip, scale_120), unclipped[index])
-                else {
-                    return false;
-                };
-                damage_contains(clip_px, raw)
-            }
-        })
-        .collect();
-    (reach, clip_elided)
 }

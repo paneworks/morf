@@ -223,6 +223,34 @@ impl WgpuBackend {
         }
     }
 
+    /// Grows the gather buffer to hold `instances`, or what the last frame
+    /// wanted to gather if that was more.
+    pub(crate) fn ensure_field_gather(&mut self, instances: usize) {
+        let required = instances.max(self.field_gather_wanted);
+        if required > self.field_gather_capacity {
+            self.field_gather_capacity = required.next_power_of_two();
+            self.field_gather_buffer = create_instance_buffer_for::<SdfFieldInstance>(
+                &self.device,
+                self.field_gather_capacity,
+                "morf gathered field instances",
+            );
+        }
+    }
+
+    /// Writes what this frame's batches gathered, as far as the buffer
+    /// holds, and remembers how much they wanted.
+    pub(crate) fn write_field_gather(&mut self, gathered: &[SdfFieldInstance]) {
+        self.field_gather_wanted = gathered.len();
+        let kept = gathered.len().min(self.field_gather_capacity);
+        if kept > 0 {
+            self.queue.write_buffer(
+                &self.field_gather_buffer,
+                0,
+                bytemuck::cast_slice(&gathered[..kept]),
+            );
+        }
+    }
+
     pub(crate) fn ensure_glyphs(&mut self, required: usize) {
         if required <= self.glyph_capacity {
             return;

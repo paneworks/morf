@@ -213,6 +213,11 @@ impl WgpuBackend {
             field_capacity,
             "morf field instances",
         );
+        let field_gather_buffer = create_instance_buffer_for::<SdfFieldInstance>(
+            &device,
+            field_capacity,
+            "morf gathered field instances",
+        );
         let field_layer_capacity = 1;
         let field_layer_buffer = create_field_layer_buffer(&device, field_layer_capacity);
         let field_material_capacity = 1;
@@ -282,6 +287,9 @@ impl WgpuBackend {
             field_layout,
             field_buffer,
             field_capacity,
+            field_gather_buffer,
+            field_gather_capacity: field_capacity,
+            field_gather_wanted: 0,
             field_layer_buffer,
             field_layer_capacity,
             field_material_buffer,
@@ -310,6 +318,7 @@ impl WgpuBackend {
             buffers: None,
             skipped: false,
             profile,
+            draw_stats: DrawStats::default(),
             width: width.max(1),
             height: height.max(1),
             info: GpuInfo {
@@ -317,6 +326,7 @@ impl WgpuBackend {
                 backend: adapter_info.backend,
                 vendor: adapter_info.vendor,
                 device: adapter_info.device,
+                software: adapter_info.device_type == wgpu::DeviceType::Cpu,
                 dmabuf: dmabuf.is_some(),
             },
             dmabuf,

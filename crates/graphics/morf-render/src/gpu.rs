@@ -87,6 +87,8 @@ mod lcd_spans_tests;
 #[cfg(test)]
 mod lcd_tests;
 #[cfg(test)]
+mod list_budget_tests;
+#[cfg(test)]
 mod one_box_tests;
 mod pipelines;
 mod present;

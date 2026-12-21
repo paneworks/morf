@@ -32,6 +32,8 @@ pub struct GpuInfo {
     pub vendor: u32,
     /// PCI device identifier when available.
     pub device: u32,
+    /// Whether the adapter is a renderer that draws on the processor.
+    pub software: bool,
     /// Whether this device can export images as dmabufs, for zero-copy
     /// capture. False on GLES, and on a Vulkan driver without the extensions.
     pub dmabuf: bool,
@@ -181,6 +183,12 @@ pub struct WgpuBackend {
     pub(crate) field_layout: wgpu::BindGroupLayout,
     pub(crate) field_buffer: wgpu::Buffer,
     pub(crate) field_capacity: usize,
+    /// Field instances copied end to end in the order a frame's batches draw
+    /// them, so fields of one pipeline that are not neighbours in the list
+    /// draw in one call; and how many the last frame wanted to copy.
+    pub(crate) field_gather_buffer: wgpu::Buffer,
+    pub(crate) field_gather_capacity: usize,
+    pub(crate) field_gather_wanted: usize,
     pub(crate) field_layer_buffer: wgpu::Buffer,
     pub(crate) field_material_buffer: wgpu::Buffer,
     pub(crate) field_outline_capacity: usize,
@@ -254,6 +262,8 @@ pub struct WgpuBackend {
     pub(crate) skipped: bool,
     /// `MORF_PROFILE=gpu`: timestamps between a frame's stages.
     pub(crate) profile: Option<super::profile::GpuProfile>,
+    /// What the last frame's passes issued.
+    pub(crate) draw_stats: DrawStats,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) info: GpuInfo,
@@ -264,5 +274,25 @@ impl WgpuBackend {
     /// Observes a skipped submission without consuming the host's repaint debt.
     pub fn last_frame_skipped(&self) -> bool {
         self.skipped
+    }
+
+    /// The draw calls and pipeline changes the last frame issued.
+    pub fn draw_stats(&self) -> DrawStats {
+        self.draw_stats
+    }
+}
+
+/// How much a frame asked of the GPU's command stream: every draw call of
+/// every pass, and every time a pass changed pipeline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrawStats {
+    pub draws: u32,
+    pub pipelines: u32,
+}
+
+impl DrawStats {
+    pub(crate) fn add(&mut self, draws: u32, pipelines: u32) {
+        self.draws += draws;
+        self.pipelines += pipelines;
     }
 }

@@ -122,9 +122,15 @@ impl GpuProfile {
         encoder.copy_buffer_to_buffer(&self.resolved, 0, &self.readback, 0, u64::from(count) * 8);
     }
 
-    /// Waits for the frame and prints what each stage took, and what the
-    /// damage made the commands shade.
-    pub(crate) fn report(&self, device: &wgpu::Device, shading: &Shading) {
+    /// Waits for the frame and prints what each stage took, what the damage
+    /// made the commands shade, and how many draws and pipeline changes it
+    /// issued.
+    pub(crate) fn report(
+        &self,
+        device: &wgpu::Device,
+        shading: &Shading,
+        stats: super::backend_types::DrawStats,
+    ) {
         let Shading {
             pixels,
             shaded,
@@ -158,10 +164,12 @@ impl GpuProfile {
         let total =
             stamps[MARKS.len() - 1].saturating_sub(stamps[0]) as f64 * f64::from(self.period) / 1e6;
         eprintln!(
-            "{} gpu profile {total:.2} ms for {pixels} damaged px: {}; {commands} commands shade {shaded} px ({:.1}x), most {heaviest}",
+            "{} gpu profile {total:.2} ms for {pixels} damaged px: {}; {commands} commands shade {shaded} px ({:.1}x), most {heaviest}; {} draws, {} pipelines",
             super::present::stamp(),
             parts.join(", "),
             *shaded as f64 / (*pixels).max(1) as f64,
+            stats.draws,
+            stats.pipelines,
         );
         if self.detailed {
             let mut times = std::collections::BTreeMap::<usize, f64>::new();

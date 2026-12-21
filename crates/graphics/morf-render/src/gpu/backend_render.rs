@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 mod batch_draw;
 mod frame_draw;
+mod reach;
 mod split;
 mod stages;
 mod submit;
@@ -240,8 +241,9 @@ impl RenderBackend for WgpuBackend {
         // A damage rectangle that misses it skips its draws — a clock ticking
         // in ten panels is ten small rectangles, and each used to issue every
         // draw of the surface, scissored to nothing.
+        self.ensure_field_gather(fields.instances.len());
         split.mark("upload");
-        let (reach, clip_elided) = frame_draw::command_reach(
+        let (reach, clip_elided) = reach::command_reach(
             self,
             list,
             scale_120,
@@ -271,6 +273,9 @@ impl RenderBackend for WgpuBackend {
             backdrop_draws: &backdrop_draws,
             glyph_batch: glyph_batch.as_ref(),
             layer_targets: &layer_targets,
+            stats: Default::default(),
+            field_instances: &fields.instances,
+            gathered: Default::default(),
         };
         draw.encode_stages(
             &mut encoder,
@@ -283,6 +288,9 @@ impl RenderBackend for WgpuBackend {
             profile.mark(&mut encoder, 1);
         }
         draw.encode_surface(&mut encoder, damage, &command_layers, &child_layers);
+        let (stats, gathered) = (draw.stats.get(), draw.gathered.take());
+        self.draw_stats = stats;
+        self.write_field_gather(&gathered);
         if let Some(profile) = &self.profile {
             profile.mark(&mut encoder, 2);
         }

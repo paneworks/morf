@@ -85,7 +85,7 @@ impl FrameDraw<'_> {
             state.set_scissor(&mut pass, (region.x, region.y, region.width, region.height));
             state.set_pipeline(&mut pass, self.backend.clear_pipeline());
             state.set_bind_group(&mut pass, 0, &self.backend.viewport_bind_group);
-            pass.draw(0..3, 0..1);
+            state.draw(&mut pass, 0..3, 0..1);
             for op in ops {
                 match *op {
                     super::super::backdrops::BeneathOp::Command(index) => self.command_batched(
@@ -104,6 +104,7 @@ impl FrameDraw<'_> {
                 }
             }
             batcher.flush(self, &mut pass, &mut state);
+            self.tally(&state);
         }
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -145,6 +146,7 @@ impl FrameDraw<'_> {
             pass.set_pipeline(self.backend.blur_pipeline());
             pass.set_bind_group(0, &blur_pass.bind_group, &[]);
             pass.draw(0..3, 0..1);
+            self.tally_raw(1, 1);
         }
     }
 
@@ -239,6 +241,7 @@ impl FrameDraw<'_> {
                         batcher.flush(self, &mut pass, &mut state);
                     }
                 }
+                self.tally(&state);
             }
             for &layer_index in &batch {
                 let target = self.layer_targets[layer_index]
@@ -265,6 +268,7 @@ impl FrameDraw<'_> {
                         pass.set_pipeline(self.backend.blur_pipeline());
                         pass.set_bind_group(0, &blur_pass.bind_group, &[]);
                         pass.draw(0..3, 0..1);
+                        self.tally_raw(1, 1);
                     }
                 }
             }
@@ -303,7 +307,7 @@ impl FrameDraw<'_> {
                 state.set_scissor(&mut pass, scissor);
                 state.set_pipeline(&mut pass, self.backend.clear_pipeline());
                 state.set_bind_group(&mut pass, 0, &self.backend.viewport_bind_group);
-                pass.draw(0..3, 0..1);
+                state.draw(&mut pass, 0..3, 0..1);
                 let mut command_index = 0;
                 while command_index < self.list.commands.len() {
                     if let Some(layer) = child_layers.get(&(None, command_index)).copied() {
@@ -327,6 +331,7 @@ impl FrameDraw<'_> {
                 }
                 batcher.flush(self, &mut pass, &mut state);
             }
+            self.tally(&state);
         }
     }
 }
