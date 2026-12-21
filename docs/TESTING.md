@@ -259,7 +259,8 @@ the primary before anything was.
 ### Finding nodes
 
 A node is a table: `handle`, `element` (`"Text"`, `"MouseArea"`, …), `id`,
-`text` (for text nodes), `x`, `y`, `width`, `height` (its box on its
+`text` (for text nodes; for a glyph shape, the glyph its morph is nearer),
+`x`, `y`, `width`, `height` (its box on its
 surface, through every transform above it), `visible` (it, every ancestor
 and its surface shown, and not fully transparent), `opacity` (its own),
 `exiting` (it is playing its `exit`: drawn, but out of the layout and

@@ -17,6 +17,7 @@ local HOST = [==[
     end,
   })
   ui.sdf_shape("blob", { wgsl = "length(p) - min(half.x, half.y)" })
+  local letter
   local gem = ui.SdfShape {
     id = "gem", inset = 4, shape = "diamond", width = 40, height = 40,
     behavior = { inset = { duration = 200, easing = "linear" } },
@@ -47,6 +48,14 @@ local HOST = [==[
       ui.Sdf { width = 40, height = 20, ui.SdfShape { id = "word", text = "ab", fit = fit, axes = { wght = 700 } } }
     end)
     return ok, tostring(message)
+  end
+  morf.ipc.letter = function(progress)
+    if not letter then
+      letter = ui.SdfShape { id = "letter", shape = "glyph", morph_to = "glyph", glyph = "1", glyph_morph_to = "2",
+        width = 20, height = 20 }
+      ui.Sdf { width = 20, height = 20, letter }
+    end
+    letter.morph_progress = progress
   end
   morf.ipc.box = function()
     local region = morf.window.region { width = 8, height = 8, shape = "blob" }
@@ -100,6 +109,14 @@ test.it("takes a run of text placed by its outline or its canvas", function()
   local ok, message = test.ipc("run", "page")
   test.eq(ok, false)
   test.truthy(message:find("not outline or canvas"), message)
+end)
+
+test.it("reads a glyph shape as the glyph its morph is nearer", function()
+  load()
+  test.ipc("letter", 0.2) test.settle(20)
+  test.eq(test.get("letter").text, "1")
+  test.ipc("letter", 0.8) test.settle(20)
+  test.eq(test.get("letter").text, "2")
 end)
 
 test.it("gives a shape with no cpu function its box", function()

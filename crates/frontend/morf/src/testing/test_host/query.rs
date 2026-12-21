@@ -58,9 +58,8 @@ pub(crate) fn nodes(host: &mut TestHost) -> Result<Vec<IpcValue>, String> {
                             ("id", string(read("id").unwrap_or_default())),
                             (
                                 "text",
-                                read("text")
-                                    .map(str::to_owned)
-                                    .or_else(|| shown_glyph(&scene, node))
+                                shown_glyph(&scene, node)
+                                    .or_else(|| read("text").map(str::to_owned))
                                     .map_or(IpcValue::Nil, string),
                             ),
                             ("x", IpcValue::Number(rect.x)),
