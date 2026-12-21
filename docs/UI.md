@@ -6607,7 +6607,9 @@ local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
   icon = function() return "volume_up" end, title = "Volume", on_activated = activate }
 ```
 
-`size` (28) is the icon's square; `on_scrolled(delta, orientation)`
+`size` (28) is the icon's square; a `child` (the item's own picture)
+rides in its content, and `status` is the item's (`"active"`,
+`"passive"`, `"needs_attention"`); `on_scrolled(delta, orientation)`
 hears the wheel. Ids: `<id>`, `<id>-menu`.
 
 ### Shell controls

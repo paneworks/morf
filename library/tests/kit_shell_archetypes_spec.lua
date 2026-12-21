@@ -127,7 +127,9 @@ local HOST = [[
     composites.stack = stack
     local _, osd = c.osd { id = "vol", root = root, value = 0.5, timeout = 500 }
     composites.osd = osd
-    local tray = c.tray_item { id = "item", x = 300, y = 140, title = "Item", on_activated = function() note("item") end }
+    local tray = c.tray_item { id = "item", x = 300, y = 140, title = "Item", icon = "", status = "needs_attention",
+      child = ui.Item { id = "item-picture", anchors = { center_in = true }, width = 16, height = 16 },
+      on_activated = function() note("item") end }
     ui.reparent(tray, root)
     return "ok"
   end
@@ -390,6 +392,8 @@ test.it("the shell composites keep their handles on the archetypes", function()
   test.truthy(test.find("vol-level"))
   test.advance(600) test.settle(50)
   test.eq(test.ipc("osd", "is_open"), false)
+  local item, picture = test.get("item"), test.get("item-picture")
+  test.truthy(picture.x >= item.x and picture.x + picture.width <= item.x + item.width, "the picture rides in the item")
   test.click("item") test.settle(30)
   test.eq(test.ipc("log"), "item")
 end)
