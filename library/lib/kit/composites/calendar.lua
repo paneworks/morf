@@ -8,6 +8,7 @@
 --       marked = function(date) return count(date) > 0 end,
 --     }
 --     cal.step(1) ; cal.show("2026-12") ; cal.month() --> "2026-10"
+--     cal.select("2026-12-24") ; cal.get_selected() --> "2026-12-24"
 --
 -- The days are a `day_grid` (a Selection: the arrows walk the days,
 -- typing a number jumps to it, Return picks), one per month, in a
@@ -343,7 +344,7 @@ function M.make(spec)
   function handle.step(delta) step(delta) end
   function handle.show(month) local index = as_index(month) if index then show(index) end end
   function handle.month() return ("%04d-%02d"):format(M.month_of(st.month)) end
-  function handle.selected() return st.selected end
+  function handle.get_selected() return st.selected end
   function handle.select(date) if M.parse(date) then choose(date, false) local y, m = M.parse(date) show(M.month_index(y, m)) end end
   function handle.focus() focus_grid() end
   function handle.refresh_today() st.today = M.today() end

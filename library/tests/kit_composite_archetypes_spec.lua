@@ -207,3 +207,29 @@ test.it("takes only a module with make(spec) as a composite", function()
   test.truthy(rating)
   test.falsy(charts, "a helper module is no composite")
 end)
+
+test.it("reads a calendar's, a file chooser's and a sidebar's choice by get_selected", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local c = require("lib.kit.composites")
+    local cal_node, cal = c.calendar { id = "cal", width = 280 }
+    local chooser_node, chooser = c.file_chooser { id = "open", y = 300, width = 640, height = 300, path = "/" }
+    local side_node, side = c.sidebar { id = "side", x = 300, width = 200, height = 200,
+      sections = { { title = "Places", items = { { key = "home", label = "Home" }, { key = "work", label = "Work" } } } } }
+    morf.ipc.check = function()
+      cal.select("2026-12-24")
+      side.select("work")
+      local old = cal.selected or chooser.selected or side.selected or side.selected_item
+      return cal.get_selected(), chooser.get_selected(), side.get_selected(), side.get_selected_item().label, old == nil
+    end
+    return ui.Item { width = 700, height = 620, cal_node, chooser_node, side_node }
+  ]==], size = { 700, 620 } }
+  test.settle(100)
+  local date, file, index, label, gone = test.ipc("check")
+  test.eq(date, "2026-12-24")
+  test.eq(file, "")
+  test.eq(index, 2)
+  test.eq(label, "Work")
+  test.truthy(gone, "the short names are gone")
+end)

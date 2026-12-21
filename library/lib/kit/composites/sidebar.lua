@@ -19,7 +19,7 @@
 --       on_collapsed = function(collapsed) end,
 --       toggle = false,                        -- no fold toggle, and no row for it
 --     }
---     side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
+--     side.select("sent") ; side.select_index(2) ; side.get_selected() ; side.get_selected_item()
 --     side.collapse(true) ; side.current() ; side.expanded(2)
 --     local more = widgets.sidebar_section { title = "More", items = { { key = "trash", title = "Trash" } } }
 --     side.append(more) ; side.remove(more) ; side.insert(more, 2) ; side.remove_all()
@@ -570,8 +570,8 @@ function M.make(spec)
   for _, section in ipairs(sections) do section.sidebar = handle end
   function handle.select(key) choose(tostring(key)) end
   function handle.select_index(i) local item = flat[i] if item then choose(key_of(item)) end end
-  function handle.selected() return index_of[st.current] or 0 end
-  function handle.selected_item() return flat[index_of[st.current] or 0] end
+  function handle.get_selected() return index_of[st.current] or 0 end
+  function handle.get_selected_item() return flat[index_of[st.current] or 0] end
   function handle.items() return flat end
   function handle.activate(key) activate(tostring(key)) end
   function handle.current() return st.current end
@@ -606,9 +606,7 @@ function M.make(spec)
   function handle.get_sections() return sections end
   function handle.get_item(i) return flat[i] end
   handle.get_items = handle.items
-  handle.get_selected = handle.selected
   handle.set_selected = handle.select_index
-  handle.get_selected_item = handle.selected_item
   function handle.set_filter(fn) filter = fn bump() end
   function handle.get_filter() return filter end
   function handle.setup_drop_target(keys) drop_keys = keys build() bump() end

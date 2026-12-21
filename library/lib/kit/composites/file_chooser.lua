@@ -12,7 +12,7 @@
 --       on_accepted = function(path, info) end,       -- info: { folder, name, is_dir }
 --       on_cancelled = function() end,
 --     }
---     chooser.navigate("/tmp") ; chooser.path() ; chooser.selected() ; chooser.accept()
+--     chooser.navigate("/tmp") ; chooser.path() ; chooser.get_selected() ; chooser.accept()
 --
 -- The window is an `application_window` (a Shell): the places in its
 -- sidebar, which narrower than `collapse_below` becomes a drawer over the
@@ -479,7 +479,7 @@ function M.make(spec)
   end
   function handle.cancel() if spec.on_cancelled then spec.on_cancelled() end end
   function handle.path() return st.path end
-  function handle.selected() return st.selected end
+  function handle.get_selected() return st.selected end
   function handle.name() return st.name end
   function handle.set_name(name) st.name = tostring(name or "") end
   function handle.status() return st.status end

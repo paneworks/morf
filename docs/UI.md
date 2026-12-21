@@ -5440,6 +5440,7 @@ local node, cal = composites.calendar {
   marked = function(date) return count(date) > 0 end,
 }
 cal.step(1) ; cal.show("2026-12") ; cal.month() --> "2026-10"
+cal.select("2026-12-24") ; cal.get_selected() --> "2026-12-24"
 ```
 
 The days are a `day_grid` (a Selection: the arrows walk the days,
@@ -5703,7 +5704,7 @@ local node, chooser = composites.file_chooser {
   on_accepted = function(path, info) end,       -- info: { folder, name, is_dir }
   on_cancelled = function() end,
 }
-chooser.navigate("/tmp") ; chooser.path() ; chooser.selected() ; chooser.accept()
+chooser.navigate("/tmp") ; chooser.path() ; chooser.get_selected() ; chooser.accept()
 ```
 
 The window is an `application_window` (a Shell): the places in its
@@ -6163,7 +6164,7 @@ local node, side = composites.sidebar {
   on_collapsed = function(collapsed) end,
   toggle = false,                        -- no fold toggle, and no row for it
 }
-side.select("sent") ; side.select_index(2) ; side.selected() ; side.selected_item()
+side.select("sent") ; side.select_index(2) ; side.get_selected() ; side.get_selected_item()
 side.collapse(true) ; side.current() ; side.expanded(2)
 local more = widgets.sidebar_section { title = "More", items = { { key = "trash", title = "Trash" } } }
 side.append(more) ; side.remove(more) ; side.insert(more, 2) ; side.remove_all()

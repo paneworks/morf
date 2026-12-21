@@ -46,7 +46,7 @@ local HOST = [[
   morf.ipc.remove_places = function() side.remove(places) end
   morf.ipc.append_place = function() places.append(w.sidebar_item { key = "gym", title = "Gym" }) end
   morf.ipc.filter = function(on) side.set_filter(on and function(item) return item.title ~= "Home" end or nil) end
-  morf.ipc.selected = function() return side.selected(), side.current() end
+  morf.ipc.selected = function() return side.get_selected(), side.current() end
   morf.ipc.stack = function() return stack.t.current end
   morf.ipc.add_page = function()
     stack.add_titled_with_icon(function() return ui.Item { width = 10, height = 10 } end, "c", "Gamma", "star")
