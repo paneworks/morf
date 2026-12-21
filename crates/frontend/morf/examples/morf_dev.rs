@@ -14,6 +14,8 @@ use morf::testing::{
 };
 
 fn main() -> ExitCode {
+    // Programs a spec starts get default signals, whatever the runner was started with.
+    morf_io::restore_ignored_signals();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(true) => ExitCode::SUCCESS,
