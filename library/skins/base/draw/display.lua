@@ -59,8 +59,10 @@ return function(S, theme, draw)
       if color == nil then return draw.inked(node) end
       return tone == "dim" and draw.inked(node, theme.shape.dim_opacity) or node
     end
-    local node = ui.Rect(place(spec, { width = 200, height = 140, clip = true, radius = spec.radius or 0,
-      color = function() return P().thumbnail_bg end }))
+    local r = spec.radius or 0
+    local props = place(spec, { width = 200, height = 140, clip = true,
+      draw.surface { anchors = { fill = true }, size = "none", radius = r, fill = function() return P().thumbnail_bg end } })
+    local node = r == 0 and ui.Item(props) or draw.clip(props, "none", r)
     ui.reparent(ui.Image { anchors = { fill = true }, source = spec.source or "",
       fill_mode = FIT[spec.fit or "cover"] or "preserve_aspect_crop" }, node)
     node.accessible_role = "image"
@@ -220,14 +222,21 @@ return function(S, theme, draw)
   --- AdwAvatar: `text` (the name: its initials, on the gradient AdwAvatar
   --- hashes from it), `size` (32), `show_initials` (true), `icon_name`
   --- (drawn without initials; "person"), `custom_image` (a picture file or
-  --- a node over both; `source` the same).
-  function S.avatar(spec)
+  --- a node over both; `source` the same). `look`, from a skin drawing
+  --- its own over this one: `gradient`, the disc's, and `mask`, a node
+  --- the disc and its picture are cut by in place of the disc's corners.
+  function S.avatar(spec, look)
+    look = look or {}
     local function size() return get(spec.size) or 32 end
     local function name() return tostring(get(spec.text) or "") end
     local function colors() return AVATAR[draw.avatar_color(name())] end
-    local node = ui.Rect(place(spec, { width = size, height = size,
-      radius = function() return square and 0 or size() / 2 end,
-      clip = true, gradient = function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end }))
+    local function radius() return (square or look.mask) and 0 or size() / 2 end
+    local face = ui.Item { anchors = { fill = true } }
+    local props = place(spec, { width = size, height = size, mask = look.mask,
+      ui.Sdf(draw.edged { anchors = { fill = true },
+        gradient = look.gradient or function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end,
+        draw.box({ anchors = { fill = true } }, "full", radius) }), face })
+    local node = look.mask and ui.Item(props) or draw.clip(props, "full", radius)
     local function shown()
       if get(spec.show_initials) == false then return "" end
       return draw.initials(name())
@@ -240,7 +249,7 @@ return function(S, theme, draw)
     local function image() return get(spec.custom_image) or get(spec.source) end
     local function is_node(v) return type(v) == "userdata" or (type(v) == "table" and v.id ~= nil) end
     -- What a size or a picture given as a node changes, made again.
-    require("lib.kit.props").fill(node, "kit.default.avatar.fill." .. tostring(node), function()
+    require("lib.kit.props").fill(face, "kit.default.avatar.fill." .. tostring(node), function()
       return { size(), image() }
     end, function(v)
       local s, pic = v[1], v[2]

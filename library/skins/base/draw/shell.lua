@@ -53,8 +53,8 @@ return function(S, theme, draw)
       -- The window's edge, over its regions (in the toasts' layer, the
       -- topmost): a hairline, solid in high contrast.
       toasts = o.window and function()
-        return ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
-          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end }
+        return draw.surface { anchors = { fill = true }, z = 60, size = "none", border = { width = 1,
+          color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end } }
       end or nil,
       content = o.content and function()
         return ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end }
@@ -71,14 +71,14 @@ return function(S, theme, draw)
       end,
       sidebar = function(t)
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end,
-            shadow_color = function()
+          draw.surface { anchors = { fill = true }, size = "none", fill = function() return P().sidebar_bg end,
+            shadow = { color = function()
               local p = P()
               if not t.collapsed or p.strong then return morf.color("#000000"):alpha(0) end
               return morf.color("#000000"):alpha(p.dark and 0.36 or 0.16)
             end,
-            shadow_blur = function() return t.collapsed and 12 or 0 end,
-            shadow_offset_x = function() return t.collapsed and (t.mirrored and -2 or 2) or 0 end },
+            blur = function() return t.collapsed and 12 or 0 end,
+            offset_x = function() return t.collapsed and (t.mirrored and -2 or 2) or 0 end } },
           -- As a drawer the edge is the shade line: darker, it lifts the
           -- drawer off the page it covers.
           rule(t, "end", function()

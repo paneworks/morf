@@ -242,7 +242,7 @@ return function(S, theme, draw)
     end
     local indicator = beneath(t, inset(d), edge, chosen, hover_size)
     if not flat and G.trough == "lines" then
-      indicator = ui.Rect { anchors = { fill = true }, clip = true, radius = lines_r, color = "transparent", indicator }
+      indicator = draw.clip({ anchors = { fill = true }, indicator }, round and ground_size or "small", lines_r)
     end
     local look = {
       background = background,

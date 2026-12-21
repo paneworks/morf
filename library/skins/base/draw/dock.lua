@@ -52,9 +52,9 @@ return function(S, theme, draw)
     end
     if look.underline ~= false then
       local function full() return math.max(0, (tab.layout_width or 0) - 16) end
-      ui.reparent(ui.Rect { anchors = { bottom = true, horizontal_center = true }, height = 2, radius = 1,
-        width = full, enter = { width = 0 }, behavior = { width = draw.timing("underline") },
-        color = function() local p = P() return s.focused() and p.accent_bg or fade(p.window_fg, 0.3) end,
+      ui.reparent(draw.surface { anchors = { bottom = true, horizontal_center = true }, height = 2, size = "full",
+        radius = 1, width = full, enter = { width = 0 }, behavior = { width = draw.timing("underline") },
+        fill = function() local p = P() return s.focused() and p.accent_bg or fade(p.window_fg, 0.3) end,
         visible = function() return s.current() and (look.underline == "always" or s.focused()) end }, tab)
     end
     return tab
@@ -107,12 +107,12 @@ return function(S, theme, draw)
     floating = function(_, spec)
       local TAB = spec.tab_height or 34
       return function(s)
-        return ui.Rect { anchors = { fill = true }, radius = draw.corner("large").radius, color = "transparent", clip = true,
+        return draw.clip({ anchors = { fill = true },
           draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().popover_bg end,
             border = { width = 1 } },
           ui.Rect { anchors = { left = true, right = true }, height = TAB, color = function() return P().headerbar_bg end },
           draw.text { x = 12, height = TAB, text = s.title, font_size = theme.size.small, font_weight = 700,
-            color = function() return P().window_fg end, vertical_alignment = "center" } }
+            color = function() return P().window_fg end, vertical_alignment = "center" } }, "large")
       end
     end,
     drop_indicator = function(_, spec)
@@ -179,15 +179,14 @@ return function(S, theme, draw)
           current = function() local p = P() return fade(p.window_fg, p.wash.selected + 0.04) end })
       end,
       stack = function(s)
-        return ui.Rect { anchors = { fill = true, margins = 2 }, radius = draw.corner("large").radius,
-          color = "transparent", clip = true,
+        return draw.clip({ anchors = { fill = true, margins = 2 },
           draw.surface { anchors = { fill = true }, size = "large", fill = function() return P().view_bg end,
             border = { width = 1, color = function()
               local p = P()
               return s.focused() and fade(p.accent_bg, 0.6) or p.border
             end }, behavior = { stroke_color = quick() } },
           ui.Rect { anchors = { left = true, right = true, top = true }, height = TAB,
-            color = function() return P().sidebar_bg end } }
+            color = function() return P().sidebar_bg end } }, "large")
       end,
       divider = function(s)
         local vertical = s.orientation == "vertical"

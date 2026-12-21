@@ -484,8 +484,9 @@ return function(S, theme, draw)
           osd_button("remove", "Zoom out", function() send("zoom_by", 1 / 1.5, (t.width or 0) / 2, (t.height or 0) / 2) end) },
         -- The scale bar.
         ui.Item { anchors = { left = true, bottom = true, margins = 12 }, width = 150, height = 30,
-          ui.Rect { x = 0, y = 22, height = 4, radius = math.min(2, R.small), width = function() local _, px = scale() return px end,
-            color = function() return P().window_fg end, behavior = { width = quick() } },
+          draw.surface { x = 0, y = 22, height = 4, size = "small", radius = math.min(2, R.small),
+            width = function() local _, px = scale() return px end,
+            fill = function() return P().window_fg end, behavior = { width = quick() } },
           draw.text { x = 0, y = 0, height = 20, text = function()
               local m = scale()
               return m >= 1000 and ("%g km"):format(m / 1000) or ("%d m"):format(m)
@@ -709,14 +710,13 @@ return function(S, theme, draw)
         ruler },
       item = function(item, s)
         local function hue() return tone(s.item().tone) or P().accent_bg end
-        local clip = ui.Rect { anchors = { fill = true }, radius = draw.corner("small").radius, color = "transparent",
-          clip = true,
+        local clip = draw.clip({ anchors = { fill = true },
           draw.surface { anchors = { fill = true }, size = "small",
             fill = function() local p = P() return draw.canvas_fill(s.item().tone or "accent", p.dark and 0.6 or 0.74) end,
             border = { width = 1, color = function()
               local p = P()
               return s.selected() and p.accent_bg or hue():mix(p.view_bg, 0.3)
-            end } } }
+            end } } }, "small")
         ui.reparent(ui.Rect { anchors = { left = true, top = true, bottom = true }, width = 4, color = hue }, clip)
         ui.reparent(draw.text { anchors = { fill = true, left_margin = 12, right_margin = 6 }, text = item.label or "",
           font_size = theme.size.small, font_weight = 600, vertical_alignment = "center", elide = "right",

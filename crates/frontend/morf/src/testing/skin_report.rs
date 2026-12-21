@@ -44,8 +44,10 @@ pub struct RectCount {
     pub file: String,
     /// `S.Name`, or `name()` for a helper.
     pub drawing: String,
-    /// How many.
-    pub count: u64,
+    /// Flat fills.
+    pub flat: u64,
+    /// Those given a radius, a border or a shadow, which a field draws.
+    pub shaped: u64,
 }
 
 /// What building one control costs, in Lua instructions.
@@ -157,7 +159,8 @@ impl SkinReport {
             .map(|r| RectCount {
                 file: text(r, "file"),
                 drawing: text(r, "drawing"),
-                count: count(r, "count"),
+                flat: count(r, "flat"),
+                shaped: count(r, "shaped"),
             })
             .collect();
         let costs = rows(&value, "costs")

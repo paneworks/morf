@@ -77,16 +77,13 @@ return function(S, theme, draw)
     o = o or {}
     local r = o.radius or 0
     local z = o.z or 2
-    local rim = ui.Rect {
-      anchors = { fill = true, margins = 1 }, z = z,
-      radius = inner_radius(r, 1),
-      color = "transparent",
-      border_width = 1,
-      border_color = o.light or function()
+    local rim = draw.surface {
+      anchors = { fill = true, margins = 1 }, z = z, size = "small", radius = inner_radius(r, 1),
+      border = { width = 1, color = o.light or function()
         local p = P()
         if p.strong then return morf.color("#00000000") end
         return morf.color("#ffffff"):alpha(p.dark and (o.dark_alpha or 0.065) or (o.light_alpha or 0.55))
-      end,
+      end },
     }
     ui.reparent(rim, node)
     if o.top ~= false then

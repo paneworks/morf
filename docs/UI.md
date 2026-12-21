@@ -3301,7 +3301,7 @@ come, as data and, through `lines(report)`, as a table:
 | `sections` | per contract section (`widgets`, `windows` with the window's own slots, `shell`): `{ name, slots, drawn, missing }`, `missing` as `Archetype.slot` |
 | `verbs` | the motion verbs it lacks |
 | `contrast` | per variant, each text role under its ratio on its plate or ground: `{ variant, text, ground, ratio, fails }`, `fails` `"body"` under 4.5:1 (3:1 for `ink_dim`) and `"large"` under 3:1, accepted floors or not |
-| `rects` | each drawing still built of `ui.Rect`s, `{ file, drawing, count }`; a flat fill written `draw.flat(props)` is not counted |
+| `rects` | each drawing still built of `ui.Rect`s, `{ file, drawing, flat, shaped }`: `shaped` those given a radius (or a corner's), a border or a shadow, which a field should draw, `flat` the rest; a flat fill written `draw.flat(props)` is not counted |
 | `costs` | each control built twice in the package by its widget constructor, `{ control, section, first, fuel }` in Lua instructions (`morf.fuel`), `first` loading its drawings; `error` when it did not build |
 | `timing` | the timing written inline (above), `{ file, line, what, text }` |
 
@@ -3379,6 +3379,7 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
 | `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
 | `draw.flat(props)` | a `ui.Rect` a drawing means to be flat (a hairline, a scrim, a swatch), which the skin report does not count among its rectangles |
+| `draw.clip(props, size, radius)` | an `Item` of `props` whose children show only inside a box cut as size class `size` is (at `radius` when given): a field masks them, so a clip has the skin's corners |
 | `draw.timing(name)` | the tokens' named motion as a behaviour takes it: a spring, or a tween `{ duration, easing }` (no length with motion reduced, its curve kept); base's when the skin's tokens lack the name (docs/SKINS.md) |
 
 `draw.surface` reads these keys and gives the rest to the field, its

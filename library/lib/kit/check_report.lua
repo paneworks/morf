@@ -1,8 +1,9 @@
 -- The skin checker's report (docs/SKINS.md, "Checking a skin") on package
 -- `id`: the slots each contract section leaves undrawn, the verbs its
 -- motion lacks, its text colours under 4.5:1 on their plates and grounds
--- (under 3:1 fails large text too), how many plain rectangles each of its
--- drawings is still made of (a `draw.flat` fill is not counted), the Lua
+-- (under 3:1 fails large text too), how many rectangles each of its
+-- drawings is still made of, flat fills apart from those given a radius, a
+-- border or a shadow (a `draw.flat` fill is not counted), the Lua
 -- each control costs to build (`morf.fuel`), and the timing its drawing
 -- files write inline rather than taking from the motion tokens and verbs.
 --
@@ -115,36 +116,64 @@ local HEADS = {
   { "^%s*S%[%s*[\"']([%w_]+)[\"']%s*%]%s*=", "S.%s" }, { "^%s*local%s+function%s+([%w_]+)", "%s()" },
 }
 
+-- What makes a `ui.Rect` more than a flat fill, among its own keys.
+local SHAPING = { "[^%w_.]radius%s*=[^=]", "_radius%s*=[^=]", "[^%w_.]border_width%s*=[^=]", "[^%w_.]shadow_[%w_]+%s*=[^=]" }
+
+-- Whether the `ui.Rect` call opening at `from` in `code` gives itself a
+-- radius, a border or a shadow: its outermost table's keys, a nested
+-- table's aside.
+local function shaped_at(code, from)
+  local paren = code:sub(from, from) == "("
+  local _, close = code:find(paren and "%b()" or "%b{}", from)
+  local body = code:sub(from, close or #code)
+  if paren then body = body:match("%b{}") or "" end
+  local own = " " .. body:sub(2, -2):gsub("%b{}", "")
+  for _, pattern in ipairs(SHAPING) do
+    if own:find(pattern) then return true end
+  end
+  return false
+end
+
 --- How many `ui.Rect`s each drawing in `text` builds, in order, each
---- `{ drawing, count }` (none counted for a drawing with none).
+--- `{ drawing, flat, shaped }`: `shaped` those given a radius, a border
+--- or a shadow, which a field draws (none counted for a drawing with none).
 function M.rects_in(text)
-  local out, current, counts = {}, "(file)", {}
+  local lines, drawing, current = {}, {}, "(file)"
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     local code = line:gsub("%-%-.*$", "")
     for _, head in ipairs(HEADS) do
       local name = code:match(head[1])
       if name then current = head[2]:format(name) break end
     end
-    for _ in code:gmatch("ui%.Rect%s*[{(]") do
-      if not counts[current] then
-        counts[current] = { drawing = current, count = 0 }
-        out[#out + 1] = counts[current]
-      end
-      counts[current].count = counts[current].count + 1
+    lines[#lines + 1], drawing[#drawing + 1] = code, current
+  end
+  local code, out, counts, at, line = table.concat(lines, "\n"), {}, {}, 1, 1
+  while true do
+    local start, opener = code:find("ui%.Rect%s*[{(]", at)
+    if not start then break end
+    line = line + select(2, code:sub(at, start):gsub("\n", ""))
+    local name = drawing[line]
+    if not counts[name] then
+      counts[name] = { drawing = name, flat = 0, shaped = 0 }
+      out[#out + 1] = counts[name]
     end
+    local kind = shaped_at(code, opener) and "shaped" or "flat"
+    counts[name][kind] = counts[name][kind] + 1
+    line = line + select(2, code:sub(start + 1, opener):gsub("\n", ""))
+    at = opener + 1
   end
   return out
 end
 
 --- The drawings of package `id`'s own files (not its manifest, palette or
---- tokens) still made of `ui.Rect`s, each `{ file, drawing, count }`.
+--- tokens) still made of `ui.Rect`s, each `{ file, drawing, flat, shaped }`.
 function M.rects(id)
   local out, kind_of = {}, manifest_files(id)
   for _, f in ipairs(M.files(id)) do
     local kind = kind_of(f.file)
     if kind ~= "manifest" and kind ~= "palette" and kind ~= "tokens" then
       for _, row in ipairs(M.rects_in(morf.fs.read(f.path) or "")) do
-        out[#out + 1] = { file = f.file, drawing = row.drawing, count = row.count }
+        out[#out + 1] = { file = f.file, drawing = row.drawing, flat = row.flat, shaped = row.shaped }
       end
     end
   end
@@ -332,10 +361,13 @@ function M.lines(report)
     local verdict = row.fails == "accepted" and "accepted" or "fails " .. row.fails
     add(("  %-14s %-12s on %-16s %5.2f:1  %s"):format(row.variant, row.text, row.ground, row.ratio, verdict))
   end
-  local rects = 0
-  for _, row in ipairs(report.rects) do rects = rects + row.count end
-  add(("rects     %d ui.Rect in %d drawings"):format(rects, #report.rects))
-  for _, row in ipairs(report.rects) do add(("  %-34s %-28s %d"):format(row.file, row.drawing, row.count)) end
+  local flat, shaped = 0, 0
+  for _, row in ipairs(report.rects) do flat, shaped = flat + row.flat, shaped + row.shaped end
+  add(("rects     %d flat, %d shaped ui.Rect in %d drawings"):format(flat, shaped, #report.rects))
+  if #report.rects > 0 then add(("  %-34s %-28s %5s %6s"):format("file", "drawing", "flat", "shaped")) end
+  for _, row in ipairs(report.rects) do
+    add(("  %-34s %-28s %5d %6d"):format(row.file, row.drawing, row.flat, row.shaped))
+  end
   add(pad("cost", 10), pad("control", 26), pad("fuel", 10), "first")
   for _, row in ipairs(report.costs) do
     if row.error then add("  ", pad(row.control, 34), "did not build: ", row.error)

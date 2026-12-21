@@ -167,20 +167,18 @@ return function(S, theme, draw)
   --- An avatar as base's, cut to a disc in grid steps (its picture too) and
   --- its two colours in three held bands.
   function S.avatar(spec)
-    local node = avatar(spec)
     local function tones()
       local c = draw.avatar_colors[draw.avatar_color(tostring(get(spec.text) or ""))]
       local a, b = morf.color(c[1]), morf.color(c[2])
       return a, a:mix(b, 0.5), b
     end
-    node.radius = 0
-    node.gradient = function()
-      local a, m, b = tones()
-      return { angle = 180, stops = { a, { a, 0.34 }, { m, 0.34 }, { m, 0.67 }, { b, 0.67 }, b } }
-    end
-    node.mask = ui.Sdf { fill_color = "#ffffff", edge = "grid", edge_grid = GRID,
-      ui.SdfShape { shape = "circle", anchors = { fill = true } } }
-    return node
+    return avatar(spec, {
+      gradient = function()
+        local a, m, b = tones()
+        return { angle = 180, stops = { a, { a, 0.34 }, { m, 0.34 }, { m, 0.67 }, { b, 0.67 }, b } }
+      end,
+      mask = ui.Sdf { fill_color = "#ffffff", edge = "grid", edge_grid = GRID,
+        ui.SdfShape { shape = "circle", anchors = { fill = true } } } })
   end
 
   S.Greeter = {

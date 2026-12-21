@@ -1,5 +1,6 @@
 -- The skin checker's report (lib.kit.check_report): timing written inline
--- and rectangles counted in a drawing's text, and the report on the base
+-- and rectangles counted in a drawing's text, flat apart from shaped, and
+-- the report on the base
 -- package -- its sections' slots, its verbs, its contrast, its controls'
 -- cost -- as data, as JSON and as a readable table.
 --
@@ -18,7 +19,7 @@ local HOST = [[
   end
   morf.ipc.rects = function(text)
     local out = {}
-    for _, row in ipairs(report.rects_in(text)) do out[#out + 1] = row.drawing .. "=" .. row.count end
+    for _, row in ipairs(report.rects_in(text)) do out[#out + 1] = ("%s=%d/%d"):format(row.drawing, row.flat, row.shaped) end
     return table.concat(out, ",")
   end
 ]]
@@ -38,10 +39,10 @@ local DRAWING = [==[
 return function(S, theme, draw)
   S.Press = function(t)
     local tone = draw.motion.press(t, 6)                    -- duration = 300 in a comment
-    return { background = ui.Rect { color = "#000000" }, label = ui.Rect {},
+    return { background = ui.Rect { color = "#000000", ui.Rect(box({ radius = 4 })) }, label = ui.Rect {},
       ring = ui.Item { behavior = { opacity = { duration = 120, easing = "out_cubic" } } } }
   end
-  local function shade() return ui.Rect { opacity = 0.5 } end
+  local function shade() return ui.Rect { opacity = 0.5, behavior = { shadow_blur = 2 } } end
   S.Range = { trough = function() return draw.flat { color = "#ffffff" } end,
     knob = function() return ui.Item { behavior = { x = ui.spring { stiffness = 300 } }, delay = 0 } end }
   S.Popup = { background = function() return draw.surface { motion = theme.motion.spring, duration = 0 } end }
@@ -53,9 +54,9 @@ test.it("finds timing written inline, comments and zero aside", function()
   test.eq(test.ipc("timing", DRAWING), "5:a duration,9:a spring")
 end)
 
-test.it("counts each drawing's rectangles, a flat fill aside", function()
+test.it("counts each drawing's rectangles, flat apart from shaped, a draw.flat fill aside", function()
   test.load { source = HOST, size = { 10, 10 } }
-  test.eq(test.ipc("rects", DRAWING), "S.Press=2,shade()=1")
+  test.eq(test.ipc("rects", DRAWING), "S.Press=2/1,shade()=1/0")
 end)
 
 test.it("reports on the base package by section, verb, contrast and cost", function()

@@ -60,10 +60,9 @@ return function(S, theme, draw)
   --- `border` (a colour binding), `width` (the border's), `depth`.
   local function ground(o)
     local c = type(o.corners) == "table" and o.corners or { o.corners, o.corners, o.corners, o.corners }
-    return ui.Rect(shadow({ anchors = { fill = true },
-      top_left_radius = c[1], top_right_radius = c[2], bottom_right_radius = c[3], bottom_left_radius = c[4],
-      color = o.color or raised, border_width = o.width or edge, border_color = o.border or hairline,
-      behavior = { color = { duration = theme.duration.small } } }, o.depth or 1))
+    return draw.surface(shadow({ anchors = { fill = true }, size = "medium", radius = c,
+      fill = o.color or raised, fill_motion = { duration = theme.duration.small },
+      border = { width = o.width or edge, color = o.border or hairline } }, o.depth or 1))
   end
 
   -- A beak's box: the field's triangle is inscribed in it, its base sunk
@@ -143,9 +142,9 @@ return function(S, theme, draw)
   -- layer's own scrim dims what is under it.
   local function none() return ui.Item {} end
   local function handle()
-    return ui.Rect { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 36, height = 4,
-      radius = square and 0 or 2, z = 5,
-      color = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
+    return draw.surface { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 36, height = 4,
+      size = "full", radius = square and 0 or 2, z = 5,
+      fill = function() local p = P() return fade(p.window_fg, p.strong and 0.8 or 0.24) end }
   end
 
   -- ------------------------------------------------------------- looks --
@@ -186,9 +185,8 @@ return function(S, theme, draw)
     local foot = function() return t.presented == "bottom_sheet" and 0 or radius end
     local plain = ground { corners = { radius, radius, foot, foot }, depth = 2,
       color = function() return P().dialog_bg end }
-    local frame = ui.Rect { anchors = { fill = true }, z = 40,
-      top_left_radius = radius, top_right_radius = radius, bottom_right_radius = foot, bottom_left_radius = foot,
-      color = "transparent", border_width = edge, border_color = hairline }
+    local frame = draw.surface { anchors = { fill = true }, z = 40, size = "large", radius = { radius, radius, foot, foot },
+      border = { width = edge, color = hairline } }
     return {
       background = spec.pour and draw.motion.pour(t, spec, { radius = radius, plain = plain, frame = frame,
         color = function() return P().dialog_bg end,

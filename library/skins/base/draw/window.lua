@@ -20,17 +20,22 @@ return function(S, theme, draw)
   local P = theme.P
   local function shade(a) return morf.color("#000000"):alpha(a) end
   local function corner(t, i) local c = t.corners return c and c[i] or 0 end
-  -- The window's box on the surface, inside the frame.
+  -- The window's box on the surface, inside the frame, a surface cut at
+  -- the window's corners.
   local function box(props, t)
     props.x = function() return t.left or 0 end
     props.y = function() return t.top or 0 end
     props.width = function() return t.width or 0 end
     props.height = function() return t.height or 0 end
-    props.top_left_radius = function() return corner(t, 1) end
-    props.top_right_radius = function() return corner(t, 2) end
-    props.bottom_right_radius = function() return corner(t, 3) end
-    props.bottom_left_radius = function() return corner(t, 4) end
-    return props
+    props.size = "none"
+    props.radius = { function() return corner(t, 1) end, function() return corner(t, 2) end,
+      function() return corner(t, 3) end, function() return corner(t, 4) end }
+    return draw.surface(props)
+  end
+  -- A title button's glyph, the field `props` 16 px across.
+  local function glyph(props)
+    props.anchors, props.width, props.height = { center_in = true }, 16, 16
+    return ui.Sdf(draw.edged(props))
   end
   local function framed(t) return (t.left or 0) + (t.top or 0) + (t.right or 0) + (t.bottom or 0) > 0 end
 
@@ -53,21 +58,18 @@ return function(S, theme, draw)
     size = { margin = 20, grip = 8 },
     -- Under the window, in the frame: its shadow, deeper while active.
     shadow = function(t)
-      return ui.Rect(box({ z = -2, visible = function() return framed(t) end,
-        color = function() return P().window_bg end,
-        shadow_color = function()
+      return box({ z = -2, visible = function() return framed(t) end,
+        fill = function() return P().window_bg end,
+        shadow = { offset_y = 2, blur = function() return t.activated == false and 8 or 14 end, color = function()
           local p = P()
           if p.strong then return shade(0) end
           return shade((p.dark and 0.42 or 0.16) * (t.activated == false and 0.6 or 1))
-        end,
-        shadow_blur = function() return t.activated == false and 8 or 14 end,
-        shadow_offset_y = 2 }, t))
+        end } }, t)
     end,
     -- Over the window: its edge, a hairline along the rounded box.
     frame = function(t)
-      return ui.Rect(box({ z = 90, color = "transparent", border_width = 1,
-        visible = function() return framed(t) end,
-        border_color = function() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 0.9 or 0.6) end }, t))
+      return box({ z = 90, visible = function() return framed(t) end, border = { width = 1,
+        color = function() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 0.9 or 0.6) end } }, t)
     end,
     header_bar = function(_, spec)
       return ui.Rect { anchors = { fill = true }, color = spec.color or function() return P().headerbar_bg end,
@@ -79,19 +81,19 @@ return function(S, theme, draw)
       local ink = tokens.color("window_fg")
       local function r(v) return function() return (tokens.shape("button_radius") or 0) == 0 and 0 or v end end
       if spec.name == "minimize" then
-        return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-          ui.Rect { x = 3, y = 10, width = 10, height = 1.75, radius = r(0.875), color = ink } }
+        return glyph { fill_color = ink, ui.SdfShape { shape = "box", x = 3, y = 10, width = 10, height = 1.75, radius = r(0.875) } }
       end
       if spec.name == "maximize" then
         local function restored() return not (t.maximized or t.fullscreen) end
+        local function stacked() return not restored() end
         return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-          ui.Rect { x = 3.5, y = 3.5, width = 9, height = 9, radius = r(1.5), color = "transparent",
-            border_width = 1.75, border_color = ink, visible = restored },
-          ui.Item { anchors = { fill = true }, visible = function() return not restored() end,
-            ui.Rect { x = 5.5, y = 2.5, width = 8, height = 1.5, color = ink },
-            ui.Rect { x = 12, y = 2.5, width = 1.5, height = 8, color = ink },
-            ui.Rect { x = 2.5, y = 5.5, width = 8, height = 8, radius = r(1.5), color = "transparent",
-              border_width = 1.5, border_color = ink } } }
+          glyph { visible = restored, fill_color = "transparent", stroke_color = ink, stroke_width = 1.75,
+            stroke_alignment = "inside", ui.SdfShape { shape = "box", x = 3.5, y = 3.5, width = 9, height = 9, radius = r(1.5) } },
+          glyph { visible = stacked, fill_color = ink,
+            ui.SdfShape { shape = "box", x = 5.5, y = 2.5, width = 8, height = 1.5 },
+            ui.SdfShape { shape = "box", x = 12, y = 2.5, width = 1.5, height = 8 } },
+          glyph { visible = stacked, fill_color = "transparent", stroke_color = ink, stroke_width = 1.5,
+            stroke_alignment = "inside", ui.SdfShape { shape = "box", x = 2.5, y = 5.5, width = 8, height = 8, radius = r(1.5) } } }
       end
     end,
     resize_edge = function() return ui.Item { anchors = { fill = true } } end,

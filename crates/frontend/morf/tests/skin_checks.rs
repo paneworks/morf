@@ -91,6 +91,11 @@ fn shipped_skins_report_by_section_verb_contrast_rects_cost_and_timing() {
             "skin `{skin}` lacks verbs: {:?}",
             report.missing_verbs
         );
+        let shaped: Vec<_> = report.rects.iter().filter(|row| row.shaped > 0).collect();
+        assert!(
+            shaped.is_empty(),
+            "skin `{skin}` draws shapes with rectangles: {shaped:?}"
+        );
         let built = report.costs.iter().filter(|cost| cost.error.is_none());
         assert!(
             built.clone().count() > 50 && built.clone().all(|cost| cost.fuel > 0),

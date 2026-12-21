@@ -268,6 +268,15 @@ function M.attach(theme, draw)
   --- it among the drawings still made of rectangles.
   function draw.flat(props) return ui.Rect(props) end
 
+  --- An Item of `props` showing its children only inside a box cut as the
+  --- tokens cut size class `size` (at `radius` when given): a clip with
+  --- the skin's corners, a field its mask.
+  function draw.clip(props, size, radius)
+    props.mask = ui.Sdf(edged { anchors = { fill = true }, fill_color = "#ffffff",
+      draw.box({ anchors = { fill = true } }, size, radius) })
+    return ui.Item(props)
+  end
+
   --- The handle of the surface drawn as `node`, or for control `node`:
   --- `{ node, layers = { plate, hover, selected, checked, press, disabled } }`.
   function draw.surface_of(node) return made[node] end

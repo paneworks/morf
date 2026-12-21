@@ -32,8 +32,8 @@ local HOST = [[
   morf.ipc.type = function(name) return kit.tokens.type[name].size end
   morf.ipc.blend = function() return kit.blend end
   morf.ipc.teal = function() return hex(adwaita.palette("light", "teal").accent_bg) end
-  local avatars = {}
-  for i, name in ipairs { "Ada Lovelace", "Grace Hopper", "Linus", "John Ronald Tolkien", "" } do
+  local avatars, names = {}, { "Ada Lovelace", "Grace Hopper", "Linus", "John Ronald Tolkien", "" }
+  for i, name in ipairs(names) do
     avatars[#avatars + 1] = w.avatar { id = "av" .. i, x = 20 + (i - 1) * 60, y = 300, size = 48, text = name }
   end
   local loading = w.status_page { id = "status", x = 300, y = 80, width = 260, height = 200, title = "Loading",
@@ -44,8 +44,8 @@ local HOST = [[
     return s:hex()
   end
   morf.ipc.stops = function(i)
-    local g = avatars[i].gradient
-    return stop_hex(g.stops[1]) .. " " .. stop_hex(g.stops[2])
+    local c = kit.draw.avatar_colors[kit.draw.avatar_color(names[i])]
+    return stop_hex(c[1]) .. " " .. stop_hex(c[2])
   end
   return ui.Rect { width = 600, height = 400, color = function() return P().window_bg end,
     ui.Rect { x = 10, y = 10, width = 100, height = 60, color = function() return P().window_fg end },

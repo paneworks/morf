@@ -173,8 +173,8 @@ return function(S, theme, draw)
         content = content,
       }
     end
-    local plate = draw.surface { anchors = { fill = true }, t = t, control = node,
-      size = round and "full" or (has(spec, "response") and "large" or "small"),
+    local plate_size = round and "full" or (has(spec, "response") and "large" or "small")
+    local plate = draw.surface { anchors = { fill = true }, t = t, control = node, size = plate_size,
       radius = corners ~= nil and { corner(1), corner(2), corner(3), corner(4) } or nil,
       fill = rest, states = states, fill_motion = quick(), focus = true,
       border = { width = edge, color = function()
@@ -187,10 +187,9 @@ return function(S, theme, draw)
     local press_layer
     if pouring then
       if corners ~= nil then
-        press_layer = ui.Rect { anchors = { fill = true }, clip = true, color = "transparent",
-          top_left_radius = corner(1), top_right_radius = corner(2),
-          bottom_right_radius = corner(3), bottom_left_radius = corner(4),
-          draw.motion.press(t, function() return 0 end, function() return ground_of(true) end, function() return now(false) end) }
+        press_layer = draw.clip({ anchors = { fill = true },
+          draw.motion.press(t, function() return 0 end, function() return ground_of(true) end, function() return now(false) end) },
+          plate_size, { corner(1), corner(2), corner(3), corner(4) })
       else
         press_layer = draw.motion.press(t, radius, function() return ground_of(true) end, function() return now(false) end)
       end

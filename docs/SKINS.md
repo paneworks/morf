@@ -428,7 +428,9 @@ writes timing inline. `lib.kit.check_report.report(id)` (in Rust
 `morf::testing::skin_report`) says how far a package has come, per
 skin: the slots each section draws and lacks (the windows section
 counting `Window`'s), the verbs it lacks, each text under 4.5:1 (body)
-or 3:1 (large), the `ui.Rect`s left in each drawing, the Lua instructions
+or 3:1 (large), the `ui.Rect`s left in each drawing (flat fills apart
+from shaped ones, given a radius, border or shadow, which no shipped skin
+has left), the Lua instructions
 each control costs to build, and the inline timing:
 
 ```lua

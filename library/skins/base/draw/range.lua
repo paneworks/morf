@@ -49,9 +49,9 @@ return function(S, theme, draw)
     for _, m in ipairs(get(spec.marks) or {}) do
       local value = type(m) == "table" and m.value or m
       local at = clamp01((value - from) / math.max(1e-9, to - from))
-      ui.reparent(ui.Rect { width = 2, height = 6, radius = square and 0 or 1, y = function() return get(y) end,
-        x = function() return x0 + travel() * vis(t, at) - 1 end,
-        color = function()
+      ui.reparent(draw.surface { width = 2, height = 6, size = "full", radius = square and 0 or 1,
+        y = function() return get(y) end, x = function() return x0 + travel() * vis(t, at) - 1 end,
+        fill = function()
           local p = P()
           if clamp01(t.position) >= at - 1e-6 then return p.accent_bg end
           return p.strong and p.window_fg or fade(p.window_fg, 0.3)
