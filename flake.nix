@@ -70,6 +70,14 @@
           ln -s ${nixVulkanTarget} $out/bin/nixVulkan
         '';
 
+        # Runs a command with mesa's lavapipe, a CPU Vulkan driver, as the only driver.
+        lavapipeIcd = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.uname.processor}.json";
+        nixLavapipe = pkgs.writeShellScriptBin "nixLavapipe" ''
+          export VK_DRIVER_FILES=${lavapipeIcd}
+          export VK_ICD_FILENAMES=${lavapipeIcd}
+          exec "$@"
+        '';
+
         # postmarketOS is Alpine underneath, so the target is musl and not glibc.
         # Getting that wrong produces a binary that links, ships, and then dies
         # on the device looking for an interpreter that was never there.
@@ -172,6 +180,7 @@
 
             nixGLAlias
             nixVulkanAlias
+            nixLavapipe
             nixglPkgs.nixGLIntel
             nixglPkgs.nixVulkanIntel
           ] ++ pkgs.lib.optionals hasNvidia [

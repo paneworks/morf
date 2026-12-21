@@ -147,6 +147,20 @@ make.recipe{
 }
 
 make.recipe{
+  name = "gpu-test",
+  desc = "run the GPU tests, ignored ones too, on lavapipe (software Vulkan)",
+  run = function()
+    local found = oslo.run{ "sh", "-c", "command -v nixLavapipe", capture = true }
+    assert(found.ok, "nixLavapipe is not on PATH; run inside the flake's dev shell")
+    local lavapipe = (found.out or ""):match("[^\n]+")
+    assert(oslo.run{ lavapipe, "cargo", "test", "-p", "morf-render", "--lib", "--", "--include-ignored" }.ok,
+           "morf-render's GPU tests failed on lavapipe")
+    assert(oslo.run{ lavapipe, "cargo", "test", "-p", "morf", "--tests" }.ok,
+           "morf's drawing suites failed on lavapipe")
+  end,
+}
+
+make.recipe{
   name = "wayland-smoke",
   desc = "present a layer surface and receive its frame callback",
   run = function()
