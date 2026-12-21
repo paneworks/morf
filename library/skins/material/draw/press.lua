@@ -5,7 +5,8 @@
 -- give as they are pressed (their corners squared toward a squircle on
 -- the snappy spring) and take the press as a blob (draw.motion.press); a
 -- toggle button, or a checkable button, turns from a pill to a rounded
--- square when it is checked.
+-- square when it is checked. One around content with inks of its own is a
+-- card: it keeps a card's corners and is checked on the soft container.
 -- The switch's handle grows from a dot to a disc as it is switched on and
 -- to its widest while held; a check blooms as it is checked; a radio's
 -- dot springs in; menu rows take the press as a blob too.
@@ -62,13 +63,15 @@ return function(S, theme, draw)
     local toggle = spec.widget == "toggle_button" or get(spec.checkable) == true
     local titlebutton = has(spec, "titlebutton")
     local icon_only = spec.icon and not spec.label
+    local card = false
     local function ink()
-      if toggle and t.checked then return P().accent_ink end
+      if toggle and t.checked then return card and P().accent_soft_ink or P().accent_ink end
       return tone.ink()
     end
     local corners = spec.corners
     local function shape()
       local h = height(t)
+      if card then return math.min(h / 2, t.down and R.medium or R.large), 0, t.down and "down" or "rest" end
       if t.down then return math.min(h / 2, R.small), 0.35, "down" end
       if toggle and t.checked then return math.min(h / 2, h * 0.3), 0, "checked" end
       return h / 2, 0, "rest"
@@ -85,7 +88,7 @@ return function(S, theme, draw)
     local ins_l, ins_r = ins.left or ins[1] or 0, ins.right or ins[3] or 0
     if spec.child then
       local child = spec.child
-      if draw.set_content_ink then draw.set_content_ink(child, ink) end
+      card = not draw.set_content_ink(child, ink)
       content = ui.Item { width = spec.width or function() return (child.layout_width or 0) + 24 + ins_l + ins_r end,
         height = function() return height(t) end,
         ui.Item { anchors = { fill = true, left_margin = ins_l, right_margin = ins_r }, child } }
@@ -121,7 +124,10 @@ return function(S, theme, draw)
       width = titlebutton and 24 or nil, height = titlebutton and 24 or nil, t = t, control = node, size = "full",
       radius = corners == nil and height(t) / 2 or nil,
       fill = tone.plate, fill_motion = effects, focus = true, motion = effects,
-      states = { hover = layer(0.08), checked = toggle and function() return P().accent_fill end or nil },
+      states = { hover = layer(0.08), checked = toggle and function()
+        local p = P()
+        return card and p.accent_soft or p.accent_fill
+      end or nil },
       border = { width = function() return (tone.outlined or P().strong) and 1 or 0 end,
         color = function() local p = P() return p.strong and p.ink or p.line_strong end },
       depth = tone.raised and "shadow" or nil }

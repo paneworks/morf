@@ -461,6 +461,37 @@ test.it("wears a checkable button's check as a toggle button's", function()
   test.eq(test.logs("warn"), {})
 end)
 
+test.it("wears a checked card of its own content on the soft container", function()
+  test.load { size = { 700, 260 }, source = [[
+    local ui = require("morf.ui")
+    local kit = require("lib.kit.skin_package").make("material", { variant = "light", use = false })
+    kit.use()
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    local buttons = {
+      card = w.toggle_button { x = 10, y = 10, width = 300, height = 200, variant = "flat", checked = true,
+        child = ui.Item { width = 300, height = 200, w.label { text = "Name" } } },
+      pill = w.toggle_button { x = 330, y = 10, width = 160, checked = true,
+        child = w.button_content { label = "Pick", icon = "check" } },
+    }
+    morf.ipc.plate = function(name)
+      local layer = kit.draw.surface_of(buttons[name]).layers.checked
+      return { checked = tostring(morf.color(layer.fill_color)), radius = layer.radius }
+    end
+    morf.ipc.tones = function()
+      local p = kit.theme.P()
+      return { soft = tostring(morf.color(p.accent_soft)), fill = tostring(morf.color(p.accent_fill)) }
+    end
+    ui.Item { width = 700, height = 260, buttons.card, buttons.pill }
+  ]] }
+  test.settle(500)
+  local tones, card, pill = test.ipc("tones"), test.ipc("plate", "card"), test.ipc("plate", "pill")
+  test.eq(card.checked, tones.soft, "a card of its own content keeps its own inks readable")
+  test.truthy(card.radius <= 16, "a card keeps a card's corners")
+  test.eq(pill.checked, tones.fill, "a caption that takes the button's ink stays on the primary")
+  test.eq(test.logs("warn"), {})
+end)
+
 test.it("floats a filled field's label small to the top of its well", function()
   test.load { size = { 600, 120 }, source = [[
     local ui = require("morf.ui")

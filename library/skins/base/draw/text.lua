@@ -159,12 +159,15 @@ return function(S, theme, draw)
   end
 
   --- Propagates a button ink binding to a child node such as `button_content`.
+  --- Returns whether the child takes it; one of its own content keeps its inks.
   function draw.set_content_ink(node, ink_fn)
-    if not node then return end
+    if not node then return false end
     content_inks[node] = ink_fn
     local hook = content_ink_hooks[node]
-    if hook then hook(ink_fn)
-    elseif inked[node] or held[node] then draw.reink({ node }, ink_fn) end
+    if hook then hook(ink_fn) return true end
+    if not (inked[node] or held[node]) then return false end
+    draw.reink({ node }, ink_fn)
+    return true
   end
 
   --- Registers an ink update hook for `node` and returns any active ink binding.
