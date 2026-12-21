@@ -4205,7 +4205,7 @@ checkable while `selectable`, with an optional leading `icon` and, when
 
 ```lua
 local node, chip = composites.chip { label = "Wayland", selected = true,
-  on_selected_changed = function(on) end, closable = true, on_removed = drop }
+  on_selected_changed = function(on) end, closable = true, on_removed = function() end }
 ```
 
 Space and Return toggle a selectable chip (or click it); Delete and
@@ -4472,7 +4472,8 @@ the content, with an optional `label` beside its `icon`, and with
 `actions` a speed dial that its press opens above it.
 
 ```lua
-local node, fab = composites.floating_button { icon = "add", on_clicked = compose }
+local node, fab = composites.floating_button { icon = "add",
+  on_clicked = function() end }
 ```
 
 Space and Return press it as a click does; Escape shuts an open dial.
@@ -4634,7 +4635,7 @@ A PIN or one-time code: `length` (6, 3 to 8) cells, a character in each
 -- a text field (the TextField archetype) drawn as cells.
 
 ```lua
-local node, pin = composites.pin_input { length = 6, on_completed = verify,
+local node, pin = composites.pin_input { length = 6, on_completed = function(code) end,
   on_value_changed = function(code) end }
 ```
 
