@@ -1972,6 +1972,33 @@ ui.Sdf {
   is not positive, and can be passed to a surface's `mask`. Without `cpu`,
   hit testing uses the shape's bounding box.
 
+#### Input regions
+
+`morf.window.region { x, y, width, height, shape, ... }` describes where a
+surface takes the pointer, in the shapes a field draws, for a surface's
+`mask` (`morf.surface.mask = region`). It reads the layer properties that
+cut a shape: `radius` (or the four `*_radius`), `corner` (one kind or a
+list of four from the top left), `corner_steps`, `corner_mix`, `points`,
+`inner_radius`, `thickness`, `angle`, `noise_amplitude`, `noise_scale`,
+`noise_phase` (where along the noise it is held), `repeat_cell` and
+`repeat_gap`. `intersection` joins it to the regions before it (`union`,
+`subtract`, `intersect`, `xor`), and `regions` holds the ones composed
+inside it; a region with no size of its own is only its children.
+
+```lua
+morf.surface.mask = morf.window.region {
+  regions = {
+    morf.window.region { width = 1280, height = 44, radius = 10, corner = "chamfer" },
+    morf.window.region { x = 600, y = 44, width = 80, height = 8, repeat_cell = 4, repeat_gap = 4 },
+  },
+}
+```
+
+The region is cut into whole logical pixels for the compositor, each
+sampled as finely as the output's own pixels (two across at a scale up to
+2, three up to 3): a pixel is in where any of its samples is, so a cut
+edge never takes away a pixel the shape is drawn on.
+
 ### Keys
 
 A node with `on_key_pressed` or `on_key_released` is somewhere keys can

@@ -157,6 +157,47 @@ fn surface_masks_are_native_composable_regions() {
 }
 
 #[test]
+fn surface_masks_take_corner_kinds_steps_noise_and_repeats() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "corners.lua",
+            br#"
+                local morf = require("morf")
+                local window = require("morf.window")
+                morf.surface.width = 40
+                morf.surface.height = 40
+                local cut = window.region {
+                    x = 0, y = 0, width = 40, height = 20, radius = 8,
+                    corner = { "chamfer", "steps", "notch", "round" }, corner_steps = 4,
+                }
+                assert(cut.corner[1] == "chamfer" and cut.corner[2] == "steps")
+                assert(cut.corner_steps == 4 and cut.corner_mix == 1)
+                local specks = window.region {
+                    x = 0, y = 24, width = 40, height = 16, repeat_cell = 4, repeat_gap = 4,
+                    noise_amplitude = 0.5, noise_phase = 2,
+                }
+                assert(specks.repeat_cell == 4 and specks.noise_phase == 2)
+                morf.surface.mask = window.region { regions = { cut, specks } }
+                local ok = pcall(window.region, { width = 4, height = 4, corner = "bevel" })
+                assert(not ok)
+            "#,
+        )
+        .unwrap();
+    let regions = runtime.layer_surface_config().input_regions.unwrap();
+    let rectangles = morf_value::region::build(40, 40, &regions).unwrap();
+    let covered = |x: i32, y: i32| {
+        rectangles.iter().any(|rect| {
+            x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
+        })
+    };
+    // The chamfered and stepped corners are cut, the middle is not.
+    assert!(!covered(0, 0) && !covered(39, 0) && covered(20, 10));
+    // Copies four across and four apart: one in, the gap beside it out.
+    assert!(covered(3, 27) && !covered(7, 27));
+}
+
+#[test]
 fn general_window_models_validate_popup_and_floating_state() {
     let mut runtime = Runtime::default();
     runtime

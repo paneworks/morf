@@ -5,7 +5,12 @@
 //! within a cell in exchange for the square of the saving. Whether that is a
 //! good trade is the caller's to know, so the two are named apart.
 
-use crate::region::{Rect, Region, RegionError, ShapeParams, build};
+use crate::region::{
+    MAX_PIXELS, Rect, Region, RegionError, ShapeParams, build, collect, compose, merge, rectangles,
+};
+
+/// The most samples a pixel is split into along each axis.
+const MAX_SAMPLES: u32 = 4;
 
 /// The divisor to use when the caller paints its own antialiased edge over the
 /// region's boundary — a backdrop blur, a shadow.
@@ -78,16 +83,116 @@ fn shrink(region: &Region, step: i32) -> Region {
             height: bottom - top,
         },
         shape: region.shape,
-        params: ShapeParams {
-            radii: region.params.radii.map(|radius| radius / scale),
-            thickness: region.params.thickness / scale,
-            ..region.params
-        },
+        params: scaled_params(&region.params, 1.0 / scale),
         operation: region.operation,
         children: region
             .children
             .iter()
             .map(|child| shrink(child, step))
             .collect(),
+    }
+}
+
+/// How many samples along each axis of a logical pixel match an output at
+/// `scale_120` (physical pixels per logical one, in 120ths, as Wayland gives
+/// it): one at 1x, two up to 2x, three up to 3x.
+pub fn samples_for_scale(scale_120: u32) -> u32 {
+    scale_120.div_ceil(120).clamp(1, MAX_SAMPLES)
+}
+
+/// Builds a region in whole logical pixels, each sampled `samples` times
+/// along both axes: a pixel is in when any of its samples is, so a shape's
+/// edge on a finer output keeps every pixel it reaches into.
+///
+/// The tree is composed exactly on the finer grid, window by window, and
+/// folded back, so a subtraction takes out only the pixels it covers whole.
+/// A surface too large for the finer grid is sampled more coarsely.
+pub fn build_sampled(
+    width: u32,
+    height: u32,
+    regions: &[Region],
+    samples: u32,
+) -> Result<Vec<Rect>, RegionError> {
+    let area = u64::from(width) * u64::from(height);
+    let mut samples = samples.clamp(1, MAX_SAMPLES);
+    while samples > 1 && area * u64::from(samples * samples) > MAX_PIXELS as u64 {
+        samples -= 1;
+    }
+    if samples == 1 {
+        return build(width, height, regions);
+    }
+    let surface = Rect {
+        x: 0,
+        y: 0,
+        width: width as i32,
+        height: height as i32,
+    };
+    let mut bounds = Vec::new();
+    for region in regions {
+        collect(region, surface, 0, &mut bounds)?;
+    }
+    let step = samples as i32;
+    let fine: Vec<Region> = regions.iter().map(|region| grow(region, step)).collect();
+    let mut rects = Vec::new();
+    for window in merge(bounds) {
+        let sampled = Rect {
+            x: window.x * step,
+            y: window.y * step,
+            width: window.width * step,
+            height: window.height * step,
+        };
+        let mut mask = vec![false; sampled.width as usize * sampled.height as usize];
+        for region in &fine {
+            compose(sampled, region, &mut mask, 0)?;
+        }
+        let (stride, fine_stride) = (window.width as usize, sampled.width as usize);
+        let mut folded = vec![false; stride * window.height as usize];
+        for (index, &inside) in mask.iter().enumerate() {
+            if inside {
+                let (x, y) = (index % fine_stride, index / fine_stride);
+                folded[(y / samples as usize) * stride + x / samples as usize] = true;
+            }
+        }
+        rectangles(window, &folded, &mut rects)?;
+    }
+    rects.sort_by_key(|rect| (rect.y, rect.x));
+    Ok(rects)
+}
+
+/// One region and its children on a grid `step` times finer.
+fn grow(region: &Region, step: i32) -> Region {
+    Region {
+        rect: Rect {
+            x: region.rect.x * step,
+            y: region.rect.y * step,
+            width: region.rect.width * step,
+            height: region.rect.height * step,
+        },
+        shape: region.shape,
+        params: scaled_params(&region.params, step as f32),
+        operation: region.operation,
+        children: region
+            .children
+            .iter()
+            .map(|child| grow(child, step))
+            .collect(),
+    }
+}
+
+/// A shape's lengths multiplied by `factor`: its radii, wall, noise and
+/// repetition. Counts, angles and fractions stay.
+fn scaled_params(params: &ShapeParams, factor: f32) -> ShapeParams {
+    let modifiers = params.modifiers;
+    ShapeParams {
+        radii: params.radii.map(|radius| radius * factor),
+        thickness: params.thickness * factor,
+        modifiers: crate::region::Modifiers {
+            noise_amplitude: modifiers.noise_amplitude * factor,
+            noise_scale: modifiers.noise_scale * factor,
+            repeat_cell: modifiers.repeat_cell * factor,
+            repeat_gap: modifiers.repeat_gap * factor,
+            ..modifiers
+        },
+        ..*params
     }
 }

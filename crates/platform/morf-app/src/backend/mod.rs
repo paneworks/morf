@@ -305,7 +305,8 @@ pub trait Backend {
     fn set_layer_keyboard_focus(&self, _id: u64, _focus: KeyboardFocus) -> bool {
         false
     }
-    /// The layer's input region, composed from `regions` over its size.
+    /// The layer's input region, composed from `regions` over its size and
+    /// sampled at its output's scale.
     fn set_layer_composed_input_region(
         &self,
         id: u64,
@@ -314,8 +315,10 @@ pub trait Backend {
         let (width, height) = self
             .layer_logical_size(id)
             .ok_or_else(|| "layer surface is not open".to_owned())?;
-        let rectangles =
-            morf_value::region::build(width, height, regions).map_err(|error| error.to_string())?;
+        let samples =
+            morf_value::region::samples_for_scale(self.layer_scale_120(id).unwrap_or(120));
+        let rectangles = morf_value::region::build_sampled(width, height, regions, samples)
+            .map_err(|error| error.to_string())?;
         self.set_input_region(WindowId::Layer(id), Some(&rectangles));
         Ok(())
     }

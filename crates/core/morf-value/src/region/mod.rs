@@ -17,7 +17,7 @@ mod shapes;
 pub use corners::{Corner, Corners, sd_box_cut};
 pub use edges::{EdgeMode, snap_to_grid};
 pub use modifiers::{Modifiers, NOISE_PERIOD, hash3, jitter, noise_phase, noise3};
-pub use scaled::{COVERED_EDGE_GRID, build_scaled};
+pub use scaled::{COVERED_EDGE_GRID, build_sampled, build_scaled, samples_for_scale};
 pub use seams::{BlendProfile, combine, combine_profiled};
 pub use shapes::{CUSTOM_CODE, Operation, Shape, ShapeParams, distance};
 
@@ -365,9 +365,6 @@ fn apply(target: &mut [bool], source: &[bool], operation: Operation) {
     }
 }
 
-/// Merges the mask's set pixels into vertical runs, appending them to `rects`.
-///
-/// Coordinates come back in the surface's frame, not the window's.
 /// Merges the mask's set pixels into vertical runs, appending them to `rects`.
 ///
 /// Coordinates come back in the surface's frame, not the window's. Runs within

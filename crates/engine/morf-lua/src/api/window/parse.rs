@@ -2,7 +2,8 @@ use luna::{Context, Table, Value as LuaValue};
 
 use morf_scene::NodeHandle;
 use morf_value::region::{
-    Operation as RegionOperation, Rect as RegionRect, Region, Shape as RegionShape, ShapeParams,
+    Corner, Corners, Modifiers, Operation as RegionOperation, Rect as RegionRect, Region,
+    Shape as RegionShape, ShapeParams,
 };
 
 use crate::{runtime::host_types::*, runtime::state::*, value::table::*};
@@ -305,6 +306,7 @@ pub(crate) fn parse_region<'gc>(
         _ => return Err("region shape must be a string".into()),
     };
     let defaults = ShapeParams::default();
+    let plain = Modifiers::default();
     let params = ShapeParams {
         radii: [
             corner("top_left_radius")?,
@@ -316,7 +318,18 @@ pub(crate) fn parse_region<'gc>(
         inner_radius: number("inner_radius", defaults.inner_radius)?,
         thickness: number("thickness", defaults.thickness)?,
         angle: number("angle", defaults.angle)?,
-        ..defaults
+        corners: Corners {
+            kinds: corner_kinds(ctx, table.get_value(ctx, "corner"))?,
+            steps: number("corner_steps", 3.0)?.clamp(1.0, 64.0),
+            mix: number("corner_mix", 1.0)?.clamp(0.0, 1.0),
+        },
+        modifiers: Modifiers {
+            noise_amplitude: number("noise_amplitude", plain.noise_amplitude)?,
+            noise_scale: number("noise_scale", 16.0)?.max(0.0001),
+            noise_phase: number("noise_phase", plain.noise_phase)?,
+            repeat_cell: number("repeat_cell", plain.repeat_cell)?.max(0.0),
+            repeat_gap: number("repeat_gap", plain.repeat_gap)?.max(0.0),
+        },
     };
     let operation = match table.get_value(ctx, "intersection") {
         LuaValue::Nil => RegionOperation::Union,
@@ -370,6 +383,28 @@ pub(crate) fn parse_region<'gc>(
     })
 }
 
+/// A region's `corner`: one kind for every corner, or four from the top left
+/// clockwise; round when it names none.
+fn corner_kinds<'gc>(ctx: Context<'gc>, value: LuaValue<'gc>) -> Result<[Corner; 4], String> {
+    let kind = |value: LuaValue<'gc>| match value {
+        LuaValue::String(name) => Corner::parse(&name.display_lossy().to_string()),
+        _ => None,
+    };
+    let refused =
+        || "region corner must be round, chamfer, notch, square or steps, or four".to_owned();
+    match value {
+        LuaValue::Nil => Ok([Corner::Round; 4]),
+        LuaValue::Table(list) if list.length(&ctx) == 4 => {
+            let mut kinds = [Corner::Round; 4];
+            for (index, slot) in kinds.iter_mut().enumerate() {
+                *slot = kind(list.get_value(ctx, index as i64 + 1)).ok_or_else(refused)?;
+            }
+            Ok(kinds)
+        }
+        other => kind(other).map(|kind| [kind; 4]).ok_or_else(refused),
+    }
+}
+
 pub(crate) fn region_to_lua<'gc>(ctx: Context<'gc>, region: &Region) -> Table<'gc> {
     let table = Table::new(&ctx);
     table.set_field(ctx, "x", i64::from(region.rect.x));
@@ -390,6 +425,22 @@ pub(crate) fn region_to_lua<'gc>(ctx: Context<'gc>, region: &Region) -> Table<'g
     table.set_field(ctx, "inner_radius", f64::from(region.params.inner_radius));
     table.set_field(ctx, "thickness", f64::from(region.params.thickness));
     table.set_field(ctx, "angle", f64::from(region.params.angle));
+    let corners = region.params.corners;
+    let kinds = Table::new(&ctx);
+    for (index, kind) in corners.kinds.iter().enumerate() {
+        kinds
+            .set(ctx, index as i64 + 1, kind.name())
+            .expect("corner list accepts integer keys");
+    }
+    table.set_field(ctx, "corner", kinds);
+    table.set_field(ctx, "corner_steps", f64::from(corners.steps));
+    table.set_field(ctx, "corner_mix", f64::from(corners.mix));
+    let modifiers = region.params.modifiers;
+    table.set_field(ctx, "noise_amplitude", f64::from(modifiers.noise_amplitude));
+    table.set_field(ctx, "noise_scale", f64::from(modifiers.noise_scale));
+    table.set_field(ctx, "noise_phase", f64::from(modifiers.noise_phase));
+    table.set_field(ctx, "repeat_cell", f64::from(modifiers.repeat_cell));
+    table.set_field(ctx, "repeat_gap", f64::from(modifiers.repeat_gap));
     let children = Table::new(&ctx);
     for (index, child) in region.children.iter().enumerate() {
         children

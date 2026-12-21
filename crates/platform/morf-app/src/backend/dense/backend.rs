@@ -244,8 +244,10 @@ impl<B: Backend + ?Sized> Backend for Dense<B> {
         let (width, height) = self
             .layer_logical_size(id)
             .ok_or_else(|| "layer surface is not open".to_owned())?;
-        let rectangles =
-            morf_value::region::build(width, height, regions).map_err(|error| error.to_string())?;
+        let samples =
+            morf_value::region::samples_for_scale(self.layer_scale_120(id).unwrap_or(120));
+        let rectangles = morf_value::region::build_sampled(width, height, regions, samples)
+            .map_err(|error| error.to_string())?;
         self.set_input_region(WindowId::Layer(id), Some(&rectangles));
         Ok(())
     }

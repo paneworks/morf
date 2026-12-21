@@ -78,7 +78,8 @@ impl LayerClient {
         region.destroy();
     }
 
-    /// Builds and applies a composable logical input region to one surface.
+    /// Builds and applies a composable logical input region to one surface,
+    /// sampled at its output's scale.
     pub fn set_layer_composed_input_region(
         &self,
         id: u64,
@@ -87,7 +88,9 @@ impl LayerClient {
         let (width, height) = self
             .layer_logical_size(id)
             .ok_or_else(|| WaylandError("layer surface is not open".into()))?;
-        let rectangles = morf_value::region::build(width, height, regions)
+        let samples =
+            morf_value::region::samples_for_scale(self.layer_scale_120(id).unwrap_or(120));
+        let rectangles = morf_value::region::build_sampled(width, height, regions, samples)
             .map_err(|error| WaylandError(error.to_string()))?;
         self.set_layer_input_region(id, Some(&rectangles));
         Ok(())
