@@ -36,6 +36,25 @@ end
 for _, name in ipairs { "dismiss", "overscroll", "arrive", "drag", "page", "notify", "unlock", "workspace" } do
   LAND[name] = landing
 end
+-- A spinner keeps turning with motion reduced, on a timer while it is
+-- active (`SPIN`: ms a turn, ms a tick).
+local SPIN = { period = 1200, tick = 33 }
+function LAND.busy(verb, size, color, props)
+  local node = verb(size, color, props)
+  if node == nil then return node end
+  local active = props and props.active
+  local turn = 0
+  require("morf.ui").reparent(require("morf.ui").Timer { interval = SPIN.tick, ["repeat"] = true,
+    running = function()
+      if type(active) == "function" then return active() ~= false end
+      return active ~= false
+    end,
+    on_triggered = function()
+      turn = (turn + 360 * SPIN.tick / SPIN.period) % 360
+      node.rotation = turn
+    end }, node)
+  return node
+end
 
 --- The appearance's `motion` presets: how fast each runs time against
 --- balanced (`tempo`) and how far it moves a spring's damping ratio

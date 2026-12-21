@@ -3479,8 +3479,10 @@ skin.define("calm", { skins = require("kit").skins, motion = {
 the kit has the thing, at once, and then where it goes with `o.release`
 (*Gesture motion*, below), which they carry it to; the base skin's go on
 the gentle spring token. With motion reduced, `travel` lands at once
-whichever skin brings it, and so does the release of those eight; the
-others take the reduced durations, so `text_morph` only changes its text.
+whichever skin brings it, and so does the release of those eight; a
+`busy` spinner keeps turning on a timer while its `active` holds, as
+AdwSpinner does; the others take the reduced durations, so `text_morph`
+only changes its text.
 
 A field verb's `target` is a surface handle (`draw.surface_of`) or a
 node: a control's node moves as a whole and the surface drawn for it

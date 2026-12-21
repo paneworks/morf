@@ -204,3 +204,26 @@ test.it("a short slow swipe springs back and keeps the page", function()
   test.eq(test.ipc("current"), "sound")
   test.truthy(test.get("sound-button").visible)
 end)
+
+test.it("a spinner keeps turning with motion reduced, as AdwSpinner does", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    local kit = require("lib.kit.skins.default").make { reduced_motion = true }
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    local on = morf.signal("spec.spinner.on", true)
+    local spinner = w.spinner { id = "sp", size = 32, active = function() return on:get() end }
+    morf.ipc.turn = function() return spinner.rotation or 0 end
+    morf.ipc.stop = function() on:set(false) end
+    return ui.Item { width = 100, height = 100, spinner }
+  ]==], size = { 100, 100 } }
+  test.settle(50)
+  local first = test.ipc("turn")
+  test.advance(300)
+  local later = test.ipc("turn")
+  test.ne(later, first, "it turns")
+  test.ipc("stop") test.settle(20)
+  local stopped = test.ipc("turn")
+  test.advance(300)
+  test.eq(test.ipc("turn"), stopped, "stopped, it stands")
+end)
