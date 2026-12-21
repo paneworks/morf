@@ -9,6 +9,7 @@ impl ReactiveState {
             limits: crate::Limits::default(),
             channels: crate::api::ui::channels::Channels::default(),
             shaders: HashMap::new(),
+            sdf_shapes: Vec::new(),
             overlays: Default::default(),
             capture_saves: Default::default(),
             image_jobs: crate::runtime::image_jobs::ImageJobs::default(),

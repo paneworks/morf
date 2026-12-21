@@ -17,7 +17,8 @@ struct Layer {
     kinds: vec4<f32>,
     // Layer rectangle in the field's own space: centre then half-extents.
     rect: vec4<f32>,
-    // [unused, points, inner radius, thickness]
+    // [outline start, or a registered shape's scale; points, inner radius,
+    // thickness]
     params: vec4<f32>,
     // [angle, rotation, blend, unused]
     extra: vec4<f32>,
@@ -43,6 +44,8 @@ struct Layer {
     // has none; read only when `Material.trace.w` says layers have their own.
     pattern: vec4<f32>,
     stroke: vec4<f32>,
+    // A registered shape's parameters, in the order it declared them.
+    custom: vec4<f32>,
 };
 
 /// Everything about a field's surface that is not its shape.
@@ -538,8 +541,18 @@ override MORF_UNIFORM_COLOR: bool = false;
 // shadow is the same box once more at its offset.
 override MORF_ONE_BOX: bool = false;
 
+// A shape a configuration registered, by its id, measured in logical pixels.
+// The backend splices a switch over the registered shapes in here.
+fn custom_shape(id: u32, p: vec2<f32>, half: vec2<f32>, params: vec4<f32>) -> f32 {
+    return sd_box(p, half, vec4<f32>(0.0)); // morf-hook: shape
+}
+
 fn shape_distance(kind: u32, point: vec2<f32>, half: vec2<f32>, layer: Layer) -> f32 {
     if MORF_BOX_ONLY { return sd_box(point, half, layer.radii); }
+    if kind >= 32u {
+        let scale = max(layer.params.x, 0.0001);
+        return custom_shape(kind - 32u, point / scale, half / scale, layer.custom) * scale;
+    }
     let radius = min(half.x, half.y);
     switch kind {
         case 0u: { return sd_circle(point, radius); }

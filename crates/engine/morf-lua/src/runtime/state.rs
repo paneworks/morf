@@ -90,6 +90,8 @@ pub(crate) struct ReactiveState {
     /// Compiled once at load. The renderer is handed the generated WGSL when
     /// the host starts up, and a node only ever carries the program's hash.
     shaders: HashMap<String, RegisteredShader>,
+    /// Shapes the configuration registered with `ui.sdf_shape`, by id.
+    sdf_shapes: Vec<crate::api::ui::sdf_shape::RegisteredSdfShape>,
     /// Each surface's overlay layer and what is open on it (`api_overlay.rs`).
     overlays: crate::api::input::overlay::OverlayState,
     /// Captures to be written to a file rather than handed to Lua, by request.

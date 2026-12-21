@@ -22,7 +22,8 @@ pub struct SdfFieldLayer {
     pub kinds: [f32; 4],
     /// Centre then half-extents, in the field's own space.
     pub rect: [f32; 4],
-    /// `[outline start, points, inner radius, thickness]`.
+    /// `[outline start, points, inner radius, thickness]`; a registered
+    /// shape's layer has its scale in place of the outline start.
     ///
     /// The first slot was padding — corners come through `radii` — and now
     /// carries where a polygon layer's outline points begin. It is the one slot
@@ -54,6 +55,8 @@ pub struct SdfFieldLayer {
     pub pattern: [f32; 4],
     /// The layer's outline colour, or the field's when it has none.
     pub stroke: [f32; 4],
+    /// A registered shape's parameters, in the order it declared them.
+    pub custom: [f32; 4],
 }
 
 /// Two masks over a field's layers, bit `i` for layer `i`: the ones with no
@@ -309,6 +312,7 @@ impl SdfFieldInstance {
                 } else {
                     *stroke_color
                 }),
+                custom: layer.custom,
             });
         }
         let GradientMaterial {

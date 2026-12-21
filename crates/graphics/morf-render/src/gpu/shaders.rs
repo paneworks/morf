@@ -30,6 +30,9 @@ pub(crate) const FILL_HOOK: &str = "    return base; // morf-hook: fill";
 pub(crate) const COVERAGE_HOOK: &str = "    return filled; // morf-hook: coverage";
 pub(crate) const VERTEX_HOOK: &str = "    return corner; // morf-hook: vertex";
 pub(crate) const EFFECT_HOOK: &str = "    return sampled; // morf-hook: effect";
+/// The registered shapes' switch, spliced when a configuration registers any.
+pub(crate) const SHAPE_HOOK: &str =
+    "    return sd_box(p, half, vec4<f32>(0.0)); // morf-hook: shape";
 
 /// The hooks `field.wgsl` and `glyph.wgsl` must each hold exactly once.
 pub(crate) const FIELD_HOOKS: [&str; 3] = [FILL_HOOK, COVERAGE_HOOK, VERTEX_HOOK];
@@ -327,13 +330,19 @@ mod tests {
         for hook in GLYPH_HOOKS {
             assert_eq!(GLYPH.matches(hook).count(), 1, "glyph.wgsl: {hook}");
         }
-        assert_eq!(FIELD.matches("morf-hook:").count(), FIELD_HOOKS.len());
+        assert_eq!(
+            FIELD.matches(SHAPE_HOOK).count(),
+            1,
+            "field.wgsl: {SHAPE_HOOK}"
+        );
+        assert_eq!(FIELD.matches("morf-hook:").count(), FIELD_HOOKS.len() + 1);
         assert_eq!(GLYPH.matches("morf-hook:").count(), GLYPH_HOOKS.len());
     }
 
     #[test]
     fn every_hook_is_replaced_when_a_shader_is_spliced() {
-        let field = field_shader_source(FIELD, Some("// user"), true, Some("// vertex"))
+        let shaped = super::super::sdf_shapes::with_shapes(FIELD, &[]).expect("shapes splice");
+        let field = field_shader_source(&shaped, Some("// user"), true, Some("// vertex"))
             .expect("the field hooks splice");
         assert!(!field.contains("morf-hook:"), "{field}");
         let glyph = effect_shader_source(GLYPH, Some("// user")).expect("the glyph hook splices");

@@ -30,6 +30,8 @@ parts! {
     channels, channels_mut: crate::api::ui::channels::Channels;
     /// Shaders the configuration registered, by name.
     shaders, shaders_mut: HashMap<String, RegisteredShader>;
+    /// Shapes the configuration registered, by id.
+    sdf_shapes, sdf_shapes_mut: Vec<crate::api::ui::sdf_shape::RegisteredSdfShape>;
     /// Each surface's overlay layer and what is open on it.
     overlays, overlays_mut: crate::api::input::overlay::OverlayState;
     /// Captures to be written to a file.

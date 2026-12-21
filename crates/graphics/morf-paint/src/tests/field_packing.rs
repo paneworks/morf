@@ -255,6 +255,7 @@ fn a_blend_widens_the_area_a_field_may_reach() {
             inner_radius: 0.5,
             thickness: 0.0,
             angle: 90.0,
+            custom: [0.0; 4],
         }]
     };
 

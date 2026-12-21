@@ -153,8 +153,7 @@ fn shape_layer(
         source => Some(source),
     };
     let name = scene.string_value(node, "shape")?;
-    let named = Shape::parse(name)
-        .ok_or_else(|| RenderError::Scene(format!("unknown SdfShape shape `{name}`")))?;
+    let named = shape_named(scene, name)?;
     // Naming a letter is enough to mean the layer *is* that letter, unless the
     // shape was named too — which is how a shape morphs into a letter rather
     // than out of one.
@@ -167,8 +166,12 @@ fn shape_layer(
     let morph_to = if target.is_empty() {
         shape
     } else {
-        Shape::parse(target)
-            .ok_or_else(|| RenderError::Scene(format!("unknown SdfShape shape `{target}`")))?
+        shape_named(scene, target)?
+    };
+    let custom = if shape.is_custom() || morph_to.is_custom() {
+        custom_params(scene, node, name)?
+    } else {
+        [0.0; 4]
     };
     let operation = scene.string_value(node, "operation")?;
     let operation = Operation::parse(operation)
@@ -234,7 +237,37 @@ fn shape_layer(
         inner_radius: scene.number(node, "inner_radius")?.clamp(0.01, 1.0) as f32,
         thickness: scene.number(node, "thickness")?.max(0.0) as f32,
         angle: scene.number(node, "angle")?.clamp(0.0, 360.0) as f32,
+        custom,
     }))
+}
+
+/// A built-in family by name, or a registered shape.
+fn shape_named(scene: &Scene, name: &str) -> Result<Shape, RenderError> {
+    Shape::parse(name)
+        .or_else(|| scene.custom_shape(name).map(|(id, _)| Shape::Custom(id)))
+        .ok_or_else(|| RenderError::Scene(format!("unknown SdfShape shape `{name}`")))
+}
+
+/// A registered shape's parameters on `node`: by the names its `shape`
+/// declared, or by position when only `morph_to` is registered.
+fn custom_params(scene: &Scene, node: NodeHandle, shape: &str) -> Result<[f32; 4], RenderError> {
+    let mut params = [0.0; 4];
+    match scene.custom_shape(shape) {
+        Some((_, names)) => {
+            for (slot, name) in params.iter_mut().zip(names) {
+                *slot = scene.number(node, name)? as f32;
+            }
+        }
+        None => {
+            for (slot, name) in params
+                .iter_mut()
+                .zip(["param_1", "param_2", "param_3", "param_4"])
+            {
+                *slot = scene.number(node, name)? as f32;
+            }
+        }
+    }
+    Ok(params)
 }
 
 /// Reads an ordinary rect into a rounded-box layer.
@@ -301,6 +334,7 @@ fn rect_layer(
         inner_radius: 0.5,
         thickness: 0.0,
         angle: 90.0,
+        custom: [0.0; 4],
     }))
 }
 

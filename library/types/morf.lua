@@ -499,6 +499,7 @@
 ---@field destroy fun(...): any
 ---@field follow fun(...): any
 ---@field reparent fun(...): any
+---@field sdf_shape fun(...): any
 ---@field spring fun(...): any
 ---@field view_extent fun(...): any
 ---@field view_item_start fun(...): any

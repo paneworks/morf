@@ -191,6 +191,12 @@ pub(super) fn sdf_shape() -> Vec<PropertySpec> {
         // layer's rectangle.
         number("repeat_cell", 0.0),
         number("repeat_gap", 0.0),
+        // A registered shape's parameters, in the order it declared them;
+        // its own names for them read and write these.
+        number("param_1", 0.0),
+        number("param_2", 0.0),
+        number("param_3", 0.0),
+        number("param_4", 0.0),
     ]
 }
 

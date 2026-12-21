@@ -97,6 +97,7 @@ mod present_stalls;
 #[cfg(test)]
 mod present_tests;
 mod profile;
+mod sdf_shapes;
 mod shader_registry;
 mod shaders;
 mod snapshot;
@@ -111,6 +112,7 @@ pub use backend_types::*;
 pub use depth::OutputDepth;
 pub use hdr::HdrRequest;
 pub use present_stalls::{PresentStalls, present_stalls};
+pub use sdf_shapes::SdfShapeRegistration;
 #[cfg(test)]
 mod backdrop_tests;
 #[cfg(test)]
@@ -152,6 +154,8 @@ mod partial_tests;
 #[cfg(test)]
 mod path_tests;
 mod readback;
+#[cfg(test)]
+mod sdf_shape_tests;
 #[cfg(test)]
 mod shader_effect_tests;
 #[cfg(test)]

@@ -94,6 +94,8 @@ pub(crate) enum FieldVariant {
     BoxesUniform,
     /// One whole box layer, with or without a shadow.
     OneBox,
+    /// The general pipeline with the configuration's registered shapes in it.
+    Custom,
 }
 
 impl FieldVariant {
@@ -102,6 +104,13 @@ impl FieldVariant {
         use morf_value::region::{BlendProfile, Shape};
         match command {
             DrawCommand::Quad { .. } => Self::Quad,
+            DrawCommand::Field { layers, .. }
+                if layers.iter().any(|layer| {
+                    layer.shape.is_custom() || (layer.morph > 0.0 && layer.morph_to.is_custom())
+                }) =>
+            {
+                Self::Custom
+            }
             DrawCommand::Field { layers, look, .. } => {
                 // Dashes and trim: the general pipeline reads the traced outline.
                 if look.as_ref().is_some_and(|look| look.traced()) {
@@ -187,6 +196,9 @@ pub(crate) struct FieldPipeline<'a> {
     pub(crate) data: Option<&'a wgpu::BindGroupLayout>,
     /// The space it blends in, which decides its target and what it writes.
     pub(crate) space: super::Space,
+    /// The field shader with registered shapes spliced in, in place of the
+    /// plain one.
+    pub(crate) shapes: Option<&'a str>,
 }
 
 pub(crate) fn build_field_pipeline(
@@ -204,13 +216,15 @@ pub(crate) fn build_field_pipeline(
         data,
         space,
         variant,
+        shapes,
     } = built;
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("morf field pipeline layout"),
         bind_group_layouts: &[Some(layout), Some(shader_layout), textures, data],
         immediate_size: 0,
     });
-    let mut source = field_shader_source(morf_paint::FIELD_WGSL, user, owns_coverage, vertex)?;
+    let body = shapes.unwrap_or(morf_paint::FIELD_WGSL);
+    let mut source = field_shader_source(body, user, owns_coverage, vertex)?;
     if variant == FieldVariant::BoxesUniform && device.features().contains(wgpu::Features::SUBGROUP)
     {
         source = source.replace(
@@ -243,7 +257,7 @@ pub(crate) fn build_field_pipeline_with_module(
     let mut constants = super::blend_constants(space).to_vec();
     constants.push((
         "MORF_ANALYTIC",
-        if variant == FieldVariant::General {
+        if matches!(variant, FieldVariant::General | FieldVariant::Custom) {
             0.0
         } else {
             1.0

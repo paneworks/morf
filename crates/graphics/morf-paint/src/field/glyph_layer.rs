@@ -41,7 +41,11 @@ pub(crate) fn polygon_params(
     drawings: &mut morf_vector::svg::SvgOutlines,
 ) -> ([f32; 4], f32) {
     let plain = [
-        0.0,
+        if layer.shape.is_custom() || layer.morph_to.is_custom() {
+            scale as f32
+        } else {
+            0.0
+        },
         layer.points,
         layer.inner_radius,
         (f64::from(layer.thickness) * scale) as f32,

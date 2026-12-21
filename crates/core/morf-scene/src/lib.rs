@@ -8,6 +8,7 @@ mod accessible;
 mod animation;
 mod channel;
 mod coerce;
+mod custom_shapes;
 // Colour lives in morf-value, the bottom of the graph; the scene keeps it
 // under its old paths.
 pub(crate) use morf_value::color;
@@ -61,6 +62,7 @@ pub use channel::{
 };
 pub use coerce::{ANCHOR_KEYS, CURSOR_SHAPES};
 pub use color::{ColorSpace, HueDirection, mix as mix_colors};
+pub use custom_shapes::SHAPE_PARAM_LIMIT;
 pub use decoration::*;
 pub use direction::{default_rtl, locale_is_rtl, locale_rtl_from_env, set_default_rtl};
 pub use exit::ExitSpec;

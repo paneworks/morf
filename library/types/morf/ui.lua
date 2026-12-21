@@ -1124,6 +1124,10 @@
 ---@field scanline_strength (number|fun(): number)? default Number(0.5)
 ---@field repeat_cell (number|fun(): number)? default Number(0.0)
 ---@field repeat_gap (number|fun(): number)? default Number(0.0)
+---@field param_1 (number|fun(): number)? default Number(0.0)
+---@field param_2 (number|fun(): number)? default Number(0.0)
+---@field param_3 (number|fun(): number)? default Number(0.0)
+---@field param_4 (number|fun(): number)? default Number(0.0)
 ---@field on_entered (fun(...): any)?
 ---@field on_exited (fun(...): any)?
 ---@field on_position_changed (fun(...): any)?

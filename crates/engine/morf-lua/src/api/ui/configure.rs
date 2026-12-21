@@ -43,6 +43,12 @@ pub(crate) fn configure_element<'gc>(
     let mut bound_tables = Vec::<(luna::String<'gc>, Table<'gc>)>::new();
     let mut queued_bindings = 0usize;
 
+    // Sets a registered shape before the parameters it names.
+    if let shape @ LuaValue::String(_) = properties.get_value(ctx, "shape") {
+        let value = lua_to_scene(ctx, shape, 0)?;
+        assign_scene_property(&mut state.borrow_mut(), node, "shape", value)?;
+    }
+
     for (key, value) in properties.iter(ctx) {
         match key {
             LuaValue::Integer(index) => {

@@ -19,6 +19,9 @@
 use super::corners::{Corners, sd_box, sd_box_cut};
 use super::modifiers::Modifiers;
 
+/// The shader code of the first registered shape.
+pub const CUSTOM_CODE: u32 = 32;
+
 /// A family of shape.
 ///
 /// The discriminant is what `field.wgsl`'s `shape_distance` switches on, so
@@ -55,6 +58,10 @@ pub enum Shape {
     /// accept an outline as a shape in its own right. The points live in a
     /// buffer beside the layers; the layer says where its own run begins.
     Polygon,
+    /// A shape a configuration registered, by the id it was given: the
+    /// renderer draws it with the configuration's own distance function, and
+    /// the CPU measures its box.
+    Custom(u16),
 }
 
 impl Shape {
@@ -98,12 +105,32 @@ impl Shape {
             Self::Pie => "pie",
             Self::Cross => "cross",
             Self::Ellipse => "ellipse",
+            Self::Custom(_) => "custom",
         }
     }
 
-    /// The discriminant the shader switches on.
+    /// The discriminant the shader switches on; a registered shape is
+    /// `CUSTOM_CODE` past its id.
     pub fn code(self) -> u32 {
-        self as u32
+        match self {
+            Self::Circle => 0,
+            Self::Box => 1,
+            Self::Capsule => 2,
+            Self::Triangle => 3,
+            Self::Hexagon => 4,
+            Self::Star => 5,
+            Self::Ring => 6,
+            Self::Pie => 7,
+            Self::Cross => 8,
+            Self::Ellipse => 9,
+            Self::Polygon => 10,
+            Self::Custom(id) => CUSTOM_CODE + u32::from(id),
+        }
+    }
+
+    /// Whether the family is a registered shape.
+    pub fn is_custom(self) -> bool {
+        matches!(self, Self::Custom(_))
     }
 
     /// Whether the family covers its whole rectangle, corners included.
@@ -268,7 +295,7 @@ fn shape_distance(shape: Shape, params: &ShapeParams, half: [f32; 2], point: [f3
         // buffer, not here — so it takes the layer's box. A click test wants a
         // sign, and inside the box is the right answer for every point a
         // glyph-shaped hit area is asked about.
-        Shape::Polygon => sd_box(point, half, [0.0; 4]),
+        Shape::Polygon | Shape::Custom(_) => sd_box(point, half, [0.0; 4]),
     }
 }
 

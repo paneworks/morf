@@ -41,6 +41,7 @@ fn layer(x: f64, y: f64, size: f64, shape: Shape) -> SdfLayer {
         inner_radius: 0.5,
         thickness: 6.0,
         angle: 90.0,
+        custom: [0.0; 4],
     }
 }
 

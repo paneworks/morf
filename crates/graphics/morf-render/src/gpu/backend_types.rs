@@ -153,6 +153,10 @@ pub struct WgpuBackend {
     pub(crate) hdr: super::hdr::HdrRequest,
     pub(crate) encoding: morf_value::present::Encoding,
     pub(crate) registered: Vec<super::shader_registry::KeptShader>,
+    /// The field shader with the registered shapes in it, and the pipeline
+    /// built from it in this space.
+    pub(crate) shape_source: Option<String>,
+    pub(crate) shape_pipeline: Option<wgpu::RenderPipeline>,
     pub(crate) clear_pipeline: OnceLock<wgpu::RenderPipeline>,
     pub(crate) viewport_buffer: wgpu::Buffer,
     pub(crate) viewport_bind_group: wgpu::BindGroup,

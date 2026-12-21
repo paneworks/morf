@@ -91,6 +91,7 @@ impl WgpuBackend {
         self.resize_target(self.width, self.height);
         self.rebuild_presentation();
         self.rebuild_shaders();
+        self.build_shape_pipeline();
         true
     }
 

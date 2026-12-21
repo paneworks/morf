@@ -31,11 +31,14 @@ const BLOCK: usize = 4;
 const TILED_AREA: f32 = 384.0 * 384.0;
 
 /// Whether every layer has a twin on the CPU. A letter or a drawing is an
-/// outline in a GPU buffer, and has none.
+/// outline in a GPU buffer, and a registered shape a function in the
+/// shader: neither has one.
 pub fn composable(layers: &[SdfLayer]) -> bool {
     layers.iter().all(|layer| {
         layer.shape != Shape::Polygon
             && layer.morph_to != Shape::Polygon
+            && !layer.shape.is_custom()
+            && !layer.morph_to.is_custom()
             && layer.glyph.is_none()
             && layer.svg_source.is_none()
     })

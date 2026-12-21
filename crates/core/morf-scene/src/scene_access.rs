@@ -11,13 +11,15 @@ impl Scene {
     /// Reads the value currently used by layout or paint.
     pub fn current(&self, node: NodeHandle, property: &str) -> Result<&Value, SceneError> {
         let node = self.node_ref(node)?;
-        Self::slot_of(&self.defaults, node, property).map(|(_, slot)| slot.value.current())
+        Self::slot_of(&self.defaults, &self.custom_shapes, node, property)
+            .map(|(_, slot)| slot.value.current())
     }
 
     /// Reads the settled value most recently produced by a binding or assignment.
     pub fn target(&self, node: NodeHandle, property: &str) -> Result<&Value, SceneError> {
         let node = self.node_ref(node)?;
-        Self::slot_of(&self.defaults, node, property).map(|(_, slot)| slot.value.target())
+        Self::slot_of(&self.defaults, &self.custom_shapes, node, property)
+            .map(|(_, slot)| slot.value.target())
     }
 
     /// Reads a numeric current property.
@@ -73,12 +75,26 @@ impl Scene {
         id: NodeId,
         property: &str,
     ) -> Result<(&'static str, &PropertySlot), SceneError> {
-        Self::slot_of(&self.defaults, &self.nodes[id], property)
+        Self::slot_of(
+            &self.defaults,
+            &self.custom_shapes,
+            &self.nodes[id],
+            property,
+        )
     }
 
     /// Returns a mutable reference to the node's own slot for a known schema `name`.
     pub(crate) fn owned_slot_mut(&mut self, id: NodeId, name: &'static str) -> &mut PropertySlot {
         let element = self.nodes[id].element;
+        // A registered shape's parameter starts from the shape's default.
+        if !self.nodes[id].properties.contains_key(name)
+            && let Some(seed) =
+                self.custom_shapes
+                    .seed(&self.defaults[&element], &self.nodes[id], name)
+        {
+            self.property_slots += 1;
+            return self.nodes[id].properties.entry(name).or_insert(seed);
+        }
         let defaults = &self.defaults;
         let property_slots = &mut self.property_slots;
         self.nodes[id].properties.entry(name).or_insert_with(|| {
@@ -100,13 +116,16 @@ impl Scene {
 
     fn slot_of<'a>(
         defaults: &'a FastMap<Element, FastMap<&'static str, PropertySlot>>,
+        shapes: &'a crate::custom_shapes::CustomShapes,
         node: &'a Node,
         property: &str,
     ) -> Result<(&'static str, &'a PropertySlot), SceneError> {
+        let own = defaults.get(&node.element);
         node.properties
             .get_key_value(property)
-            .or_else(|| defaults.get(&node.element)?.get_key_value(property))
+            .or_else(|| own?.get_key_value(property))
             .map(|(name, slot)| (*name, slot))
+            .or_else(|| shapes.alias(own?, node, property))
             .ok_or_else(|| SceneError::UnknownProperty {
                 element: node.element.name(),
                 property: property.to_owned(),

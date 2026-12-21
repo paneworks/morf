@@ -72,6 +72,8 @@ pub struct SdfLayer {
     pub thickness: f32,
     /// Sector sweep in degrees, for `Pie`.
     pub angle: f32,
+    /// A registered shape's parameters, in the order it declared them.
+    pub custom: [f32; 4],
     /// The letter this layer is, for `Polygon`.
     ///
     /// A glyph is not a family of shape with parameters — it is one particular

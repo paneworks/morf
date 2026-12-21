@@ -378,6 +378,18 @@ impl Runtime {
     }
 }
 
+/// One shape a configuration registered with `ui.sdf_shape`, as the
+/// renderer needs it.
+pub struct SdfShapeProgram {
+    /// The id its layers carry.
+    pub id: u16,
+    pub name: String,
+    /// The distance function's body.
+    pub wgsl: String,
+    /// Its parameter names, in the order they are bound.
+    pub params: Vec<String>,
+}
+
 /// One shader a configuration registered, as the host needs it.
 pub struct ShaderProgram {
     /// Hash of the generated WGSL: what a node carries and the backend keys on.
@@ -434,6 +446,21 @@ impl Runtime {
 
     /// Whether any registered shader animates on its own.
     ///
+    /// Every shape the configuration registered, by id.
+    pub fn sdf_shapes(&self) -> Vec<SdfShapeProgram> {
+        self.reactive
+            .borrow()
+            .sdf_shapes()
+            .iter()
+            .map(|shape| SdfShapeProgram {
+                id: shape.id,
+                name: shape.name.clone(),
+                wgsl: shape.wgsl.clone(),
+                params: shape.params.iter().map(|(name, _)| name.clone()).collect(),
+            })
+            .collect()
+    }
+
     /// A shader that reads the clock has to repaint every frame; one that does
     /// not costs nothing after the first. Derived from the compiler rather than
     /// declared, so it cannot be forgotten.

@@ -1,7 +1,7 @@
 use morf_app::{LayerClient, Output};
 use morf_lua::{Limits, Runtime, Screen};
 use morf_paint::RenderEngine;
-use morf_render::{ShaderRegistration, WgpuBackend};
+use morf_render::{SdfShapeRegistration, ShaderRegistration, WgpuBackend};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -281,6 +281,17 @@ pub fn register_shaders(
     runtime: &Runtime,
     renderer: &mut RenderEngine<WgpuBackend>,
 ) -> Result<(), String> {
+    let shapes = runtime.sdf_shapes();
+    let registrations: Vec<_> = shapes
+        .iter()
+        .map(|shape| SdfShapeRegistration {
+            id: shape.id,
+            name: &shape.name,
+            wgsl: &shape.wgsl,
+            params: &shape.params,
+        })
+        .collect();
+    renderer.backend_mut().register_sdf_shapes(&registrations);
     for shader in runtime.shaders() {
         renderer
             .backend_mut()

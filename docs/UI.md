@@ -1868,6 +1868,58 @@ Tuck a closed drawer further out than the seam (`size + THICK + SEAM`),
 or the fillet of its far edge still dimples the frame. `examples/demos/motion/drawers.lua`
 puts one on every edge, opened over IPC.
 
+#### Shapes written in WGSL
+
+`ui.sdf_shape(name, { wgsl, params, cpu })` registers a shape that a layer
+then names in `shape`:
+
+```lua
+ui.sdf_shape("diamond", {
+  wgsl = "abs(p.x) + abs(p.y) - (min(half.x, half.y) - inset)",
+  params = { inset = 0 },
+  cpu = function(x, y, params)
+    return math.abs(x) + math.abs(y)
+      - (math.min(params.half_width, params.half_height) - params.inset)
+  end,
+})
+ui.Sdf {
+  width = 64, height = 64, fill_color = "#f472b6",
+  ui.SdfShape {
+    shape = "diamond", inset = 4, width = 64, height = 64,
+    behavior = { inset = { duration = 300 } },
+  },
+}
+```
+
+- `wgsl` is the body of a distance function of `p`, the point measured
+  from the layer's centre, and `half`, the layer's half width and height,
+  both `vec2<f32>` in logical pixels. It returns the signed distance in
+  logical pixels, negative inside. A body with no `return` is a single
+  expression. Each parameter is an `f32` under its own name.
+- `params` maps up to four names to their defaults. A layer of the shape
+  sets them, and animates them like any number (`behavior`, `enter`,
+  `morf.animation`), under those names. They are kept in the layer's
+  `param_1` … `param_4`, in the alphabetical order of their names. A name
+  an `SdfShape` already has (`radius`, `angle`, …) cannot be a
+  parameter, and neither can `p` or `half`.
+- A registered shape is drawn within its layer's rectangle. It unions,
+  subtracts, blends and morphs (`morph_to`) with the built-in shapes, and
+  takes outlines, effects and modifiers like them. It does not morph into
+  a letter or a drawing. A large field holding one is drawn whole rather
+  than in culled tiles.
+- Shapes are compiled when the renderer starts, through the same pipeline
+  cache and validation as shaders, so register them while the
+  configuration loads. If the GPU refuses a function, the error is logged
+  and that shape's layers are drawn as their box.
+- `cpu` is the shape's twin for input regions. A region of the shape,
+  `morf.window.region { shape = "diamond", x = 0, y = 0, width = 64,
+  height = 64, inset = 4 }`, calls it at the centre of every pixel, with
+  `x` and `y` measured from the region's centre and `params` holding the
+  region's parameters (or the defaults) plus `half_width` and
+  `half_height`. The region it returns covers the rows where the function
+  is not positive, and can be passed to a surface's `mask`. Without `cpu`,
+  hit testing uses the shape's bounding box.
+
 ### Keys
 
 A node with `on_key_pressed` or `on_key_released` is somewhere keys can
@@ -2723,9 +2775,14 @@ frame. When the device or the compositor cannot (no dmabuf export, no
 `zwp_linux_dmabuf_v1`, no common modifier, GLES) it presents through a
 swapchain as before.
 
+Fields drawn by the same pipeline share one draw call whenever nothing
+drawn between them overlaps them, whether or not they are neighbours in the
+list: a list of 200 rows, each a field with a plate, a state layer and a
+focus ring and an avatar over it, takes seven draw calls.
+
 | Variable | Does |
 |---|---|
-| `MORF_PROFILE=gpu` | writes GPU timestamps between a frame's stages and prints them: offscreen layers, the surface pass, the copy onto what is presented; with the pixels the damage made the commands shade and the heaviest of them. Each frame waits for its timestamps, so only for measuring. The stages are wall time on the GPU, so a GPU the compositor keeps busy inflates them; the smallest of many frames is the frame's own cost |
+| `MORF_PROFILE=gpu` | writes GPU timestamps between a frame's stages and prints them: offscreen layers, the surface pass, the copy onto what is presented; with the pixels the damage made the commands shade, the heaviest of them, and how many draw calls and pipeline changes the frame issued. Each frame waits for its timestamps, so only for measuring. The stages are wall time on the GPU, so a GPU the compositor keeps busy inflates them; the smallest of many frames is the frame's own cost |
 | `MORF_LOG=gpu_wait` | waits for each frame on the GPU and prints how long it took from submission: mostly time queued behind other clients' work on a busy GPU |
 | `MORF_LOG=present` | each frame's buffer, how many the compositor held, how long getting one took, what was copied into it, and every commit and release |
 | `MORF_PRESENT=swapchain` | presents through the swapchain instead (`MORF_PRESENT=mode=fifo\|mailbox\|immediate` picks its mode) |

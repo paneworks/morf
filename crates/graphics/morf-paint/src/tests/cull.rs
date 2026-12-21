@@ -40,6 +40,7 @@ fn layer(x: f64, y: f64, width: f64, height: f64, operation: Operation) -> SdfLa
         inner_radius: 0.5,
         thickness: 4.0,
         angle: 90.0,
+        custom: [0.0; 4],
     }
 }
 

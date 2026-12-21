@@ -9,8 +9,9 @@ pub use gpu::dmabuf::{
 };
 pub use gpu::hdr;
 pub use gpu::{
-    GpuError, GpuInfo, HdrRequest, OutputDepth, PresentStalls, ShaderRegistration, WgpuBackend,
-    lose_devices, opened_device_count, present_stalls, prewarm_device,
+    GpuError, GpuInfo, HdrRequest, OutputDepth, PresentStalls, SdfShapeRegistration,
+    ShaderRegistration, WgpuBackend, lose_devices, opened_device_count, present_stalls,
+    prewarm_device,
 };
 
 pub use morf_paint::*;

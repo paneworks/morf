@@ -172,6 +172,8 @@ pub struct Scene {
     /// in the scene carry two signals per slot whether or not it has a shader.
     /// A shader is rare; it should cost nothing when absent.
     pub(crate) shaders: FastMap<NodeId, NodeShader>,
+    /// Shapes the configuration registered, by name: see [`Scene::define_shape`].
+    pub(crate) custom_shapes: crate::custom_shapes::CustomShapes,
     /// What each `Terminal` node's screen shows, by node: a side table for
     /// the same reason `shaders` is one. See [`crate::TerminalScreen`].
     pub(crate) terminal_screens: FastMap<NodeId, std::sync::Arc<crate::TerminalScreen>>,

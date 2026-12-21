@@ -19,7 +19,7 @@ pub use edges::{EdgeMode, snap_to_grid};
 pub use modifiers::{Modifiers, NOISE_PERIOD, hash3, jitter, noise_phase, noise3};
 pub use scaled::{COVERED_EDGE_GRID, build_scaled};
 pub use seams::{BlendProfile, combine, combine_profiled};
-pub use shapes::{Operation, Shape, ShapeParams, distance};
+pub use shapes::{CUSTOM_CODE, Operation, Shape, ShapeParams, distance};
 
 const MAX_PIXELS: usize = 16_777_216;
 const MAX_RECTS: usize = 65_536;

@@ -135,6 +135,7 @@ fn glyph_layer_for(glyph: char) -> SdfLayer {
         inner_radius: 0.5,
         thickness: 0.0,
         angle: 90.0,
+        custom: [0.0; 4],
     }
 }
 

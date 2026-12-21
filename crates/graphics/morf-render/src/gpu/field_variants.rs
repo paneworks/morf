@@ -20,7 +20,9 @@ pub(crate) struct FieldVariants {
 impl FieldVariants {
     fn slot(variant: FieldVariant) -> usize {
         match variant {
-            FieldVariant::General => unreachable!("the general field pipeline is not a variant"),
+            FieldVariant::General | FieldVariant::Custom => {
+                unreachable!("the general and shape pipelines are not variants")
+            }
             FieldVariant::Analytic => 0,
             FieldVariant::AnalyticOpaque => 1,
             FieldVariant::Boxes => 2,
@@ -46,6 +48,12 @@ impl FieldVariants {
 
 impl WgpuBackend {
     pub(crate) fn field_variant(&self, variant: FieldVariant) -> &wgpu::RenderPipeline {
+        if variant == FieldVariant::Custom {
+            return match &self.shape_pipeline {
+                Some(pipeline) => pipeline,
+                None => self.field_variant(FieldVariant::General),
+            };
+        }
         if variant == FieldVariant::General {
             return self.field_pipeline.get_or_init(|| {
                 self.shared

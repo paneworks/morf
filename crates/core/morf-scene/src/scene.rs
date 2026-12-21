@@ -31,6 +31,7 @@ impl Scene {
             colour_tween: None,
             removed: Vec::new(),
             shaders: FastMap::default(),
+            custom_shapes: Default::default(),
             terminal_screens: FastMap::default(),
             glass_nodes: FastSet::default(),
             tracks: FastMap::default(),

@@ -117,6 +117,7 @@ pub(crate) fn install_ui_json_api<'gc>(
         Ok(CallbackReturn::Return)
     });
     ui.set_field(ctx, "reparent", reparent);
+    crate::api::ui::sdf_shape::install_sdf_shape_api(ctx, Rc::clone(&state), ui);
     // Removes a node and everything under it for good: its bindings, its
     // handlers, its animations, and — once nothing is borrowed — its
     // `on_destroyed` hooks, deepest first. A Repeater's delegate is its

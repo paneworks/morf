@@ -17,12 +17,7 @@ pub(crate) fn install_module_api<'gc>(
     morf: Table<'gc>,
     limits: crate::Limits,
 ) {
-    let region = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
-        let options: Table = stack.consume(ctx)?;
-        let region = parse_region(ctx, options, 0).map_err(HostError)?;
-        stack.replace(ctx, region_to_lua(ctx, &region));
-        Ok(CallbackReturn::Return)
-    });
+    let region = crate::api::ui::sdf_shape::region_callback(ctx, Rc::clone(&state));
     let window_metatable = window::window_metatable(ctx, &state, limits);
     let popup_surface = Callback::from_fn(&ctx, {
         let state = Rc::clone(&state);

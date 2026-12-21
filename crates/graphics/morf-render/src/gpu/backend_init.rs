@@ -257,6 +257,8 @@ impl WgpuBackend {
             hdr: super::hdr::HdrRequest::default(),
             encoding: morf_value::present::Encoding::Srgb,
             registered: Vec::new(),
+            shape_source: None,
+            shape_pipeline: None,
             clear_pipeline: std::sync::OnceLock::new(),
             viewport_buffer,
             viewport_bind_group,

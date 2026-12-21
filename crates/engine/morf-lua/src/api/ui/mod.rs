@@ -11,6 +11,7 @@ pub(crate) mod flush;
 pub(crate) mod group;
 pub(crate) mod retention;
 pub(crate) mod scene;
+pub(crate) mod sdf_shape;
 pub(crate) mod shared;
 pub(crate) mod signal;
 pub(crate) mod state;

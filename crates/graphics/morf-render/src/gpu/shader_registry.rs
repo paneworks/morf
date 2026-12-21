@@ -57,6 +57,7 @@ impl WgpuBackend {
                     textures: textures.as_ref().map(|(_, layout)| layout),
                     data: data.as_ref(),
                     space: self.space,
+                    shapes: self.shape_source.as_deref(),
                 },
                 self.shared.pipeline_cache(),
             )
