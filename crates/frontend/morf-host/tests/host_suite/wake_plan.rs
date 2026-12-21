@@ -70,6 +70,7 @@ fn the_clock_wakes_the_loop_at_the_grain_it_is_read() {
 
 #[test]
 fn the_earliest_deadline_wins() {
+    let soon = std::time::Instant::now();
     let runtime = runtime_with(
         r#"
         local ui = require("morf.ui")
@@ -82,7 +83,6 @@ fn the_earliest_deadline_wins() {
         sleep.deadline.map(|(_, reason)| reason),
         Some(Reason::Runtime(DeadlineCause::Timer))
     );
-    let soon = std::time::Instant::now();
     let sleep = Sleep::plan(&runtime, false, Some(soon));
     assert_eq!(sleep.deadline, Some((soon, Reason::Fallback)));
 }
