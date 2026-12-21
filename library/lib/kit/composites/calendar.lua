@@ -15,7 +15,8 @@
 -- view stack that slides one month in as the other goes. The arrows walk
 -- across a month's edge into the next; Page Up and Page Down turn the
 -- month (Shift: the year), keeping the day; Home and End go to the first
--- and last of the month.
+-- and last of the month. A finger across the days carries the month with
+-- it (the kit's `dismiss` verb) and, past a fifth of its width, turns it.
 --
 -- `month` (a month index -- year * 12 + month - 1 -- or "YYYY-MM", or a
 -- binding to either) makes the shown month the configuration's: the
@@ -28,6 +29,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
+local gesture = require("lib.kit.gesture")
 local tokens = require("lib.kit.tokens")
 
 local M = {}
@@ -267,8 +269,10 @@ function M.make(spec)
   for _, name in ipairs(PAGES) do pages[name] = function() return grid_page(name) end end
   local stack
   stack, nav = widgets.stack { id = id and (id .. "-months"), width = W, height = GRID,
-    transition_type = "slide_left_right",
+    transition_type = "slide_left_right", swipe_back = false,
     order = PAGES, wrap = true, current = page_of(st.month), pages = pages }
+  gesture.swipe(stack, { ways = { left = true, right = true }, stays = true, distance = W / 5,
+    on_dismiss = function(way) step(way == "left" and 1 or -1) end })
   local function arrow(days)
     return function()
       local y, m = M.parse(st.selected)

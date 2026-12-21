@@ -5493,7 +5493,8 @@ typing a number jumps to it, Return picks), one per month, in a
 view stack that slides one month in as the other goes. The arrows walk
 across a month's edge into the next; Page Up and Page Down turn the
 month (Shift: the year), keeping the day; Home and End go to the first
-and last of the month.
+and last of the month. A finger across the days carries the month with
+it (the skin's `dismiss` verb) and, past a fifth of its width, turns it.
 
 `month` (a month index -- year * 12 + month - 1 -- or "YYYY-MM", or a
 binding to either) makes the shown month the configuration's: the
