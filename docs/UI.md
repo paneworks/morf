@@ -1694,6 +1694,10 @@ another and a seam between two can be smooth. Each `SdfShape` says
   aligned with the surface) before anything is evaluated, so the edge,
   seams, stroke, shadow and gradient are drawn in whole cells: pixel art
   from the same shapes. `ui.Sdf { edge = "grid", edge_grid = 3, … }`.
+- `fill_color` on an `SdfShape` colours the field where that layer is
+  the nearest, the one a pixel lies deepest in; a later layer exactly as
+  near as an earlier one (a box laid over another the same size) paints
+  over it.
 - Hit testing reads the same corners and seams as the drawing, so a click
   lands inside exactly where the shape is painted.
 - `radius`, `corner_steps`, `corner_mix`, `blend`, `blend_steps` and
@@ -3055,6 +3059,83 @@ archetype. Every widget of the contract is drawn by the gallery
 `library/tests/gallery/<group>.lua`; `GALLERY="Canvas Dock"` draws only
 those groups.
 
+### Surfaces
+
+A drawing draws a control's ground as a surface (`lib/kit/surface.lua`):
+one field (`ui.Sdf`) holding its plate, its border, a layer for each
+state and its focus ring, cut, edged and joined as the skin's `shape`
+tokens say. Base draws every control so and keeps a plain `ui.Rect` for
+flat fills. Every drawing module is given them on `draw`:
+
+| helper | what it gives |
+|---|---|
+| `draw.surface(spec)` | a control's surface: its field |
+| `draw.surface_of(node)` | a surface's handle, by its node or by its control |
+| `draw.region(spec)` | one field neighbouring surfaces join, with the skin's seam |
+| `draw.corner(size)` | a size class's corner token, `{ kind, radius }` |
+| `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
+| `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
+
+`draw.surface` reads these keys and gives the rest to the field, its
+placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any
+`ui.Sdf` property; the spec table becomes the field's props.
+
+| key | what it says |
+|---|---|
+| `size` | the size class whose corner token cuts every layer: `none`, `small` (the default), `medium`, `large`, `full` |
+| `radius` | the corners' radius instead of the token's: a number, a binding, or four from the top left |
+| `fill`, `fill_motion` | the plate's colour (a colour or a binding), and the behavior every fill changes by |
+| `border` | `{ width, color }` drawn inside the edge; the tokens' `stroke.width` and the palette's `border` unless given |
+| `focus`, `focus_width`, `focus_color` | `true` (the control's `t.visual_focus`) or a binding: while it holds, the outline is the focus ring, the tokens' `focus_ring_width` wide in the palette's `focus` unless given |
+| `states` | a colour (or binding) per state layer: `hover`, `selected`, `checked`, `press`, `disabled`, painted over the plate in that order |
+| `t`, `on` | when each state holds: the control's live state `t` (`hovered`, `selected`, `checked`, `down`, `enabled == false`), or a binding of its own in `on[state]` |
+| `motion` | the behavior the layers fade by, or one per state (`motion.press`); `draw.quick()` unless given |
+| `shadow`, `depth` | a drop shadow `{ color, blur, spread, offset_x, offset_y }`, or a `depth` token: `"shadow"`, `"glow"`, `"inner"`, or `{ name, ... }` with fields over the token's |
+| `track` | a node every layer follows instead of filling the field |
+| `control` | the control it is drawn for, so `draw.surface_of(control)` finds it |
+| `plate` | `false` for the state layers alone |
+
+Each state layer is an `SdfShape` the plate's size whose `opacity` is 1
+while its state holds and 0 otherwise, faded by `motion` with nothing
+run in Lua per frame. Nodes in the array part are drawn over the field: the
+surface is then an `Item` placed as the spec says holding the field and
+them. The handle names every layer, `{ node, field, layers = { plate,
+hover, selected, checked, press, disabled } }`, so a motion verb reaches
+one by name:
+
+<!-- morf-check: skip: a module of a skin package, run by the skin's maker -->
+```lua
+local ui = require("morf.ui")
+return function(S, theme, draw)
+  S.Press = function(t, spec, node)
+    local ground = draw.surface { anchors = { fill = true }, size = "small", t = t, control = node, focus = true,
+      fill = function() return theme.P().view_bg end,
+      states = { hover = draw.wash("hover"), press = draw.wash("active") } }
+    local press = draw.surface_of(ground).layers.press
+    press.radius = function() return t.down and 12 or 6 end
+    return { background = ground, content = ui.Text { anchors = { center_in = true }, text = spec.label or "" } }
+  end
+end
+```
+
+`draw.region(spec)` is the field linked controls share -- linked buttons,
+a toggle group, a segmented control -- so their plates join with the
+skin's seam (`seam`, the tokens' by default: base's butt, adwaita's are
+circular fillets, tsugumori's chamfers). It takes `seam`, `border`,
+`shadow` or `depth` and the field's placement, and gives `{ node,
+members, surface(spec), adopt(control) }`: `region.surface(spec)` adds a
+member, a surface spec whose layers track `spec.track`, and
+`region.adopt(control)` moves a control's own surface into it -- plate
+and state layers join the region, its border and focus ring stay its own --
+after which `draw.surface_of(control)` gives the joined handle. Base's
+linked boxes adopt each child:
+
+<!-- morf-check: skip: inside a drawing, with its children -->
+```lua
+local region = draw.region { anchors = { fill = true } }
+for _, child in ipairs(children) do region.adopt(child) end
+```
+
 ### Motion verbs
 
 A kit's drawings move through verbs (`lib/kit/motion.lua`), never on their
@@ -3074,8 +3155,8 @@ skin.define("calm", { skins = require("kit").skins, motion = {
 | verb | what moves |
 |---|---|
 | `travel(node, from, to, duration)` | a node carried between two boxes `{x, y, w, h}` as a drop |
-| `body(o)` | a liquid body that travels and rests: selection plates, a switch knob, carousel dots |
-| `hover(o)` | a plate running to whatever is under the pointer |
+| `body(o)` | a liquid body that travels and rests: selection plates, a switch knob, carousel dots; `o.size` cuts it as that size class is |
+| `hover(o)` | a plate running to whatever is under the pointer, cut as size class `o.size` |
 | `press(t, radius, down, up)` | the pressed tone pouring out of where the press went down |
 | `feedback(t, o)` | what a control or an entry wears under the pointer and on a press, from its live state `t` (`hovered`, `down`, `width`, `height`, `pointer_x`, `pointer_y`, `press_x`, `press_y`), in `o.ink` and `o.wash`; the base skin's wears nothing |
 | `focus(node, disc, o)` | a focus ring flooding from the caret |
@@ -3478,7 +3559,7 @@ grid edge snaps to; `seam`, `{ profile, blend }` where shapes join
 (`quadratic`, `circular`, `chamfer`, `stairs` or `groove`, and its
 radius); `stroke`, `{ width }`; and `depth`, `shadow`, `glow` and `inner`,
 each `{ offset_y, blur, spread, opacity }`. Base's describe its look: round
-corners on its radii, smooth edges. Adwaita's are round with circular
+corners on its radii, smooth edges, joins that butt. Adwaita's are round with circular
 fillets, material's round with wide liquid (quadratic) seams, tsugumori's
 chamfered and hard, pixel's cut in steps on a 2 px grid.
 `skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
