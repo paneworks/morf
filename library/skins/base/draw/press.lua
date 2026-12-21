@@ -314,11 +314,12 @@ return function(S, theme, draw)
   end
 
   --- A GtkPopoverMenu row: its icon and label on a hover wash; `kind`
-  --- "check" a tick at the right while on, "radio" a radio mark.
+  --- "check" a tick at the right while on, "radio" a radio mark; a
+  --- `submenu`'s row a chevron at the right.
   local function menu_item(t, spec)
     local left = spec.icon and 38 or 12
     local marked = spec.kind == "check" or spec.kind == "radio"
-    local right = marked and 36 or 12
+    local right = (marked or spec.submenu) and 36 or 12
     -- In a menu that draws one hover for all its rows, a row says when it
     -- is under the pointer and washes only while pressed.
     local liquid = spec.liquid
@@ -354,6 +355,9 @@ return function(S, theme, draw)
         end, 16, function() return P().popover_fg end, { anchors = { right = true, right_margin = 12, vertical_center = true },
           visible = function() return spec.kind == "radio" or t.checked end })
       end
+    elseif spec.submenu then
+      slots.indicator = draw.icon("chevron_right", 16, function() return P().popover_fg end,
+        { anchors = { right = true, right_margin = 12, vertical_center = true } })
     end
     return slots
   end

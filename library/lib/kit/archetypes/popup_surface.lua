@@ -56,25 +56,44 @@ local function whole(v) return math.max(1, math.ceil(v)) end
 
 --- A layer for one popup: `open(root, options)` takes `morf.overlay.open`'s
 --- options (`anchor`, `placement`, `gap`, `escape`, `outside`, `focus`,
---- `except`, `on_close`) and `grab`; `close(root)` takes it down and
---- tells `on_close("closed")`; `at()` is where the popup's top left is on
---- its anchor's surface, once placed.
+--- `except`, `on_close`) and `grab`, or `ghost` to keep what is open
+--- showing, taking no input, while its exit plays; `close(reason)` takes it
+--- down and tells `on_close(reason)` ("closed" by default); `drop()`
+--- takes it down untold; `at()` is where the popup's top left is on its
+--- anchor's surface, once placed.
 function M.layer()
   local layer = {}
   -- The surface showing it, and the hidden one that holds it between openings.
-  local win, spare, root, tracked, told
-  local function down(reason)
-    local was, tell = win, told
+  local win, spare, root, told
+  local tracked, ghost = {}, false
+  local function untrack()
+    local list = tracked
+    tracked = {}
+    for _, node in ipairs(list) do morf.overlay.close(node) end
+  end
+  local function hide()
+    local was = win
     if not was then return end
-    win, told = nil, nil
+    win, told, ghost = nil, nil, false
     showing[was] = nil
-    for _, node in ipairs(tracked) do morf.overlay.close(node) end
+    untrack()
     was:close()
     spare = was
+  end
+  -- Closed for `reason`: told, then gone unless told to stay as a ghost.
+  local function closed(reason)
+    local tell = told
+    told, ghost = nil, false
+    untrack()
     if tell then tell(reason) end
+    if not ghost then hide() end
   end
   function layer.open(node, o)
-    down("closed")
+    if o.ghost then
+      if win and root == node then ghost, told = true, o.on_close end
+      return
+    end
+    hide()
     root = node
     local parent = M.window_of(o.anchor)
     local holder = ui.Item {}
@@ -93,8 +112,8 @@ function M.layer()
     if spare then spare:destroy() spare = nil end
     win, told, tracked = mine, o.on_close, { root, o.anchor }
     showing[mine] = true
-    mine:on_closed(function() if win == mine then down("outside") end end)
-    local function heard(reason) if win == mine and reason ~= "closed" then down(reason) end end
+    mine:on_closed(function() if win == mine and not ghost then closed("outside") end end)
+    local function heard(reason) if win == mine and not ghost and reason ~= "closed" then closed(reason) end end
     -- Escape and the focus on its own surface; a press outside it on the
     -- anchor's, the anchor and `except` aside.
     morf.overlay.track(root, { escape = o.escape, outside = o.outside, focus = o.focus, restore = false,
@@ -106,7 +125,8 @@ function M.layer()
       if win == mine then mine:size(w, h) end
     end, { owner = holder })
   end
-  function layer.close() down("closed") end
+  function layer.close(reason) if win then closed(reason or "closed") end end
+  layer.drop = hide
   function layer.at()
     if not win then return nil end
     local ok, x, y = pcall(function() return win.x, win.y end)

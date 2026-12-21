@@ -1,26 +1,34 @@
 -- Popovers, menus, drop-down lists and tooltips on surfaces of their own
 -- (lib.kit.archetypes.popup_surface): an xdg popup beside the control,
 -- flipped when the screen runs out, with the keyboard while it is open,
--- closed by Escape, by a press outside and by its items, a submenu
--- hanging from its menu; and kept in the window when told to.
+-- closed by Escape, by a press outside and by its items, playing the
+-- skin's exit before its surface goes (at once with motion reduced),
+-- blended as the window it hangs from, a menu hanging from a popover;
+-- and kept in the window when told to.
 --
---     morf test --no-dbus library/tests/kit_popup_surface_spec.lua
+--     cargo test -p morf --test lua_specs  (MORF_SPEC_FILTER=kit_popup_surface)
 
 local test = morf.test
 
 local HOST = [[
   local ui = require("morf.ui")
   local skin = require("lib.kit.skin")
+  if morf.env("KIT") == "default" then
+    package.loaded.kit = require("lib.kit.skins.default").make { variant = "light",
+      reduced_motion = morf.env("POPUP_REDUCED") == "1" }
+  else
+    skin.define("plain", { skins = {
+      Popup = function() return { background = ui.Rect { anchors = { fill = true }, color = "#202020" } } end,
+      Press = function(t, spec) return { background = ui.Rect { anchors = { fill = true }, color = "#404040" },
+        label = ui.Text { x = 8, text = tostring(spec.label or ""), color = "#ffffff" } } end,
+    } })
+    skin.use("plain")
+  end
   local w = require("lib.kit.widgets")
   local popup = require("lib.kit.archetypes.popup")
   popup.surfaces = morf.env("POPUP_INLINE") ~= "1"
   morf.surface.width, morf.surface.height = 800, 600
-  skin.define("plain", { skins = {
-    Popup = function() return { background = ui.Rect { anchors = { fill = true }, color = "#202020" } } end,
-    Press = function(t, spec) return { background = ui.Rect { anchors = { fill = true }, color = "#404040" },
-      label = ui.Text { x = 8, text = tostring(spec.label or ""), color = "#ffffff" } } end,
-  } })
-  skin.use("plain")
+  if morf.env("BLEND") then morf.surface.blend = morf.env("BLEND") end
   local log = {}
   local function note(s) log[#log + 1] = s end
   local sub = w.popover_menu { id = "sub", width = 140, placement = "right-start",
@@ -48,6 +56,7 @@ local HOST = [[
   morf.ipc.open = function() return menu.is_open() end
   morf.ipc.flipped = function() return menu.t.flipped end
   morf.ipc.pop = function() return pop.is_open() end
+  morf.ipc.blend = function(space) morf.surface.blend = space end
   return ui.Item { width = 800, height = 600, opener, low, nest, away, tip_target }
 ]]
 
@@ -77,7 +86,7 @@ test.it("a menu opens on a surface of its own below its button", function()
   test.eq(list[1].x, 20 - 16)
   test.eq(list[1].y, 20 + 30 + 4 - 16)
   test.falsy(test.ipc("flipped"))
-  test.click("menu-item-2") test.settle(50)
+  test.click("menu-item-2") test.advance(600) test.settle(50)
   test.eq(test.ipc("log"), "paste,menu:closed")
   test.eq(#popups(), 0)
 end)
@@ -90,7 +99,7 @@ test.it("it takes the keyboard; Escape closes it and gives focus back", function
   test.eq(focused(), "menu-item-1")
   test.key("Tab") test.settle(20)
   test.eq(focused(), "menu-item-2")
-  test.key("Escape") test.settle(50)
+  test.key("Escape") test.advance(600) test.settle(50)
   test.falsy(test.ipc("open"))
   test.eq(test.ipc("log"), "menu:escape")
   test.eq(#popups(), 0)
@@ -100,7 +109,7 @@ end)
 test.it("a press outside it closes it and still reaches what was pressed", function()
   load()
   test.click("opener") test.settle(50)
-  test.click(600, 300) test.settle(50)
+  test.click(600, 300) test.advance(600) test.settle(50)
   test.falsy(test.ipc("open"))
   test.eq(test.ipc("log"), "menu:outside,away")
   test.eq(#popups(), 0)
@@ -109,7 +118,7 @@ end)
 test.it("its button closes it again", function()
   load()
   test.click("opener") test.settle(50)
-  test.click("opener") test.settle(50)
+  test.click("opener") test.advance(600) test.settle(50)
   test.falsy(test.ipc("open"))
   test.eq(#popups(), 0)
 end)
@@ -130,7 +139,7 @@ test.it("a menu opened from a popover hangs from it and Escape closes only the m
   test.eq(#popups(), 2)
   local more, deep = test.get("more"), test.get("sub-item-1")
   test.truthy(deep.surface ~= more.surface and more.surface ~= test.get("nest").surface)
-  test.key("Escape") test.settle(50)
+  test.key("Escape") test.advance(600) test.settle(50)
   test.eq(test.ipc("log"), "sub:escape")
   test.truthy(test.ipc("pop"))
   test.eq(#popups(), 1)
@@ -143,8 +152,36 @@ test.it("a tooltip opens on a surface without taking the keyboard", function()
   local list = popups()
   test.eq(#list, 1)
   test.eq(focused(), "opener")
-  test.move(400, 300) test.settle(50)
+  test.move(400, 300) test.advance(600) test.settle(50)
   test.eq(#popups(), 0)
+end)
+
+test.it("it plays the skin's exit on its surface before the surface goes", function()
+  load { KIT = "default" }
+  test.click("opener") test.settle(300)
+  test.key("Escape") test.settle(16)
+  test.falsy(test.ipc("open"))
+  test.eq(#popups(), 1, "the surface went before its exit played")
+  test.falsy(test.get("menu").enabled, "the leaving menu still takes input")
+  test.advance(600) test.settle(50)
+  test.eq(#popups(), 0)
+  test.eq(test.ipc("log"), "menu:escape")
+end)
+
+test.it("with motion reduced its surface goes at once", function()
+  load { KIT = "default", POPUP_REDUCED = "1" }
+  test.click("opener") test.settle(300)
+  test.key("Escape") test.settle(16)
+  test.falsy(test.ipc("open"))
+  test.eq(#popups(), 0)
+end)
+
+test.it("it blends as the window it hangs from, and follows it", function()
+  load { BLEND = "srgb" }
+  test.click("opener") test.settle(50)
+  test.eq(popups()[1].blend, "srgb")
+  test.ipc("blend", "linear") test.settle(50)
+  test.eq(popups()[1].blend, "linear")
 end)
 
 test.it("told to, it stays in the window", function()

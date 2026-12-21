@@ -123,40 +123,7 @@ local function build_content(widget, spec, close)
     end
   end
   if spec.items then
-    local width=content_width(spec.item_width or 200)
-    local rows = { gap = 0, width=width }
-    -- The row under the pointer and each row's box in the popup, for a
-    -- theme that draws one hover for the whole menu (`spec.liquid`).
-    local hover = morf.signal("kit.popup.hover." .. tostring(spec), 0)
-    local heights = {}
-    local function item_width() return math.min(width(), get(spec.item_width) or width()) end
-    spec.liquid = { hovered = function() return hover:get() end,
-      box = function(i)
-        local y = pad
-        for k = 1, i - 1 do y = y + heights[k] end
-        return { pad, y, item_width(), heights[i] }
-      end }
-    for i, item in ipairs(spec.items) do
-      local entry = {}
-      for k, v in pairs(item) do entry[k] = v end
-      entry.id = item.id or (spec.id and (spec.id .. "-item-" .. i)) or nil
-      entry.width=item_width
-      entry.height=item.height or spec.item_height or 36
-      heights[i] = get(entry.height)
-      entry.liquid = { hover = function(on)
-        if on then hover:set(i) elseif hover:get() == i then hover:set(0) end
-      end }
-      local kind = item.checked ~= nil and (item.group and "radio" or "check") or nil
-      entry.kind = kind
-      local clicked = item.on_clicked
-      entry.on_clicked = function(...)
-        if clicked then clicked(...) end
-        -- A plain item closes its menu; a checkable one stays to be toggled again.
-        if kind == nil then close("activated") end
-      end
-      rows[#rows + 1] = kit.menu_item(entry)
-    end
-    return ui.Column(rows)
+    return require("lib.kit.archetypes.popup_menu").rows(spec, close, pad, content_width(spec.item_width or 200))
   end
   -- A dialog: a title, a body and a row of buttons; an alert's centred,
   -- its responses as wide as each other.
@@ -339,7 +306,6 @@ function M.make(widget, spec)
   -- Its own surface while `lifted`, made when first needed.
   local layer, lifted
   local function linger()
-    if lifted then return 0 end
     local m = shut_motion()
     return m and tonumber(m.linger) or 0
   end
@@ -349,7 +315,8 @@ function M.make(widget, spec)
     if leave_timer then leave_timer:cancel() end
     leave_timer = morf.time.timer(linger(), function()
       leave_timer = nil
-      if phase == "leaving" then morf.overlay.close(root) end
+      if phase ~= "leaving" then return end
+      if lifted then layer.close() else morf.overlay.close(root) end
     end, false)
   end
   -- (Out of the layer at once -- focus goes back, what is under it takes
@@ -367,7 +334,7 @@ function M.make(widget, spec)
     if phase ~= "open" then return end
     if refuses(reason or "closed") then return end
     drop_dialog(handle)
-    if lifted then layer.close() else morf.overlay.close(root) end
+    if lifted then layer.close(reason == "gone" and "gone" or "closed") else morf.overlay.close(root) end
   end
   -- Built when first opened: until then it would hang from nothing.
   -- Presented as a bottom sheet: hung from the root's bottom edge, as
@@ -532,6 +499,11 @@ function M.make(widget, spec)
         anchors = { bottom = true, horizontal_center = true, bottom_margin = -1 } }
       ui.reparent(sheet_anchor, spec.root)
     end
+    if ghost and lifted then
+      root.enabled = false
+      layer.open(root, { ghost = true, on_close = function(reason) if mine == generation then on_close(reason) end end })
+      return
+    end
     lifted = not ghost and surfaced()
     if lifted then
       layer = layer or require("lib.kit.archetypes.popup_surface").layer()
@@ -576,6 +548,7 @@ function M.make(widget, spec)
       handle.open(anchor_now)
       return
     end
+    if spec.close_children then spec.close_children() end
     ctl.send("close", reason)
     if linger() > 0 and reason ~= "gone" then
       place(true, closed)
@@ -606,7 +579,9 @@ function M.make(widget, spec)
     if spec.breakpoints and #spec.breakpoints > 0 then breakpoints() end
     -- (Taken back while leaving: out of the layer as a ghost and in again
     -- as itself, in the same turn.)
-    if was == "leaving" then morf.overlay.close(root) end
+    if was == "leaving" then
+      if lifted then layer.drop() else morf.overlay.close(root) end
+    end
     place(false, closed)
     -- AdwDialog's focus widget: focused once it is in; with none, a dialog
     -- with a default widget holds the focus itself so Return reaches it.
@@ -621,6 +596,13 @@ function M.make(widget, spec)
     end
   end
   handle.close = close
+  --- Closes it at once, its exit cut short.
+  function handle.dismiss()
+    if phase == "open" then close("gone") return end
+    if phase ~= "leaving" then return end
+    if leave_timer then leave_timer:cancel() leave_timer = nil end
+    if lifted then layer.close() else morf.overlay.close(root) end
+  end
   --- AdwDialog's present: opened over `parent`'s window (a node in it).
   function handle.present(parent)
     if parent and spec.root == nil then spec.root = parent end

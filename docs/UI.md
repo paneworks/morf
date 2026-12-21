@@ -2246,10 +2246,11 @@ and `win.height` are the window's, and overlays and dialogs keep inside it
 too. `app.states(win)`, `app.capabilities(win)` and `app.frame(win)`
 read the compositor's word on any window (empty for one that is no
 toplevel), and `app.free(states, side)` says whether a side is free. The
-skin draws all of it in its `Window` slots (morf-kit's `slots("Window")`):
-`shadow`, `frame`, `header_bar`, `title_button` (`spec.name`),
-`resize_edge` (`spec.edge`), and the grounds of a `dialog`, `popover`,
-`menu`, `tooltip` and `dropdown_list`. The Shell widgets
+skin draws all of it in its `Window` slots, the contract's
+`windows.chrome` (morf-kit's `slots("Window")`): `shadow`, `frame`,
+`header_bar`, `title_button` (`spec.name`), `resize_edge` (`spec.edge`),
+and the grounds of a `dialog`, `popover`, `menu`, `tooltip` and
+`dropdown_list`. The Shell widgets
 (`widgets.application_window`, `toolbar_view`, `navigation_split_view`,
 `overlay_split_view`, ...) arrange the header bar, sidebar, content,
 inspector, bottom bar, banner and toasts and adapt at their
@@ -3899,7 +3900,9 @@ A skin that leaves a slot of a Lua archetype undrawn is not refused:
 `check.slots(kit)` lists each such slot (past `background`, `content` and
 a replaced native's), or the archetype when nothing draws a new one at all,
 and `check.skin`, `morf check --skin` and `morf check --kit` print them as
-warnings. A drawing given as one function is taken to draw every slot.
+warnings, with each of the window's own slots (`contract.windows.chrome`)
+its `Window` leaves undrawn. A drawing given as one function is taken to
+draw every slot.
 `library/tests/kit_archetype_knob_spec.lua` holds this knob to its keys,
 drag, ticks, screen reader and skins, and
 `library/tests/kit_archetype_toggle_spec.lua` a Press written in Lua that
@@ -4117,11 +4120,32 @@ for the shadow. A menu, a popover and a drop-down list take the keyboard
 while they are open; Escape, a press on the window outside it (or
 anywhere the compositor dismisses it) and its items close it, focus stays
 on the control that opened it, and one opened from inside another hangs
-from that one. It goes at once, without the skin's exit motion. With no
-anchor, where there are no popup surfaces, or with `popup.surfaces =
-false` (every popup) or `surface = false` in a popup's spec, it opens in
-the window's overlay layer instead. Dialogs, bottom sheets and toasts
-stay in the window.
+from that one. Closed, it plays the skin's exit (`popup_motion`'s pose and
+`linger`) on its surface, taking no input, and the surface goes once it
+has played -- at once with motion reduced -- when the keyboard comes back;
+`handle.dismiss()` cuts the exit short. A surface blends as the window it
+hangs from and follows it when that changes. With no anchor, where there
+are no popup surfaces, or with `popup.surfaces = false` (every popup) or
+`surface = false` in a popup's spec, it opens in the window's overlay
+layer instead. Dialogs, bottom sheets and toasts stay in the window.
+
+A menu's rows (`lib.kit.archetypes.popup_menu`) take GTK's keys: Up and
+Down walk them past a disabled or hidden row and round the ends, Home and
+End go to the first and the last, and typing a row's first letters goes
+to the next row they begin (held a second for more). A row with
+`submenu` -- a list of rows, or `{ items = ... }`, as GMenu's submenu
+link -- shows a chevron and opens that menu beside it (`right-start`,
+flipped to the left where there is no room) on a press or Right, a
+nested surface hanging from its menu's; Left or Escape closes it, a row
+in it runs and closes every menu it was opened from, and a menu that
+closes closes its submenus first.
+
+```lua
+popup.make("popover_menu", { items = {
+  { label = "Copy", on_clicked = copy },
+  { label = "Share", submenu = { { label = "Mail", on_clicked = mail }, { label = "Chat", on_clicked = chat } } },
+} })
+```
 
 #### TextField (GtkEditable)
 
@@ -5532,7 +5556,7 @@ menu.open() menu.close() menu.is_open()
 The button opens on a press, Space, Return and Alt+Down; the menu's own
 keys walk it, Return runs an item, Escape closes it and focus goes back
 to the button. Items are a popover menu's (lib.kit.archetypes.popup:
-`label`, `icon`, `on_clicked`, `checked`/`on_toggled`, `group`, `id`;
+`label`, `icon`, `on_clicked`, `checked`/`on_toggled`, `group`, `submenu`, `id`;
 `<id>-item-<index>` otherwise). Other fields: `x`, `y`, `height` (34),
 `menu_width` (200), `placement` ("bottom"), `on_opened`,
 `on_closed(reason)`, `accessible_name`. `menu(spec, anchor)` is the
