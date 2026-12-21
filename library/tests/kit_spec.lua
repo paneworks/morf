@@ -21,6 +21,7 @@ local HOST = [[
     for name in pairs(contract.archetypes()) do kit.skins[name] = function() end end
     for _, entry in ipairs(contract.widgets.display) do kit.skins[entry.name] = function() end end
     for _, entry in ipairs(contract.shell.controls) do kit.skins[entry.name] = function() end end
+    for name in pairs(contract.shell.archetypes) do kit.skins[name] = function() end end
     return join(check.kit(kit)), join(check.editor(kit))
   end
   -- Every archetype says what it is, from morf-kit; every widget names its
@@ -30,15 +31,20 @@ local HOST = [[
     local wrong = {}
     local archetypes = contract.archetypes()
     for name, a in pairs(contract.widgets.editor) do archetypes[name] = a end
+    for name, a in pairs(contract.shell.archetypes) do
+      archetypes[name] = a
+      if type(a.surface) ~= "string" then wrong[#wrong + 1] = name .. ".surface" end
+    end
+    local unclassed = function(name) return contract.widgets.editor[name] or contract.shell.archetypes[name] end
     for name, a in pairs(archetypes) do
       for _, field in ipairs { "roles", "settings", "state", "signals", "slots" } do
         if type(a[field]) ~= "table" or #a[field] == 0 then wrong[#wrong + 1] = name .. "." .. field end
       end
       if type(a.keys) ~= "table" then wrong[#wrong + 1] = name .. ".keys" end
       if a.name ~= name then wrong[#wrong + 1] = name .. ".name" end
-      if type(a.adw) ~= "string" and not contract.widgets.editor[name] then wrong[#wrong + 1] = name .. ".adw" end
+      if type(a.adw) ~= "string" and not unclassed(name) then wrong[#wrong + 1] = name .. ".adw" end
       for _, w in ipairs(a.widgets) do
-        if type(w.adw) ~= "string" and not contract.widgets.editor[name] then wrong[#wrong + 1] = w.name .. ".adw" end
+        if type(w.adw) ~= "string" and not unclassed(name) then wrong[#wrong + 1] = w.name .. ".adw" end
       end
     end
     for _, c in ipairs(contract.composites()) do
@@ -62,7 +68,8 @@ local HOST = [[
   morf.ipc.sections = function()
     local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
     return count(contract.widgets.archetypes), #contract.widgets.composites, count(contract.windows.archetypes),
-      #contract.windows.composites, #contract.shell.composites, #contract.shell.controls
+      #contract.windows.composites, #contract.shell.composites, #contract.shell.controls,
+      count(contract.shell.archetypes)
   end
   morf.ipc.selection_slots = function() return #contract.widgets.archetypes.Selection.slots end
   -- Each composite a module whose `make` builds it.
@@ -90,6 +97,7 @@ local HOST = [[
     end
     for _, a in pairs(contract.archetypes()) do for _, w in ipairs(a.widgets) do see(w.name) end end
     for _, a in pairs(contract.widgets.editor) do for _, w in ipairs(a.widgets) do see(w.name) end end
+    for _, a in pairs(contract.shell.archetypes) do for _, w in ipairs(a.widgets) do see(w.name) end end
     for _, w in ipairs(contract.widgets.display) do see(w.name) end
     for _, w in ipairs(contract.composites()) do see(w.name) end
     return join(wrong)
@@ -105,6 +113,7 @@ test.it("names every token and skin an empty kit lacks", function()
   test.contains(problems, "archetype Press: kit.skins.Press is missing")
   test.contains(problems, "display label: kit.skins.label is missing")
   test.contains(problems, "shell shell_card: kit.skins.shell_card is missing")
+  test.contains(problems, "shell Panel: kit.skins.Panel is missing")
 end)
 
 test.it("refuses a kit that is not a table", function()
@@ -129,7 +138,7 @@ end)
 
 test.it("splits the contract into widgets, windows and shell, and reads the lists from morf-kit", function()
   load()
-  test.eq({ test.ipc("sections") }, { 10, 57, 2, 4, 3, 8 })
+  test.eq({ test.ipc("sections") }, { 10, 57, 2, 4, 3, 8, 14 })
   test.eq(test.ipc("selection_slots"), 7)
 end)
 

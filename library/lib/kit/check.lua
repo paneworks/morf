@@ -6,13 +6,15 @@
 -- for every archetype (`kit.skins.<Archetype>`, a function of the state or
 -- a table of one per slot), for every display widget and every shell
 -- control (`kit.skins.<name>`, a function), and -- the library's own -- a
--- module for every composite. `check.editor(kit)` lists what it lacks of
--- the editor group, which a theme may skip. Both return a list of
--- problems, empty when all is well; an archetype written in Lua that
--- morf-kit lacks (lib.kit.archetype) is no problem left undrawn:
--- `check.slots(kit)` warns of the slots a kit leaves undrawn instead.
--- `check.adwaita(kit)` reports libadwaita's coverage (lib.kit.adwaita).
--- `morf::testing::check_kit` runs them inside a loaded configuration.
+-- module for every composite, and a skin for every shell archetype
+-- (`check.shell(kit)` reads each of their slots). `check.editor(kit)`
+-- lists what it lacks of the editor group, which a theme may skip. Both
+-- return a list of problems, empty when all is well; an archetype written
+-- in Lua that morf-kit lacks (lib.kit.archetype) is no problem left
+-- undrawn: `check.slots(kit)` warns of the slots a kit leaves undrawn
+-- instead. `check.adwaita(kit)` reports libadwaita's coverage
+-- (lib.kit.adwaita). `morf::testing::check_kit` runs them inside a loaded
+-- configuration.
 
 local contract = require("lib.kit.contract")
 local M = {}
@@ -114,6 +116,9 @@ function M.kit(kit, options)
     end
   end
   for _, problem in ipairs(M.shape(kit)) do problems[#problems + 1] = problem end
+  for name in pairs(contract.shell.archetypes) do
+    if not is_skin(skins[name]) then problems[#problems + 1] = ("shell %s: kit.skins.%s is missing"):format(name, name) end
+  end
   if not options or options.composites ~= false then
     local composites = require("lib.kit.composites")
     for section, list in pairs(COMPOSITES) do
@@ -170,6 +175,33 @@ function M.fallbacks(kit)
   return package and package.fallbacks or {}
 end
 
+--- The shell archetypes' slots `kit` leaves undrawn, as messages, and its
+--- coverage: `slots` (how many there are), `drawn` (how many it draws)
+--- and `own` (how many its own files draw, not the base's: `kit.drawn`).
+--- An archetype's skin given as one function draws them all.
+function M.shell(kit)
+  local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
+  local mine = type(kit) == "table" and kit.drawn or {}
+  local problems, coverage = {}, { slots = 0, drawn = 0, own = 0 }
+  for name, entry in pairs(contract.shell.archetypes) do
+    local skin = skins[name]
+    for _, slot in ipairs(entry.slots) do
+      coverage.slots = coverage.slots + 1
+      local fill = type(skin) == "table" and skin[slot] or skin
+      if type(fill) == "function" then
+        coverage.drawn = coverage.drawn + 1
+        if mine[name] and mine[name][slot] then coverage.own = coverage.own + 1 end
+      elseif not is_skin(skin) then
+        if slot == entry.slots[1] then problems[#problems + 1] = ("shell %s: kit.skins.%s is missing"):format(name, name) end
+      else
+        problems[#problems + 1] = ("shell %s: kit.skins.%s.%s is missing"):format(name, name, slot)
+      end
+    end
+  end
+  table.sort(problems)
+  return problems, coverage
+end
+
 --- What `kit` lacks of the editor group (Canvas and Dock), as messages.
 function M.editor(kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
@@ -191,6 +223,7 @@ function M.summary(kit, options)
   for _, entry in pairs(contract.archetypes()) do
     if not added(entry) then due = due + 1 end
   end
+  for _ in pairs(contract.shell.archetypes) do due = due + 1 end
   local editor = 0
   for _, entry in pairs(contract.widgets.editor) do
     if not added(entry) then editor = editor + 1 end
@@ -324,9 +357,9 @@ function M.verbs(kit)
 end
 
 --- `morf::testing::check_skin`: package `id` in each variant -- its manifest and
---- chain, the contract, its colours' contrast, its verbs. Returns problems
---- and notes (its chain, faces this machine lacks, widgets left to a
---- vocabulary's default).
+--- chain, the contract, its colours' contrast, its verbs, its shell
+--- coverage. Returns problems and notes (its chain, its shell coverage,
+--- faces this machine lacks, widgets left to a vocabulary's default).
 function M.skin(id)
   local packages = require("lib.kit.skin_package")
   local problems, notes = {}, {}
@@ -351,6 +384,11 @@ function M.skin(id)
       for _, note in ipairs(kept) do notes[#notes + 1] = variant .. ": " .. note end
       for _, problem in ipairs(M.verbs(kit)) do problems[#problems + 1] = variant .. ": " .. problem end
     end
+  end
+  if made then
+    local short, coverage = M.shell(made)
+    for _, problem in ipairs(short) do problems[#problems + 1] = problem end
+    notes[#notes + 1] = ("shell coverage %d/%d slots, %d its own"):format(coverage.drawn, coverage.slots, coverage.own)
   end
   if made then
     local have = {}
