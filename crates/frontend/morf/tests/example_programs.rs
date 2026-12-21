@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use morf::testing::{TestOptions, check_file};
+use morf::testing::{TestOptions, check_file, check_skin};
 use morf::{App, Shell, Value};
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -61,5 +61,25 @@ fn chillpill_runs_as_a_shell() {
     assert_eq!(
         shell.call_ipc("control", &[]).expect("control"),
         vec![Value::String("control".to_owned())]
+    );
+}
+
+#[test]
+fn the_chillpill_skin_passes_the_skin_checks() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
+    let skin = example("shells/chillpill/shell/skins/chillpill");
+    let report = check_skin(skin.to_str().expect("a UTF-8 path"));
+    assert!(
+        report.is_ok(),
+        "the chillpill skin:\n{}",
+        report.errors.join("\n")
+    );
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|note| note.ends_with("chain chillpill > pixel > base")),
+        "the chillpill skin extends pixel: {:?}",
+        report.notes
     );
 }
