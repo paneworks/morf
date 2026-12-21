@@ -17,6 +17,9 @@
 -- `separator` (along the side that faces the screen) and `handle` (while
 -- it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 -- shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+-- With `frame = { id, box, opening, shapes, on_drawn }` the skin's `frame`
+-- carries its ground round `box` less `opening` as one field joining
+-- `shapes`, in place of `background` and `separator` (docs/UI.md).
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 
@@ -51,7 +54,14 @@ function M.make(widget, spec)
   end
   local full = desktop.full(widget, spec)
   full.start, full.center, full["end"] = nil, nil, nil
+  local frame = type(spec.frame) == "table" and spec.frame or nil
   local root, t, ctl = desktop.make("Panel", widget, full, { props = props, clock = "hide_in",
+    held = frame and frame.shapes or nil,
+    on_rebuild = frame and function(_, _, _, slots)
+      for _, name in ipairs { "background", "separator" } do
+        if slots[name] then slots[name].visible = false end
+      end
+    end or nil,
     children = { section(spec.start, "start", horizontal, gap), section(spec.center, "center", horizontal, gap),
       section(spec["end"], "end", horizontal, gap) } })
   local axis = horizontal and "height" or "width"

@@ -1885,7 +1885,8 @@ ui.Item {
 
 Tuck a closed drawer further out than the seam (`size + THICK + SEAM`),
 or the fillet of its far edge still dimples the frame. `examples/demos/motion/drawers.lua`
-puts one on every edge, opened over IPC.
+puts one on every edge, opened over IPC. A Panel's `frame` slot draws such a
+frame in the skin's look (*Panel*).
 
 #### Letters, runs of text and drawings
 
@@ -3400,6 +3401,7 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.surface(spec)` | a control's surface: its field |
 | `draw.surface_of(node)` | a surface's handle, by its node or by its control |
 | `draw.region(spec)` | one field neighbouring surfaces join, with the skin's seam |
+| `draw.frame(spec, look, control)` | a Panel's `frame` slot as `spec.frame` asks, or nil: the ground less the opening in `look` (a surface's `fill`, `border`, `shadow` and `depth`, and `seam`, `size`, `radius`, `edge` and `marks(field, opening, frame)`), `control` hit by the ground |
 | `draw.corner(size)` | a size class's corner token, `{ kind, radius }` |
 | `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
 | `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
@@ -4873,7 +4875,7 @@ base's in `skins/base/draw/desktop/`, a package's own over them
 | surface | a bar along an edge of the screen |
 | signals | on_pressed, on_released, on_revealed, on_zone_changed |
 | keys | none |
-| slots | background, separator, handle, content |
+| slots | frame, background, separator, handle, content |
 | widgets | `panel` |
 
 Panels (the Panel archetype): a bar along an edge of the screen -- a top
@@ -4896,6 +4898,45 @@ lists of nodes -- sit at the start, the middle and the end of the skin's
 `separator` (along the side that faces the screen) and `handle` (while
 it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+
+A panel can draw a screen frame. Its `frame` slot draws nothing unless
+the configuration gives `frame`; given, the skin carries the panel's
+ground round a box as one field with an opening cut in it, in place of
+`background` and `separator`, and joins the configuration's shapes to
+that field with its seam, so a drawer's background grows out of the frame
+(*Fields* draws one by hand).
+
+```lua
+local drawer = ui.Item { x = 200, y = 42, width = 300, height = 160 }
+local node = widgets.panel {
+  anchors = { fill = true }, exclusive = false,
+  frame = {
+    id = "frame",
+    opening = { anchors = { fill = true, margins = 10, top_margin = 42 } },
+    shapes = { ui.SdfShape { shape = "box", radius = 18, operation = "smooth_union", blend_group = 1, track = drawer } },
+    on_drawn = function(field, opening) opening.radius = 24 end,
+  },
+}
+```
+
+| key | what it says |
+|---|---|
+| `id` | the field's id; its ground is `<id>-ground`, its opening `<id>-opening` and a skin's marks over it `<id>-marks` |
+| `box` | the frame's box: an `Item`'s placement in the panel's space (`x`, `y`, `width`, `height` or `anchors`, values or bindings); the panel's own box unless given |
+| `opening` | the opening's `SdfShape` properties in the frame's box: `x`, `y`, `width` and `height` (or `anchors`), values or bindings, and a `radius` or `corner` to set over the skin's; without it, no opening |
+| `shapes` | `SdfShape`s joined into the field, kept across a skin switch: a `smooth_union` meets the ground with the skin's seam |
+| `on_drawn` | `function(field, opening, marks)`, each time the skin draws the frame: the field, the opening and what the skin draws over them (or `nil`), for the configuration to animate |
+
+The panel is then hit where the ground is, so a frame over the whole
+screen lets the pointer through its opening. Base carries the header
+bar's ground round an opening cut at the large corner; adwaita the top
+bar's, in 12 px circular fillets; material the surface tone round a
+rounded opening with circular seams and a shadow cast inward; pixel the
+bar's tone round a stepped opening on its hard shadow; tsugumori the
+surface tone round a square opening, joined without a seam, with a ruler
+along each side of the opening whose ticks `S.frame_ruler(edge, from,
+to)` places (`{ at, length, major }` each; a package's drawing replaces
+it to pace them). A skin draws the slot with `draw.frame` (*Surfaces*).
 
 #### AppDock
 

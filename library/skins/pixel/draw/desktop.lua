@@ -1,5 +1,6 @@
 -- The pixel skin's desktop shell, part one: a panel in the bar's tone ruled
--- in the strong line, a dock floating on a hard shadow whose running apps
+-- in the strong line (as a frame, round a stepped opening on its hard
+-- shadow), a dock floating on a hard shadow whose running apps
 -- wear a block, workspace blocks with the ink's plate jumping between them,
 -- tray icons on stepped plates, a launcher and a window switcher on
 -- floating grounds with a plate that jumps to the current entry, and
@@ -22,6 +23,10 @@ return function(S, theme, draw)
   local function empty() return ui.Item { anchors = { fill = true } } end
 
   S.Panel = {
+    frame = function(_, spec, node)
+      return draw.frame(spec, { fill = function() local p = P() return p.headerbar_bg or p.window_bg end,
+        depth = px.shadow() }, node)
+    end,
     background = function() return px.ground("bar") end,
     separator = function(t, spec)
       local anchors = H.side(get(spec.edge) or "top", true)

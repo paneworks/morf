@@ -332,6 +332,47 @@ function M.attach(theme, draw)
     return region
   end
 
+  --- A Panel's `frame` slot as `spec.frame` asks (nil without one): its
+  --- ground over `frame.box` less `frame.opening`, cut as size class
+  --- `look.size` ("large") at `look.radius`, joined to `frame.shapes` by
+  --- `look.seam`, in a surface's `fill`, `border`, `shadow`, `depth`
+  --- and `look.edge`, under `look.marks(field, opening, frame)`; `control`
+  --- is hit by the ground, `frame.on_drawn(field, opening, marks)` told.
+  function draw.frame(spec, look, control)
+    local f = type(spec) == "table" and spec.frame or nil
+    if type(f) ~= "table" then return nil end
+    look = look or {}
+    local s = look.seam or seam
+    local props = { id = f.id, anchors = { fill = true },
+      fill_color = look.fill or function() return theme.P().window_bg end }
+    if (s.blend or 0) > 0 then props.blend = s.blend end
+    if s.profile ~= "quadratic" then props.blend_profile = s.profile end
+    dressed(props, { border = look.border, shadow = look.shadow, depth = look.depth })
+    if look.edge then props.edge = look.edge end
+    props[1] = ui.SdfShape { id = f.id and f.id .. "-ground" or nil, shape = "box", anchors = { fill = true } }
+    local opening
+    if type(f.opening) == "table" then
+      local o = { id = f.id and f.id .. "-opening" or nil, operation = "subtract", hit = "fill" }
+      for k, v in pairs(f.opening) do o[k] = v end
+      local r = o.radius
+      if r == nil then r = look.radius end
+      opening = draw.box(o, look.size or "large", r)
+      if f.opening.corner ~= nil then opening.corner = f.opening.corner end
+      props[2] = opening
+    end
+    local field = ui.Sdf(props)
+    for _, shape in ipairs(f.shapes or {}) do ui.reparent(shape, field) end
+    local box = {}
+    for k, v in pairs(f.box or { anchors = { fill = true } }) do box[k] = v end
+    box[1] = field
+    local marks = look.marks and look.marks(field, opening, f) or nil
+    box[2] = marks
+    local node = ui.Item(box)
+    hit_by(control, field)
+    if f.on_drawn then f.on_drawn(field, opening, marks) end
+    return node
+  end
+
   return draw
 end
 

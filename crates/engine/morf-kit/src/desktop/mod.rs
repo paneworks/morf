@@ -69,7 +69,7 @@ pub(crate) fn make(archetype: &str) -> Option<Box<dyn Archetype>> {
 /// `result`, `header`, `user` and `key` are builders: one item's look.
 pub(crate) fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
     Some(match archetype {
-        "Panel" => &["background", "separator", "handle", "content"],
+        "Panel" => &["frame", "background", "separator", "handle", "content"],
         "AppDock" => &["background", "item", "indicator", "content"],
         "Launcher" => &[
             "background",

@@ -5,7 +5,7 @@
 -- current one; a notification a chamfered card with its urgency down its
 -- start and its timeout running out in blocks; an OSD's level a needle
 -- along a ticked rule read in three digits; a quick tile one of the
--- shell's toggle tiles.
+-- shell's toggle tiles; a screen frame ruled along its opening's lip.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -17,6 +17,7 @@ return function(S, theme, draw)
   local TICKS, LEFT, RIGHT = 11, 52, 56
 
   S.Panel = {
+    frame = require("skins.tsugumori.draw.frame")(S, theme, draw),
     background = function() return H.ground("bar") end,
     separator = function(_, spec)
       return H.rule(select(2, H.side(get(spec.edge) or "top", true)), H.line, { z = 1 })

@@ -8,8 +8,9 @@
 -- container with a split track; quick tiles that square up when on; an
 -- auth form with a pill field that shakes when refused; a greeter's chosen
 -- face ringed in the primary; keys as rounded squares; a window switcher
--- whose frame rides the spatial spring. The wallpaper's picture is laid
--- out as the base skin's is.
+-- whose frame rides the spatial spring; a screen frame in the surface
+-- tone round a rounded opening, circular seams and a shadow cast inward.
+-- The wallpaper's picture is laid out as the base skin's is.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -17,6 +18,11 @@ return function(S, theme, draw)
   local H = require("skins.material.draw.parts")(theme, draw)
   local P, R, fade, get = theme.P, theme.radius, draw.fade, draw.get
 
+  S.Panel.frame = function(_, spec, node)
+    local seam = (theme.shape or {}).seam or {}
+    return draw.frame(spec, { fill = function() return P().surface end,
+      seam = { profile = "circular", blend = seam.blend or 18 }, shadow = { color = "#000000a0", blur = 6 } }, node)
+  end
   S.Panel.background = function() return H.ground("bar") end
   S.Panel.separator = function(t, spec)
     local anchors = H.side(get(spec.edge) or "top", true)
