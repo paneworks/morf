@@ -27,6 +27,7 @@ impl Scene {
             input_revision: 0,
             detached_revisions: FastMap::default(),
             motion_scale: 1.0,
+            motion_speed: 1.0,
             start_on_tick: false,
             colour_tween: None,
             removed: Vec::new(),

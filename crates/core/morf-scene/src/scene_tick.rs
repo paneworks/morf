@@ -27,13 +27,36 @@ impl Scene {
         self.motion_scale
     }
 
-    /// How far a tick of `delta` moves motion at this scale: scaled, and
-    /// long enough to finish anything timed when the scale is zero.
+    /// Sets how fast motion runs as a program chooses, over the motion
+    /// scale a reduced-motion preference sets: 2 runs every behavior, group,
+    /// spring and moving field twice as fast, 0 lands them as a scale of 0
+    /// does. A value that is negative or not finite is taken as 1.
+    pub fn set_motion_speed(&mut self, speed: f64) {
+        self.motion_speed = if speed.is_finite() && speed >= 0.0 {
+            speed
+        } else {
+            1.0
+        };
+    }
+
+    /// The speed [`Self::set_motion_speed`] set.
+    pub fn motion_speed(&self) -> f64 {
+        self.motion_speed
+    }
+
+    /// How fast motion runs in all: the motion scale times the speed.
+    pub fn motion_rate(&self) -> f64 {
+        self.motion_scale * self.motion_speed
+    }
+
+    /// How far a tick of `delta` moves motion at this rate: scaled, and
+    /// long enough to finish anything timed when the rate is zero.
     pub fn motion_delta(&self, delta: Duration) -> Duration {
-        if self.motion_scale == 0.0 {
+        let rate = self.motion_rate();
+        if rate == 0.0 {
             Duration::from_secs(1 << 20)
         } else {
-            delta.mul_f64(self.motion_scale)
+            delta.mul_f64(rate)
         }
     }
 
@@ -105,8 +128,8 @@ impl Scene {
     }
 
     pub fn tick_animations(&mut self, delta: Duration) -> Result<AnimationFrame, SceneError> {
-        let snap = self.motion_scale == 0.0;
-        // At a scale of zero a spring is landed by hand below.
+        let snap = self.motion_rate() == 0.0;
+        // At a rate of zero a spring is landed by hand below.
         let delta = self.motion_delta(delta);
         // The stretch springs step when the frame's positions are seen, after
         // layout; here their clock only moves, so a second surface reporting

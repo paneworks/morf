@@ -225,6 +225,8 @@ pub struct Scene {
     pub(crate) detached_revisions: FastMap<NodeId, u64>,
     /// How fast motion runs: 1 is real time, 0 finishes everything at once.
     pub(crate) motion_scale: f64,
+    /// See [`Scene::set_motion_speed`].
+    pub(crate) motion_speed: f64,
     /// See [`Scene::set_start_on_tick`].
     pub(crate) start_on_tick: bool,
     /// See [`Scene::set_colour_tween`].

@@ -107,7 +107,7 @@ impl Scene {
     /// fresh tween starting on the tick when the clock asks for that.
     /// Returns whether it still moves.
     pub fn advance_scalar(&self, motion: &mut ScalarMotion, delta: Duration) -> bool {
-        let snap = self.motion_scale == 0.0;
+        let snap = self.motion_rate() == 0.0;
         let delta = self.motion_delta(delta);
         let done = match &mut motion.running {
             None => return false,

@@ -49,6 +49,58 @@ fn a_time_scaled_behavior_covers_the_interval_at_the_scaled_rate() {
 }
 
 #[test]
+fn a_motion_speed_of_two_covers_a_behavior_in_half_its_time() {
+    let fade = |speed: f64, ms: u64| {
+        let mut scene = Scene::new();
+        let rect = scene.create(Element::Rect);
+        scene.set_motion_speed(speed);
+        scene
+            .set_behavior(
+                rect,
+                "opacity",
+                Some(Behavior {
+                    duration: Duration::from_millis(200),
+                    ..Behavior::default()
+                }),
+            )
+            .unwrap();
+        scene.assign(rect, "opacity", 0.0).unwrap();
+        let frame = scene.tick_animations(Duration::from_millis(ms)).unwrap();
+        (scene.number(rect, "opacity").unwrap(), frame.active)
+    };
+    assert_eq!(fade(2.0, 100), (0.0, false));
+    let (halfway, moving) = fade(1.0, 100);
+    assert!(halfway > 0.0 && moving, "real time is half way: {halfway}");
+    assert_eq!(fade(2.0, 50), fade(1.0, 100));
+}
+
+#[test]
+fn a_motion_speed_of_zero_lands_motion_whatever_the_scale() {
+    let mut scene = Scene::new();
+    let rect = scene.create(Element::Rect);
+    scene.set_motion_speed(0.0);
+    scene
+        .set_behavior(
+            rect,
+            "opacity",
+            Some(Behavior {
+                duration: Duration::from_millis(300),
+                ..Behavior::default()
+            }),
+        )
+        .unwrap();
+    scene.assign(rect, "opacity", 0.0).unwrap();
+    scene.tick_animations(Duration::from_millis(16)).unwrap();
+    assert_eq!(scene.number(rect, "opacity").unwrap(), 0.0);
+    assert_eq!(scene.motion_rate(), 0.0);
+
+    scene.set_motion_speed(f64::NAN);
+    scene.set_motion_scale(0.5);
+    assert_eq!(scene.motion_speed(), 1.0);
+    assert_eq!(scene.motion_rate(), 0.5);
+}
+
+#[test]
 fn a_forever_behavior_never_settles_and_never_reports_completion() {
     let mut scene = Scene::new();
     let rect = scene.create(Element::Rect);

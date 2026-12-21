@@ -13,7 +13,7 @@ impl Scene {
     /// The layers that move with the clock and show: drifting noise or
     /// jitter, while motion runs.
     pub(crate) fn moving_fields(&self) -> Vec<NodeId> {
-        if self.motion_scale == 0.0 || self.field_motion.is_empty() {
+        if self.motion_rate() == 0.0 || self.field_motion.is_empty() {
             return Vec::new();
         }
         let mut shown = crate::FastMap::default();
