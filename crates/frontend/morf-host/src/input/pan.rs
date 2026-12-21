@@ -169,6 +169,21 @@ pub fn carry_on(input: &mut PointerInput, from: i32, to: i32) {
     }
 }
 
+/// Another finger landed, over an area or over none: the pan in progress
+/// is cancelled, never committed, and the fingers already down are kept
+/// from becoming clicks until they lift.
+pub fn another_finger(runtime: &mut Runtime, input: &mut PointerInput) -> bool {
+    input.suppressed_taps.extend(input.touches.keys().copied());
+    let Some(pan) = input.pan.as_mut() else {
+        return false;
+    };
+    let changed = pan.send(runtime, "cancel");
+    pan.owner = None;
+    pan.decided = true;
+    runtime.cancel_gesture();
+    changed
+}
+
 pub fn down(
     runtime: &mut Runtime,
     input: &mut PointerInput,
@@ -176,17 +191,7 @@ pub fn down(
     time_ms: Option<u32>,
 ) -> bool {
     if input.touches.len() != 1 {
-        input.suppressed_taps.extend(input.touches.keys().copied());
-        // Another finger cancels the pan, never commits it. Keep swallowing
-        // the original contact until it lifts, so it cannot become a click.
-        if let Some(pan) = input.pan.as_mut() {
-            let changed = pan.send(runtime, "cancel");
-            pan.owner = None;
-            pan.decided = true;
-            runtime.cancel_gesture();
-            return changed;
-        }
-        return false;
+        return another_finger(runtime, input);
     }
     let Some((surface, hit, x, y, _)) = input.touches.get(&id) else {
         return false;

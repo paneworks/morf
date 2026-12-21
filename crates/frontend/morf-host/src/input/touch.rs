@@ -93,6 +93,8 @@ pub fn handle_touch_event(
                 repaint |= runtime.dispatch_touch_event(hit.node, UiEvent::TouchPressed, id, point);
                 repaint |= runtime.dispatch_pointer(hit.node, UiEvent::Pressed, point, (0.0, 0.0));
                 repaint |= super::pan::down(runtime, input, id, time_ms);
+            } else if !input.touches.is_empty() {
+                repaint |= super::pan::another_finger(runtime, input);
             }
         }
         Event::TouchMotion {

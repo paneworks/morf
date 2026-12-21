@@ -23,6 +23,8 @@ mod long_press_touch;
 mod motion_turn;
 #[path = "host_suite/operations.rs"]
 mod operations;
+#[path = "host_suite/pan_second_finger.rs"]
+mod pan_second_finger;
 #[path = "host_suite/plugins.rs"]
 mod plugins;
 #[path = "host_suite/reload.rs"]
