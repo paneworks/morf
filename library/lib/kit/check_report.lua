@@ -189,11 +189,15 @@ end
 
 --- Where `kit`'s text colours fail, each `{ text, ground, ratio, fails }`:
 --- `fails` is `"large"` under 3:1, else `"body"` under the pair's own
---- (4.5:1 for every text role but the dim one).
-function M.contrast(kit)
+--- (4.5:1 for every text role but the dim one), or `"accepted"` when the
+--- ratio still meets the floor `accepted` (an ink onto a ratio) gives it.
+function M.contrast(kit, accepted)
+  accepted = accepted or {}
   local out = {}
   for _, row in ipairs(check.ratios(kit) or {}) do
     local fails = row.ratio < 2.995 and "large" or (row.ratio < row.need - 0.005 and "body") or nil
+    local floor = accepted[row.text]
+    if fails and floor and row.ratio >= floor - 0.005 then fails = "accepted" end
     if fails then out[#out + 1] = { text = row.text, ground = row.ground, ratio = row.ratio, fails = fails } end
   end
   return out
@@ -262,12 +266,16 @@ function M.report(id)
   if not chain then return { id = id, refused = tostring(why) } end
   local out = { id = id, chain = {}, contrast = {}, verbs = {} }
   for i, m in ipairs(chain) do out.chain[i] = m.id end
+  local accepted = {}
+  for i = #chain, 1, -1 do
+    for ink, ratio in pairs(chain[i].contrast or {}) do accepted[ink] = ratio end
+  end
   local made
   for _, variant in ipairs { "light", "dark", "high_contrast" } do
     local kit, refused = packages.try(id, { use = false, variant = variant })
     if not kit then return { id = id, refused = variant .. ": " .. tostring(refused) } end
     made = made or kit
-    for _, row in ipairs(M.contrast(kit)) do
+    for _, row in ipairs(M.contrast(kit, accepted)) do
       row.variant = variant
       out.contrast[#out.contrast + 1] = row
     end
@@ -312,13 +320,17 @@ function M.lines(report)
     add(pad(s.name, 10), pad(s.slots, 7), pad(s.drawn, 7), #s.missing == 0 and "-" or table.concat(s.missing, ", "))
   end
   add("verbs     ", #report.verbs == 0 and "all there" or table.concat(report.verbs, "; "))
-  local body, large = 0, 0
+  local body, large, kept = 0, 0, 0
   for _, row in ipairs(report.contrast) do
-    if row.fails == "large" then large = large + 1 else body = body + 1 end
+    if row.fails == "large" then large = large + 1
+    elseif row.fails == "accepted" then kept = kept + 1
+    else body = body + 1 end
   end
-  add(("contrast  %d under 4.5:1 (body text), %d under 3:1 (large text too)"):format(body, large))
+  add(("contrast  %d under 4.5:1 (body text), %d under 3:1 (large text too), %d accepted by the package")
+    :format(body, large, kept))
   for _, row in ipairs(report.contrast) do
-    add(("  %-14s %-12s on %-16s %5.2f:1  fails %s"):format(row.variant, row.text, row.ground, row.ratio, row.fails))
+    local verdict = row.fails == "accepted" and "accepted" or "fails " .. row.fails
+    add(("  %-14s %-12s on %-16s %5.2f:1  %s"):format(row.variant, row.text, row.ground, row.ratio, verdict))
   end
   local rects = 0
   for _, row in ipairs(report.rects) do rects = rects + row.count end

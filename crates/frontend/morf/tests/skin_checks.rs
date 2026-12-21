@@ -69,7 +69,23 @@ fn shipped_skins_report_by_section_verb_contrast_rects_cost_and_timing() {
                 section.missing.len() as u64,
                 "skin `{skin}`: {name}'s missing slots do not add up"
             );
+            assert!(
+                section.missing.is_empty(),
+                "skin `{skin}` leaves {name} slots undrawn: {:?}",
+                section.missing
+            );
         }
+        let short: Vec<_> = report
+            .contrast
+            .iter()
+            .filter(|row| row.fails != "accepted")
+            .collect();
+        assert!(short.is_empty(), "skin `{skin}` fails contrast: {short:?}");
+        assert!(
+            report.timing.is_empty(),
+            "skin `{skin}` writes timing inline: {:?}",
+            report.timing
+        );
         assert!(
             report.missing_verbs.is_empty(),
             "skin `{skin}` lacks verbs: {:?}",

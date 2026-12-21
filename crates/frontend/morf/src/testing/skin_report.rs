@@ -32,7 +32,8 @@ pub struct ContrastFailure {
     pub ground: String,
     /// Its contrast ratio.
     pub ratio: f64,
-    /// `body` (under 4.5:1) or `large` (under 3:1, large text too).
+    /// `body` (under 4.5:1), `large` (under 3:1, large text too) or
+    /// `accepted` (at or above the floor the package's `contrast` gives).
     pub fails: String,
 }
 
