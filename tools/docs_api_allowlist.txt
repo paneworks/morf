@@ -181,7 +181,6 @@ morf.ui.view_extent	internal: layout helpers the library's list views call
 morf.ui.view_item_start	internal: layout helpers the library's list views call
 morf.virtual_keyboard.key	undocumented: virtual-keyboard protocol for on-screen keyboards
 morf.virtual_keyboard.modifiers	undocumented: virtual-keyboard protocol for on-screen keyboards
-morf.window.region	undocumented: window kinds beyond toplevel and popup; no guide section yet
 morf.xkb.include_paths	undocumented: keymap compilation for keyboard layouts
 ui.Icon	undocumented: constructor with no guide section yet
 ui.Inset	undocumented: constructor with no guide section yet
