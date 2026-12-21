@@ -15,11 +15,12 @@ return function(S, theme, draw)
   local SZ = theme.size
   local get, quick = draw.get, draw.quick
   local has = require("lib.kit.archetypes.press").has
-  -- How a row comes (inserted) and goes (removed).
-  local MOTION = {
-    enter = { opacity = 0, translate_y = 10, duration = 260, easing = "out_cubic" },
-    exit = { opacity = 0, translate_x = -36, duration = 200, easing = "in_cubic" },
-  }
+  -- How a row comes (inserted) and goes (removed), on the tokens' row motions.
+  local function row_motion()
+    local enter, exit = draw.timing("row_enter"), draw.timing("row_exit")
+    return { enter = { opacity = 0, translate_y = 10, duration = enter.duration, easing = enter.easing },
+      exit = { opacity = 0, translate_x = -36, duration = exit.duration, easing = exit.easing } }
+  end
 
   local function label_of(r)
     if type(r) == "table" then return tostring(r.label or r.name or r.title or r.text or r.key or "") end
@@ -98,7 +99,8 @@ return function(S, theme, draw)
       local k, e = r and r.key, r and r.expanded or false
       local turn = e and 90 or 0
       if k == key and e ~= open then
-        morf.animation.play { { node = holder, property = "rotation", to = turn, duration = 260, easing = "out_back" } }
+        local m = draw.timing("turn")
+        morf.animation.play { { node = holder, property = "rotation", to = turn, duration = m.duration, easing = m.easing } }
       else
         holder.rotation = turn
       end
@@ -213,7 +215,7 @@ return function(S, theme, draw)
             function() local p = P() return fade(p.accent_bg, p.dark and 0.24 or 0.14) end),
           ui.Item { anchors = { horizontal_center = true }, y = CH * 0.16, width = 40, height = 40,
             scale = function() return s.down() and 0.92 or (s.hovered() and 1.06 or 1) end,
-            behavior = { scale = draw.spring(520, 26) },
+            behavior = { scale = draw.timing("pop") },
             draw.icon(function() return r("icon") or "image" end, 36,
               function() local p = P() local tn = r("tone") return tn and p[tn] or p.accent end,
               { anchors = { center_in = true } }) },
@@ -248,7 +250,7 @@ return function(S, theme, draw)
             { x = 16, anchors = { vertical_center = true }, opacity = function() return on() and 1 or 0 end,
               behavior = { opacity = quick() } }),
           draw.text { anchors = { vertical_center = true }, x = function() return on() and 36 or 18 end, width = CW - 52,
-            behavior = { x = draw.spring(420, 30) }, elide = "right",
+            behavior = { x = draw.timing("glide") }, elide = "right",
             text = function() return label_of(s.row() or row) end, font_size = SZ.small, font_weight = 600,
             color = function() local p = P() return on() and p.accent_fg or p.window_fg end } }
         return node, function() end
@@ -279,7 +281,7 @@ return function(S, theme, draw)
           { anchors = { right = true, right_margin = 10, vertical_center = true },
             rotation = function() return t.sort_ascending and 0 or 180 end,
             opacity = function() return sorted() and 1 or 0 end,
-            behavior = { rotation = draw.spring(300, 26), opacity = quick() } }) }
+            behavior = { rotation = draw.timing("sort"), opacity = quick() } }) }
     end
   end
 
@@ -370,7 +372,7 @@ return function(S, theme, draw)
     local build = S[name].row
     S[name].row = function(t, spec)
       local fn = build(t, spec)
-      return setmetatable({ motion = MOTION }, { __call = function(_, row, s) return fn(row, s) end })
+      return setmetatable({ motion = row_motion() }, { __call = function(_, row, s) return fn(row, s) end })
     end
   end
 

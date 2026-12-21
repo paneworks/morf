@@ -100,7 +100,7 @@ return function(S, theme, draw)
           { anchors = { horizontal_center = true }, y = function() return H(t) / 2 - 34 end,
             scale = function() return t.accepting and 1.3 or 1 end,
             translate_y = function() return t.accepting and -4 or 0 end,
-            behavior = { scale = draw.spring(380, 22), translate_y = draw.spring(380, 22) } }),
+            behavior = { scale = draw.timing("lift"), translate_y = draw.timing("lift") } }),
         draw.text { anchors = { left = true, right = true }, y = function() return H(t) / 2 + 8 end,
           horizontal_alignment = "center", text = spec.label or "Drop here",
           font_weight = function() return t.accepting and 700 or 400 end,

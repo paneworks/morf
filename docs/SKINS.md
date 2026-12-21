@@ -89,8 +89,14 @@ displacement, seams, outline).
 durations, easings and springs from `theme.duration`, `theme.motion` and
 the verbs, never as numbers of their own, so the appearance's `motion`
 preset, `speed` and `reduce_motion` reach every movement in one place
-(`lib.kit.motion`'s `style`). `check.skin` notes each place a drawing writes
-timing inline.
+(`lib.kit.motion`'s `style`). `draw.timing(name)` gives a named motion of
+the tokens as a behaviour takes it -- a spring, or a tween `{ duration,
+easing }` with no length and its curve kept when motion is reduced -- and
+falls back to base's when a skin's tokens lack the name: `pop`, `glide`,
+`slide`, `lift`, `fade`, `flood`, `pour`, `settle`, `row_enter`,
+`row_exit`, `shake`, `countdown` and the rest of `skins/base/tokens.lua`.
+A skin restyles one by naming it in its own `tokens.motion`. `check.skin`
+notes each place a drawing writes timing inline.
 
 ## Shape tokens
 

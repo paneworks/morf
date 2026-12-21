@@ -57,12 +57,9 @@ return function(theme, draw)
       if now == last then return end
       last = now
       if theme.reduced or now == 0 then return end
-      morf.animation.play {
-        { node = node, property = "translate_x", to = -8, duration = 50 },
-        { node = node, property = "translate_x", to = 8, duration = 80 },
-        { node = node, property = "translate_x", to = -4, duration = 70 },
-        { node = node, property = "translate_x", to = 0, duration = 60 },
-      }
+      morf.animation.play { { node = node, property = "translate_x", duration = draw.timing("shake").duration,
+        keyframes = { { at = 0, value = 0 }, { at = 0.19, value = -8 }, { at = 0.5, value = 8 }, { at = 0.77, value = -4 },
+          { at = 1, value = 0 } } } }
     end, { owner = node })
     return node
   end

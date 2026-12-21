@@ -44,7 +44,7 @@ return function(S, theme, draw)
           if awake:get() or theme.reduced or (bar and bar.contains_pointer) then return 1 end
           return 0
         end,
-        behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "out_quad" } },
+        behavior = { opacity = draw.timing("scrollbar") },
         inverted = true, accessible_name = "Scroll position",
         anchors = { right = true, top = true, bottom = true, right_margin = 3, top_margin = inset_y, bottom_margin = inset_y },
         visible = function() return t.bar_y and (theme.reduced or shown:get() or (bar and bar.contains_pointer)) end,

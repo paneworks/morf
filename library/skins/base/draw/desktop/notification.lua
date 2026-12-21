@@ -46,7 +46,7 @@ return function(S, theme, draw)
         local from = whole * math.min(1, ms / total)
         bar.width = from
         running = morf.animation.play { { node = bar, property = "width", from = from, to = 0, duration = ms,
-          easing = "linear" } }
+          easing = draw.timing("countdown").easing } }
       end, { owner = bar })
       return bar
     end,

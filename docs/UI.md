@@ -3360,6 +3360,7 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
 | `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
 | `draw.flat(props)` | a `ui.Rect` a drawing means to be flat (a hairline, a scrim, a swatch), which the skin report does not count among its rectangles |
+| `draw.timing(name)` | the tokens' named motion as a behaviour takes it: a spring, or a tween `{ duration, easing }` (no length with motion reduced, its curve kept); base's when the skin's tokens lack the name (docs/SKINS.md) |
 
 `draw.surface` reads these keys and gives the rest to the field, its
 placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any

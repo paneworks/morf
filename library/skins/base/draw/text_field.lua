@@ -78,7 +78,7 @@ return function(S, theme, draw)
             return p.strong and p.accent_bg or p.focus
           end,
           opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
-          behavior = { opacity = { duration = theme.reduced and 0 or 260, easing = "in_quad" }, fill_color = quick() },
+          behavior = { opacity = draw.timing("fade"), fill_color = quick() },
           draw.box({ anchors = { fill = true } }, size, radius),
           draw.box({ operation = "subtract", anchors = { fill = true, margins = 2 } }, size,
             function() return math.max(0, get(radius) - 2) end),

@@ -168,7 +168,7 @@ return function(S, theme, draw)
           fill = function() return P().knob end, border = { width = 2, color = function() return P().accent_bg end },
           shadow = { color = "#00000033", blur = 3, offset_y = 1 },
           scale = function() return (s.hovered() or s.held()) and 1.35 or 1 end,
-          behavior = { scale = draw.spring(520, 24) } }
+          behavior = { scale = draw.timing("grip") } }
       end
     end,
     -- The outline round what is chosen springs in from a touch wider.
@@ -186,7 +186,7 @@ return function(S, theme, draw)
           end,
           border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.06, opacity = 0 },
-          behavior = { scale = draw.spring(420, 22), opacity = quick() } }
+          behavior = { scale = draw.timing("outline"), opacity = quick() } }
       end
     end,
     draft = function(t, spec)
@@ -318,8 +318,8 @@ return function(S, theme, draw)
               radius = function() return draw.canvas_port_round and draw.canvas_port_round(hot(), r()) or r() end,
               fill = function() local p = P() return hot() and p.accent_bg or (is_in and p.card_bg or hue()) end,
               border = { width = 2, color = function() local p = P() return hot() and p.accent_bg or hue() end },
-              behavior = { x = draw.spring(520, 30), y = draw.spring(520, 30), width = draw.spring(520, 30),
-                height = draw.spring(520, 30) } },
+              behavior = { x = draw.timing("port"), y = draw.timing("port"), width = draw.timing("port"),
+                height = draw.timing("port") } },
               built)
           end
           ui.reparent(built, holder)
@@ -353,7 +353,7 @@ return function(S, theme, draw)
         return draw.surface { anchors = { fill = true, margins = -4 }, size = "large", radius = draw.corner("large").radius + 4,
           border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.05, opacity = 0 },
-          behavior = { scale = draw.spring(420, 22), opacity = quick() } }
+          behavior = { scale = draw.timing("outline"), opacity = quick() } }
       end,
     }
   end
@@ -727,7 +727,7 @@ return function(S, theme, draw)
         return draw.surface { anchors = { fill = true, margins = -3 }, size = "small", radius = draw.corner("small").radius + 3,
           border = { width = 2, color = function() return P().accent_bg end },
           scale = 1, opacity = 1, enter = { scale = 1.04, opacity = 0 },
-          behavior = { scale = draw.spring(420, 22), opacity = quick() } }
+          behavior = { scale = draw.timing("outline"), opacity = quick() } }
       end,
       crosshair = ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside end,
         ui.Rect { width = 2, y = RULER, height = function() return (t.height or 0) - RULER end,

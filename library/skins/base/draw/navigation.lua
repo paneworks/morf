@@ -16,7 +16,7 @@ return function(S, theme, draw)
   local P = theme.P
   local R = theme.radius
   local quick = draw.quick
-  local function slide() return draw.spring(380, 40) end
+  local function slide() return draw.timing("slide") end
   local function names_of(spec)
     local out = {}
     for _, name in ipairs(type(spec.pages) == "table" and spec.pages or {}) do
@@ -109,22 +109,23 @@ return function(S, theme, draw)
     local kind = spec.transition_type or "crossfade"
     if kind == "none" then return { transition = draw.motion.swap(t, spec, { duration = 0 }) } end
     if kind == "slide_left_right" then
-      return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1, duration = spec.transition_duration or 300 }) }
+      return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1,
+        duration = spec.transition_duration or draw.timing("page_slide").duration }) }
     end
     return S.view_stack(t, spec)
   end
 
   --- AdwTabView: the pages slide side by side (a tab bar draws the tabs).
   function S.tab_view(t, spec)
-    return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1, duration = 300 }) }
+    return { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 1, duration = draw.timing("page_slide").duration }) }
   end
 
   --- AdwCarousel: slides side by side, the old one shrinking back as it
   --- goes; dots under them, an accent pill running to the current one,
   --- and round arrow buttons at the sides.
   function S.carousel(t, spec, _, send)
-    local slots = { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 0.5, out_scale = 0.9, out_opacity = 0, fade_out = 260,
-      duration = 360 }) }
+    local slots = { transition = draw.motion.swap(t, spec, { in_x = 1, out_x = 0.5, out_scale = 0.9, out_opacity = 0,
+      fade_out = draw.timing("carousel_fade").duration, duration = draw.timing("carousel").duration }) }
     if not spec.chrome then return slots end
     local names = names_of(spec)
     local DOT, GAP = 8, 10

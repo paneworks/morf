@@ -132,18 +132,37 @@ function M.duration(reduced)
   return out
 end
 
---- Critically damped springs, durations and easing, instant when `reduced`.
+-- The base drawings' own motions by name (`draw.timing`): springs by
+-- stiffness and least damping (never under 0.95 of critical), tweens by
+-- duration and curve (a countdown's length is its own).
+local SPRINGS = { pop = { 520, 26 }, grip = { 520, 24 }, port = { 520, 30 }, drop = { 520, 40 }, knob = { 500, 26 },
+  outline = { 420, 22 }, glide = { 420, 30 }, lift = { 380, 22 }, underline = { 380, 30 }, slide = { 380, 40 },
+  disclose = { 320, 36 }, sort = { 300, 26 } }
+local TWEENS = { row_enter = { 260, "out_cubic" }, row_exit = { 200, "in_cubic" }, turn = { 260, "out_back" },
+  flood = { 260, "out_cubic" }, fade = { 260, "in_quad" }, scrollbar = { 260, "out_quad" },
+  morph = { 320, "in_out_cubic" }, pour = { 380, "out_cubic" }, neck = { 300, "in_quad" },
+  settle = { 400, "in_out_quad" }, drip = { 620, "in_quad" }, merge = { 160 }, key = { 90 }, shake = { 260 },
+  page_slide = { 300 }, carousel = { 360 }, carousel_fade = { 260 }, countdown = { 0, "linear" } }
+
+--- Critically damped springs, durations and easing, and the drawings'
+--- named motions; every length 0 when `reduced`, a tween keeping its curve.
 function M.motion(reduced)
   local function spring(stiffness)
     if reduced then return { duration = 0 } end
     return { kind = "spring", mass = 1, stiffness = stiffness, damping = 2 * math.sqrt(stiffness) }
   end
   local d = M.duration(reduced)
-  return {
+  local out = {
     spring = spring(1000), spring_snappy = spring(1500), spring_gentle = spring(320),
     duration_short = d.small, duration_normal = d.normal, duration_long = d.large,
     easing = M.ease.standard,
   }
+  for name, s in pairs(SPRINGS) do
+    out[name] = reduced and { duration = 0 }
+      or { kind = "spring", mass = 1, stiffness = s[1], damping = math.max(s[2], 1.9 * math.sqrt(s[1])) }
+  end
+  for name, t in pairs(TWEENS) do out[name] = { duration = reduced and 0 or t[1], easing = t[2] } end
+  return out
 end
 
 return M

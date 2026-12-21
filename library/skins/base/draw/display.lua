@@ -126,7 +126,7 @@ return function(S, theme, draw)
     local cap, room = fs * 0.73, fs * 1.4
     local key = tostring(shown) .. "." .. size
     local now_text = first or shown()
-    local glide = { duration = theme.reduced and 0 or 320, easing = "in_out_cubic" }
+    local glide = draw.timing("morph")
     local plain = draw.text { anchors = { center_in = true }, text = now_text, font_size = fs, font_weight = weight,
       color = ink, horizontal_alignment = "center", vertical_alignment = "center" }
     local container = ui.Item { anchors = { fill = true }, plain }

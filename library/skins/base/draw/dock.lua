@@ -53,7 +53,7 @@ return function(S, theme, draw)
     if look.underline ~= false then
       local function full() return math.max(0, (tab.layout_width or 0) - 16) end
       ui.reparent(ui.Rect { anchors = { bottom = true, horizontal_center = true }, height = 2, radius = 1,
-        width = full, enter = { width = 0 }, behavior = { width = draw.spring(380, 30) },
+        width = full, enter = { width = 0 }, behavior = { width = draw.timing("underline") },
         color = function() local p = P() return s.focused() and p.accent_bg or fade(p.window_fg, 0.3) end,
         visible = function() return s.current() and (look.underline == "always" or s.focused()) end }, tab)
     end
@@ -68,7 +68,7 @@ return function(S, theme, draw)
     props.y = function() local _, y = spec.drop_box() return y + inset end
     props.width = function() local _, _, w = spec.drop_box() return math.max(0, w - inset * 2) end
     props.height = function() local _, _, _, h = spec.drop_box() return math.max(0, h - inset * 2) end
-    local motion = props.motion or draw.spring(520, 40)
+    local motion = props.motion or draw.timing("drop")
     props.motion = nil
     props.behavior = props.behavior or {}
     for _, k in ipairs { "x", "y", "width", "height" } do props.behavior[k] = motion end

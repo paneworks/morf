@@ -252,7 +252,7 @@ return function(S, theme, draw)
     local sq = R.small == 0
     local R0 = sq and 0 or (radio and S0 / 2 or math.min(6, R.small))
     local function on() return t.checked or (not radio and t.partial) end
-    local flood = theme.reduced and { duration = 0 } or { duration = 260, easing = "out_cubic" }
+    local flood = draw.timing("flood")
     local size = sq and "none" or (radio and "full" or "small")
     local box = ui.Item { x = 3, width = S0, height = S0,
       y = function() return math.floor((((t.height and t.height > 0) and t.height or 26) - S0) / 2) end,
@@ -270,7 +270,7 @@ return function(S, theme, draw)
         behavior = { stroke_color = flood } },
       ui.Sdf(draw.edged { anchors = { fill = true }, blend = 2,
         opacity = function() return on() and 1 or 0 end,
-        behavior = { opacity = theme.reduced and { duration = 0 } or { duration = 260, easing = "in_quad" } },
+        behavior = { opacity = draw.timing("fade") },
         fill_color = function()
           local p = P()
           return t.hovered and p.accent_bg:mix(p.accent_fg, 0.1) or p.accent_bg
@@ -281,7 +281,7 @@ return function(S, theme, draw)
           height = function() return on() and S0 * 1.5 or 0 end,
           behavior = { width = flood, height = flood } } }) }
     local mark
-    local pop = theme.reduced and { duration = 0 } or draw.spring(520, 26)
+    local pop = draw.timing("pop")
     if radio then
       mark = draw.surface { anchors = { center_in = true }, width = 8, height = 8, size = sq and "none" or "full",
         fill = function() return P().accent_fg end,

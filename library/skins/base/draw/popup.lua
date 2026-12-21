@@ -102,7 +102,7 @@ return function(S, theme, draw)
       if side == "right" then return -12, along(h) - 18, 2, 36 end
       if side == "left" then return w + 10, along(h) - 18, 2, 36 end
     end
-    local pour = theme.reduced and { duration = 0 } or { duration = 380, easing = "out_cubic" }
+    local pour = draw.timing("pour")
     local field = ui.Sdf(shadow({ anchors = { fill = true, margins = -ROOM }, blend_profile = "circular",
       blend = function() return (t.open or theme.reduced) and 6 or 18 end, behavior = { blend = pour },
       fill_color = o.color or raised, stroke_color = o.border or hairline, stroke_width = o.width or edge,
@@ -119,7 +119,7 @@ return function(S, theme, draw)
         width = function() local _, _, w = neck() return w or 0 end,
         height = function() local _, _, _, h = neck() return h or 0 end,
         opacity = function() return (t.open or theme.reduced) and 0 or 1 end,
-        behavior = { opacity = theme.reduced and { duration = 0 } or { duration = 300, easing = "in_quad" } } },
+        behavior = { opacity = draw.timing("neck") } },
     }, o.depth or 1))
     return ui.Item { anchors = { fill = true }, field }
   end
@@ -217,7 +217,7 @@ return function(S, theme, draw)
       accessible_hidden = true }
     ui.reparent(floor, spec.root)
     local up = function() return t.open or theme.reduced end
-    local settle = theme.reduced and { duration = 0 } or { duration = 400, easing = "in_out_quad" }
+    local settle = draw.timing("settle")
     local field = ui.Sdf(shadow({ anchors = { fill = true, margins = -96 }, fill_color = raised,
       stroke_color = hairline, stroke_width = edge,
       blend = function() return up() and 0 or 56 end, behavior = { blend = settle },
@@ -243,7 +243,7 @@ return function(S, theme, draw)
     if edge then ui.reparent(edge, spec.root) end
     local field = ui.Sdf { anchors = { fill = true, margins = -56 }, fill_color = color,
       blend = function() return (t.open or theme.reduced) and 0 or SEAM end,
-      behavior = { blend = { duration = theme.reduced and 0 or 620, easing = "in_quad" } },
+      behavior = { blend = draw.timing("drip") },
       ui.SdfShape { shape = "box", track = pill, radius = R.small == 0 and 0 or 999 },
       edge and ui.SdfShape { shape = "box", track = edge, operation = "smooth_union" } or nil }
     return { background = ui.Item { anchors = { fill = true },

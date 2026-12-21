@@ -1,6 +1,6 @@
 -- The default kit's containers: `box` and `frame`, and the state helpers
--- every control's skin is built with -- `draw.quick` and `draw.spring` (its
--- motion), `draw.wash` (the ink at a state layer's alpha), `draw.ring` (the
+-- every control's skin is built with -- `draw.quick`, `draw.spring` and
+-- `draw.timing` (its motion), `draw.wash` (the ink at a state layer's alpha), `draw.ring` (the
 -- keyboard's focus ring), `draw.get` (a value or a binding's).
 --
 -- A box is GtkBox: children packed along `orientation` ("horizontal",
@@ -28,6 +28,22 @@ return function(S, theme, draw)
     if theme.reduced then return { duration = 0 } end
     local k = stiffness or 320
     return require("lib.kit.motion").spring { stiffness = k, damping = math.max(damping or 26, 2 * math.sqrt(k) * 0.95) }
+  end
+
+  local fallback = {}
+  --- The tokens' motion `name` as a behaviour takes it: a spring, or a
+  --- tween `{ duration, easing }` (no length, its curve kept, with motion
+  --- reduced). A skin whose tokens lack it moves by base's.
+  function draw.timing(name)
+    local m = theme.motion[name]
+    if m == nil then
+      local key = theme.reduced and "reduced" or "full"
+      fallback[key] = fallback[key] or require("skins.base.tokens").motion(theme.reduced)
+      m = fallback[key][name]
+      if m.kind == "spring" then m = require("lib.kit.motion").styled(m) end
+    end
+    if m.kind == "spring" then return ui.spring { mass = m.mass, stiffness = m.stiffness, damping = m.damping } end
+    return { duration = m.duration or 0, easing = m.easing }
   end
 
   --- The ink at the alpha the palette gives a state layer.

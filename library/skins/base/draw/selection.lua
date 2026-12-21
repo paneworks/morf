@@ -526,7 +526,7 @@ return function(S, theme, draw)
         return ui.Item { anchors = { fill = true },
           draw.surface { anchors = { fill = true, margins = 4 }, size = "small",
             fill = function() return get(color) or P().accent_bg end,
-            scale = function() return s.hovered() and 1.06 or 1 end, behavior = { scale = draw.spring(420, 30) } },
+            scale = function() return s.hovered() and 1.06 or 1 end, behavior = { scale = draw.timing("glide") } },
           draw.icon("check", 18, function() return P().accent_fg end, { anchors = { center_in = true },
             opacity = function() return s.current() and 1 or 0 end, behavior = { opacity = quick() } }) }
       end,
@@ -564,7 +564,7 @@ return function(S, theme, draw)
       morf.time.timer(duration, function() if field then field.blend = 0 end end, false)
     end)
     local grey = function() local p = P() return fade(p.window_fg, p.strong and 0.6 or 0.25) end
-    field = ui.Sdf(draw.edged { anchors = { fill = true }, blend = 0, behavior = { blend = { duration = 160 } },
+    field = ui.Sdf(draw.edged { anchors = { fill = true }, blend = 0, behavior = { blend = draw.timing("merge") },
       draw.box({ track = track, operation = "smooth_union", fill_color = grey }, sq and "none" or "full", dr) })
     local dot = X.dot_ink or "window_fg"
     local pill = plate(track, dr, function()

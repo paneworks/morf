@@ -11,7 +11,7 @@ local ui = require("morf.ui")
 return function(S, theme, draw)
   local P = theme.P
   local get, quick = draw.get, draw.quick
-  local turn = draw.spring(320, 36)
+  local turn = draw.timing("disclose")
 
   local function ink() return P().window_fg end
   local function dim() return P().dim_fg end

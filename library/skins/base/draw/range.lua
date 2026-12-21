@@ -33,7 +33,7 @@ return function(S, theme, draw)
     return draw.surface { id = id, width = K, height = K, size = "full", t = t,
       x = function() return x() - K / 2 end, y = function() return y() - K / 2 end,
       scale = function() return t.down and 1.15 or 1 end,
-      behavior = { scale = draw.spring(500) },
+      behavior = { scale = draw.timing("knob") },
       stretch = draw.motion.stretch("knob"),
       fill = function() return P().knob end, motion = { duration = 0 },
       states = { press = function() local p = P() return p.knob:mix(p.window_fg, 0.03) end },
