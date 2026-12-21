@@ -3551,7 +3551,7 @@ names a skin (`base` stays the root every chain ends in, and
 
 | id | look | faces |
 |----|------|-------|
-| `pixel` | flat controls with 1 px tinted edges, radii 3 to 7, block meters, a thin bar for a scale's thumb; everything moves in held steps | Goku (bundled), Victor Mono, IBM Plex Mono |
+| `pixel` | fields cut in 2 px grid steps (`corner = "steps"`, `edge = "grid"`), 1 px strong edges, hard shadows a grid step out, block meters, pixel sprites; everything moves in held steps | Goku (bundled), Victor Mono, IBM Plex Mono |
 | `tsugumori` | square everywhere, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, glints and covers | Victor Mono, IBM Plex Sans JP |
 | `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards; SDF motion, ripples and springs | Roboto, IBM Plex Mono |
 
@@ -3561,15 +3561,25 @@ way halo's CSS does), and each blends translucent colours in sRGB
 (`skins/<id>/draw/`) and moves them with its own verbs
 (`skins/<id>/motion.lua`, effects in `skins/<id>/fx.lua`):
 
-- **pixel** (halo's Pixel). Colours, edges and motion change in held steps
-  (`"steps(n)"`). Under the pointer a button shows specks banding its
-  edges, a glow line along its top and a faint spark, all following the
-  pointer, and a shimmer; its icon taps. A press sinks the whole button
-  2 px and sweeps a checker scan from the press point, and five pixels fall
-  from the bottom edge. A popup or a page forms through a rain of blocks
-  from its top, inked at the drips, and leaves the same way in 12 steps. A
-  card's cells drop and ink under the pointer. Spinners are rings of
-  blocks.
+- **pixel** (halo's Pixel). Every control, popup, window and shell surface
+  is a field (`draw.surface`) cut in steps of the 2 px grid, raised on a
+  hard shadow and a bevel; colours, edges and motion change in held steps,
+  each motion's steps and duration from the tokens' `motion.held` (none
+  with motion reduced). Under the pointer specks dither in round it and
+  follow it, with a spark, shimmering in 4 steps. A press sinks a button
+  a grid step into its shadow while its pressed tone dithers in from the
+  press point over 12 steps, its edge grid coarsening from 1 to 3 px. A
+  popup or a page forms through a rain of blocks from its top, inked at
+  its front, and leaves the same way. A card's cells drop and ink under the
+  pointer; a preferences group's head wears a grip of blocks. Spinners
+  light blocks in turn and busy bars march them. Icons are halo's 12 x 12
+  and 16 x 16 pixel sprites as fields on the icon grid, Material Symbols
+  Sharp for a name with none. Goku, the face, is bundled under
+  `skins/pixel/fonts` with its licence (`NOTICES.txt`). Range, Scroll,
+  Collection, Disclosure, Drag, Navigation, Plane, Selection, TextField,
+  Canvas, Dock, the display widgets, the link button, menu item and tab
+  button, `shell_button`, `shell_switch` and `shell_icon` are the base
+  skin's, drawn by pixel's tokens.
 - **tsugumori** (halo's Tsugumori). Square buttons. Under the pointer they
   close a reticle of glowing corner brackets and a glint crosses them. A
   press flashes and runs a scan beam across. A destructive button is
