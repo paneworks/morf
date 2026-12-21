@@ -4102,6 +4102,11 @@ field is the archetype's own (`a.grab_y` below). A disabled control gets
 no presses, drags, clicks, keys, wheel turns or actions. In a debug build,
 as morf-kit's own are, raising a signal or using a key the contract does
 not list is an error; writing a state field it does not have always is.
+Glue that answers keys for a native archetype through a node's
+`shortcuts` (a popup menu's arrows and typeahead, a dialog's Return)
+passes them through `archetype.own_keys(name, keys)`, which in a debug
+build holds each to the archetype's contract (a single character as typed
+text) and returns `keys`.
 
 A knob, a rotary range that turns by its keys and by a drag up or down,
 and a spring-loaded one turning back to `rest` once let go:
@@ -4368,7 +4373,7 @@ the same two.
 | settings | enabled, mirrored, highlighted, modal, dim, focus_on_open, restore_focus, can_close, presentation, placement, close_policy |
 | state | can_close, dim, down, enabled, escape, focus_on_open, focused, highlighted, hovered, mirrored, modal, open, outside, placement, presented, pressed_x, pressed_y, restore_focus, visual_focus |
 | signals | on_pressed, on_released, on_opened, on_closed, on_close_attempt |
-| keys | none |
+| keys | Escape, Up, Down, Left, Right, Home, End, Return, text |
 | slots | dim, background, content, enter, exit |
 | widgets | `popover`, `popover_menu`, `popover_menu_bar`, `tooltip`, `dialog`, `alert_dialog`, `bottom_sheet` |
 

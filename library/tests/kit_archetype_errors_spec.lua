@@ -1,7 +1,8 @@
 -- kit.archetype's refusals: a name, an impl or a field it cannot take, a
 -- widget another archetype has, a replacement short of the native's
 -- contract; a refused one changes nothing. And, in a build that audits
--- them, a signal, key or state field its contract does not list.
+-- them, a signal, key or state field its contract does not list, and a
+-- popup's own keys.
 --
 --     MORF_SPEC_FILTER=kit_archetype_errors_spec cargo test -p morf --test lua_specs
 
@@ -72,6 +73,15 @@ local HOST = [==[
     return select(3, native.base()), try("key", "Up", "", "", 0), try("key", "Down", "", "", 0),
       try("key", "x", "", "x", 0), try("clicked"), try("pressed", 1, 1, 10, 10, "left", ""), try("released")
   end
+  morf.ipc.popup_keys = function()
+    local function try(keys)
+      local ok, problem = pcall(archetype.own_keys, "Popup", keys)
+      return ok and "ok" or tostring(problem)
+    end
+    local noop = function() return true end
+    return select(3, native.base()), try { Escape = noop, Down = noop, Home = noop, Return = noop, q = noop },
+      try { Delete = noop }
+  end
 ]==]
 
 local function load() test.load { source = HOST } test.settle(50) end
@@ -125,5 +135,16 @@ test.it("holds a Lua archetype to its contract as morf-kit's are", function()
   else
     test.eq(down, "ok")
     test.eq(flipped, "ok")
+  end
+end)
+
+test.it("holds a popup's own keys, a menu's and a dialog's, to its contract", function()
+  load()
+  local audits, menu, delete = test.ipc("popup_keys")
+  test.eq(menu, "ok")
+  if audits then
+    test.contains(delete, "Popup answers the key Delete, which its contract does not list")
+  else
+    test.eq(delete, "ok")
   end
 end)

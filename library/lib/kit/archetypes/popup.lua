@@ -278,12 +278,15 @@ function M.make(widget, spec)
     returns = true
     local keys = {}
     for k, v in pairs(given or {}) do keys[k] = v end
-    keys.Return = keys.Return or function()
-      local target = get(spec.default_widget)
-      if target == nil then return false end
-      require("lib.kit.composites.rows").activate(target)
-      return true
-    end
+    local own = require("lib.kit.archetype").own_keys("Popup", {
+      Return = function()
+        local target = get(spec.default_widget)
+        if target == nil then return false end
+        require("lib.kit.composites.rows").activate(target)
+        return true
+      end,
+    })
+    keys.Return = keys.Return or own.Return
     local closed = spec.on_closed
     spec.on_closed = function(...)
       forget_default(spec)

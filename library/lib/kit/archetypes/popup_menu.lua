@@ -128,7 +128,7 @@ function M.rows(spec, close, pad, width)
   for letter in ("abcdefghijklmnopqrstuvwxyz0123456789"):gmatch(".") do
     keys[letter] = function() return typeahead(letter) end
   end
-  rows.shortcuts = keys
+  rows.shortcuts = require("lib.kit.archetype").own_keys("Popup", keys)
   return ui.Column(rows)
 end
 

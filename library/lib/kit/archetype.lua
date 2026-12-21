@@ -588,4 +588,21 @@ function N.count()
   return real.count() + n
 end
 
+
+--- `keys`, a node's `shortcuts` that a control of `archetype` answers
+--- itself; in a build that audits, each one its contract lists (a single
+--- character as typed text). Returns `keys`.
+function M.own_keys(archetype, keys)
+  if not AUDITS then return keys end
+  local listed = N.keys(archetype)
+  for chord in pairs(keys) do
+    local key = tostring(chord):match("[^+]+$") or ""
+    local modifiers = tostring(chord):sub(1, -#key - 2)
+    if not lists_key(listed, key, modifiers, #key == 1 and key or nil) then
+      error(("%s answers the key %s, which its contract does not list"):format(archetype, tostring(chord)), 2)
+    end
+  end
+  return keys
+end
+
 return M

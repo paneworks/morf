@@ -118,3 +118,16 @@ fn the_module_lists_what_an_archetype_answers_to() {
     assert_eq!(base[1], list(BASE_SIGNALS));
     assert_eq!(base[2], IpcValue::Boolean(cfg!(debug_assertions)));
 }
+
+#[test]
+fn a_popup_lists_the_keys_its_menus_and_dialogs_take() {
+    let popup = contract_of("Popup").unwrap();
+    let key = |name: &str, typed: &str| lists_key(popup, &[name.into(), "".into(), typed.into()]);
+    for name in [
+        "Escape", "Up", "Down", "Left", "Right", "Home", "End", "Return",
+    ] {
+        assert!(key(name, ""), "{name}");
+    }
+    assert!(key("a", "a"), "a typed letter goes to the menu's typeahead");
+    assert!(!key("Delete", ""));
+}

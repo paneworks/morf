@@ -160,7 +160,9 @@ const POPUP: Contract = Contract {
         "close_policy",
     ],
     signals: &["opened", "closed", "close_attempt"],
-    keys: &[],
+    keys: &[
+        "Escape", "Up", "Down", "Left", "Right", "Home", "End", "Return", "text",
+    ],
 };
 
 const TEXT_FIELD: Contract = Contract {
