@@ -728,6 +728,17 @@ local settle = { spline = { 0.05, 0.7, 0.1, 1.04, 0.62, 1.03, 0.78, 1.01, 0.9, 1
 ui.Item { behavior = { translate_y = { duration = 460, easing = settle } } }
 ```
 
+`morf.easing.curve(easing)` reads one: `curve:value_at(t)` is its value
+`t` (0 to 1) of the way, `curve:interpolate(t, from, to)` carries two
+numbers, points `{ x, y }` or boxes `{ x, y, width, height }` that far,
+and `curve:duration()` is how long a spring's path takes to settle, in
+milliseconds (nil for any other curve, which lasts as long as it is given):
+
+```lua
+local spring = morf.easing.curve { spring = { stiffness = 380, damping_ratio = 0.72 } }
+local settled = morf.time.timer(math.ceil(spring:duration()), function() morf.log("info", "landed") end, false)
+```
+
 `stretch = { stiffness, damping, scale, max }` (or `stretch = true`) makes
 any node squash and stretch with its own motion. The engine measures where
 the node is drawn from frame to frame — whatever moves it: a behavior, a

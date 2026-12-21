@@ -129,9 +129,18 @@ pub(crate) fn install_time_api<'gc>(ctx: Context<'gc>, morf: Table<'gc>) {
         }
         Ok(CallbackReturn::Return)
     });
+    let easing_duration = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let curve: UserRef<EasingCurveToken> = stack.consume(ctx)?;
+        match curve.easing.natural_duration() {
+            Some(span) => stack.replace(ctx, span.as_secs_f64() * 1000.0),
+            None => stack.replace(ctx, LuaValue::Nil),
+        }
+        Ok(CallbackReturn::Return)
+    });
     let easing_methods = Table::new(&ctx);
     easing_methods.set_field(ctx, "value_at", easing_value);
     easing_methods.set_field(ctx, "interpolate", easing_interpolate);
+    easing_methods.set_field(ctx, "duration", easing_duration);
     let easing_metatable = Table::new(&ctx);
     easing_metatable.set_field(ctx, "__index", easing_methods);
     let easing_metatable = ctx.stash(easing_metatable);

@@ -98,6 +98,13 @@ fn core_namespace_exposes_native_process_and_path_data() {
                 local bezier = morf.easing.curve({ x1 = 0.42, y1 = 0, x2 = 1, y2 = 1 })
                 assert(bezier:value_at(0) == 0, "bezier start")
                 assert(bezier:value_at(1) > 0.999999, "bezier end")
+                assert(bezier:duration() == nil, "a bezier lasts as long as it is given")
+                local spring = morf.easing.curve({ spring = { stiffness = 380, damping_ratio = 0.72 } })
+                local settles = spring:duration()
+                assert(settles > 100 and settles < 5000, "a spring settles: " .. tostring(settles))
+                assert(spring:value_at(1) > 0.99, "spring end")
+                local stiffer = morf.easing.curve({ spring = { stiffness = 1600, damping_ratio = 0.72 } })
+                assert(stiffer:duration() < settles, "a stiffer spring settles sooner")
             "#,
         )
         .unwrap();
