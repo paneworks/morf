@@ -27,7 +27,7 @@ return function(S, theme, draw)
   function draw.spring(stiffness, damping)
     if theme.reduced then return { duration = 0 } end
     local k = stiffness or 320
-    return ui.spring { stiffness = k, damping = math.max(damping or 26, 2 * math.sqrt(k) * 0.95) }
+    return require("lib.kit.motion").spring { stiffness = k, damping = math.max(damping or 26, 2 * math.sqrt(k) * 0.95) }
   end
 
   --- The ink at the alpha the palette gives a state layer.

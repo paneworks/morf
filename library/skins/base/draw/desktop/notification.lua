@@ -9,8 +9,8 @@ return function(S, theme, draw)
   local P, R, fade = theme.P, theme.radius, draw.fade
 
   S.Notification = {
-    background = function(t)
-      return H.ground("card", { draw.ring(t, R.large or 12, "large")() })
+    background = function(t, _, node)
+      return H.ground("card", { control = node, draw.ring(t, R.large or 12, "large")() })
     end,
     urgency = function(t)
       return draw.surface { anchors = { left = true, top = true, bottom = true, top_margin = 10, bottom_margin = 10 },

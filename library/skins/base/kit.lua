@@ -146,15 +146,33 @@ function M.make(options)
   if fixed == "auto" or fixed == "" then fixed = nil end
   if fixed then palette(fixed) end
   local function accent() return options.accent or style.accent_asked() or tok.default_accent end
-  local reduced = options.reduced_motion
-  if reduced == nil then reduced = require("lib.kit.appearance").reduced() end
+  local fixed_reduced = options.reduced_motion
   local theme = {
-    variant = fixed, reduced = reduced,
+    variant = fixed,
     size = tok.size, font = options.font or tok.font, mono = tok.mono, icon_font = tok.icon_font,
     radius = tok.radius, PAD = tok.PAD, GAP = tok.GAP, type = tok.type, shape = tok.shape,
-    control_height = tok.control_height, ease = tok.ease, duration = tok.duration(reduced), extra = tok.extra or {},
-    motion = tok.motion(reduced),
+    control_height = tok.control_height, ease = tok.ease, duration = {}, extra = tok.extra or {},
+    motion = {},
   }
+  -- The durations and springs as the appearance's motion style bends them,
+  -- refilled in place as it changes; `reduced_motion` fixes that one.
+  local motion = require("lib.kit.motion")
+  local function refill(into, from)
+    for k in pairs(into) do into[k] = nil end
+    for k, v in pairs(from) do into[k] = v end
+  end
+  motion.follow(theme, function(own, style)
+    local reduced = fixed_reduced
+    if reduced == nil then reduced = style.reduced end
+    own.reduced = reduced
+    refill(own.duration, tok.duration(reduced))
+    local bent = { bounce = style.bounce, reduced = reduced }
+    local timings = {}
+    for k, v in pairs(tok.motion(reduced)) do
+      timings[k] = type(v) == "table" and (v.kind == "spring" or v.stiffness) and motion.styled(v, bent) or v
+    end
+    refill(own.motion, timings)
+  end)
   if options.P then
     theme.P = options.P
   else

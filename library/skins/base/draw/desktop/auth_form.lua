@@ -14,14 +14,15 @@ return function(S, theme, draw)
   end
 
   S.AuthForm = {
-    background = function(t, spec)
-      if spec.widget == "auth_dialog" then return H.ground("float") end
+    background = function(t, spec, node)
+      if spec.widget == "auth_dialog" then return H.ground("float", { control = node }) end
       return ui.Item { anchors = { fill = true } }
     end,
-    field = function(t, spec)
+    field = function(t, spec, node)
       local pad = spec.padding or 12
       local box = draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad,
           right_margin = pad, top_margin = pad }, height = spec.field_height or 40, size = "medium",
+        control = spec.widget ~= "auth_dialog" and node or nil,
         radius = R.medium or 9, fill = H.wash(0.08), border = { width = function() return t.phase == "failed" and 2 or 0 end,
           color = function() return P().destructive_bg end } }
       return H.shake(box, function() return t.shake end)

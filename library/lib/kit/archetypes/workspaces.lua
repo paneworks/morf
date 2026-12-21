@@ -14,9 +14,12 @@
 -- current one's box (`t.current_x`, `t.current_y`, `t.current_width`,
 -- `t.current_height`). An item is `item_width` by `item_height` (24 by
 -- 24), `spacing` (4) apart, `padding` (4) inside; `names` are what a
--- screen reader calls them.
+-- screen reader calls them. A switch passes the indicator through the
+-- kit's `workspace` verb.
 local control = require("lib.kit.control")
 local desktop = require("lib.kit.archetypes.desktop")
+local gesture = require("lib.kit.gesture")
+local motion = require("lib.kit.motion")
 
 local M = {}
 
@@ -27,21 +30,34 @@ function M.make(widget, spec)
   local full = desktop.full(widget, spec)
   full.item_width, full.item_height, full.spacing, full.padding = iw, ih, gap, pad
   local builders_now, again = {}, morf.signal("kit.workspaces.again." .. tostring(full), 0)
+  local mark
   local root, t, ctl, holder = desktop.make("Workspaces", widget, full, {
     state = { current_x = pad, current_y = pad, current_width = iw, current_height = ih },
     builders = { item = true },
-    on_rebuild = function(builders)
-      builders_now = builders
+    on_rebuild = function(builders, _, _, slots)
+      builders_now, mark = builders, slots and slots.indicator
       again:set(again:get() + 1)
     end })
   local function vertical() return t.orientation == "vertical" end
   local function length(n, each) return n * each + math.max(0, n - 1) * gap + 2 * pad end
   if spec.width == nil then root.width = function() return vertical() and iw + 2 * pad or length(t.count, iw) end end
   if spec.height == nil then root.height = function() return vertical() and length(t.count, ih) or ih + 2 * pad end end
+  local was = t.current
   morf.effect("kit.workspaces.current." .. ctl.id, function()
-    local before = math.max(0, t.current - 1)
+    local now = t.current
+    local before = math.max(0, now - 1)
     t.current_x = pad + (vertical() and 0 or before * (iw + gap))
     t.current_y = pad + (vertical() and before * (ih + gap) or 0)
+    if now == was then return end
+    local from = was
+    was = now
+    if not mark then return end
+    require("lib.kit.props").untracked(function()
+      local verbs, direction = motion.current(), now > from and 1 or -1
+      verbs.workspace(mark, { from = from, to = now, direction = direction, progress = 0 })
+      verbs.workspace(mark, { from = from, to = now, direction = direction, progress = 1,
+        release = gesture.release(0, 1, 0) })
+    end)
   end, { owner = holder })
   local item_role = select(2, control.roles("Workspaces", widget))
   desktop.strip { parent = holder, count = function() return t.count end, vertical = vertical, gap = gap,

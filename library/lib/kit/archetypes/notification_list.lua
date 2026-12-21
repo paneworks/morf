@@ -19,10 +19,13 @@
 -- button sits), `empty` (while there are none) and `content`, where the
 -- cards and each group's header row go. Ids: `<id>-clear`,
 -- `<id>-note-<n>`, `<id>-group-<n>`, `<id>-group-<n>-expand`,
--- `<id>-group-<n>-dismiss`.
+-- `<id>-group-<n>-dismiss`. A card added comes in through the kit's
+-- `notify` verb.
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 local notification = require("lib.kit.archetypes.notification")
+local gesture = require("lib.kit.gesture")
+local motion = require("lib.kit.motion")
 
 local M = {}
 
@@ -35,7 +38,7 @@ function M.make(widget, spec)
   full.padding, full.header_height, full.spacing = pad, header_h, gap
   local id = spec.id
   local function named(part) return id and (id .. "-" .. part) or nil end
-  local notes, cards, heads, group_of, groups, apps = {}, {}, {}, {}, {}, {}
+  local notes, cards, heads, group_of, groups, apps, arriving = {}, {}, {}, {}, {}, {}, {}
   local last_note = 0
   local root, t, ctl, holder
   local clear = widgets.button { id = named("clear"), label = "Clear", variant = "flat", height = 28,
@@ -51,6 +54,12 @@ function M.make(widget, spec)
     note.on_dismissed = function() ctl.send("dismiss", n) end
     note.on_activated = function() ctl.send("activate", n) end
     cards[n] = notification.make("notification_card", note)
+    if arriving[n] then
+      arriving[n] = nil
+      local verbs = motion.current()
+      verbs.notify(cards[n], { progress = 0 })
+      verbs.notify(cards[n], { progress = 1, release = gesture.release(0, 1, 0) })
+    end
     return cards[n]
   end
   local function head(g)
@@ -111,7 +120,7 @@ function M.make(widget, spec)
       groups[app] = #apps + 1
       apps[#apps + 1] = app ~= "" and app or "Other"
     end
-    notes[last_note], group_of[last_note] = note, groups[app]
+    notes[last_note], group_of[last_note], arriving[last_note] = note, groups[app], true
     ctl.send("add", last_note, groups[app])
     return last_note
   end

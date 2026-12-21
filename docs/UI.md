@@ -3089,10 +3089,13 @@ high).
 | `corners` | a scale on every radius, 0 to 4 | `1` |
 | `text_scale` | a scale on every type size, 0.5 to 3 | `1` |
 | `font`, `font_file`, `mono` | a face, a font file, a monospace face | `""` |
-| `motion`, `speed`, `deform` | the motion's style, its speed, how far bodies stretch | `balanced`, `1`, `1` |
+| `motion` | `calm`, `balanced`, `playful` | `balanced` |
+| `speed`, `deform` | a factor on the motion's speed (0.1 to 10), how far bodies stretch | `1`, `1` |
 | `reduce_motion` | `auto`, `true`, `false` | `auto` |
 
-`auto` follows the desktop (`morf.prefers`). A value of the wrong kind is
+`auto` follows the desktop (`morf.prefers`). `motion`, `speed` and
+`reduce_motion` are applied live, in one place (section 7, "Motion
+verbs", "Motion style"). A value of the wrong kind is
 ignored with a warning. Each field read in a binding is followed;
 `override` sets fields for this process only (an application pinning its
 scheme, a gallery previewing a skin) and `save` writes the user's file;
@@ -3351,19 +3354,74 @@ skin.define("calm", { skins = require("kit").skins, motion = {
 | `overscroll(view, o)` | a view pulled `o.offset` px past its end along `o.property` (`content_x` or `content_y`, resting at `o.rest`): the base skin runs it on that far |
 | `arrive(parts, o)` | parts of a surface, each `{ node, hidden, rest, order }` (tables of numbers, or functions giving them), standing `o.progress` (1) of the way from hidden to rest; released, the `order`th (its index less one) sets off `o.lead` (0) + `order` × `o.stagger` (35) ms late, and `o.release.on_done()` runs once the last has landed |
 | `text_morph(props)` | text in the kit's face (`props` as a `ui.Text`'s, `text` a value or a binding) whose old outline melts into each new value over the normal duration; returns the node |
+| `drag(target, o)` | something held, `o.progress` lifted (0 at rest, 1 held) and carried `o.x`, `o.y` from its place: the base skin grows it a little, wavers its plate (displacement) and pulls a region's seam open |
+| `page(pages, o)` | a paged view between `pages.from` and `pages.to`, `o.progress` 0 to 1, `o.direction` 1 bringing `to` in front and -1 taking `from` away in front: the base skin stands the page in front lifted on an edge of its own, cut as size class `large` and casting its shade, settles it flat as it lands, and draws the coming page's outline in |
+| `notify(target, o)` | a notification arriving from `o.from` (`right`, `left`, `top`, `bottom`), `o.progress` 0 to 1: the base skin slides and fades it in, settles its plate's corners from round to its own and draws its outline in |
+| `unlock(target, o)` | a lock giving way, `o.progress` 0 to 1: the base skin swells, lifts and fades it as its corners round out and its plate breaks up |
+| `workspace(target, o)` | a workspace indicator's mark moving `o.from` to `o.to` (`o.direction`), `o.progress` 0 to 1: the base skin shrinks and wavers it as it sets off and grows it back as it lands |
 
-`dismiss`, `overscroll` and `arrive` are told where a gesture has the
-thing while the finger moves, and then where it goes with `o.release`
+`dismiss`, `overscroll`, `arrive` and the five field verbs (`drag`,
+`page`, `notify`, `unlock`, `workspace`) are told where a gesture or
+the kit has the thing, at once, and then where it goes with `o.release`
 (*Gesture motion*, below), which they carry it to; the base skin's go on
 the gentle spring token. With motion reduced, `travel` lands at once
-whichever skin brings it, and so does the release of those three; the
+whichever skin brings it, and so does the release of those eight; the
 others take the reduced durations, so `text_morph` only changes its text.
+
+A field verb's `target` is a surface handle (`draw.surface_of`) or a
+node: a control's node moves as a whole and the surface drawn for it
+(`control = node` in `draw.surface`) gives the layers -- `plate`'s
+radius and displacement, the field's `blend` and `stroke_trim_end` --
+that the verb poses. The kit calls each where it is triggered:
+
+| verb | called by |
+|---|---|
+| `drag` | the Drag archetype while its handle is held (`t.active`), its `swipe` as it follows, and `gesture.drag` |
+| `page` | a navigation view's and view stack's change of page (beside the skin's `transition`) and its swipe back, a carousel's swipe and its steps, a tab view's pages |
+| `notify` | a card added to a notification centre (the NotificationList archetype) |
+| `unlock` | an AuthForm accepted, put back at once when its phase moves on |
+| `workspace` | the Workspaces archetype's `indicator` slot on a change of `current` |
 
 `feedback` is halo's one overlay for every control: the kit lays it over
 each entry of a selection (a sidebar's rows, a toggle group's toggles, a
 view switcher's pages; not a carousel's dots) and each row of a collection
 that can be pressed (`lib/kit/feedback.lua`), and the shipped skins over
 every press, their own buttons and the ones their parent draws.
+
+#### Motion style
+
+The appearance's `motion` preset, `speed` and `reduce_motion` are applied
+in one place, `lib.kit.motion`, and followed live: a change restyles
+every running control without rebuilding it.
+
+| preset | tempo | a spring's damping ratio |
+|---|---|---|
+| `calm` | 0.8 | 0.2 more, up to 1 |
+| `balanced` | 1 | as written |
+| `playful` | 1.25 | 0.18 less, down to 0.3 |
+
+`motion.style()` gives `{ preset, speed, reduced, rate, bounce }`, the
+rate being the speed times the preset's tempo, or 0 with motion reduced;
+the kit sets the engine's clock to it (`morf.animation.speed`), so every
+duration, spring, sequence and ticker of the process runs at that rate
+and none is scaled twice. `motion.styled(timing, style)` bends one timing
+-- a spring's damping ratio by the preset, `{ duration = 0 }` with motion
+reduced -- and `motion.spring(spec)` is a `ui.spring` bent so.
+`motion.follow(theme, restyle)` calls `restyle(theme, style)` now and on
+every change: the base kit refills `theme.duration`, `theme.motion` (the
+tokens' springs) and `theme.reduced` in place, so whatever reads them when
+it moves follows at once, while a spring already built into a behavior
+keeps its bounce until the control is rebuilt (its speed follows anyway).
+A kit made with `reduced_motion` keeps that one fixed.
+
+```lua
+local appearance = require("lib.kit.appearance")
+local motion = require("lib.kit.motion")
+appearance.override { motion = "playful", speed = 1.5 }
+local style = motion.style()
+morf.log("info", style.preset, style.rate, morf.animation.speed())
+local wobbly = motion.spring { stiffness = 400, damping_ratio = 0.9 }
+```
 
 ### Gesture motion
 
@@ -3381,6 +3439,7 @@ engine's spring, starting at the finger's speed.
 | `release(from, to, velocity, on_done)` | a release from `from` to `to` at `velocity` px/s (at most 2400): `{ velocity, on_done }`, the speed in distances a second, as a spring easing's `velocity` takes it, and `on_done()`, called once, when what it moves has landed |
 | `pose(node, props, release, motion)` | sets `props` at once; with `release`, plays them there from where they stand on `motion` -- a spring (`ui.spring`, or a `{ kind = "spring" }` token) at the release's speed, or a tween `{ duration, easing }` -- `release.delay` ms late. A release with `land` set, or a tween of no duration, sets them at once and calls `on_done` |
 | `swipe(node, spec)` | swipe to dismiss, through `dismiss` |
+| `drag(node, spec)` | a node carried by a finger or a pointer, through `drag` |
 | `overscroll(holder, spec)` | a view pulled past its end, through `overscroll` |
 | `axis(spec)` | a drawer's travel, held by claims |
 
@@ -3428,6 +3487,25 @@ local swipe = gesture.swipe(card, { ways = { left = true, right = true },
 card.on_pressed = function(x, y) swipe.press(x, y) end
 card.on_dragged = function(x, y) swipe.drag(x, y) end
 card.on_released = function() swipe.release() end
+```
+
+**Carrying.** `drag(node, spec)` sets `node.on_panned` and hands a pointer
+`press(x, y)`, `drag(x, y)` and `release(vx, vy)` the same way: held,
+the node is lifted and follows through the `drag` verb (of `spec.motion`,
+else the installed kit's); let go, `spec.on_drop(x, y, vx, vy)` gives
+where it rests as an offset from its place (`0, 0` when it gives
+nothing) and it is set down there at the finger's speed. `enabled()`
+says whether it may move; `at()` gives where it rests now.
+
+```lua
+local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
+local tile = ui.MouseArea { width = 80, height = 80 }
+local carried = gesture.drag(tile, {
+  on_drop = function(x, y) return math.floor(x / 88 + 0.5) * 88, 0 end })
+tile.on_pressed = function(x, y) carried.press(x, y) end
+tile.on_dragged = function(x, y) carried.drag(x, y) end
+tile.on_released = function() carried.release() end
 ```
 
 **Overscroll.** The engine offers a view's parent the drags the view has

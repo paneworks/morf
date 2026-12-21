@@ -61,9 +61,10 @@ return function(theme, draw, verbs)
   function verbs.appear(widget, spec, state)
     local how = HOW[widget] or "center"
     local glide = draw.spring(how == "anchored" and 520 or 380)
-    local pop = theme.reduced and { duration = 0 } or ui.spring { stiffness = 380, damping = 20 }
+    local spring = require("lib.kit.motion").spring
+    local pop = theme.reduced and { duration = 0 } or spring { stiffness = 380, damping = 20 }
     local grow = (how == "stretch" or how == "zoom") and pop or glide
-    local rise = how == "drip" and (theme.reduced and { duration = 0 } or ui.spring { stiffness = 260, damping = 21 }) or glide
+    local rise = how == "drip" and (theme.reduced and { duration = 0 } or spring { stiffness = 260, damping = 21 }) or glide
     -- (Its size as the spec gives it: a pose that read the node's own
     -- layout would chase itself.)
     -- (A dialog that pours stays put: its ground moves, not its node.)

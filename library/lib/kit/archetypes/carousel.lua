@@ -82,9 +82,30 @@ function M.make(spec)
       if spec.on_changed then spec.on_changed(page + 1) end
     end
   end
+  -- The kit's `page` verb between the pages the position lies between:
+  -- `at`, carried to `to` with a release; a pair left behind is settled.
+  local pair
+  local function paged(at, to, velocity)
+    local lo = math.floor(math.min(at, to or at))
+    local hi = math.max(lo + 1, math.ceil(math.max(at, to or at)))
+    local from_slot, to_slot = slots[lo + 1], slots[hi + 1]
+    if not (from_slot and to_slot) then return end
+    local pages = { from = from_slot.node or from_slot.holder, to = to_slot.node or to_slot.holder }
+    local verbs = require("lib.kit.motion").current()
+    if pair and (pair.from ~= pages.from or pair.to ~= pages.to) then
+      verbs.page(pair, { progress = lo >= pair.hi and 1 or 0, direction = 1, release = { land = true } })
+    end
+    pair = { from = pages.from, to = pages.to, hi = hi }
+    verbs.page(pages, { progress = (at - lo) / (hi - lo), direction = 1 })
+    if to then
+      verbs.page(pages, { progress = (to - lo) / (hi - lo), direction = 1,
+        release = require("lib.kit.gesture").release(0, 1, (velocity or 0) / (hi - lo)) })
+    end
+  end
   local running
   settings.on_animate = function(from, to, velocity)
     if running then running.pause() running = nil end
+    if from ~= to then paged(from, to, velocity) end
     local params = car.t
     local mine
     mine = animation.spring { value_from = from, value_to = to, initial_velocity = velocity or 0,
@@ -236,7 +257,10 @@ function M.make(spec)
     enabled = function() return t.interactive ~= false end,
     on_pressed = function() morf.focus.set(viewport, true) end,
     on_begin_swipe = function() if running then running.pause() running = nil end end,
-    on_update_swipe = function(p) car.send("position", p) end,
+    on_update_swipe = function(p)
+      car.send("position", p)
+      paged(t.position or p)
+    end,
     on_end_swipe = function(velocity, to) car.send("scroll_to", to, true, velocity) end })
 
   local function arrow(dir)

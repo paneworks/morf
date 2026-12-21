@@ -10,14 +10,13 @@ return function(S, theme, draw)
   local fade = draw.fade
   local P = theme.P
   local quick = draw.quick
-  local function lift_spring() return draw.spring(520, 32) end
   local function W(t) return (t.width and t.width > 0) and t.width or 0 end
   local function H(t) return (t.height and t.height > 0) and t.height or 0 end
   local ring = draw.ring
 
   -- A pane's divider: a hairline, the grip a short pill that shows under
   -- the pointer and takes the accent while held.
-  local function grip(t, spec)
+  local function grip(t, spec, node)
     local across = (spec.axis or "x") == "x"
     local function shown() return t.active or t.hovered or t.visual_focus end
     return ui.Item { anchors = { fill = true },
@@ -31,21 +30,20 @@ return function(S, theme, draw)
         draw.surface {
           x = function() return (W(t) - (across and 4 or 32)) / 2 end,
           y = function() return (H(t) - (across and 32 or 4)) / 2 end,
-          width = across and 4 or 32, height = across and 32 or 4, size = "full",
-          scale = function() return t.active and 1.25 or 1 end,
+          width = across and 4 or 32, height = across and 32 or 4, size = "full", control = node,
           opacity = function() return shown() and 1 or 0 end,
           fill = function() return fade(P().window_fg, 0.45) end, t = t,
           states = { selected = function() return P().accent_bg end },
           on = { selected = function() return t.active == true end },
-          behavior = { opacity = quick(), scale = draw.spring(420, 30) } } }
+          behavior = { opacity = quick() } } }
   end
 
-  S.paned = function(t, spec) return { background = ring(t, 3), handle = grip(t, spec) } end
+  S.paned = function(t, spec, node) return { background = ring(t, 3), handle = grip(t, spec, node) } end
 
   --- GtkWindowHandle: a wash under the pointer and while the window moves.
-  S.window_handle = function(t)
+  S.window_handle = function(t, _, node)
     return {
-      background = draw.surface { anchors = { fill = true }, size = "large", t = t,
+      background = draw.surface { anchors = { fill = true }, size = "large", t = t, control = node,
         states = { hover = draw.wash("hover"), press = draw.wash("active") },
         on = { press = function() return t.active == true end } },
       drop_indicator = ring(t, nil, "large"),
@@ -61,7 +59,7 @@ return function(S, theme, draw)
 
   --- GtkDragSource: a pill; carried, it stays behind dimmed and a
   --- copy of it in the accent rides the pointer on a shadow.
-  S.drag_source = function(t, spec)
+  S.drag_source = function(t, spec, node)
     local function h() return math.max(1, H(t)) end
     return {
       handle = ui.Item {},
@@ -73,13 +71,11 @@ return function(S, theme, draw)
       content = ui.Item { anchors = { fill = true }, opacity = function() return t.active and 0.45 or 1 end,
         chip_face(spec, function() return P().window_fg end) },
       ghost = draw.surface { width = function() return W(t) end, height = function() return H(t) end, z = 30,
-        size = "full",
+        size = "full", control = node,
         translate_x = function() return t.delta_x or 0 end, translate_y = function() return t.delta_y or 0 end,
-        scale = function() return t.active and 1.06 or 0.9 end,
         visible = function() return t.active end,
         fill = function() return P().accent_bg end,
         shadow = { color = function() return P().dark and "#00000099" or "#00000040" end, blur = 16, offset_y = 6 },
-        behavior = { scale = lift_spring() },
         chip_face(spec, function() return P().accent_fg end) },
       drop_indicator = ring(t, nil, "full"),
     }

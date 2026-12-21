@@ -1,9 +1,14 @@
 -- Motion verbs (docs/UI.md, "Motion verbs"), called as `draw.motion`: the
--- current skin chain's, given the one it replaces, else the kit's own.
+-- current skin chain's, given the one it replaces, else the kit's own. The
+-- appearance's motion preset, speed and reduced motion are applied here,
+-- once for every kit (`M.style`, `M.follow`).
+local morf = require("morf")
+
 local M = {}
 
 M.VERBS = { "travel", "body", "hover", "press", "feedback", "focus", "appear", "pour", "reveal", "edge", "swap",
-  "morph", "busy", "busy_bar", "stretch", "change_skin", "dismiss", "overscroll", "arrive", "text_morph" }
+  "morph", "busy", "busy_bar", "stretch", "change_skin", "dismiss", "overscroll", "arrive", "text_morph", "drag",
+  "page", "notify", "unlock", "workspace" }
 M.FLAGS = { needs_pointer = true, has_feedback = true }
 
 -- Verbs that land at once with motion reduced, each given the verb it
@@ -28,7 +33,87 @@ local function landing(verb, target, o, ...)
   end
   return verb(target, o, ...)
 end
-LAND.dismiss, LAND.overscroll, LAND.arrive = landing, landing, landing
+for _, name in ipairs { "dismiss", "overscroll", "arrive", "drag", "page", "notify", "unlock", "workspace" } do
+  LAND[name] = landing
+end
+
+--- The appearance's `motion` presets: how fast each runs time against
+--- balanced (`tempo`) and how far it moves a spring's damping ratio
+--- (`bounce`), keeping it within 0.3 to 1 unless it starts outside.
+M.PRESETS = {
+  calm = { tempo = 0.8, bounce = 0.2 },
+  balanced = { tempo = 1, bounce = 0 },
+  playful = { tempo = 1.25, bounce = -0.18 },
+}
+
+--- How motion runs now, from the appearance (followed in a binding):
+--- `{ preset, speed, reduced, rate, bounce }`, `rate` the speed times the
+--- preset's tempo, 0 with motion reduced.
+function M.style()
+  local appearance = require("lib.kit.appearance")
+  local name = appearance.get("motion")
+  local preset = M.PRESETS[name] or M.PRESETS.balanced
+  local reduced, speed = appearance.reduced(), appearance.get("speed")
+  return { preset = M.PRESETS[name] and name or "balanced", speed = speed, reduced = reduced,
+    rate = reduced and 0 or speed * preset.tempo, bounce = preset.bounce }
+end
+
+-- A spring's damping ratio moved by `bounce`.
+local function bounced(ratio, bounce)
+  if bounce > 0 then return math.max(ratio, math.min(1, ratio + bounce)) end
+  if bounce < 0 then return math.min(ratio, math.max(0.3, ratio + bounce)) end
+  return ratio
+end
+
+--- `timing` (a tween `{ duration, easing }`, or a spring: a token or a
+--- `ui.spring`) as `style` (`M.style()` by default) bends it: a copy, a
+--- spring's damping ratio moved by the preset's bounce, `{ duration = 0 }`
+--- with motion reduced. Time itself runs at the style's rate in the engine
+--- (`morf.animation.speed`), so a duration stays as written.
+function M.styled(timing, style)
+  style = style or M.style()
+  if style.reduced then return { duration = 0 } end
+  local out = {}
+  for k, v in pairs(timing) do out[k] = v end
+  if (timing.kind == "spring" or timing.stiffness) and style.bounce ~= 0 then
+    local mass, stiffness = timing.mass or 1, timing.stiffness or 180
+    local critical = 2 * math.sqrt(mass * stiffness)
+    local ratio = timing.damping_ratio or (timing.damping or 18) / critical
+    out.damping, out.damping_ratio = bounced(ratio, style.bounce) * critical, nil
+  end
+  return out
+end
+
+--- A `ui.spring` of `spec` bent by the style (`M.styled`).
+function M.spring(spec, style)
+  local bent = M.styled(spec, style)
+  if bent.duration then return bent end
+  return require("morf.ui").spring(bent)
+end
+
+local followers = setmetatable({}, { __mode = "k" })
+local following = false
+
+-- Sets the engine's rate and restyles every kit that follows the style.
+local function apply(style)
+  if morf.animation and morf.animation.speed then morf.animation.speed(style.rate) end
+  for theme, restyle in pairs(followers) do restyle(theme, style) end
+end
+
+--- Has `theme` follow the style: `restyle(theme, style)` now and whenever
+--- the appearance's `motion`, `speed` or reduced motion change, which
+--- also set how fast the engine runs every motion of this process.
+function M.follow(theme, restyle)
+  local untracked = require("lib.kit.props").untracked
+  followers[theme] = restyle
+  untracked(function() restyle(theme, M.style()) end)
+  if following then return end
+  following = true
+  morf.effect("kit.motion.style", function()
+    local style = M.style()
+    untracked(function() apply(style) end)
+  end)
+end
 
 --- `own` (the kit's verbs) under the current skin's; `reduced()` lands some.
 function M.bind(own, reduced)

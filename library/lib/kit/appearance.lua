@@ -47,7 +47,7 @@ local VALID = {
   palette_variant = text, accent = text,
   density = one_of("compact", "normal", "roomy"),
   corners = between(0, 4), text_scale = between(0.5, 3),
-  font = text, font_file = text, mono = text, motion = text,
+  font = text, font_file = text, mono = text, motion = one_of("calm", "balanced", "playful"),
   speed = between(0.1, 10), deform = between(0, 4),
   reduce_motion = function(v) return v == "auto" or type(v) == "boolean" end,
 }

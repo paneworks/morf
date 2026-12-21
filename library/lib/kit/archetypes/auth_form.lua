@@ -19,9 +19,13 @@
 -- (`t.error`), `fingerprint` (by `t.finger`, when `t.fingerprint`) and
 -- `content`. `form.finger(state)` passes on the reader's state
 -- (`"scanning"`, `"no_match"`, `"matched"`), `form.clear()` empties it.
+-- Accepted, it gives way through the kit's `unlock` verb, and stands
+-- again once the phase moves on.
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 local tokens = require("lib.kit.tokens")
+local gesture = require("lib.kit.gesture")
+local motion = require("lib.kit.motion")
 
 local M = {}
 
@@ -59,6 +63,16 @@ function M.make(widget, spec)
     end })
   if not placed then ui.reparent(input, holder) end
   input.read_only = function() return t.phase == "pending" or t.phase == "locked" end
+  local opened = false
+  morf.effect("kit.auth_form.unlock." .. ctl.id, function()
+    local open = t.phase == "accepted"
+    if open == opened then return end
+    opened = open
+    require("lib.kit.props").untracked(function()
+      motion.current().unlock(root, { progress = open and 1 or 0,
+        release = open and gesture.release(0, 1, 0) or { land = true } })
+    end)
+  end, { owner = holder })
   local form = { node = root, input = input, t = t, ctl = ctl }
   function form.result(ok, message) ctl.send("result", ok == true, message) end
   function form.finger(state) ctl.send("finger", state) end

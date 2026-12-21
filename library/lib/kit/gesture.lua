@@ -283,6 +283,62 @@ function M.overscroll(holder, spec)
   return { on_panned = pan }
 end
 
+--- A node carried by a finger (sets its `on_panned`) or a pointer
+--- (`press`, `drag`, `release`), each move through the `drag` verb of
+--- `spec.motion`, else of the kit: held, it is lifted and follows; let go,
+--- `spec.on_drop(x, y, vx, vy)` says where it rests, as an offset from its
+--- place (`0, 0`, its place, when it says nothing), and it is set down
+--- there at the finger's speed. `spec.enabled()` says whether it may move.
+function M.drag(node, spec)
+  spec = spec or {}
+  local d, held, pressed = { x = 0, y = 0 }, nil, nil
+  local function show(x, y, progress, release)
+    local verbs = spec.motion or motion.current()
+    verbs.drag(node, { x = x, y = y, progress = progress, release = release })
+  end
+  local function pan(phase, dx, dy, vx, vy)
+    if phase == "begin" then
+      if spec.enabled and not spec.enabled() then return false end
+      held = { x = d.x, y = d.y }
+    end
+    if not held then return false end
+    local x, y = held.x + dx, held.y + dy
+    if phase == "begin" or phase == "update" then show(x, y, 1) return true end
+    held = nil
+    local to_x, to_y
+    if phase == "end" and spec.on_drop then to_x, to_y = spec.on_drop(x, y, vx or 0, vy or 0) end
+    d.x, d.y = to_x or 0, to_y or 0
+    local far = math.sqrt((d.x - x) ^ 2 + (d.y - y) ^ 2)
+    local speed = phase == "end" and math.sqrt((vx or 0) ^ 2 + (vy or 0) ^ 2) or 0
+    show(d.x, d.y, 0, M.release(far, 0, -speed))
+    return true
+  end
+  node.on_panned = pan
+  local h = { on_panned = pan }
+  function h.press(x, y) pressed = { x = x, y = y } end
+  function h.drag(x, y)
+    if not pressed then return end
+    local dx, dy = x - pressed.x, y - pressed.y
+    if not pressed.live then
+      if math.max(math.abs(dx), math.abs(dy)) < SLOP then return end
+      pressed.live = true
+      if pan("begin", dx, dy) == false then pressed = nil return end
+    end
+    pressed.dx, pressed.dy = dx, dy
+    pan("update", dx, dy)
+  end
+  function h.release(vx, vy)
+    local was = pressed
+    pressed = nil
+    if not (was and was.live) then return false end
+    pan("end", was.dx or 0, was.dy or 0, vx or 0, vy or 0)
+    return true
+  end
+  --- Where it rests now, as an offset from its place.
+  function h.at() return d.x, d.y end
+  return h
+end
+
 local axes = 0
 --- A drawer's travel, held by claims: `spec.spring` aims `spec.node`'s
 --- `spec.property` at 0 while `spec.out()`, else at `spec.away()`, and a
@@ -291,13 +347,13 @@ local axes = 0
 function M.axis(spec)
   axes = axes + 1
   local node, property, name = spec.node, spec.property, "kit.gesture.axis." .. axes
-  local still = require("lib.kit.appearance").reduced()
+  local still = motion.style().reduced
   local hand = morf.signal(name .. ".hand", 0)
   local flight = morf.signal(name .. ".flight", 0)
   local held = morf.signal(name .. ".held", false)
   local thrown = morf.signal(name .. ".thrown", false)
   local set = {
-    motion = spec.spring or (still and { duration = 0 } or ui.spring { stiffness = 320, damping_ratio = 1 }),
+    motion = spec.spring or motion.spring { stiffness = 320, damping_ratio = 1 },
     hand = { class = "state", when = held, motion = { duration = 0 }, set = { [property] = hand } },
     throw = { class = "state", when = thrown, set = { [property] = flight },
       motion = { duration = still and 0 or COAST, easing = "linear" } },

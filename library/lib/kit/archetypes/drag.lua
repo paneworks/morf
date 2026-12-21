@@ -16,10 +16,27 @@
 -- otherwise.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local gesture = require("lib.kit.gesture")
+local motion = require("lib.kit.motion")
+local props = require("lib.kit.props")
 
 local M = {}
 
 local function get(v) if type(v) == "function" then return v() end return v end
+
+-- The control lifted through the kit's `drag` verb while it is held, and
+-- set down on its spring once let go.
+local function lift(root, t)
+  local was = false
+  morf.effect("kit.drag.lift." .. tostring(root), function()
+    local held = t.active == true
+    if held == was then return end
+    was = held
+    props.untracked(function()
+      motion.current().drag(root, { progress = held and 1 or 0, release = gesture.release(0, 1, 0) })
+    end)
+  end, { owner = root })
+end
 
 -- What each widget is unless its spec says otherwise.
 local DEFAULTS = {
@@ -59,6 +76,7 @@ local function paned(spec)
   })
   local node = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
     first, second, divider }
+  lift(divider, t)
   return node, t, ctl, ratio
 end
 
@@ -98,6 +116,7 @@ function M.make(widget, spec)
   local children = {}
   for i, child in ipairs(spec) do children[i] = child spec[i] = nil end
   local root, t, ctl = control.make("Drag", widget, spec, { children = children })
+  lift(root, t)
   if get(spec.mode) == "transfer" then
     root.on_drag_started = function(...)
       local payload = get(spec.payload)
@@ -114,8 +133,8 @@ end
 
 --- The swipe, on a node of the layout's own: `axis` ("x"), `distance`
 --- (80), `speed` (600), `on_swiped(direction)`. The node follows the drag
---- (`translate_x`/`_y`) and springs back when let go short. Returns the
---- behaviour.
+--- through the kit's `drag` verb, lifted while held, and springs back
+--- when let go short. Returns the behaviour.
 function M.swipe(node, spec)
   spec = spec or {}
   local axis = spec.axis or "x"
@@ -130,8 +149,12 @@ function M.swipe(node, spec)
   node.drag_axis = axis
   node.on_released = function(...) behaviour.send("released", 0, 0) if spec.on_released then spec.on_released(...) end end
   node.on_swiped = function(_, vx, vy) behaviour.send("fling", vx, vy) end
-  local property = axis == "y" and "translate_y" or "translate_x"
-  node[property] = function() return axis == "y" and t.delta_y or t.delta_x end
+  morf.effect("kit.drag.swipe." .. tostring(node), function()
+    local x, y, held = t.delta_x or 0, t.delta_y or 0, t.active == true
+    props.untracked(function()
+      motion.current().drag(node, { progress = held and 1 or 0, x = axis == "x" and x or nil, y = axis == "y" and y or nil })
+    end)
+  end, { owner = node })
   return behaviour
 end
 

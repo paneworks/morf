@@ -30,9 +30,18 @@
 -- left to right (lib.kit.swipe; `swipe_back = false` turns it off); Ctrl+Tab cycles a switcher; a carousel's arrows walk it. A
 -- page is built when first shown and kept -- its scroll and focus with it
 -- -- while it is in the stack. The skin's `transition(from, to, direction)`
--- moves the pages; without one the new page slides in from its side.
+-- moves the pages; without one the new page slides in from its side. Every
+-- change, and a swipe back as it goes, passes through the kit's `page` verb.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local gesture = require("lib.kit.gesture")
+local motion = require("lib.kit.motion")
+
+-- The kit's `page` verb between `from` and `to`, `progress` of the way,
+-- carried there on its spring with `release`.
+local function paged(from, to, direction, progress, release)
+  motion.current().page({ from = from, to = to }, { progress = progress, direction = direction, release = release })
+end
 
 local M = {}
 
@@ -213,7 +222,11 @@ function M.make(widget, spec)
     if not from or swiped or not animated() then
       if from then from.visible = false from.translate_x = 0 from.opacity = 1 end
       done()
-    elseif transition then
+      return
+    end
+    paged(from, next_node, direction, 0)
+    paged(from, next_node, direction, 1, gesture.release(0, 1, 0))
+    if transition then
       running:set(true)
       local failsafe
       local function finish()
@@ -297,8 +310,10 @@ function M.make(widget, spec)
       on_update_swipe = function(p)
         if over then over.translate_x = side() * (1 - p) * width() end
         if under then under.translate_x = -side() * 0.3 * width() * p end
+        paged(over, under, -1, 1 - p)
       end,
-      on_end_swipe = function(_, to, duration)
+      on_end_swipe = function(velocity, to, duration)
+        paged(over, under, -1, 1 - to, gesture.release(0, 1, velocity or 0))
         local tracks = {}
         if over then
           tracks[#tracks + 1] = { node = over, property = "translate_x", to = side() * (1 - to) * width(),
