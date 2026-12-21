@@ -2230,7 +2230,26 @@ app.application {
 The window decorates itself: edges that resize (`start_system_resize`) and,
 from `widgets.header_bar { window = win, title, subtitle, start,
 ["end"] }` (`lib.kit.widgets`), a bar whose empty part moves the window
-and whose controls minimize, maximize and close it. The Shell widgets
+and whose controls minimize, maximize and close it. It follows what the
+compositor says of it (`win:state()`, `win:capabilities()`): the maximize
+button and a double press on the bar toggle the state it gave, its glyph
+turns to restore while maximized, a button for what the compositor cannot
+do is hidden, and a right press on the bar opens the compositor's window
+menu. A floating window wears the skin's frame round it (`Window.size`,
+`{ margin, grip }`; the default kit's 20 and 8): the `shadow` slot under
+it, the `frame` slot's edge over it, its corners rounded to the
+`window_radius` token; a side that is maximized, fullscreen or tiled
+loses its frame, its resize edge and the round of its corners
+(`app.corners(win)` reads them, `{ top_left, top_right, bottom_right,
+bottom_left }`). `build(win)` lays out inside the frame: its `win.width`
+and `win.height` are the window's, and overlays and dialogs keep inside it
+too. `app.states(win)`, `app.capabilities(win)` and `app.frame(win)`
+read the compositor's word on any window (empty for one that is no
+toplevel), and `app.free(states, side)` says whether a side is free. The
+skin draws all of it in its `Window` slots (morf-kit's `slots("Window")`):
+`shadow`, `frame`, `header_bar`, `title_button` (`spec.name`),
+`resize_edge` (`spec.edge`), and the grounds of a `dialog`, `popover`,
+`menu`, `tooltip` and `dropdown_list`. The Shell widgets
 (`widgets.application_window`, `toolbar_view`, `navigation_split_view`,
 `overlay_split_view`, ...) arrange the header bar, sidebar, content,
 inspector, bottom bar, banner and toasts and adapt at their
@@ -2647,6 +2666,36 @@ win:on_close_requested(function()
 end)
 ui.reparent(ui.Grid { columns = function() return win.width // 280 end }, root)
 ```
+
+### Window states
+
+A floating window's states are the compositor's to give. `win:state()`
+reads the last ones it configured: `maximized`, `fullscreen`, `activated`
+(it holds the keyboard), `suspended` (shown nowhere), `tiled_left`,
+`tiled_right`, `tiled_top`, `tiled_bottom`, and `tiled` (any edge) and
+`floating` (no edge laid against anything) made from them.
+`win:capabilities()` reads what the compositor lets the window do:
+`window_menu`, `maximize`, `fullscreen`, `minimize`, all true until it
+says otherwise. Both are live: a binding that reads them follows every
+change, and `on_state_changed(state)` hears it, `state.capabilities` in
+it.
+
+`win:maximized(on)` and `win:fullscreen(on)` ask; read without an
+argument, or as either call's result, they say what the compositor gave,
+so a request it refuses -- or one it cannot honour -- reads as unchanged,
+and a window it maximized on its own reads maximized. Until the first
+configure they read what was asked. `win:show_window_menu(x, y)` opens
+the compositor's window menu at a point on the window and says whether it
+could.
+
+`frame = { margin = 16, grip = 6 }` (or `left`, `top`, `right`,
+`bottom` apart) gives the window room round itself for a shadow: the
+surface grows by it, the compositor is told the window is the part inside,
+and the pointer is taken only `grip` px into it, to resize. An edge the
+window fills or is tiled against shows none of it, and `win:frame()` says
+what shows now (`left`, `top`, `right`, `bottom`, `grip`), live; given a
+table it asks for another first. The root is laid out at the surface's
+size, frame included.
 
 ## 7. What makes a frame
 

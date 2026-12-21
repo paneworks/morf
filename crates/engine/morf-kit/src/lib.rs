@@ -53,7 +53,7 @@ pub use contract::{
 pub use control::{ControlState, implicit_size};
 pub use desktop::ARCHETYPES as SHELL_ARCHETYPES;
 pub use module::{NativeFunction, NativeKit, native_module};
-pub use slots::{ARCHETYPES, slots_of};
+pub use slots::{ARCHETYPES, WINDOW, slots_of};
 pub use style::{ACCENTS, COLOR_SCHEMES, accent, is_dark, nearest_accent, standalone};
 
 use morf_value::IpcValue;

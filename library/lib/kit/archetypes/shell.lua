@@ -531,30 +531,26 @@ function M.header_bar(spec)
   local win = spec.window
   local gap = 6
   local flat = press.has(spec, "flat")
-  -- Adwaita's minimize and maximize glyphs: a low bar, an open square.
-  local function glyph(name)
-    local ink = tokens.color("window_fg")
-    local function r(v) return (tokens.shape("button_radius") or 0) == 0 and 0 or v end
-    if name == "minimize" then
-      return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 3, y = 10, width = 10, height = 1.75, radius = function() return r(0.875) end, color = ink } }
-    end
-    if name == "maximize" then
-      return ui.Item { anchors = { center_in = true }, width = 16, height = 16,
-        ui.Rect { x = 3.5, y = 3.5, width = 9, height = 9, radius = function() return r(1.5) end, color = "transparent",
-          border_width = 1.75, border_color = ink } }
-    end
+  local app = require("lib.kit.app")
+  -- The window's live state, as the skin's window slots read it.
+  local live = setmetatable({}, { __index = function(_, k) return win and app.states(win)[k] end })
+  local function window_slot(slot, settings)
+    return skin.build("window", "Window", { slot }, live, settings or {}, nil, nil)[slot]
   end
-  local function control(name, icon, label, action)
-    local child = glyph(name)
-    return press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = not child and icon or nil,
+  local function toggle_maximized() win:maximized(not win:maximized()) end
+  local function control(name, icon, label, action, offered)
+    local child = name ~= "back" and window_slot("title_button", { name = name }) or nil
+    local node = press.make("button", { id = id .. "-" .. name, width = 32, height = 32, icon = not child and icon or nil,
       child = child, variant = name == "back" and "flat circular" or "flat circular titlebutton",
       accessible_name = label, on_clicked = action })
+    -- A button the compositor cannot honour is not shown.
+    if offered then node.visible = function() return app.capabilities(win)[offered] ~= false end end
+    return node
   end
   local nav = spec.navigation
   local CONTROLS = {
-    minimize = { "minimize", "Minimize", function() win:minimized(true) end },
-    maximize = { "crop_square", "Maximize", function() win:maximized(not win:maximized()) end },
+    minimize = { "minimize", "Minimize", function() win:minimized(true) end, "minimize" },
+    maximize = { "crop_square", "Maximize", toggle_maximized, "maximize" },
     close = { "close", "Close", function() win:close() end },
   }
   -- Adw's settings, read and set again; a revision the title's bindings read.
@@ -568,7 +564,7 @@ function M.header_bar(spec)
     if not (win and spec.controls ~= false and shown ~= false) then return out end
     for name in list:gmatch("[%w_]+") do
       local c = CONTROLS[name]
-      if c then out[#out + 1] = control(name, c[1], c[2], c[3]) end
+      if c then out[#out + 1] = control(name, c[1], c[2], c[3], c[4]) end
     end
     return out
   end
@@ -637,17 +633,18 @@ function M.header_bar(spec)
     visible = function() revision:get() return get(opts.show_title) ~= false end,
     title,
   }
-  -- The empty part of the bar: it moves the window, a double press toggles maximised.
-  local drag = ui.MouseArea { anchors = { fill = true },
-    on_pressed = function() if win then win:start_system_move() end end,
-    on_double_clicked = function() if win then win:maximized(not win:maximized()) end end }
-  local ground = ui.Rect { anchors = { fill = true }, color = spec.color or tokens.color("headerbar_bg"), visible = not flat }
+  -- The empty part of the bar: it moves the window, a double press toggles
+  -- maximised, a right press opens the compositor's window menu.
+  local drag = ui.MouseArea { anchors = { fill = true }, accepted_buttons = { "left", "right" },
+    on_pressed = function(x, y, _, _, button)
+      if not win then return end
+      if button == "right" then win:show_window_menu(x, y) else win:start_system_move() end
+    end,
+    on_double_clicked = function(_, _, button) if win and button ~= "right" then toggle_maximized() end end }
+  local ground = not flat and window_slot("header_bar", { color = spec.color }) or ui.Item { anchors = { fill = true } }
   local node = ui.Item { id = id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W, height = H,
     accessible_role = "toolbar", accessible_name = spec.accessible_name or "Header bar",
-    ground,
-    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("headerbar_shade"),
-      visible = not flat },
-    drag, start_row, title_box, end_row }
+    ground, drag, start_row, title_box, end_row }
   -- A skin's own mark on the bar's ground, under its contents.
   local mark = not flat and skin.find("header_mark")
   mark = type(mark) == "function" and mark { width = W, height = H } or nil

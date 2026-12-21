@@ -24,7 +24,13 @@ impl Runtime {
             .collect();
         for (root, layer) in layers {
             if let Some(g) = layout.geometry(root) {
-                for (property, value) in [("width", g.width), ("height", g.height)] {
+                let [left, top, right, bottom] = frame_inset(&state, root);
+                for (property, value) in [
+                    ("x", left),
+                    ("y", top),
+                    ("width", (g.width - left - right).max(0.0)),
+                    ("height", (g.height - top - bottom).max(0.0)),
+                ] {
                     if state.scene().number(layer, property).ok() != Some(value) {
                         set(&mut state, layer, property, SceneValue::Number(value));
                     }
@@ -41,6 +47,7 @@ impl Runtime {
             else {
                 continue;
             };
+            let [left, top, right, bottom] = frame_inset(&state, root);
             let anchor = anchor.and_then(|anchor| {
                 let g = state.transform_tracker().geometry(anchor)?;
                 let rect = Geometry {
@@ -57,11 +64,11 @@ impl Runtime {
             });
             let overlay = &mut state.overlays_mut().stack[index];
             let moved = overlay.place(
-                (surface.width, surface.height),
+                (surface.width - left - right, surface.height - top - bottom),
                 (size.width, size.height),
                 anchor.map(|a| Bounds {
-                    x: a.x,
-                    y: a.y,
+                    x: a.x - left,
+                    y: a.y - top,
                     width: a.width,
                     height: a.height,
                 }),
@@ -185,4 +192,27 @@ impl Runtime {
         }
         closed
     }
+}
+
+/// The frame shown round the toplevel whose root is `root`, left, top,
+/// right, bottom: what its overlays keep out of.
+fn frame_inset(state: &ReactiveState, root: NodeHandle) -> [f64; 4] {
+    use crate::runtime::host_types::WindowSurfaceKind;
+    let windows = state.windows();
+    windows
+        .window_surfaces
+        .iter()
+        .find(|(_, surface)| surface.root == root)
+        .and_then(|(id, surface)| match &surface.kind {
+            WindowSurfaceKind::Toplevel(config) => {
+                let given = windows
+                    .window_states
+                    .get(id)
+                    .map(|states| states.state)
+                    .unwrap_or_default();
+                Some(config.frame.shown(&given).map(f64::from))
+            }
+            _ => None,
+        })
+        .unwrap_or([0.0; 4])
 }

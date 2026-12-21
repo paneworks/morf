@@ -22,6 +22,20 @@ pub const ARCHETYPES: &[&str] = &[
     "Dock",
 ];
 
+/// The window's slots: no archetype's, a skin's all the same.
+pub const WINDOW: &[&str] = &[
+    "shadow",
+    "frame",
+    "header_bar",
+    "title_button",
+    "resize_edge",
+    "dialog",
+    "popover",
+    "menu",
+    "tooltip",
+    "dropdown_list",
+];
+
 /// An archetype's slots, in the order they are stacked: the first lowest.
 pub fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
     Some(match archetype {
@@ -145,6 +159,11 @@ pub fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
             "bottom_bar",
             "toasts",
         ],
+        // A window's own pieces, round and over what it holds: its shadow
+        // and frame, the header bar's ground, a title button's glyph (`name`
+        // minimize, maximize, close), a resize edge, and the surfaces a
+        // popup is drawn in.
+        "Window" => WINDOW,
         _ => return crate::desktop::slots_of(archetype),
     })
 }
@@ -152,6 +171,12 @@ pub fn slots_of(archetype: &str) -> Option<&'static [&'static str]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_is_read_like_an_archetype_but_is_not_one() {
+        assert_eq!(slots_of("Window"), Some(WINDOW));
+        assert!(!ARCHETYPES.contains(&"Window"));
+    }
 
     #[test]
     fn every_archetype_has_a_background_and_content_or_its_own() {

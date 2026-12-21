@@ -42,18 +42,35 @@ function M.is_initialized() return initialized end
 
 -- The edges a decorated window resizes from, and their cursors.
 local EDGES = {
-  { "top", { left = true, right = true, top = true }, "ns_resize" },
-  { "bottom", { left = true, right = true, bottom = true }, "ns_resize" },
-  { "left", { top = true, bottom = true, left = true }, "ew_resize" },
-  { "right", { top = true, bottom = true, right = true }, "ew_resize" },
-  { "top_left", { top = true, left = true }, "nwse_resize" },
-  { "bottom_right", { bottom = true, right = true }, "nwse_resize" },
-  { "top_right", { top = true, right = true }, "nesw_resize" },
-  { "bottom_left", { bottom = true, left = true }, "nesw_resize" },
+  { "top", "ns_resize" }, { "bottom", "ns_resize" }, { "left", "ew_resize" }, { "right", "ew_resize" },
+  { "top_left", "nwse_resize" }, { "bottom_right", "nwse_resize" },
+  { "top_right", "nesw_resize" }, { "bottom_left", "nesw_resize" },
 }
 
 -- The kit's windows, for finding where a node is drawn.
 local windows = setmetatable({}, { __mode = "v" })
+
+local NO_FRAME = { left = 0, top = 0, right = 0, bottom = 0, grip = 0 }
+--- What the compositor says of `win`: its states (`win:state()`), what it
+--- lets it do (`win:capabilities()`) and the frame shown round it
+--- (`win:frame()`); empty, all and none for anything that is no toplevel.
+function M.states(win)
+  local ok, s = pcall(function() return win:state() end)
+  return ok and type(s) == "table" and s or {}
+end
+function M.capabilities(win)
+  local ok, c = pcall(function() return win:capabilities() end)
+  return ok and type(c) == "table" and c or {}
+end
+function M.frame(win)
+  local ok, f = pcall(function() return win:frame() end)
+  return ok and type(f) == "table" and f or NO_FRAME
+end
+--- Whether `side` (left, top, right, bottom) of a window in states `s` is
+--- free: neither filling the screen nor laid against a tile or its edge.
+function M.free(s, side)
+  return not (s.maximized or s.fullscreen or s["tiled_" .. side])
+end
 
 --- Where `node` is drawn, `{ x, y, width, height }` from `root`'s top left, or nil.
 function M.rect_in(node, root)
@@ -79,13 +96,92 @@ local function run_batch(fn)
   if morf.batch then morf.batch(fn) else fn() end
 end
 
+--- The frame a decorated window wears, as the skin in use sizes it:
+--- `{ margin, grip }`, shadow round the window and how far into it a
+--- resize edge reaches.
+local function chrome_size()
+  local chrome = require("lib.kit.skin").find("Window")
+  local size = type(chrome) == "table" and chrome.size or nil
+  return { margin = size and size.margin or 0, grip = size and size.grip or 0 }
+end
+
+-- The window's chrome, drawn by the skin's `Window` slots.
+local function chrome(win, holder, box, decorated)
+  local tokens = require("lib.kit.tokens")
+  local function radius(a, b)
+    local s = M.states(win)
+    if not (decorated and M.free(s, a) and M.free(s, b)) then return 0 end
+    local f = M.frame(win)
+    if f[a] == 0 and f[b] == 0 then return 0 end
+    return tokens.shape("window_radius") or 0
+  end
+  local t = setmetatable({}, { __index = function(_, k)
+    if k == "corners" then
+      return { radius("top", "left"), radius("top", "right"), radius("bottom", "right"), radius("bottom", "left") }
+    end
+    if k == "width" then return box.width() end
+    if k == "height" then return box.height() end
+    local f = M.frame(win)
+    if f[k] ~= nil then return f[k] end
+    return M.states(win)[k]
+  end })
+  local built = require("lib.kit.skin").build("window", "Window", { "shadow", "frame" }, t, {}, nil, holder)
+  for _, slot in ipairs { "shadow", "frame" } do
+    if built[slot] then ui.reparent(built[slot], holder) end
+  end
+  return t
+end
+
+-- A decorated window's resize edges: each a grip along its side of the
+-- window reaching `grip` px out into the frame, gone while that side is
+-- not free.
+local function grips(win, holder, box, id)
+  local GRIP, CORNER = 5, 12
+  local skin = require("lib.kit.skin")
+  local function reach(side)
+    local f = M.frame(win)
+    return math.min(f.grip or 0, f[side] or 0)
+  end
+  local function rect(name)
+    local f = M.frame(win)
+    local x, y, w, h = f.left, f.top, box.width(), box.height()
+    local l, t, r, b = reach("left"), reach("top"), reach("right"), reach("bottom")
+    if name == "top" then return x, y - t, w, t + GRIP end
+    if name == "bottom" then return x, y + h - GRIP, w, GRIP + b end
+    if name == "left" then return x - l, y, l + GRIP, h end
+    if name == "right" then return x + w - GRIP, y, GRIP + r, h end
+    if name == "top_left" then return x - l, y - t, l + CORNER, t + CORNER end
+    if name == "top_right" then return x + w - CORNER, y - t, CORNER + r, t + CORNER end
+    if name == "bottom_left" then return x - l, y + h - CORNER, l + CORNER, CORNER + b end
+    return x + w - CORNER, y + h - CORNER, CORNER + r, CORNER + b
+  end
+  for _, edge in ipairs(EDGES) do
+    local name, cursor = edge[1], edge[2]
+    local function part(i) return function() return select(i, rect(name)) end end
+    local area = ui.MouseArea { id = id .. "-resize-" .. name, z = 100, cursor = cursor,
+      x = part(1), y = part(2), width = part(3), height = part(4),
+      visible = function()
+        local s = M.states(win)
+        for side in name:gmatch("%a+") do if not M.free(s, side) then return false end end
+        return true
+      end,
+      on_pressed = function() win:start_system_resize(name) end }
+    local look = skin.build("window", "Window", { "resize_edge" }, {}, { edge = name }, nil, area).resize_edge
+    if look then ui.reparent(look, area) end
+    ui.reparent(area, holder)
+  end
+end
+
 function M.window(spec)
   local holder = ui.Item {}
   local following = {}
+  local decorated = spec.decorated ~= false
+  local size = decorated and chrome_size() or { margin = 0, grip = 0 }
   local win
   win = morf.window.toplevel {
     root = holder, title = spec.title or "morf", app_id = spec.app_id or "morf",
     width = spec.width or 800, height = spec.height or 600,
+    frame = size.margin > 0 and { margin = size.margin, grip = size.grip } or nil,
     minimum_width = spec.minimum_width, minimum_height = spec.minimum_height,
     visible = spec.visible ~= false,
     blend = spec.blend or (type(package.loaded.kit) == "table" and package.loaded.kit.blend) or nil,
@@ -99,8 +195,13 @@ function M.window(spec)
   -- framed and scaled to fit, the window around it.
   local preview = morf.state { on = spec.adaptive_preview == true, preset = 1 }
   local function device() return M.preview_presets[preview.preset] or M.preview_presets[1] end
-  local function width() if preview.on then return device().width end return win.width end
-  local function height() if preview.on then return device().height end return win.height end
+  -- The window inside the frame round it.
+  local box = {
+    width = function() local f = M.frame(win) return math.max(1, win.width - f.left - f.right) end,
+    height = function() local f = M.frame(win) return math.max(1, win.height - f.top - f.bottom) end,
+  }
+  local function width() if preview.on then return device().width end return box.width() end
+  local function height() if preview.on then return device().height end return box.height() end
   -- What `build` sees: the window, its size the preview's while it is open.
   local view = setmetatable({ real = win }, { __index = function(_, k)
     if k == "width" then return width() end
@@ -111,17 +212,26 @@ function M.window(spec)
   end })
   local function fit()
     if not preview.on then return 1 end
-    return math.min(1, (win.width - 48) / device().width, (win.height - 96) / device().height)
+    return math.min(1, (box.width() - 48) / device().width, (box.height() - 96) / device().height)
   end
   local frame = ui.Item { width = width, height = height, clip = true,
-    x = function() return preview.on and (win.width - width() * fit()) / 2 or 0 end,
-    y = function() return preview.on and (72 + (win.height - 72 - height() * fit()) / 2) or 0 end,
+    x = function() return preview.on and (box.width() - width() * fit()) / 2 or 0 end,
+    y = function() return preview.on and (72 + (box.height() - 72 - height() * fit()) / 2) or 0 end,
     scale = fit, transform_origin_x = 0, transform_origin_y = 0 }
   holder.width = function() return win.width end
   holder.height = function() return win.height end
   -- (Ctrl+Shift+M, as GTK's inspector has it.)
   holder.shortcuts = { ["ctrl+shift+m"] = function() preview.on = not preview.on return true end }
-  ui.reparent(frame, holder)
+  -- The window's box inside its frame, its corners rounded as the skin says.
+  local t = chrome(win, holder, box, decorated)
+  local function corner(i) return function() return t.corners[i] end end
+  local inside = ui.ClipRect { id = (spec.id or "window") .. "-box", color = "transparent",
+    x = function() return M.frame(win).left end, y = function() return M.frame(win).top end,
+    width = box.width, height = box.height,
+    top_left_radius = corner(1), top_right_radius = corner(2),
+    bottom_right_radius = corner(3), bottom_left_radius = corner(4) }
+  ui.reparent(inside, holder)
+  ui.reparent(frame, inside)
   local content
   if spec.build then
     run_batch(function()
@@ -133,9 +243,9 @@ function M.window(spec)
   local function ensure_preview()
     if preview_built then return end
     preview_built = true
-    local backdrop = ui.Rect { width = function() return win.width end, height = function() return win.height end,
+    local backdrop = ui.Rect { width = box.width, height = box.height,
       color = "#242424", z = -1, visible = function() return preview.on end }
-    ui.reparent(backdrop, holder)
+    ui.reparent(backdrop, inside)
     local bar = ui.Row { x = 12, y = 12, gap = 6, z = 10, visible = function() return preview.on end }
     local widgets = require("lib.kit.widgets")
     for i, p in ipairs(M.preview_presets) do
@@ -145,7 +255,7 @@ function M.window(spec)
     end
     ui.reparent(widgets.button { id = "adaptive-preview-close", icon = "close", accessible_name = "Close Preview",
       width = 34, height = 34, variant = "flat circular", on_clicked = function() preview.on = false end }, bar)
-    ui.reparent(bar, holder)
+    ui.reparent(bar, inside)
   end
   if preview.on then ensure_preview() end
   morf.effect("kit.app.preview." .. tostring(holder), function()
@@ -153,7 +263,7 @@ function M.window(spec)
       require("lib.kit.props").untracked(ensure_preview)
     end
   end, { owner = holder })
-  extras[win] = { preview = preview, frame = frame, content = content }
+  extras[win] = { preview = preview, frame = frame, content = content, chrome = t }
   local live = require("lib.kit.live")
   following[#following + 1] = live.surface(holder, win)
   if spec.build and spec.rebuild_on_switch then
@@ -173,19 +283,7 @@ function M.window(spec)
   end
   extras[win].breakpoints = require("lib.kit.archetypes.adaptive").breakpoints(holder, {
     breakpoints = spec.breakpoints or {}, text_scale = spec.text_scale, size = function() return width(), height() end })
-  if spec.decorated ~= false then
-    local GRIP, CORNER = 5, 12
-    for _, edge in ipairs(EDGES) do
-      local name, anchors, cursor = edge[1], edge[2], edge[3]
-      local corner = name:find("_") ~= nil
-      local props = { anchors = anchors, z = 100, cursor = cursor,
-        on_pressed = function() win:start_system_resize(name) end }
-      if corner then props.width, props.height = CORNER, CORNER
-      elseif name == "top" or name == "bottom" then props.height = GRIP
-      else props.width = GRIP end
-      ui.reparent(ui.MouseArea(props), holder)
-    end
-  end
+  if decorated then grips(win, holder, box, spec.id or "window") end
   return win
 end
 
@@ -198,6 +296,9 @@ function M.set_adaptive_preview(win, on, preset)
   if preset then e.preview.preset = preset end
 end
 function M.get_adaptive_preview(win) local e = extras[win] return e ~= nil and e.preview.on end
+--- The window's corner radii now, `{ top_left, top_right, bottom_right,
+--- bottom_left }`: rounded while floating, square where a side is not free.
+function M.corners(win) local e = extras[win] return e and e.chrome.corners or { 0, 0, 0, 0 } end
 --- AdwWindow's content: what it holds, and another in its place (the one
 --- before taken out).
 function M.get_content(win) local e = extras[win] return e and e.content end

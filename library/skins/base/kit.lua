@@ -54,11 +54,12 @@ local LAZY_FILES = {
   ["desktop.keyboard"] = { "Keyboard" },
   ["desktop.window_switcher"] = { "WindowSwitcher" },
   ["desktop.backdrop"] = { "Backdrop" },
+  window = { "Window" },
 }
 -- The entries drawn by a table of slot functions rather than one function,
 -- each shell archetype's among them.
 local TABLES = { Canvas = true, Dock = true, Drag = true, TextField = true }
-for _, file in ipairs { "collection", "shell" } do
+for _, file in ipairs { "collection", "shell", "window" } do
   for _, key in ipairs(LAZY_FILES[file]) do TABLES[key] = true end
 end
 for name in pairs(contract.shell.archetypes) do TABLES[name] = true end
