@@ -154,12 +154,19 @@ pub fn handle_surface_event(
                 modifiers,
             );
         }
-        Event::PopupConfigure { id, width, height } => {
+        Event::PopupConfigure {
+            id,
+            x,
+            y,
+            width,
+            height,
+        } => {
             if let Some(surface) = state.windows.get_mut(Kind::Popup, id) {
                 let initial = !surface.configured && surface.layout.is_none();
                 surface.configured = true;
                 surface.width = width.max(1);
                 surface.height = height.max(1);
+                runtime.set_window_surface_position(surface.id, x, y);
                 runtime.set_window_surface_size(surface.id, surface.width, surface.height);
                 let (physical_width, physical_height) =
                     client.buffer_size(WindowId::Popup(id)).unwrap_or_else(|| {
@@ -234,6 +241,37 @@ pub fn handle_surface_event(
                     surface.needs_paint = true;
                     repaint = true;
                 }
+            }
+        }
+        Event::ToplevelState {
+            id,
+            state: given,
+            capabilities,
+        } => {
+            if let Some(surface) = state.windows.get_mut(Kind::Toplevel, id) {
+                if let Some(config) = &mut surface.floating_config {
+                    config.maximized = given.maximized;
+                    config.fullscreen = given.fullscreen;
+                }
+                repaint |= runtime.set_window_surface_state(
+                    surface.id,
+                    morf_lua::WindowState {
+                        maximized: given.maximized,
+                        fullscreen: given.fullscreen,
+                        activated: given.activated,
+                        tiled_left: given.tiled_left,
+                        tiled_right: given.tiled_right,
+                        tiled_top: given.tiled_top,
+                        tiled_bottom: given.tiled_bottom,
+                        suspended: given.suspended,
+                    },
+                    morf_lua::WindowCapabilities {
+                        window_menu: capabilities.window_menu,
+                        maximize: capabilities.maximize,
+                        fullscreen: capabilities.fullscreen,
+                        minimize: capabilities.minimize,
+                    },
+                );
             }
         }
         Event::ToplevelFrame { id, time_ms } => {

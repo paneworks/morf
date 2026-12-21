@@ -70,6 +70,7 @@ pub(crate) fn install_module_api<'gc>(
                     state.windows_mut().popup_node_anchors.insert(id, anchor);
                 }
                 crate::api::window::events::register_window_size(&mut state, id);
+                crate::api::window::state::register_popup_position(&mut state, id);
                 crate::api::window::events::window_handlers_from_options(
                     ctx, &mut state, id, options,
                 )?;
@@ -117,6 +118,7 @@ pub(crate) fn install_module_api<'gc>(
                     WindowSurfaceKind::Toplevel(config),
                 );
                 crate::api::window::events::register_window_size(&mut state, id);
+                crate::api::window::state::register_window_state(&mut state, id);
                 crate::api::window::events::window_handlers_from_options(
                     ctx, &mut state, id, options,
                 )?;

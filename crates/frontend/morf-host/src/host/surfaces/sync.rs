@@ -244,5 +244,12 @@ fn toplevel_client_config(config: &ToplevelSurfaceConfig) -> ToplevelConfig {
         minimized: config.minimized,
         maximized: config.maximized,
         fullscreen: config.fullscreen,
+        frame: morf_app::FrameMargins {
+            left: config.frame.left,
+            top: config.frame.top,
+            right: config.frame.right,
+            bottom: config.frame.bottom,
+            grip: config.frame.grip,
+        },
     }
 }

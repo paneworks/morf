@@ -131,6 +131,21 @@ pub(crate) fn destroy_window_surface(state: &mut ReactiveState, id: u64) -> Opti
             .reactive_mut()
             .forget_signals([size.width, size.height].into_iter().collect());
     }
+    let signals = [
+        state
+            .windows_mut()
+            .window_states
+            .remove(&id)
+            .map(|states| states.signal),
+        state
+            .windows_mut()
+            .popup_positions
+            .remove(&id)
+            .map(|position| position.signal),
+    ];
+    state
+        .reactive_mut()
+        .forget_signals(signals.into_iter().flatten().collect());
     crate::runtime::helpers::remove_scene_subtree(state, window.root);
     on_closed.filter(|_| window.visible)
 }
@@ -335,7 +350,7 @@ impl Runtime {
 
     /// Runs one window callback, returning what it returned, or `None` when
     /// there was none (or it failed, which is logged).
-    fn run_window_handler(
+    pub(crate) fn run_window_handler(
         &mut self,
         id: u64,
         event: WindowEvent,

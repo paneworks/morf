@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use crate::handler::Handler;
 
 use super::{
-    LayerSurfaceConfig, ParentTransitionRequest, PopupNodeAnchor, WindowEvent, WindowSize,
-    WindowSurfaceAction, WindowSurfaceConfig,
+    LayerSurfaceConfig, ParentTransitionRequest, PopupNodeAnchor, PopupPosition, WindowEvent,
+    WindowSize, WindowStates, WindowSurfaceAction, WindowSurfaceConfig,
 };
 
 /// Every window the configuration declared, and what the host owes them.
@@ -22,6 +22,11 @@ pub struct Declarations {
     pub window_surfaces_changed: bool,
     /// Popups' and toplevels' configured sizes, and the signals reading them.
     pub window_sizes: HashMap<u64, WindowSize>,
+    /// Toplevels' states as the compositor gave them, and the signals
+    /// reading them.
+    pub window_states: HashMap<u64, WindowStates>,
+    /// Where the compositor put each popup.
+    pub popup_positions: HashMap<u64, PopupPosition>,
     pub window_handlers: HashMap<(u64, WindowEvent), Handler>,
     /// What the shell's own surface hears.
     pub surface_handlers: HashMap<WindowEvent, Handler>,

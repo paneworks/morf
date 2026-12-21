@@ -157,6 +157,7 @@ impl LayerClient {
             floatings: HashMap::new(),
             floating_sizes: HashMap::new(),
             floating_configs: HashMap::new(),
+            floating_states: HashMap::new(),
             fractional_manager,
             viewporter,
             events: VecDeque::new(),

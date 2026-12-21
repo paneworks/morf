@@ -214,6 +214,13 @@ impl<B: Backend + ?Sized> Dense<B> {
             minimum_height: zoom.size_out(config.minimum_height),
             maximum_width: config.maximum_width.map(|value| zoom.size_out(value)),
             maximum_height: config.maximum_height.map(|value| zoom.size_out(value)),
+            frame: crate::FrameMargins {
+                left: zoom.size_out(config.frame.left),
+                top: zoom.size_out(config.frame.top),
+                right: zoom.size_out(config.frame.right),
+                bottom: zoom.size_out(config.frame.bottom),
+                grip: zoom.size_out(config.frame.grip),
+            },
             ..config.clone()
         }
     }
@@ -244,9 +251,22 @@ impl<B: Backend + ?Sized> Dense<B> {
                 let (width, height) = size(self, WindowId::Layer(id), width, height);
                 Event::Configure { id, width, height }
             }
-            Event::PopupConfigure { id, width, height } => {
+            Event::PopupConfigure {
+                id,
+                x,
+                y,
+                width,
+                height,
+            } => {
                 let (width, height) = size(self, WindowId::Popup(id), width, height);
-                Event::PopupConfigure { id, width, height }
+                let zoom = self.zoom(WindowId::Popup(id));
+                Event::PopupConfigure {
+                    id,
+                    x: zoom.point_in(f64::from(x)).round() as i32,
+                    y: zoom.point_in(f64::from(y)).round() as i32,
+                    width,
+                    height,
+                }
             }
             Event::ToplevelConfigure { id, width, height } => {
                 let (width, height) = size(self, WindowId::Toplevel(id), width, height);

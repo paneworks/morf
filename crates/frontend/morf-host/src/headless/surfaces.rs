@@ -192,6 +192,24 @@ impl Headless {
                     surface.stable = true;
                 }
             }
+            // An open popup sits where the compositor put it on its parent.
+            if let Some(backend) = host.backend.as_headless() {
+                for index in 0..surfaces.len() {
+                    let WindowId::Popup(id) = surfaces[index].role else {
+                        continue;
+                    };
+                    let (Some(at), Some(parent)) =
+                        (backend.popup_position(id), backend.popup_parent(id))
+                    else {
+                        continue;
+                    };
+                    let origin = surfaces
+                        .iter()
+                        .find(|candidate| candidate.role == parent)
+                        .map_or((0, 0), |parent| parent.position);
+                    surfaces[index].position = (origin.0 + at.0, origin.1 + at.1);
+                }
+            }
         }
         label(&mut surfaces);
         self.surfaces = surfaces;

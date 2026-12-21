@@ -8,9 +8,11 @@
 
 mod layer;
 mod outputs;
+mod popup;
 mod seat;
+mod toplevel;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
@@ -19,7 +21,7 @@ pub use outputs::virtual_outputs;
 pub use seat::VirtualSeat;
 
 use crate::backend::{Backend, Capabilities, RenderTarget, WindowKind};
-use crate::{Edge, Event, InputRect, Output, WindowId};
+use crate::{Edge, Event, InputRect, Output, WindowId, WmCapabilities};
 
 /// One window on the headless backend.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +48,15 @@ pub struct HeadlessBackend {
     locked: bool,
     seat: VirtualSeat,
     cursor: Option<String>,
+    /// The toplevels, as the compositor keeps them.
+    toplevels: BTreeMap<u64, toplevel::Toplevel>,
+    /// What the compositor lets a toplevel do.
+    capabilities: WmCapabilities,
+    window_menu: Cell<Option<(u64, i32, i32)>>,
+    /// The popups, where they were put.
+    popups: BTreeMap<u64, popup::HeadlessPopup>,
+    /// Where each layer sits on the output.
+    origins: BTreeMap<WindowKey, (i32, i32)>,
 }
 
 /// A window id in an order: so frames come out the same way every run.
@@ -147,8 +158,10 @@ impl HeadlessBackend {
     /// Gives an open window a new size, as a compositor does when a person
     /// resizes it or a phone fits it to the screen.
     pub fn resize(&mut self, id: WindowId, size: (u32, u32)) {
-        if self.windows.contains_key(&id.into()) {
-            self.configure(id, size);
+        match id {
+            WindowId::Toplevel(id) => self.resize_toplevel(id, size),
+            _ if self.windows.contains_key(&id.into()) => self.configure(id, size),
+            _ => {}
         }
     }
 
@@ -158,7 +171,16 @@ impl HeadlessBackend {
         self.events.push_back(match id {
             WindowId::Layer(id) => Event::Configure { id, width, height },
             WindowId::Toplevel(id) => Event::ToplevelConfigure { id, width, height },
-            WindowId::Popup(id) => Event::PopupConfigure { id, width, height },
+            WindowId::Popup(id) => {
+                let (x, y) = self.popup_position(id).unwrap_or_default();
+                Event::PopupConfigure {
+                    id,
+                    x,
+                    y,
+                    width,
+                    height,
+                }
+            }
             WindowId::Lock(index) => Event::SessionLockConfigure {
                 index,
                 width,
@@ -200,7 +222,7 @@ impl Backend for HeadlessBackend {
                 let anchors = config.anchors;
                 // Asked for no size along an edge it is not stretched on, a
                 // compositor's answer is its own; this one gives the output's.
-                (
+                let size = (
                     layer_extent(
                         anchors.left,
                         anchors.right,
@@ -215,16 +237,27 @@ impl Backend for HeadlessBackend {
                         output.1,
                         output.1,
                     ),
-                )
+                );
+                let margins = (
+                    config.margin_top,
+                    config.margin_right,
+                    config.margin_bottom,
+                    config.margin_left,
+                );
+                self.origins
+                    .insert(id.into(), layer_position(anchors, margins, size, output));
+                size
             }
-            (WindowId::Toplevel(_), WindowKind::Toplevel { config, .. }) => {
-                (config.width.max(1), config.height.max(1))
+            (WindowId::Toplevel(id), WindowKind::Toplevel { config, .. }) => {
+                self.open_toplevel(id, &config);
+                return Ok(());
             }
-            (WindowId::Popup(_), WindowKind::Popup { parent, config }) => {
+            (WindowId::Popup(id), WindowKind::Popup { parent, config }) => {
                 if !self.windows.contains_key(&parent.into()) {
                     return Err(format!("the popup's parent {parent:?} is not open"));
                 }
-                (config.width.max(1), config.height.max(1))
+                self.place_popup(id, parent, &config);
+                return Ok(());
             }
             (id, kind) => return Err(format!("{id:?} cannot be opened as {kind:?}")),
         };
@@ -233,6 +266,14 @@ impl Backend for HeadlessBackend {
     }
 
     fn close(&mut self, id: WindowId) {
+        match id {
+            WindowId::Toplevel(toplevel) => {
+                self.toplevels.remove(&toplevel);
+            }
+            WindowId::Popup(popup) => self.forget_popup(popup),
+            _ => {}
+        }
+        self.origins.remove(&id.into());
         self.windows.remove(&id.into());
         self.frames.borrow_mut().remove(&id.into());
         self.input_regions.borrow_mut().remove(&id.into());
@@ -267,12 +308,20 @@ impl Backend for HeadlessBackend {
             .map(|output| (output.subpixel, output.transform))
     }
 
-    fn update_toplevel(
-        &mut self,
-        id: u64,
-        _config: &crate::ToplevelConfig,
-    ) -> Result<bool, String> {
-        Ok(self.windows.contains_key(&WindowId::Toplevel(id).into()))
+    fn reposition_popup(&mut self, id: u64, config: crate::PopupConfig) -> Result<bool, String> {
+        let Some(parent) = self.popup_parent(id) else {
+            return Ok(false);
+        };
+        self.place_popup(id, parent, &config);
+        Ok(true)
+    }
+
+    fn update_toplevel(&mut self, id: u64, config: &crate::ToplevelConfig) -> Result<bool, String> {
+        Ok(self.update_toplevel_request(id, config))
+    }
+
+    fn show_window_menu(&self, id: WindowId, x: i32, y: i32) -> bool {
+        matches!(id, WindowId::Toplevel(id) if self.ask_window_menu(id, x, y))
     }
 
     fn commit(&self, _id: WindowId) {}

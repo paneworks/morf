@@ -167,15 +167,22 @@ fn try_replace_since_barrier(out: &mut [Event], incoming: &Event) -> bool {
                 return true;
             }
             (
-                Event::PopupConfigure { id, width, height },
+                Event::PopupConfigure {
+                    id,
+                    x,
+                    y,
+                    width,
+                    height,
+                },
                 Event::PopupConfigure {
                     id: nid,
+                    x: nx,
+                    y: ny,
                     width: nw,
                     height: nh,
                 },
             ) if *id == *nid => {
-                *width = *nw;
-                *height = *nh;
+                (*x, *y, *width, *height) = (*nx, *ny, *nw, *nh);
                 return true;
             }
             (

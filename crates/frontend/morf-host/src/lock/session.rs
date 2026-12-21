@@ -271,6 +271,7 @@ impl LockSession {
             | Event::PopupFrame { .. }
             | Event::PopupDone { .. }
             | Event::ToplevelConfigure { .. }
+            | Event::ToplevelState { .. }
             | Event::ToplevelFrame { .. }
             | Event::ToplevelClose { .. }
             | Event::DragEnter { .. }

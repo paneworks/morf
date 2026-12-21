@@ -10,6 +10,7 @@ mod pixels;
 mod query;
 mod subject;
 mod values;
+mod window;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -145,7 +146,7 @@ impl TestHost {
 /// Installs every host function into the spec's runtime.
 pub(crate) fn install(runtime: &mut Runtime, host: &Shared) {
     type Handler = fn(&mut TestHost, &[IpcValue]) -> Result<Vec<IpcValue>, String>;
-    let handlers: [(&'static str, Handler); 38] = [
+    let handlers: [(&'static str, Handler); 41] = [
         ("load", load),
         ("reload", reload),
         ("problems", |host, _| {
@@ -187,6 +188,9 @@ pub(crate) fn install(runtime: &mut Runtime, host: &Shared) {
         ("accessible", |host, _| accessible(host)),
         ("accessible_action", accessible_action),
         ("resize_window", resize_window),
+        ("window_state", window::window_state),
+        ("wm_capabilities", window::wm_capabilities),
+        ("window_menu", |host, _| window::window_menu(host)),
         ("prefer", prefer),
         ("text_of", text_of),
         ("click", click),

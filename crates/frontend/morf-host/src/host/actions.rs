@@ -33,6 +33,11 @@ pub fn apply_window_surface_actions(
                 };
                 client.start_resize(WindowId::Toplevel(id), edge);
             }
+            WindowSurfaceAction::WindowMenu { id, x, y }
+                if windows.contains(Kind::Toplevel, id) =>
+            {
+                client.show_window_menu(WindowId::Toplevel(id), x, y);
+            }
             WindowSurfaceAction::Snapshot { id, name, hold } => {
                 let renderer = match id {
                     Some(id) => {
@@ -56,7 +61,9 @@ pub fn apply_window_surface_actions(
                     }
                 }
             }
-            WindowSurfaceAction::Move { .. } | WindowSurfaceAction::Resize { .. } => {}
+            WindowSurfaceAction::Move { .. }
+            | WindowSurfaceAction::Resize { .. }
+            | WindowSurfaceAction::WindowMenu { .. } => {}
         }
     }
 }

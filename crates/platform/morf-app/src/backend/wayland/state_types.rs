@@ -203,6 +203,8 @@ pub(crate) struct LayerState {
     pub(crate) floatings: HashMap<u64, Window>,
     pub(crate) floating_sizes: HashMap<u64, (u32, u32)>,
     pub(crate) floating_configs: HashMap<u64, ToplevelConfig>,
+    /// Each floating window's states and capabilities, as last configured.
+    pub(crate) floating_states: HashMap<u64, (crate::ToplevelState, crate::WmCapabilities)>,
     pub(crate) fractional_manager: Option<WpFractionalScaleManagerV1>,
     pub(crate) viewporter: Option<WpViewporter>,
     pub(crate) events: VecDeque<Event>,

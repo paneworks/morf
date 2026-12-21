@@ -61,7 +61,7 @@ impl Backend for LayerClient {
     fn logical_size(&self, id: WindowId) -> Option<(u32, u32)> {
         match id {
             WindowId::Layer(id) => self.layer_logical_size(id),
-            WindowId::Toplevel(id) => self.state.floating_sizes.get(&id).copied(),
+            WindowId::Toplevel(id) => self.state.floating_surface_size(id),
             WindowId::Popup(id) => self.state.popup_sizes.get(&id).copied(),
             WindowId::Lock(index) => self.lock_size(index),
         }
@@ -111,6 +111,10 @@ impl Backend for LayerClient {
 
     fn start_resize(&self, id: WindowId, edge: Edge) -> bool {
         matches!(id, WindowId::Toplevel(id) if self.start_floating_resize(id, edge))
+    }
+
+    fn show_window_menu(&self, id: WindowId, x: i32, y: i32) -> bool {
+        matches!(id, WindowId::Toplevel(id) if self.show_floating_window_menu(id, x, y))
     }
 
     fn set_cursor(&mut self, shape: &str) -> bool {

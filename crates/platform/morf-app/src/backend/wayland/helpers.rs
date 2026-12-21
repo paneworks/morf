@@ -1,4 +1,5 @@
 use rustix::fs::{MemfdFlags, memfd_create};
+use smithay_client_toolkit::reexports::csd_frame::{WindowManagerCapabilities, WindowState};
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 use std::os::fd::AsFd;
@@ -6,6 +7,31 @@ use wayland_client::protocol::wl_output;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 
 pub use crate::backend::physical_size;
+use crate::{ToplevelState, WmCapabilities};
+
+/// `xdg_toplevel`'s states as morf names them.
+pub(crate) fn toplevel_state(state: WindowState) -> ToplevelState {
+    ToplevelState {
+        maximized: state.contains(WindowState::MAXIMIZED),
+        fullscreen: state.contains(WindowState::FULLSCREEN),
+        activated: state.contains(WindowState::ACTIVATED),
+        tiled_left: state.contains(WindowState::TILED_LEFT),
+        tiled_right: state.contains(WindowState::TILED_RIGHT),
+        tiled_top: state.contains(WindowState::TILED_TOP),
+        tiled_bottom: state.contains(WindowState::TILED_BOTTOM),
+        suspended: state.contains(WindowState::SUSPENDED),
+    }
+}
+
+/// `xdg_toplevel.wm_capabilities` as morf names them.
+pub(crate) fn wm_capabilities(capabilities: WindowManagerCapabilities) -> WmCapabilities {
+    WmCapabilities {
+        window_menu: capabilities.contains(WindowManagerCapabilities::WINDOW_MENU),
+        maximize: capabilities.contains(WindowManagerCapabilities::MAXIMIZE),
+        fullscreen: capabilities.contains(WindowManagerCapabilities::FULLSCREEN),
+        minimize: capabilities.contains(WindowManagerCapabilities::MINIMIZE),
+    }
+}
 
 pub(crate) fn output_transform_name(transform: wl_output::Transform) -> &'static str {
     match transform {

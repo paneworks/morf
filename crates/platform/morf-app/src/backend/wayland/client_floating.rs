@@ -1,7 +1,8 @@
 use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shell::xdg::XdgSurface;
 use smithay_client_toolkit::shell::xdg::window::{Window, WindowDecorations};
-use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface;
+use wayland_client::{Proxy, QueueHandle};
 
 use crate::backend::wayland::{state_types::*, surface_types::*};
 
@@ -61,8 +62,9 @@ impl LayerClient {
         let surface = window.wl_surface().clone();
         self.state
             .inhibit_surface_shortcuts(WindowId::Toplevel(id), &surface, &qh);
-        window.wl_surface().commit();
         self.state.floatings.insert(id, window);
+        self.state.apply_floating_frame(id, &qh);
+        surface.commit();
         self.connection
             .flush()
             .map_err(|error| WaylandError(format!("Wayland flush failed: {error}")))
@@ -118,7 +120,16 @@ impl LayerClient {
         if config.minimized && prev.is_none_or(|p| !p.minimized) {
             window.set_minimized();
         }
+        let reframed = prev.is_none_or(|p| p.frame != config.frame);
         self.state.floating_configs.insert(id, config.clone());
+        if reframed {
+            self.state.apply_floating_frame(id, &self.queue.handle());
+            if let Some((width, height)) = self.state.floating_surface_size(id) {
+                self.state
+                    .events
+                    .push_back(Event::ToplevelConfigure { id, width, height });
+            }
+        }
         self.connection
             .flush()
             .map_err(|error| WaylandError(format!("Wayland flush failed: {error}")))?;
@@ -137,6 +148,7 @@ impl LayerClient {
         self.state.aux_scales.remove(&WindowId::Toplevel(id));
         self.state.floating_sizes.remove(&id);
         self.state.floating_configs.remove(&id);
+        self.state.floating_states.remove(&id);
         self.forget_surface(WindowId::Toplevel(id));
     }
 
@@ -149,6 +161,35 @@ impl LayerClient {
             return false;
         };
         window.move_(seat, serial);
+        self.connection.flush().is_ok()
+    }
+
+    /// Shows the compositor's window menu for floating window `id` at
+    /// `(x, y)` on its surface, when the compositor offers one.
+    pub fn show_floating_window_menu(&self, id: u64, x: i32, y: i32) -> bool {
+        let (Some(window), Some(seat), Some(serial)) = (
+            self.state.floatings.get(&id),
+            self.state.pointer_seat.as_ref(),
+            self.state.latest_input_serial,
+        ) else {
+            return false;
+        };
+        let offered = self
+            .state
+            .floating_states
+            .get(&id)
+            .is_none_or(|(_, capabilities)| capabilities.window_menu);
+        if !offered {
+            return false;
+        }
+        let frame = self
+            .state
+            .floating_configs
+            .get(&id)
+            .map(|config| config.frame)
+            .unwrap_or_default();
+        let [left, top, _, _] = frame.shown(&self.state.floating_state(id));
+        window.show_window_menu(seat, serial, (x - left as i32, y - top as i32));
         self.connection.flush().is_ok()
     }
 
@@ -183,5 +224,89 @@ impl LayerClient {
             .floatings
             .get(&id)
             .map(|window| self.window_target_for(window.wl_surface()))
+    }
+}
+
+impl LayerState {
+    /// Where a positioner's coordinates start on `parent`'s surface: inside
+    /// a floating window's frame, or a stand-in layer's offset back from its
+    /// toplevel's.
+    pub(crate) fn popup_origin(&self, parent: WindowId) -> (i32, i32) {
+        match parent {
+            WindowId::Layer(id) => self
+                .fallback_popup_parent(id)
+                .map_or((0, 0), |(_, (x, y))| (-x, -y)),
+            WindowId::Toplevel(id) => {
+                let frame = self
+                    .floating_configs
+                    .get(&id)
+                    .map(|config| config.frame)
+                    .unwrap_or_default();
+                let [left, top, _, _] = frame.shown(&self.floating_state(id));
+                (left as i32, top as i32)
+            }
+            _ => (0, 0),
+        }
+    }
+
+    /// The floating window's states, as the compositor last gave them.
+    pub(crate) fn floating_state(&self, id: u64) -> crate::ToplevelState {
+        self.floating_states
+            .get(&id)
+            .map(|(state, _)| *state)
+            .unwrap_or_default()
+    }
+
+    /// The floating window's surface size: its window and the frame shown
+    /// round it.
+    pub(crate) fn floating_surface_size(&self, id: u64) -> Option<(u32, u32)> {
+        let size = *self.floating_sizes.get(&id)?;
+        let frame = self
+            .floating_configs
+            .get(&id)
+            .map(|config| config.frame)
+            .unwrap_or_default();
+        Some(frame.surface_size(size, &self.floating_state(id)))
+    }
+
+    /// Fits floating window `id`'s surface round its window: the viewport's
+    /// size, the window geometry and where it takes the pointer.
+    pub(crate) fn apply_floating_frame(&self, id: u64, qh: &QueueHandle<Self>) {
+        let (Some(window), Some(size), Some(surface)) = (
+            self.floatings.get(&id),
+            self.floating_sizes.get(&id).copied(),
+            self.floating_surface_size(id),
+        ) else {
+            return;
+        };
+        let frame = self
+            .floating_configs
+            .get(&id)
+            .map(|config| config.frame)
+            .unwrap_or_default();
+        let state = self.floating_state(id);
+        if let Some(viewport) = self
+            .aux_scales
+            .get(&WindowId::Toplevel(id))
+            .and_then(|entry| entry.viewport.as_ref())
+        {
+            viewport.set_destination(surface.0 as i32, surface.1 as i32);
+        }
+        let geometry = frame.geometry(size, &state);
+        window.set_window_geometry(
+            geometry.x as u32,
+            geometry.y as u32,
+            geometry.width as u32,
+            geometry.height as u32,
+        );
+        match frame.input(size, &state) {
+            Some(rect) => {
+                let region = self.compositor.wl_compositor().create_region(qh, ());
+                region.add(rect.x, rect.y, rect.width, rect.height);
+                window.wl_surface().set_input_region(Some(&region));
+                region.destroy();
+            }
+            None => window.wl_surface().set_input_region(None),
+        }
     }
 }

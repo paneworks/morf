@@ -80,6 +80,11 @@ impl<B: Backend + ?Sized> Backend for Dense<B> {
     fn start_resize(&self, id: WindowId, edge: Edge) -> bool {
         self.inner.start_resize(id, edge)
     }
+    fn show_window_menu(&self, id: WindowId, x: i32, y: i32) -> bool {
+        let zoom = self.zoom(id);
+        self.inner
+            .show_window_menu(id, zoom.length_out(x), zoom.length_out(y))
+    }
     fn set_cursor(&mut self, shape: &str) -> bool {
         self.inner.set_cursor(shape)
     }

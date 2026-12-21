@@ -295,6 +295,25 @@ function test.resize_window(surface, width, height)
   return host.resize_window(surface, width, height)
 end
 
+-- Gives a window (by its surface label or title) states as a compositor
+-- does: a table of `maximized`, `fullscreen`, `activated`, `suspended`,
+-- `tiled_left`, `tiled_right`, `tiled_top`, `tiled_bottom`; flags not
+-- given keep their value. Returns the window's states after.
+function test.window_state(surface, states)
+  return host.window_state(surface, states or {})
+end
+
+-- Says what the compositor lets every window do: `window_menu`,
+-- `maximize`, `fullscreen`, `minimize`, each true unless given false.
+function test.wm_capabilities(capabilities)
+  return host.wm_capabilities(capabilities or {})
+end
+
+-- The window menu last asked for: `{ surface, x, y }`, or nil.
+function test.window_menu()
+  return host.window_menu()
+end
+
 -- Says what the desktop prefers, as the settings portal would:
 -- "color_scheme" ("dark", "light", "none"), "contrast" ("high", "none"),
 -- "reduced_motion", "accent_color" (a colour's text, or nil), "scale".

@@ -137,6 +137,21 @@ pub(super) fn window_metatable<'gc>(
         );
     }
     window_methods.set_field(ctx, "size", window_size_method(ctx, Rc::clone(state)));
+    {
+        use crate::api::window::state::*;
+        window_methods.set_field(ctx, "state", window_state_method(ctx, Rc::clone(state)));
+        window_methods.set_field(
+            ctx,
+            "capabilities",
+            window_capabilities_method(ctx, Rc::clone(state)),
+        );
+        window_methods.set_field(ctx, "frame", window_frame_method(ctx, Rc::clone(state)));
+        window_methods.set_field(
+            ctx,
+            "show_window_menu",
+            window_menu_method(ctx, Rc::clone(state)),
+        );
+    }
     for property in ["minimum_size", "maximum_size"] {
         window_methods.set_field(
             ctx,
@@ -319,9 +334,12 @@ pub(super) fn window_metatable<'gc>(
             }
             // A popup's or floating window's `width`/`height` is the size the
             // compositor configured it to, tracked by the binding reading it.
-            if let Some(value) =
-                crate::api::window::events::window_size_field(&mut state, surface.id, &key)
-            {
+            if let Some(value) = crate::api::window::events::window_size_field(
+                &mut state, surface.id, &key,
+            )
+            .or_else(|| {
+                crate::api::window::state::popup_position_field(&mut state, surface.id, &key)
+            }) {
                 stack.replace(ctx, value);
                 return Ok(CallbackReturn::Return);
             }

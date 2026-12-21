@@ -178,6 +178,96 @@ pub struct ToplevelSurfaceConfig {
     /// linear light) or `"srgb"` (encoded values, as browsers and Qt mix
     /// them).
     pub blend: String,
+    /// The frame drawn round the window.
+    pub frame: WindowFrame,
+}
+
+/// The frame a toplevel draws round its window, in logical pixels: shadow
+/// on each side, shown on the edges that are free, and `grip` px of it next
+/// to the window that take the pointer.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WindowFrame {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub grip: u32,
+}
+
+impl WindowFrame {
+    /// The margins shown in `state`, left, top, right, bottom: none on an
+    /// edge the window fills or is tiled against.
+    pub fn shown(&self, state: &WindowState) -> [u32; 4] {
+        let tiled = [
+            state.tiled_left,
+            state.tiled_top,
+            state.tiled_right,
+            state.tiled_bottom,
+        ];
+        let sides = [self.left, self.top, self.right, self.bottom];
+        std::array::from_fn(|edge| {
+            if state.maximized || state.fullscreen || tiled[edge] {
+                0
+            } else {
+                sides[edge]
+            }
+        })
+    }
+}
+
+/// A toplevel's states, as the compositor last configured it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WindowState {
+    pub maximized: bool,
+    pub fullscreen: bool,
+    /// Holds the keyboard: drawn as the active window.
+    pub activated: bool,
+    pub tiled_left: bool,
+    pub tiled_right: bool,
+    pub tiled_top: bool,
+    pub tiled_bottom: bool,
+    /// Shown nowhere.
+    pub suspended: bool,
+}
+
+/// What the compositor lets a toplevel do: all of it until it says
+/// otherwise.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WindowCapabilities {
+    pub window_menu: bool,
+    pub maximize: bool,
+    pub fullscreen: bool,
+    pub minimize: bool,
+}
+
+impl Default for WindowCapabilities {
+    fn default() -> Self {
+        Self {
+            window_menu: true,
+            maximize: true,
+            fullscreen: true,
+            minimize: true,
+        }
+    }
+}
+
+/// Where the compositor put a popup, from its parent's top left (nothing
+/// until it said), and the signal its reads track.
+#[derive(Clone, Copy, Debug)]
+pub struct PopupPosition {
+    pub signal: morf_scene::reactive::SignalId,
+    pub revision: i64,
+    pub at: Option<(i32, i32)>,
+}
+
+/// One toplevel's states and capabilities, and the signal their reads
+/// track.
+#[derive(Clone, Copy, Debug)]
+pub struct WindowStates {
+    pub signal: morf_scene::reactive::SignalId,
+    pub revision: i64,
+    pub state: WindowState,
+    pub capabilities: WindowCapabilities,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -225,6 +315,12 @@ pub enum WindowSurfaceAction {
     Resize {
         id: u64,
         edge: String,
+    },
+    /// The compositor's window menu, at a point on the window's surface.
+    WindowMenu {
+        id: u64,
+        x: i32,
+        y: i32,
     },
     /// Holds the frame a surface shows as `gpu:<name>` (`hold`), or lets it
     /// go: a window's by `id`, the configuration's own surface with none.
@@ -283,15 +379,18 @@ pub enum WindowEvent {
     FocusChanged,
     /// The pointer came over the surface, or left it.
     PointerChanged,
+    /// The compositor changed a toplevel's states or capabilities.
+    StateChanged,
 }
 
 impl WindowEvent {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Resized,
         Self::CloseRequested,
         Self::Closed,
         Self::FocusChanged,
         Self::PointerChanged,
+        Self::StateChanged,
     ];
 
     /// The method that sets it, and the constructor key.
@@ -302,6 +401,7 @@ impl WindowEvent {
             Self::Closed => "on_closed",
             Self::FocusChanged => "on_focus_changed",
             Self::PointerChanged => "on_pointer_changed",
+            Self::StateChanged => "on_state_changed",
         }
     }
 

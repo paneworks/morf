@@ -336,6 +336,11 @@ pub trait Backend {
     fn update_toplevel(&mut self, _id: u64, _config: &ToplevelConfig) -> Result<bool, String> {
         Ok(false)
     }
+    /// Shows the compositor's window menu for a toplevel at `(x, y)` on its
+    /// surface. Returns whether it could.
+    fn show_window_menu(&self, _id: WindowId, _x: i32, _y: i32) -> bool {
+        false
+    }
 
     fn set_clipboard(&mut self, _text: String) -> bool {
         false

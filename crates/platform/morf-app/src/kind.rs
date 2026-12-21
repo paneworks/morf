@@ -124,6 +124,8 @@ pub struct ToplevelConfig {
     pub maximized: bool,
     /// Requests initial fullscreen state.
     pub fullscreen: bool,
+    /// The frame drawn round the window.
+    pub frame: crate::FrameMargins,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

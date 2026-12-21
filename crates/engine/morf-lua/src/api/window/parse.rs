@@ -250,6 +250,10 @@ pub(crate) fn parse_floating_surface<'gc>(
             maximized: table_bool(ctx, options, "maximized", false)?,
             fullscreen: table_bool(ctx, options, "fullscreen", false)?,
             blend: window_blend(ctx, options)?,
+            frame: crate::api::window::state::parse_window_frame(
+                ctx,
+                options.get_value(ctx, "frame"),
+            )?,
         },
     ))
 }

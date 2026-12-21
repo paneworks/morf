@@ -322,8 +322,18 @@ impl PopupHandler for LayerState {
             viewport.set_destination(width as i32, height as i32);
         }
         self.popup_sizes.insert(id, (width, height));
-        self.events
-            .push_back(Event::PopupConfigure { id, width, height });
+        let origin = self
+            .popup_parents
+            .get(&id)
+            .map_or((0, 0), |parent| self.popup_origin(*parent));
+        let (x, y) = (config.position.0 + origin.0, config.position.1 + origin.1);
+        self.events.push_back(Event::PopupConfigure {
+            id,
+            x,
+            y,
+            width,
+            height,
+        });
     }
 
     fn done(&mut self, _connection: &Connection, _qh: &QueueHandle<Self>, popup: &Popup) {
@@ -370,7 +380,7 @@ impl WindowHandler for LayerState {
     fn configure(
         &mut self,
         _connection: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         window: &Window,
         configure: WindowConfigure,
         _serial: u32,
@@ -394,14 +404,26 @@ impl WindowHandler for LayerState {
         let previous = self.floating_sizes.get(&id).copied().unwrap_or((1, 1));
         let width = configure.new_size.0.map_or(previous.0, NonZeroU32::get);
         let height = configure.new_size.1.map_or(previous.1, NonZeroU32::get);
-        if let Some(viewport) = self
-            .aux_scales
-            .get(&WindowId::Toplevel(id))
-            .and_then(|entry| entry.viewport.as_ref())
-        {
-            viewport.set_destination(width as i32, height as i32);
-        }
         self.floating_sizes.insert(id, (width, height));
+        let given = (
+            crate::backend::wayland::helpers::toplevel_state(configure.state),
+            crate::backend::wayland::helpers::wm_capabilities(configure.capabilities),
+        );
+        if self.floating_states.get(&id) != Some(&given) {
+            self.floating_states.insert(id, given);
+            // The request follows what was given.
+            if let Some(config) = self.floating_configs.get_mut(&id) {
+                config.maximized = given.0.maximized;
+                config.fullscreen = given.0.fullscreen;
+            }
+            self.events.push_back(Event::ToplevelState {
+                id,
+                state: given.0,
+                capabilities: given.1,
+            });
+        }
+        self.apply_floating_frame(id, qh);
+        let (width, height) = self.floating_surface_size(id).unwrap_or((width, height));
         self.events
             .push_back(Event::ToplevelConfigure { id, width, height });
     }

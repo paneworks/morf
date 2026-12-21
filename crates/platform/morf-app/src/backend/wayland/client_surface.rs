@@ -190,12 +190,9 @@ impl LayerClient {
     /// coordinates, when `parent` is a layer surface standing in as a
     /// subsurface of it; unchanged otherwise.
     fn fallback_anchored(&self, parent: WindowId, mut config: PopupConfig) -> PopupConfig {
-        if let WindowId::Layer(id) = parent
-            && let Some((_, (x, y))) = self.state.fallback_popup_parent(id)
-        {
-            config.anchor.x += x;
-            config.anchor.y += y;
-        }
+        let (x, y) = self.state.popup_origin(parent);
+        config.anchor.x -= x;
+        config.anchor.y -= y;
         config
     }
 

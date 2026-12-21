@@ -1,6 +1,7 @@
 //! Everything a backend tells the host, as one event type.
 use crate::{
-    DropInfo, InputMethodState, KeyModifiers, OfferInfo, Output, TextInputState, WindowId,
+    DropInfo, InputMethodState, KeyModifiers, OfferInfo, Output, TextInputState, ToplevelState,
+    WindowId, WmCapabilities,
 };
 
 /// Event produced by the layer-surface connection.
@@ -129,14 +130,29 @@ pub enum Event {
     TextInput(TextInputState),
     /// The compositor output set changed.
     Screens(Vec<Output>),
-    /// The compositor positioned and sized the popup.
-    PopupConfigure { id: u64, width: u32, height: u32 },
+    /// The compositor positioned and sized the popup: `(x, y)` is its top
+    /// left from its parent's.
+    PopupConfigure {
+        id: u64,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    },
     /// The compositor permits the next popup paint tick.
     PopupFrame { id: u64, time_ms: u32 },
     /// The compositor dismissed the popup.
     PopupDone { id: u64 },
-    /// The compositor configured the floating window.
+    /// The compositor configured the floating window: its surface's size,
+    /// the frame round the window included.
     ToplevelConfigure { id: u64, width: u32, height: u32 },
+    /// The floating window's states, or what the compositor lets it do,
+    /// changed; sent before the configure that carries them.
+    ToplevelState {
+        id: u64,
+        state: ToplevelState,
+        capabilities: WmCapabilities,
+    },
     /// The compositor permits the next floating-window paint tick.
     ToplevelFrame { id: u64, time_ms: u32 },
     /// The compositor requested that the floating window close.

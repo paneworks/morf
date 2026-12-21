@@ -320,6 +320,7 @@ mod blend_tests {
             maximized: false,
             fullscreen: false,
             blend: blend.to_owned(),
+            frame: Default::default(),
         }))
     }
 

@@ -179,7 +179,15 @@ pub(crate) fn floating_state_method<'gc>(
         if changed {
             state.windows_mut().window_surfaces_changed = true;
         }
-        stack.replace(ctx, current);
+        // Once configured, maximized and fullscreen read the compositor's word.
+        let given = crate::api::window::state::read_window_state(&mut state, surface.id)
+            .filter(|states| states.revision > 0)
+            .map(|states| match property {
+                "maximized" => states.state.maximized,
+                "fullscreen" => states.state.fullscreen,
+                _ => current,
+            });
+        stack.replace(ctx, given.unwrap_or(current));
         Ok(CallbackReturn::Return)
     })
 }
