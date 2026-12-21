@@ -132,13 +132,13 @@ test.it("describes twelve archetypes and builds composites from them", function(
   load()
   local archetypes, names = test.ipc("counts")
   test.eq(archetypes, 12)
-  test.eq(names, 133)
+  test.eq(names, 134)
   test.eq(test.ipc("shapes"), "")
 end)
 
 test.it("splits the contract into widgets, windows and shell, and reads the lists from morf-kit", function()
   load()
-  test.eq({ test.ipc("sections") }, { 10, 57, 2, 4, 3, 8, 14 })
+  test.eq({ test.ipc("sections") }, { 10, 58, 2, 4, 3, 8, 14 })
   test.eq(test.ipc("selection_slots"), 7)
 end)
 

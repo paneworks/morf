@@ -65,7 +65,7 @@ end)
 
 test.it("sums what the contract holds a kit to, the default kit lacking none of it", function()
   load()
-  test.eq({ test.ipc("summary") }, { 233, 0, true })
+  test.eq({ test.ipc("summary") }, { 234, 0, true })
 end)
 
 test.it("maps every windows colour name onto a role", function()

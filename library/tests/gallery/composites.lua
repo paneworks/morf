@@ -211,5 +211,6 @@ function M.sparkline(_, w) return (c().sparkline { width = 200, height = 48, val
 function M.stepper(_, w) return (c().stepper { width = 300, current = 2, steps = { "Account", "Profile", "Done" } }) end
 function M.tag_input(_, w) return (c().tag_input { width = 280, tags = { "lua", "ui" } }) end
 function M.time_picker(_, w) return (c().time_picker { hour = 9, minute = 30 }) end
+function M.date_picker(_, w) return (c().date_picker { value = "2026-10-03" }) end
 
 return M

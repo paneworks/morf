@@ -5598,6 +5598,37 @@ opens the menu at the area's middle; the area is a Tab stop of its own
 `on_clicked(x, y, button)`. The handle: `open_at(x, y)`, `close()`,
 `is_open()`. Ids: `<id>`, `<id>-menu`.
 
+#### date_picker
+
+Built from Press, Popup, Selection.
+
+A date picker and a date range picker (composite: Press + Popup +
+Selection days + Navigation months): a calendar opened from a button.
+
+```lua
+local node, picker = composites.date_picker {
+  id = "due", width = 200,
+  value = function() return due:get() end,       -- "YYYY-MM-DD" or ""
+  on_date_changed = function(date) due:set(date) end,
+}
+composites.date_picker { id = "trip", range = true,
+  from = "2026-10-03", to = "2026-10-09",
+  on_date_changed = function(from, to) end }
+picker.open() picker.close() picker.get_value() picker.get_range()
+```
+
+The button shows the date (`format`, strftime's, "%d %b %Y";
+`placeholder` while there is none) and opens a popover of the month
+round it -- a calendar (lib.kit.composites.calendar): the arrows walk
+the days and across months, Page Up and Page Down turn the month, Home
+and End go to its ends, Return or a click picks and closes, Today goes
+back to today. A range picker takes two picks, the first its start
+(`on_started(date)`), and draws the run between. `inline = true` gives
+the calendar alone, picking in place; `compact = true` makes the button
+an icon (beside a field the date is also typed in). Ids: `<id>-field`
+(the button), `<id>-popup`, `<id>-today`, and the calendar's under
+`<id>` (`<id>-day-<date>`, `<id>-next`, ...).
+
 #### donut_chart
 
 A donut chart: `data` (`{ label, value, tone }`) as a ring's arcs, a

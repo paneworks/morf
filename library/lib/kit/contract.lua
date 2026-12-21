@@ -335,6 +335,7 @@ M.widgets.composites = {
   c("tab_overview", "AdwTabOverview", { "Collection", "Popup" }),
   c("tag_input", nil, { "TextField", "Press" }),
   c("time_picker", nil, { "Press" }),
+  c("date_picker", nil, { "Press", "Popup", "Selection" }),
 }
 
 -- A world a viewport looks into, and panels the user rearranges: mara's
