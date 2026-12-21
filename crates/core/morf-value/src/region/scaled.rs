@@ -159,6 +159,16 @@ pub fn build_sampled(
     Ok(rects)
 }
 
+/// The set pixels of `mask`, `window`'s pixels row by row, merged into
+/// rectangles in the surface's frame.
+pub fn mask_rects(window: Rect, mask: &[bool]) -> Result<Vec<Rect>, RegionError> {
+    let mut rects = Vec::new();
+    if window.width > 0 && window.height > 0 {
+        rectangles(window, mask, &mut rects)?;
+    }
+    Ok(rects)
+}
+
 /// One region and its children on a grid `step` times finer.
 fn grow(region: &Region, step: i32) -> Region {
     Region {

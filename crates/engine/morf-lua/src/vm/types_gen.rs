@@ -160,7 +160,15 @@ pub fn generate_types() -> Vec<(String, String)> {
         let _ = writeln!(ui, "---@field [integer] morf.Node children");
         let _ = writeln!(ui, "---@field id string?");
         for key in [
-            "behavior", "states", "state", "enter", "exit", "loop", "stretch", "track",
+            "behavior",
+            "states",
+            "state",
+            "enter",
+            "exit",
+            "loop",
+            "stretch",
+            "track",
+            "hit_shape",
         ] {
             let _ = writeln!(ui, "---@field {key} any?");
         }

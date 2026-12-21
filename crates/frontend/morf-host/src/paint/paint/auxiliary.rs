@@ -220,6 +220,11 @@ pub fn paint_auxiliary_surface(
         renderer.backend_mut(),
     )?;
     runtime.sync_text_inputs(&layout, renderer.backend_mut().text_system());
+    super::fit_hit_twins(
+        &runtime.scene(),
+        &layout,
+        renderer.backend_mut().text_system(),
+    )?;
     runtime.observe_stretch(&layout);
     let scene = runtime.scene();
     if !client.has_window(window_id) {

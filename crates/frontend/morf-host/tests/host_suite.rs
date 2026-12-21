@@ -5,6 +5,8 @@
 mod headless;
 #[path = "host_suite/held_touch.rs"]
 mod held_touch;
+#[path = "host_suite/hit_shape.rs"]
+mod hit_shape;
 #[path = "host_suite/input_region.rs"]
 mod input_region;
 #[path = "host_suite/layout_cache.rs"]

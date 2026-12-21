@@ -17,7 +17,7 @@ mod shapes;
 pub use corners::{Corner, Corners, sd_box_cut};
 pub use edges::{EdgeMode, snap_to_grid};
 pub use modifiers::{Modifiers, NOISE_PERIOD, hash3, jitter, noise_phase, noise3};
-pub use scaled::{COVERED_EDGE_GRID, build_sampled, build_scaled, samples_for_scale};
+pub use scaled::{COVERED_EDGE_GRID, build_sampled, build_scaled, mask_rects, samples_for_scale};
 pub use seams::{BlendProfile, combine, combine_profiled};
 pub use shapes::{CUSTOM_CODE, Operation, Shape, ShapeParams, distance};
 

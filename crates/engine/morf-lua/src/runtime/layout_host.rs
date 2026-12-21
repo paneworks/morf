@@ -44,7 +44,9 @@ fn number<'gc>(ctx: Context<'gc>, table: Table<'gc>, key: &str) -> Option<f64> {
     }
 }
 
-fn call<'gc>(
+/// Runs `function` on `args` within the effect fuel, returning what it
+/// returns.
+pub(crate) fn call<'gc>(
     ctx: Context<'gc>,
     function: &Handler,
     args: Vec<LuaValue<'gc>>,

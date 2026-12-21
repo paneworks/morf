@@ -86,6 +86,7 @@ mod exit;
 mod flex;
 mod flex_tree;
 mod hidden;
+mod hit_shapes;
 mod incremental;
 mod masks;
 mod matrix_stretch;

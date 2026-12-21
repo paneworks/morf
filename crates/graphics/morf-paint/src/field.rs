@@ -453,14 +453,17 @@ impl SdfFieldInstance {
 mod cull;
 pub(crate) mod fitted;
 pub(crate) mod glyph_layer;
+mod hit;
 mod look;
 mod material;
 mod quad;
 mod reach;
 mod trace;
+mod twin;
 
 pub use cull::{FIELD_TILE, FieldTile, composable, composed_distance};
 pub use cull::{Spill, field_tiles};
 pub use fitted::{FIT_TOLERANCE, FittedOutline, fitted_twin, is_fitted};
+pub use hit::{CustomCall, HitTwin};
 pub use material::*;
 pub use reach::*;

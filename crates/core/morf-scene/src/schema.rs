@@ -141,6 +141,10 @@ pub(crate) fn schema(element: Element) -> Vec<PropertySpec> {
             // Read-only to a configuration.
             properties.push(boolean("hovered", false));
             properties.push(boolean("pressed", false));
+            // Where the area takes the pointer: `auto` where its
+            // `hit_shape` covers when it names one, else its box; `box`
+            // its box always; `shape` its `hit_shape` or its own field.
+            properties.push(string("hit", "auto"));
         }
         // The types a drop here may carry, best first: exact types, `major/*`,
         // `*`, or the shorthands `text`, `image`, `uris`/`files`. Empty takes

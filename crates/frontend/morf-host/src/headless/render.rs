@@ -86,6 +86,11 @@ fn draw(headless: &mut Headless, index: usize, scale: u32) -> Result<Picture, St
     headless
         .runtime
         .sync_text_inputs(&layout, engine.backend_mut().text_system());
+    crate::paint::paint::fit_hit_twins(
+        &headless.runtime.scene(),
+        &layout,
+        engine.backend_mut().text_system(),
+    )?;
     headless.runtime.observe_stretch(&layout);
     let band = primary
         .then(|| {

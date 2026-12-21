@@ -30,6 +30,7 @@ pub(crate) mod resources;
 pub(crate) mod screens;
 pub(crate) mod services;
 pub(crate) mod session_lock;
+pub(crate) mod shape_twins;
 pub(crate) mod shortcut;
 pub(crate) mod state;
 pub(crate) mod states;

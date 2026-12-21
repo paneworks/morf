@@ -138,17 +138,7 @@ pub(super) fn field_command(
     color_overlay: Color,
 ) -> Result<Option<DrawCommand>, RenderError> {
     let mut layers = Vec::new();
-    let defaults = FieldDefaults {
-        blend: scene.number(node, "blend")?.max(0.0) as f32,
-        color: apply_overlay(scene.color_value(node, "fill_color")?, color_overlay),
-        morph: scene.number(node, "morph_progress")?.clamp(0.0, 1.0) as f32,
-        overlay: color_overlay,
-        profile: BlendProfile::parse(scene.string_value(node, "blend_profile")?)
-            .unwrap_or_default(),
-        blend_steps: scene.number(node, "blend_steps")?.clamp(1.0, 64.0) as f32,
-        transform,
-        opacity: 1.0,
-    };
+    let defaults = FieldDefaults::of(scene, node, transform, color_overlay)?;
     field_layers(scene, layout, node, defaults, &mut layers)?;
     // A composition with nothing in it has no zero crossing and would
     // paint the whole rectangle, so it draws nothing at all.

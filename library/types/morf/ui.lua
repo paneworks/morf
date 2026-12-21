@@ -15,6 +15,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -108,6 +109,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -207,6 +209,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -324,6 +327,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -445,6 +449,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -567,6 +572,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -697,6 +703,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -807,6 +814,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -910,6 +918,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1036,6 +1045,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1099,6 +1109,7 @@
 ---@field morph_to (string|fun(): string)? default String("")
 ---@field morph_progress (number|fun(): number)? default Number(-1.0)
 ---@field operation (string|fun(): string)? default String("union")
+---@field hit (string|fun(): string)? default String("auto")
 ---@field blend (number|fun(): number)? default Number(0.0)
 ---@field radius (number|fun(): number)? default Number(0.0)
 ---@field top_left_radius (number|fun(): number)? default Number(-1.0)
@@ -1175,6 +1186,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1285,6 +1297,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1337,6 +1350,7 @@
 ---@field cursor (string|fun(): string)? default String("default")
 ---@field hovered (boolean|fun(): boolean)? default Bool(false)
 ---@field pressed (boolean|fun(): boolean)? default Bool(false)
+---@field hit (string|fun(): string)? default String("auto")
 ---@field on_entered (fun(...): any)?
 ---@field on_exited (fun(...): any)?
 ---@field on_position_changed (fun(...): any)?
@@ -1381,6 +1395,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1474,6 +1489,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1569,6 +1585,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1664,6 +1681,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1764,6 +1782,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1858,6 +1877,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -1955,6 +1975,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -2049,6 +2070,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -2148,6 +2170,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)
@@ -2240,6 +2263,7 @@
 ---@field loop any?
 ---@field stretch any?
 ---@field track any?
+---@field hit_shape any?
 ---@field on_destroyed (fun())?
 ---@field x (number|fun(): number)? default Number(0.0)
 ---@field y (number|fun(): number)? default Number(0.0)

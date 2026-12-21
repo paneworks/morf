@@ -163,6 +163,20 @@ pub(crate) fn coerce(
                 )));
             }
         }
+        "hit" if element == Element::MouseArea => {
+            if let Value::String(name) = &value
+                && !matches!(name.as_str(), "auto" | "box" | "shape")
+            {
+                return Err(invalid(format!("`{name}` is not auto, box or shape")));
+            }
+        }
+        "hit" if element == Element::SdfShape => {
+            if let Value::String(name) = &value
+                && !matches!(name.as_str(), "auto" | "fill" | "stroke")
+            {
+                return Err(invalid(format!("`{name}` is not auto, fill or stroke")));
+            }
+        }
         "fit" if element == Element::SdfShape => {
             if let Value::String(name) = &value
                 && !matches!(name.as_str(), "outline" | "canvas")

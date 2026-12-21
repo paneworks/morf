@@ -131,11 +131,9 @@ pub fn hold(
     {
         return Ok(false);
     }
-    let under = layout
-        .hit_test_accepting(&runtime.scene(), x, y, &|node| {
-            runtime.accepts_pointer_button(node, TOUCH_BUTTON)
-        })
-        .map_err(|error| error.to_string())?;
+    let under = crate::input::hit::hit_at(runtime, layout, (x, y), &|runtime, node| {
+        runtime.accepts_pointer_button(node, TOUCH_BUTTON)
+    })?;
     let overlay = input
         .touch_overlay_origins
         .remove(&id)

@@ -49,6 +49,7 @@ pub fn lay_out_layer(
     // (the headless runner, once its turns are quiet), not each pass on the
     // way there.
     runtime.sync_text_inputs(&layout, text);
+    super::fit_hit_twins(&runtime.scene(), &layout, text)?;
     runtime.observe_stretch(&layout);
     let band = (layer == morf_app::PRIMARY_LAYER)
         .then(|| {
@@ -132,6 +133,7 @@ pub fn lay_out_auxiliary(
         text,
     )?;
     runtime.sync_text_inputs(&layout, text);
+    super::fit_hit_twins(&runtime.scene(), &layout, text)?;
     runtime.observe_stretch(&layout);
     if fresh {
         kind.request_frame(client, surface.id);

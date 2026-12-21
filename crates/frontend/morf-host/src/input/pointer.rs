@@ -11,6 +11,7 @@ use morf_layout::Hit;
 use morf_lua::{EventPoint, FocusReason, Runtime, UiEvent};
 use morf_scene::NodeHandle;
 
+use crate::input::hit::{hit_at, wheel_hit_at};
 use crate::{host::surfaces::*, input::cursor::CursorShapes, input::touch::*, paint::backdrop::*};
 
 /// Routes one pointer or touch event, or hands it back when it is neither.
@@ -52,9 +53,7 @@ pub fn handle_pointer_event(
             let Some(hit_layout) = layouts.layout_of(surface) else {
                 return Ok(Ok(false));
             };
-            let hit = hit_layout
-                .hit_test(&runtime.scene(), x, y)
-                .map_err(|error| error.to_string())?;
+            let hit = hit_at(runtime, hit_layout, (x, y), &|_, _| true)?;
             // Before `hovered` moves, and flushed with it: a binding reading
             // both sees them change together.
             repaint |= update_containment(runtime, input, layouts, None);
@@ -200,18 +199,14 @@ pub fn handle_pointer_event(
             let Some(hit_layout) = layouts.layout_of(surface) else {
                 return Ok(Ok(false));
             };
-            let hit = hit_layout
-                .hit_test_accepting(&runtime.scene(), x, y, &|node| {
-                    runtime.accepts_pointer_button(node, button)
-                })
-                .map_err(|error| error.to_string())?;
+            let hit = hit_at(runtime, hit_layout, (x, y), &|runtime, node| {
+                runtime.accepts_pointer_button(node, button)
+            })?;
             // A mouse's side buttons are the keys `back` and `forward` to
             // shortcuts: Alt+Left's twin on a pointer.
             // Whatever area is under the press, taking it or not: the
             // surface a side button's shortcut is looked up on.
-            let anywhere = hit_layout
-                .hit_test_accepting(&runtime.scene(), x, y, &|_| true)
-                .map_err(|error| error.to_string())?;
+            let anywhere = hit_at(runtime, hit_layout, (x, y), &|_, _| true)?;
             // A press outside the top overlay closes it, and goes on to what
             // it landed on unless the overlay held everything under it.
             for root in runtime.overlay_roots() {
@@ -280,17 +275,13 @@ pub fn handle_pointer_event(
             y,
             ..
         } => {
-            let hit = layouts
-                .layout_of(surface)
-                .map(|layout| {
-                    let button = input.pressed_button;
-                    layout.hit_test_accepting(&runtime.scene(), x, y, &|node| {
-                        runtime.accepts_pointer_button(node, button)
-                    })
-                })
-                .transpose()
-                .map_err(|error| error.to_string())?
-                .flatten();
+            let button = input.pressed_button;
+            let hit = match layouts.layout_of(surface) {
+                Some(layout) => hit_at(runtime, layout, (x, y), &|runtime, node| {
+                    runtime.accepts_pointer_button(node, button)
+                })?,
+                None => None,
+            };
             if let Some((pressed_surface, pressed_hit, start_x, start_y, dragging)) =
                 input.pressed.take()
             {
@@ -409,7 +400,7 @@ pub fn wheel_at(
     // The wheel bubbles: it goes to the topmost area that would do
     // something with it — one with an `on_wheel`, or a Flickable with
     // room to scroll that way — passing over any that would not.
-    let scroll_room = |node| -> Option<(f64, f64)> {
+    let scroll_room = |runtime: &Runtime, node| -> Option<(f64, f64)> {
         let scene = runtime.scene();
         if scene.element(node).ok()? != morf_scene::Element::Flickable {
             return None;
@@ -421,16 +412,14 @@ pub fn wheel_at(
             (content_height - viewport.height).max(0.0),
         ))
     };
-    let hit = hit_layout
-        .wheel_hit_test(&runtime.scene(), x, y, &|node| {
-            runtime.takes_wheel(node)
-                && scroll_room(node).is_none_or(|(room_x, room_y)| {
-                    (horizontal != 0.0 && room_x > 0.0) || (vertical != 0.0 && room_y > 0.0)
-                })
-        })
-        .map_err(|error| error.to_string())?;
+    let hit = wheel_hit_at(runtime, hit_layout, (x, y), &|runtime, node| {
+        runtime.takes_wheel(node)
+            && scroll_room(runtime, node).is_none_or(|(room_x, room_y)| {
+                (horizontal != 0.0 && room_x > 0.0) || (vertical != 0.0 && room_y > 0.0)
+            })
+    })?;
     if let Some(hit) = hit {
-        if let Some(room) = scroll_room(hit.node) {
+        if let Some(room) = scroll_room(runtime, hit.node) {
             changed |= runtime.scroll_flickable(hit.node, (horizontal, vertical), room);
         } else {
             changed |= runtime.dispatch_wheel_event(

@@ -1,15 +1,17 @@
-use morf_layout::{Geometry, Layout, Transform2D};
-use morf_scene::{Color, Element, NodeHandle, Scene, Value};
+use morf_layout::{Layout, Transform2D};
+use morf_scene::{Color, Element, NodeHandle, Scene};
 use morf_value::region::{BlendProfile, Operation, Shape};
 
 use crate::{commands::*, effects::*, sdf::*};
 
 mod looks;
 mod outline_source;
+mod placement;
 
 pub(crate) use looks::field_look;
 use looks::{layer_corners, layer_look, layer_seam};
 use outline_source::{glyph_run, weighted};
+use placement::{IDENTITY_LINEAR, Placement, TrackedLayer, layer_matrix, tracked_placement};
 
 /// What a field hands down to every layer that does not speak for itself.
 ///
@@ -40,6 +42,29 @@ pub(crate) struct FieldDefaults {
     pub(crate) opacity: f32,
 }
 
+impl FieldDefaults {
+    /// What the field `node`, drawn through `transform` and tinted by
+    /// `overlay`, hands its layers.
+    pub(crate) fn of(
+        scene: &Scene,
+        node: NodeHandle,
+        transform: Transform2D,
+        overlay: Color,
+    ) -> Result<Self, RenderError> {
+        Ok(Self {
+            blend: scene.number(node, "blend")?.max(0.0) as f32,
+            color: apply_overlay(scene.color_value(node, "fill_color")?, overlay),
+            morph: scene.number(node, "morph_progress")?.clamp(0.0, 1.0) as f32,
+            overlay,
+            profile: BlendProfile::parse(scene.string_value(node, "blend_profile")?)
+                .unwrap_or_default(),
+            blend_steps: scene.number(node, "blend_steps")?.clamp(1.0, 64.0) as f32,
+            transform,
+            opacity: 1.0,
+        })
+    }
+}
+
 /// Reads everything beneath a field that has a shape, in composition order.
 ///
 /// This is what makes fields the foundation rather than a separate kind of
@@ -57,6 +82,20 @@ pub(crate) fn field_layers(
     node: NodeHandle,
     defaults: FieldDefaults,
     layers: &mut Vec<SdfLayer>,
+) -> Result<(), RenderError> {
+    field_layers_of(scene, layout, node, defaults, &mut |_, layer| {
+        layers.push(layer)
+    })
+}
+
+/// [`field_layers`], each layer handed to `sink` with the node it is read
+/// from.
+pub(crate) fn field_layers_of(
+    scene: &Scene,
+    layout: &Layout,
+    node: NodeHandle,
+    defaults: FieldDefaults,
+    sink: &mut dyn FnMut(NodeHandle, SdfLayer),
 ) -> Result<(), RenderError> {
     for &child in scene.children(node)? {
         // A mask is the field's mask, not one of its shapes.
@@ -76,18 +115,18 @@ pub(crate) fn field_layers(
         match element {
             Element::SdfShape => {
                 if let Some(layer) = shape_layer(scene, layout, child, defaults)? {
-                    layers.push(layer);
+                    sink(child, layer);
                 }
             }
             Element::Rect | Element::ClipRect => {
                 if let Some(layer) = rect_layer(scene, layout, child, defaults)? {
-                    layers.push(layer);
+                    sink(child, layer);
                 }
                 // A rect may still position children, and those children are
                 // part of the same composition.
-                field_layers(scene, layout, child, defaults, layers)?;
+                field_layers_of(scene, layout, child, defaults, sink)?;
             }
-            _ => field_layers(scene, layout, child, defaults, layers)?,
+            _ => field_layers_of(scene, layout, child, defaults, sink)?,
         }
     }
     Ok(())
@@ -368,125 +407,4 @@ fn layer_color(
 fn layer_blend(scene: &Scene, node: NodeHandle, default_blend: f32) -> Result<f32, RenderError> {
     let own = scene.number(node, "blend").unwrap_or(0.0).max(0.0) as f32;
     Ok(if own > 0.0 { own } else { default_blend })
-}
-
-/// The identity as a column-major 2×2.
-pub(crate) const IDENTITY_LINEAR: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
-
-/// Where a layer sits in its field and how it is bent.
-struct Placement {
-    bounds: Geometry,
-    rotation: f32,
-    matrix: [f32; 4],
-    radii: [f32; 4],
-}
-
-/// What a tracking layer adds of its own on top of its node's placement.
-struct TrackedLayer {
-    rotation: f32,
-    matrix: [f32; 4],
-    radii: [f32; 4],
-}
-
-/// A layer's own `matrix`, or the identity.
-fn layer_matrix(scene: &Scene, node: NodeHandle) -> Result<[f32; 4], RenderError> {
-    Ok(match scene.current(node, "matrix")? {
-        Value::List(items) if items.len() == 4 => {
-            let mut matrix = IDENTITY_LINEAR;
-            for (slot, item) in matrix.iter_mut().zip(items) {
-                if let Value::Number(value) = item {
-                    *slot = *value as f32;
-                }
-            }
-            matrix
-        }
-        _ => IDENTITY_LINEAR,
-    })
-}
-
-/// Where `target` is drawn, as a layer in the field drawn through `field`.
-///
-/// The target's layout box through every transform above it and its own —
-/// animated values, a stretch, a matrix — brought into the field's own space.
-/// A scale along the axes becomes the layer's size, so a stretched panel is
-/// still an exact rounded box with round corners; anything else (a turn, a
-/// shear, a stretch along a diagonal) rides in the layer's matrix.
-///
-/// Nothing when the target is hidden, or not laid out in this surface.
-fn tracked_placement(
-    scene: &Scene,
-    layout: &Layout,
-    target: NodeHandle,
-    field: Transform2D,
-    own: TrackedLayer,
-) -> Result<Option<Placement>, RenderError> {
-    let Some(geometry) = layout.geometry(target) else {
-        return Ok(None);
-    };
-    let mut current = Some(target);
-    while let Some(node) = current {
-        if !scene.bool_value(node, "visible")? {
-            return Ok(None);
-        }
-        current = scene.parent(node)?;
-    }
-    let Ok(drawn) = layout.chain_transform(scene, target) else {
-        return Ok(None);
-    };
-    let Some(field_inverse) = field.inverse() else {
-        return Ok(None);
-    };
-    let placed = field_inverse.then(drawn);
-    let centre = placed.point(
-        geometry.x + geometry.width / 2.0,
-        geometry.y + geometry.height / 2.0,
-    );
-    let [a, b, c, d, _, _] = placed.matrix;
-    // The node's map, then the layer's own turn and matrix inside it.
-    let linear = multiply(
-        [a as f32, b as f32, c as f32, d as f32],
-        multiply(rotation_matrix(own.rotation), own.matrix),
-    );
-    let axis_aligned = linear[1].abs() < 1e-6 && linear[2].abs() < 1e-6;
-    let (size, matrix, radii) = if axis_aligned && linear[0] > 0.0 && linear[3] > 0.0 {
-        let (sx, sy) = (f64::from(linear[0]), f64::from(linear[3]));
-        (
-            (geometry.width * sx, geometry.height * sy),
-            IDENTITY_LINEAR,
-            own.radii.map(|radius| radius * linear[0].min(linear[3])),
-        )
-    } else {
-        ((geometry.width, geometry.height), linear, own.radii)
-    };
-    Ok(Some(Placement {
-        bounds: Geometry {
-            x: centre.0 - size.0 / 2.0,
-            y: centre.1 - size.1 / 2.0,
-            width: size.0,
-            height: size.1,
-        },
-        rotation: 0.0,
-        matrix,
-        radii,
-    }))
-}
-
-/// `left * right`, both column major.
-fn multiply(left: [f32; 4], right: [f32; 4]) -> [f32; 4] {
-    [
-        left[0] * right[0] + left[2] * right[1],
-        left[1] * right[0] + left[3] * right[1],
-        left[0] * right[2] + left[2] * right[3],
-        left[1] * right[2] + left[3] * right[3],
-    ]
-}
-
-/// A clockwise turn by `degrees` on a surface whose `y` grows downwards, as
-/// the field's own `rotation` turns a layer.
-fn rotation_matrix(degrees: f32) -> [f32; 4] {
-    if degrees == 0.0 {
-        return IDENTITY_LINEAR;
-    }
-    let (sin, cos) = degrees.to_radians().sin_cos();
-    [cos, sin, -sin, cos]
 }

@@ -8,7 +8,9 @@ mod flex_style;
 mod geometry;
 mod helpers;
 mod hit;
+mod hit_shape;
 mod incremental;
+mod input_region;
 mod layout;
 mod reparent;
 mod resolve_containers;
@@ -24,6 +26,8 @@ pub use geometry::{
 };
 pub use helpers::LayoutError;
 pub use hit::{Hit, link_at};
+pub use hit_shape::hit_shape;
+pub use input_region::InputBox;
 pub use layout::{Layout, TransformTracker, TransformWatcher};
 pub use reparent::ReparentTransition;
 pub use stretch::observe_stretch;

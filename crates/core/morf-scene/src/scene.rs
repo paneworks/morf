@@ -36,6 +36,8 @@ impl Scene {
             terminal_screens: FastMap::default(),
             glass_nodes: FastSet::default(),
             tracks: FastMap::default(),
+            hit_shapes: FastMap::default(),
+            hit_targets: FastSet::default(),
             masks: FastMap::default(),
             mask_owners: FastMap::default(),
             stretch: FastMap::default(),
@@ -272,6 +274,7 @@ impl Scene {
             self.roots.remove(pos);
         }
         let mut pending = vec![id];
+        let mut relations = false;
         while let Some(current) = pending.pop() {
             pending.extend(self.nodes[current].children.iter().map(|child| child.id()));
             self.removed.push(NodeHandle(current));
@@ -281,6 +284,8 @@ impl Scene {
             self.glass_nodes.remove(&current);
             self.field_motion.remove(&current);
             self.tracks.remove(&current);
+            relations |=
+                self.hit_shapes.remove(&current).is_some() || self.hit_targets.contains(&current);
             self.masks.remove(&current);
             if let Some(owner) = self.mask_owners.remove(&current) {
                 self.masks.remove(&owner.id());
@@ -306,6 +311,11 @@ impl Scene {
             .retain(|key, _| nodes.contains_key(key.node));
         self.paused_physics
             .retain(|key| nodes.contains_key(key.node));
+        if relations {
+            self.hit_shapes
+                .retain(|_, shape| nodes.contains_key(shape.id()));
+            self.recount_hit_targets();
+        }
         self.retain_live_groups();
         Ok(())
     }

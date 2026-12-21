@@ -81,6 +81,11 @@ pub fn paint_layer(
     // Every frame, not only a fresh layout's: a caret that moved without the
     // text changing still has to be scrolled into view.
     runtime.sync_text_inputs(&layout, renderer.backend_mut().text_system());
+    super::fit_hit_twins(
+        &runtime.scene(),
+        &layout,
+        renderer.backend_mut().text_system(),
+    )?;
     split.mark("text inputs");
     runtime.observe_stretch(&layout);
     split.mark("stretch");
@@ -425,22 +430,10 @@ pub(crate) fn send_input_region_tracked(
         }
         input
     } else {
-        let input = layout
-            .input_geometry(scene)
-            .map_err(|error| error.to_string())?
+        let samples =
+            morf_value::region::samples_for_scale(client.layer_scale_120(layer).unwrap_or(120));
+        let input = super::hit_twins::input_rects(scene, layout, samples)?
             .into_iter()
-            .map(|geometry| {
-                let left = geometry.x.floor() as i32;
-                let top = geometry.y.floor() as i32;
-                let right = (geometry.x + geometry.width).ceil() as i32;
-                let bottom = (geometry.y + geometry.height).ceil() as i32;
-                InputRect {
-                    x: left,
-                    y: top,
-                    width: right - left,
-                    height: bottom - top,
-                }
-            })
             .chain(band)
             .collect::<Vec<_>>();
         if cache.is_none_or(|cached| cached.input != input) {

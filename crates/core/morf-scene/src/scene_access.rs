@@ -236,6 +236,58 @@ impl Scene {
             .filter(|target| self.nodes.contains_key(target.0))
     }
 
+    /// Makes `area` hit where `shape` covers rather than by its box: a
+    /// field (`Sdf`), whose first layer is the hit layer, or one layer of a
+    /// field (`SdfShape`). `None` hits the area by its box again.
+    pub fn set_hit_shape(
+        &mut self,
+        area: NodeHandle,
+        shape: Option<NodeHandle>,
+    ) -> Result<(), SceneError> {
+        let id = self.live(area)?;
+        match shape {
+            Some(shape) => {
+                let element = self.element(shape)?;
+                if !matches!(element, Element::Sdf | Element::SdfShape) {
+                    return Err(SceneError::InvalidPropertyValue {
+                        element: self.element(area)?.name(),
+                        property: "hit_shape".to_owned(),
+                        message: format!("a {} is not a field or a field layer", element.name()),
+                    });
+                }
+                self.hit_shapes.insert(id, shape);
+            }
+            None => {
+                self.hit_shapes.remove(&id);
+            }
+        }
+        self.recount_hit_targets();
+        self.bump_paint_and_input(id);
+        Ok(())
+    }
+
+    /// The drawing an area is hit by, if it names one that still exists.
+    pub fn hit_shape(&self, area: NodeHandle) -> Option<NodeHandle> {
+        self.hit_shapes
+            .get(&area.0)
+            .copied()
+            .filter(|shape| self.nodes.contains_key(shape.0))
+    }
+
+    /// Every area that names a drawing it is hit by.
+    pub fn hit_shaped_areas(&self) -> impl Iterator<Item = NodeHandle> + '_ {
+        self.hit_shapes.keys().map(|id| NodeHandle(*id))
+    }
+
+    /// Whether some area is hit by `node`.
+    pub fn is_hit_target(&self, node: NodeHandle) -> bool {
+        self.hit_targets.contains(&node.0)
+    }
+
+    pub(crate) fn recount_hit_targets(&mut self) {
+        self.hit_targets = self.hit_shapes.values().map(|shape| shape.0).collect();
+    }
+
     /// The shader attached to a node.
     pub fn node_shader(&self, node: NodeHandle) -> Option<&NodeShader> {
         self.shaders.get(&node.0)

@@ -1,6 +1,7 @@
 mod auxiliary;
 mod cache;
 mod frame_log;
+mod hit_twins;
 mod layer;
 mod layout_only;
 mod renderer_settings;
@@ -14,6 +15,7 @@ pub use auxiliary::{
 };
 pub use cache::{CachedLayout, layout_for};
 pub use frame_log::{frame_log_wanted, frame_split_wanted};
+pub(crate) use hit_twins::fit_hit_twins;
 pub use layer::{MASK_SENTINEL, paint_layer, paint_layer_surface, send_input_region};
 pub use layout_only::{lay_out_auxiliary, lay_out_layer, lay_out_layer_surface};
 pub use renderer_settings::{apply_blend, apply_subpixel};

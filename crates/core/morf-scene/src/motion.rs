@@ -234,7 +234,7 @@ pub(crate) fn is_transform_property(property: &str) -> bool {
 }
 
 pub(crate) fn affects_input(property: &str) -> bool {
-    is_transform_property(property) || matches!(property, "z" | "clip" | "enabled")
+    is_transform_property(property) || matches!(property, "z" | "clip" | "enabled" | "hit")
 }
 
 pub(crate) fn affects_layout(property: &str) -> bool {
@@ -277,6 +277,7 @@ pub(crate) fn affects_layout(property: &str) -> bool {
             | "gradient"
             | "decoration"
             | "cursor"
+            | "hit"
             | "drag_axis"
             | "blur"
             | "backdrop_blur"

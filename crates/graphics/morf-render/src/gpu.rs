@@ -146,6 +146,8 @@ mod field_tests;
 #[cfg(test)]
 mod glass_tests;
 #[cfg(test)]
+mod hit_twin_tests;
+#[cfg(test)]
 mod inline_source_tests;
 #[cfg(test)]
 mod layout_tests;

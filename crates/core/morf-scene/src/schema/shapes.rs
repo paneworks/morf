@@ -141,6 +141,10 @@ pub(super) fn sdf_shape() -> Vec<PropertySpec> {
         // own position.
         number("morph_progress", -1.0),
         string("operation", "union"),
+        // Whether the layer counts where an area hit by its field is hit:
+        // `auto` only as the hit layer, `fill` or `stroke` its surface
+        // or its outline's band, composed with its operation.
+        string("hit", "auto"),
         // How far either side of the seam a smooth operation blends.
         // Zero is the hard boolean; animating it is what makes two
         // shapes merge and part like liquid.

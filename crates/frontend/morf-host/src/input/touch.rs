@@ -3,6 +3,7 @@ use morf_lua::{EventPoint, FocusReason, Runtime, UiEvent};
 use morf_scene::NodeHandle;
 
 use crate::host::surfaces::*;
+use crate::input::hit::hit_at;
 
 // Touch handling, split out of `surface_events.rs` to keep each file inside
 // the repository's 500-line limit. Touch is self-contained: it owns the
@@ -23,11 +24,9 @@ pub(crate) fn outside_tap(
     y: f64,
 ) -> Result<bool, String> {
     let mut repaint = false;
-    let hit = layout
-        .hit_test_accepting(&runtime.scene(), x, y, &|node| {
-            runtime.accepts_pointer_button(node, TOUCH_BUTTON)
-        })
-        .map_err(|error| error.to_string())?;
+    let hit = hit_at(runtime, layout, (x, y), &|runtime, node| {
+        runtime.accepts_pointer_button(node, TOUCH_BUTTON)
+    })?;
     for root in runtime.overlay_roots() {
         if layout.geometry(root).is_some() {
             let inside: Vec<NodeHandle> = runtime
@@ -66,11 +65,9 @@ pub fn handle_touch_event(
             let Some(hit_layout) = layouts.layout_of(surface) else {
                 return Ok(false);
             };
-            let hit = hit_layout
-                .hit_test_accepting(&runtime.scene(), x, y, &|node| {
-                    runtime.accepts_pointer_button(node, TOUCH_BUTTON)
-                })
-                .map_err(|error| error.to_string())?;
+            let hit = hit_at(runtime, hit_layout, (x, y), &|runtime, node| {
+                runtime.accepts_pointer_button(node, TOUCH_BUTTON)
+            })?;
             // A touch may become an edge pull. Dismissing overlays on down
             // would close a drawer before the user can catch its animation.
             // Outside dismissal belongs to a completed tap instead.
@@ -217,16 +214,12 @@ pub fn handle_touch_event(
                     point,
                     (0.0, 0.0),
                 );
-                let hit = layout
-                    .filter(|_| touch_surface == surface)
-                    .map(|layout| {
-                        layout.hit_test_accepting(&runtime.scene(), x, y, &|node| {
-                            runtime.accepts_pointer_button(node, TOUCH_BUTTON)
-                        })
-                    })
-                    .transpose()
-                    .map_err(|error| error.to_string())?
-                    .flatten();
+                let hit = match layout.filter(|_| touch_surface == surface) {
+                    Some(layout) => hit_at(runtime, layout, (x, y), &|runtime, node| {
+                        runtime.accepts_pointer_button(node, TOUCH_BUTTON)
+                    })?,
+                    None => None,
+                };
                 // A click is a release over the node the press landed on, so it
                 // is compared by node rather than by the whole hit -- and a
                 // finger that travelled was a swipe, not a tap.

@@ -17,7 +17,7 @@ impl Scene {
         }
         if affects_layout(property) {
             self.bump_layout(node);
-        } else if affects_input(property) {
+        } else if affects_input(property) || self.hit_targets.contains(&node) {
             self.bump_paint_and_input(node);
         } else {
             self.bump_paint(node);

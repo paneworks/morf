@@ -152,6 +152,11 @@ impl HeadlessLock {
             match runtime.settle_layout(root, available, text, SETTLE_PASSES) {
                 Ok(settled) => {
                     runtime.sync_text_inputs(&settled.layout, text);
+                    if let Err(error) =
+                        crate::paint::paint::fit_hit_twins(&runtime.scene(), &settled.layout, text)
+                    {
+                        problems.push(format!("lock surface {index}: hit shapes: {error}"));
+                    }
                     runtime.observe_stretch(&settled.layout);
                     runtime.observe_layout(&settled.layout);
                     let revision = runtime.scene().layout_revision_of(root);

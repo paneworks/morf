@@ -245,6 +245,11 @@ pub struct Scene {
     /// A side table, as `shaders` is, because it names a node and a property
     /// value cannot, and because almost no node has one.
     pub(crate) tracks: FastMap<NodeId, NodeHandle>,
+    /// The drawing each area is hit by, by area: see [`Scene::set_hit_shape`].
+    pub(crate) hit_shapes: FastMap<NodeId, NodeHandle>,
+    /// Every node some area is hit by: a change to one moves the input
+    /// region as well as the picture.
+    pub(crate) hit_targets: FastSet<NodeId>,
     /// The node whose subtree masks each masked node: see [`Scene::set_mask`].
     pub(crate) masks: FastMap<NodeId, NodeHandle>,
     /// The other way round: the node each mask masks.

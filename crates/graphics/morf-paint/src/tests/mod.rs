@@ -124,6 +124,7 @@ mod field_packing;
 mod fields;
 mod fitted_outlines;
 mod hard_looks;
+mod hit_twins;
 mod masks;
 mod outline_boxes;
 mod overlays;

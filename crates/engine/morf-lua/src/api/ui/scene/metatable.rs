@@ -51,8 +51,15 @@ pub(crate) fn node_metatable<'gc>(
             stack.replace(ctx, method);
             return Ok(CallbackReturn::Return);
         }
-        if key == "track" && element == Element::SdfShape {
-            let target = read_state.borrow().scene().track(node.handle);
+        if (key == "track" && element == Element::SdfShape)
+            || (key == "hit_shape" && element == Element::MouseArea)
+        {
+            let scene_state = read_state.borrow();
+            let target = match key {
+                "track" => scene_state.scene().track(node.handle),
+                _ => scene_state.scene().hit_shape(node.handle),
+            };
+            drop(scene_state);
             match target {
                 Some(target) => {
                     stack.replace(ctx, node_userdata(ctx, Rc::clone(&read_state), target))
@@ -189,7 +196,10 @@ pub(crate) fn node_metatable<'gc>(
             }
             return Ok(CallbackReturn::Return);
         }
-        if matches!(property, "stretch" | "track" | "mask" | "shortcuts") {
+        if matches!(
+            property,
+            "stretch" | "track" | "hit_shape" | "mask" | "shortcuts"
+        ) {
             let mut state = state.try_borrow_mut().map_err(|_| {
                 HostError("nodes cannot be written to from inside a layout function".to_owned())
             })?;

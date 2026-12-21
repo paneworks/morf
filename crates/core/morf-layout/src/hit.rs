@@ -121,13 +121,31 @@ impl Layout {
         y: f64,
         accept: &dyn Fn(NodeHandle) -> bool,
     ) -> Result<Option<Hit>, LayoutError> {
+        let mut found = None;
+        self.walk_hits(scene, elements, (x, y), accept, &mut |hit| {
+            found = Some(hit);
+            true
+        })?;
+        Ok(found)
+    }
+
+    /// Hands `take` every node under a point that answers `elements` and
+    /// that `accept` takes, topmost first, until `take` says to stop.
+    pub(crate) fn walk_hits(
+        &self,
+        scene: &Scene,
+        elements: &[Element],
+        (x, y): (f64, f64),
+        accept: &dyn Fn(NodeHandle) -> bool,
+        take: &mut dyn FnMut(Hit) -> bool,
+    ) -> Result<(), LayoutError> {
+        let target = Target { elements, accept };
         for root in scene.roots().into_iter().rev() {
-            let target = Target { elements, accept };
-            if let Some(hit) = self.hit_node(scene, root, &target, Transform2D::IDENTITY, x, y)? {
-                return Ok(Some(hit));
+            if self.hit_node(scene, root, &target, Transform2D::IDENTITY, (x, y), take)? {
+                break;
             }
         }
-        Ok(None)
+        Ok(())
     }
 
     /// Converts a surface-local point into one node's own coordinates.
@@ -232,16 +250,6 @@ impl Layout {
         })
     }
 
-    /// Collects enabled MouseArea and DropArea rectangles for the Wayland
-    /// input region.
-    pub fn input_geometry(&self, scene: &Scene) -> Result<Vec<Geometry>, LayoutError> {
-        let mut rectangles = Vec::new();
-        for root in scene.roots() {
-            self.collect_input_geometry(scene, root, Transform2D::IDENTITY, None, &mut rectangles)?;
-        }
-        Ok(rectangles)
-    }
-
     /// Accumulates the transform chain from the scene root down to one node:
     /// where the node is drawn on its surface, every transform above it and
     /// its own (a stretch included) applied.
@@ -317,96 +325,40 @@ impl Layout {
         Ok(())
     }
 
-    fn collect_input_geometry(
-        &self,
-        scene: &Scene,
-        node: NodeHandle,
-        inherited: Transform2D,
-        inherited_clip: Option<Geometry>,
-        rectangles: &mut Vec<Geometry>,
-    ) -> Result<(), LayoutError> {
-        // A node on its way out is drawn, and nothing else: no input.
-        if !scene.bool_value(node, "visible")?
-            || !scene.bool_value(node, "enabled")?
-            || scene.is_exiting(node)
-        {
-            return Ok(());
-        }
-        let Some(geometry) = self.geometry(node) else {
-            return Ok(());
-        };
-        let transform = inherited.then(node_transform(scene, node, geometry)?);
-        let clip = if scene.bool_value(node, "clip")? {
-            let bounds = transform.bounds(geometry);
-            Some(inherited_clip.map_or(bounds, |clip| intersect_input(clip, bounds)))
-        } else {
-            inherited_clip
-        };
-        // Clipped-away pages cannot take input; skip their controls as a group.
-        if clip.is_some_and(|clip| clip.width <= 0.0 || clip.height <= 0.0) {
-            return Ok(());
-        }
-        // A DropArea takes input too: the compositor sends a drag only to the
-        // surface whose input region is under it; and a text input takes the
-        // pointer itself.
-        let element = scene.element(node)?;
-        let interactive = matches!(
-            element,
-            Element::MouseArea | Element::DropArea | Element::TextInput | Element::Terminal
-        );
-        // A link in a label takes the pointer where it is laid out.
-        let linked = element == Element::Text
-            && matches!(scene.current(node, "links"), Ok(morf_scene::Value::List(links)) if !links.is_empty());
-        if interactive || linked {
-            let bounds = transform.bounds(geometry);
-            let bounds = clip.map_or(bounds, |clip| intersect_input(clip, bounds));
-            if bounds.width > 0.0 && bounds.height > 0.0 {
-                rectangles.push(bounds);
-            }
-        }
-        for &child in scene.children(node)? {
-            // A mask is drawn only as a mask, and takes no input.
-            if scene.is_mask(child) {
-                continue;
-            }
-            self.collect_input_geometry(scene, child, transform, clip, rectangles)?;
-        }
-        Ok(())
-    }
-
+    /// Whether `take` stopped the walk at `node` or under it.
     fn hit_node(
         &self,
         scene: &Scene,
         node: NodeHandle,
         target: &Target<'_>,
         inherited: Transform2D,
-        x: f64,
-        y: f64,
-    ) -> Result<Option<Hit>, LayoutError> {
+        (x, y): (f64, f64),
+        take: &mut dyn FnMut(Hit) -> bool,
+    ) -> Result<bool, LayoutError> {
         // A node on its way out is drawn, and nothing else: no input.
         if !scene.bool_value(node, "visible")?
             || !scene.bool_value(node, "enabled")?
             || scene.is_exiting(node)
         {
-            return Ok(None);
+            return Ok(false);
         }
         let Some(geometry) = self.geometry(node) else {
-            return Ok(None);
+            return Ok(false);
         };
         let transform = inherited.then(node_transform(scene, node, geometry)?);
         let Some((local_x, local_y)) = transform.inverse_point(x, y) else {
-            return Ok(None);
+            return Ok(false);
         };
         let inside = local_x >= geometry.x
             && local_y >= geometry.y
             && local_x < geometry.x + geometry.width
             && local_y < geometry.y + geometry.height;
         if !inside && scene.bool_value(node, "clip")? {
-            return Ok(None);
+            return Ok(false);
         }
         for &child in scene.paint_order(node)?.iter().rev() {
-            if let Some(hit) = self.hit_node(scene, child, target, transform, x, y)? {
-                return Ok(Some(hit));
+            if self.hit_node(scene, child, target, transform, (x, y), take)? {
+                return Ok(true);
             }
         }
         // The inverse point is measured in the space the node's own geometry
@@ -418,22 +370,14 @@ impl Layout {
             || (element == Element::Text
                 && target.elements.contains(&Element::MouseArea)
                 && link_at(scene, node, node_x, node_y).is_some());
-        Ok((inside && answers && (target.accept)(node)).then_some(Hit {
-            node,
-            local_x: local_x - geometry.x,
-            local_y: local_y - geometry.y,
-        }))
-    }
-}
-
-fn intersect_input(left: Geometry, right: Geometry) -> Geometry {
-    let x = left.x.max(right.x);
-    let y = left.y.max(right.y);
-    Geometry {
-        x,
-        y,
-        width: ((left.x + left.width).min(right.x + right.width) - x).max(0.0),
-        height: ((left.y + left.height).min(right.y + right.height) - y).max(0.0),
+        Ok(inside
+            && answers
+            && (target.accept)(node)
+            && take(Hit {
+                node,
+                local_x: node_x,
+                local_y: node_y,
+            }))
     }
 }
 

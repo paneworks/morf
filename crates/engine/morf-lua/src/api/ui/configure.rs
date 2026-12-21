@@ -96,7 +96,7 @@ pub(crate) fn configure_element<'gc>(
                             .destroy_hooks_mut()
                             .set(node, crate::vm::handler_store::register(ctx.stash(closure)));
                     }
-                    "stretch" | "track" | "shortcuts" => {
+                    "stretch" | "track" | "hit_shape" | "shortcuts" => {
                         assign_engine_relation(
                             &mut state.borrow_mut(),
                             ctx,
@@ -305,10 +305,11 @@ pub(crate) fn configure_element<'gc>(
     Ok(())
 }
 
-/// `stretch` on any node and `track` on a field layer: settings the engine
-/// keeps beside the node rather than as properties, because one names another
-/// node and the other is a spring the engine runs, and almost no node has
-/// either. Written at construction or later through the node, the same way.
+/// `stretch` on any node, `track` on a field layer and `hit_shape` on a
+/// MouseArea: settings the engine keeps beside the node rather than as
+/// properties, because they name another node or are a spring the engine
+/// runs, and almost no node has one. Written at construction or later
+/// through the node, the same way.
 pub(crate) fn assign_engine_relation<'gc>(
     state: &mut ReactiveState,
     ctx: Context<'gc>,
@@ -357,6 +358,20 @@ pub(crate) fn assign_engine_relation<'gc>(
             }
             _ => return Err("mask must be a morf node, a table or nil".to_owned()),
         },
+        "hit_shape" => {
+            let element = state
+                .scene()
+                .element(node)
+                .map_err(|error| error.to_string())?;
+            if element != morf_scene::Element::MouseArea {
+                return Err(format!("unknown {element:?} property `hit_shape`"));
+            }
+            let shape = node_or_nil(value, "hit_shape")?;
+            state
+                .scene_mut()
+                .set_hit_shape(node, shape)
+                .map_err(|error| error.to_string())?;
+        }
         _ => {
             let element = state
                 .scene()
@@ -365,16 +380,7 @@ pub(crate) fn assign_engine_relation<'gc>(
             if element != morf_scene::Element::SdfShape {
                 return Err(format!("unknown {element:?} property `track`"));
             }
-            let target = match value {
-                LuaValue::Nil | LuaValue::Boolean(false) => None,
-                LuaValue::UserData(userdata) => Some(
-                    userdata
-                        .downcast_static::<NodeToken>()
-                        .map_err(|_| "track must be a morf node or nil".to_owned())?
-                        .handle,
-                ),
-                _ => return Err("track must be a morf node or nil".to_owned()),
-            };
+            let target = node_or_nil(value, "track")?;
             state
                 .scene_mut()
                 .set_track(node, target)
@@ -384,6 +390,20 @@ pub(crate) fn assign_engine_relation<'gc>(
     state.revisions_mut().bump_scene();
     state.tracking_mut().defer_flush();
     Ok(())
+}
+
+/// The node a relation names, or none for `nil` and `false`.
+fn node_or_nil(value: LuaValue<'_>, what: &str) -> Result<Option<NodeHandle>, String> {
+    match value {
+        LuaValue::Nil | LuaValue::Boolean(false) => Ok(None),
+        LuaValue::UserData(userdata) => Ok(Some(
+            userdata
+                .downcast_static::<NodeToken>()
+                .map_err(|_| format!("{what} must be a morf node or nil"))?
+                .handle,
+        )),
+        _ => Err(format!("{what} must be a morf node or nil")),
+    }
 }
 
 pub(crate) fn handler_event(property: &str) -> Option<UiEvent> {
