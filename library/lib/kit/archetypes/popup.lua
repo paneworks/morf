@@ -432,6 +432,17 @@ function M.make(widget, spec)
     root, t, ctl = control.make("Popup", widget, spec, {
       children = { host or content }, props = props, state = { flipped = false },
     })
+    -- The skin's own pass as it comes and goes, on whichever surface holds
+    -- it (`popup_motion`'s `play(node, open)`).
+    local playing = false
+    morf.effect("kit.popup.play." .. tostring(handle), function()
+      local open = shown:get()
+      if open == playing then return end
+      playing = open
+      local m = current_motion()
+      local play = m and m[open and "open" or "shut"].play
+      if play then require("lib.kit.props").untracked(function() play(root, open) end) end
+    end, { owner = root })
     -- Detect when overlay placement flips the popup to the opposite side of its anchor.
     morf.effect("kit.popup.flipped." .. tostring(handle), function()
       local open = shown:get()
