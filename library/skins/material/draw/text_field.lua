@@ -3,18 +3,20 @@
 -- foot and a state layer under the pointer; focused, a 2 px bar of the
 -- primary (the error tone while what is typed would not be accepted)
 -- grows out of the caret along the foot, an error mark at its end. Its title
--- is a placeholder that fades once there is text. A search entry is a pill
+-- floats to the top of the well once focused or holding text (a search
+-- entry's fades instead). A search entry is a pill
 -- that rings on focus, a text view an outlined page with its title at the
 -- top, an editable label only its words until it is reached, an entry
 -- row only the bar under the row. Each is a slot of the TextField
 -- drawing, chosen by the widget.
+local morf = require("morf")
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
   local P, fade, get = theme.P, draw.fade, draw.get
   local R = theme.radius
   local spatial, effects = theme.motion.spring, theme.motion.effects or theme.motion.spring
-  local FOOT = 22
+  local FOOT, RISE = 22, 6
   for _, widget in ipairs { "entry", "password_entry", "search_entry", "text_view", "editable_label", "entry_row" } do
     S[widget] = nil
   end
@@ -113,24 +115,42 @@ return function(S, theme, draw)
 
   -- ------------------------------------------------------------ words --
 
-  --- The title as a placeholder, faded once there is text; a text view's
-  --- stands small at the top of its page.
+  --- The title: in the middle of the well while the field is empty and
+  --- idle, floated to its top and shrunk to three quarters once focused or
+  --- holding text, the input moved under it; a search entry's fades once
+  --- there is text, a text view's stands small at the top of its page.
   local function title(t, spec)
     if not spec.label then return nil end
-    local l, _, r = sides(spec.inset)
-    local fixed = kind(spec) == "text_view"
+    local l, top, r, b = sides(spec.inset)
+    local k = kind(spec)
+    local fixed, fading = k == "text_view", k == "search_entry"
     local size = fixed and theme.size.small or theme.size.normal
     local lh = math.ceil(size * 1.3)
-    return draw.text { text = spec.label, x = l, height = lh, font_size = size, vertical_alignment = "center",
+    local function rest() return fixed and 6 or math.floor((well_h(t, spec)() - lh) / 2) end
+    local function up() return not (fixed or fading) and (t.focused or not t.empty or spec.tags ~= nil) end
+    local node = draw.text { text = spec.label, x = l, height = lh, font_size = size, vertical_alignment = "center",
       width = function() return math.max(1e-3, (t.width or 0) - l - r) end, elide = "right", z = 4,
-      y = function() return fixed and 6 or math.floor((well_h(t, spec)() - lh) / 2) end,
-      opacity = function() return (fixed or t.empty) and 1 or 0 end,
+      transform_origin_x = 0, transform_origin_y = 0, y = rest,
+      translate_y = function() return up() and (RISE - rest()) or 0 end,
+      scale = function() return up() and 0.75 or 1 end,
+      opacity = function() return (not fading or t.empty) and 1 or 0 end,
       color = function()
         local p = P()
         if t.focused or bad(t) then return lit(t) end
         return p.ink_dim
       end,
-      behavior = { opacity = effects } }
+      behavior = { opacity = effects, translate_y = spatial, scale = spatial } }
+    local input = spec.input
+    if input and not (fixed or fading) then
+      local under = RISE + math.ceil(lh * 0.75) + 1
+      morf.effect("kit.material.text_field.clear." .. tostring(node), function()
+        local below = math.max(top, under)
+        input.anchors = { fill = true, left_margin = l, top_margin = below, right_margin = r, bottom_margin = b }
+        local fits = (input.content_height or 0) <= (t.height or 0) - below - b
+        input.vertical_alignment = fits and "center" or "top"
+      end, { owner = node })
+    end
+    return node
   end
 
   local function tone(t) local p = P() return bad(t) and (p.bad_text or p.bad) or p.ink_dim end
@@ -145,14 +165,21 @@ return function(S, theme, draw)
       text = function() return ("%d / %d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
   end
 
-  --- The supporting line under the well, short of the count.
+  --- The supporting line under the well, short of the count at its end,
+  --- which an unseen copy of the count measures.
   local function supporting(t, spec)
     if not spec.supporting then return nil end
     local l = sides(spec.inset)
-    local room = spec.max_length and 64 or 0
-    return draw.text { text = spec.supporting, x = l, anchors = { bottom = true }, height = 18,
-      width = function() return math.max(1e-3, (t.width or 0) - l - 6 - room) end,
+    local room = count(t, spec)
+    local line = draw.text { text = spec.supporting, x = l, anchors = { bottom = true }, height = 18,
+      width = function()
+        local r = room and (room.layout_width or 0) + 8 or 0
+        return math.max(1e-3, (t.width or 0) - l - 6 - r)
+      end,
       elide = "right", font_size = theme.size.small, color = function() return tone(t) end }
+    if not room then return line end
+    room.opacity = 0
+    return ui.Item { anchors = { left = true, right = true, bottom = true }, height = FOOT, line, room }
   end
 
   --- M3's error mark at the well's end while what is typed would not be

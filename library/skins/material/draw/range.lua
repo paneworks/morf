@@ -1,7 +1,8 @@
 -- The material skin's scale, Material 3 Expressive's slider: a thick track
 -- split by a gap either side of an upright bar for a handle -- the primary
 -- up to it, the primary container past it with a dot at its end -- that
--- narrows while held; marks are dots on the track. Spin buttons and
+-- narrows while held and follows the hand at once; marks are dots on the
+-- track. Spin buttons and
 -- scroll bars are the base skin's.
 local morf = require("morf")
 local ui = require("morf.ui")
@@ -73,12 +74,20 @@ return function(S, theme, draw)
       y = vertical and function() return first() + TR / 2 - 2 end or function() return across() - 2 end,
       visible = function() if vertical then return near() - first() > TR end return last() - far() > TR end }
     local tall = math.min(thumb[2], vertical and W() or Hh())
-    local handle = draw.surface { id = spec.id and spec.id .. "-handle", size = "full", z = 2, t = t,
-      x = vertical and function() return across() - tall / 2 end or function() return at() - hw() / 2 end,
-      y = vertical and function() return at() - hw() / 2 end or function() return across() - tall / 2 end,
+    -- The handle: the grip centred on a line at the value, which a hand
+    -- holds directly and the spatial spring carries otherwise.
+    local grip = draw.surface { id = spec.id and spec.id .. "-handle", size = "full", t = t,
+      anchors = vertical and { vertical_center = true } or { horizontal_center = true },
       width = vertical and tall or hw, height = vertical and hw or tall,
-      behavior = vertical and { height = spatial, y = spatial } or { width = spatial, x = spatial },
+      behavior = vertical and { height = spatial } or { width = spatial },
       fill = active(osd), states = { hover = function() return fade(P().accent_ink, 0.12) end }, motion = effects }
+    local handle = ui.Item { id = spec.id and spec.id .. "-grip", z = 2, grip,
+      width = vertical and tall or thumb[1], height = vertical and thumb[1] or tall,
+      [vertical and "x" or "y"] = function() return across() - tall / 2 end }
+    local function line() return at() - thumb[1] / 2 end
+    ui.claims(handle, { motion = spatial,
+      hand = { when = function() return t.dragging == true end, motion = { duration = 0 }, set = { [along] = line } },
+      free = { set = { [along] = line } } })
     local slots = {
       track = vertical and ui.Item { x = 0, y = x0, width = W, height = travel }
         or ui.Item { x = x0, y = 0, width = travel, height = Hh },

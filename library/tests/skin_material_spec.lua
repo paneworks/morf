@@ -2,7 +2,9 @@
 -- builds and the checks find nothing missing; each motion verb plays
 -- frames, and lands at once with motion reduced; a press pours a blob that
 -- swells from the pointer while its seam thins, and the hover plate runs
--- ahead of the drop it drags; its text roles read on their plates.
+-- ahead of the drop it drags; a held scale's grip stays under the hand; a
+-- filled field's label floats small at the top of its well; its text roles
+-- read on their plates.
 --
 --     MORF_SPEC_FILTER=skin_material_spec cargo test -p morf --test lua_specs
 
@@ -390,4 +392,62 @@ test.it("writes its text roles on their plates at 4.5:1 or more", function()
       test.truthy(ratio >= 4.5, ("%s: %s on %s is %.2f:1"):format(variant, pair[1], pair[2], ratio))
     end
   end
+end)
+
+test.it("a held scale's grip follows the hand at once, centred as it narrows", function()
+  test.load { size = { 440, 240 }, source = [[
+    local ui = require("morf.ui")
+    local kit = require("lib.kit.skin_package").make("material", { variant = "light", use = false })
+    kit.use()
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    local value = morf.signal("spec.scale.value", .2)
+    ui.Item { width = 440, height = 240,
+      w.scale { id = "across", x = 20, y = 20, width = 360, height = 44,
+        value = function() return value:get() end, on_moved = function(v) value:set(v) end },
+      w.scale { id = "upright", x = 20, y = 70, width = 44, height = 160, orientation = "vertical",
+        value = function() return value:get() end, on_moved = function(v) value:set(v) end } }
+  ]] }
+  test.advance(500)
+  for _, id in ipairs { "across", "upright" } do
+    local track = test.get(id .. "-track")
+    local vertical = id == "upright"
+    local function point(at)
+      if vertical then return track.x + track.width / 2, track.y + track.height * at end
+      return track.x + track.width * at, track.y + track.height / 2
+    end
+    test.press(point(.2))
+    for _, at in ipairs { .8, .35, 1, 0 } do
+      local x, y = point(at)
+      test.move(x, y) test.advance(16)
+      local grip = test.get(id .. "-handle")
+      if vertical then test.near(grip.y + grip.height / 2, y, 1, id .. ": the grip trails the hand")
+      else test.near(grip.x + grip.width / 2, x, 1, id .. ": the grip trails the hand") end
+    end
+    test.release(point(0)) test.advance(500)
+  end
+  test.eq(test.logs("warn"), {})
+end)
+
+test.it("floats a filled field's label small to the top of its well", function()
+  test.load { size = { 600, 120 }, source = [[
+    local ui = require("morf.ui")
+    local kit = require("lib.kit.skin_package").make("material", { variant = "light", use = false })
+    kit.use()
+    package.loaded.kit = kit
+    local w = require("lib.kit.widgets")
+    ui.Item { width = 600, height = 120,
+      (w.entry { id = "empty", x = 20, y = 20, width = 240, height = 56, label = "Name", well = true }),
+      (w.entry { id = "filled", x = 300, y = 20, width = 240, height = 56, label = "City", text = "Ada", well = true }) }
+  ]] }
+  test.settle(500)
+  local function label(id, words)
+    local field, title = test.get(id), test.get { text = words }
+    return title.y - field.y, title.height
+  end
+  local idle_y, idle_h = label("empty", "Name")
+  local up_y, up_h = label("filled", "City")
+  test.truthy(up_y < idle_y - 4, ("the label did not rise: %g, idle %g"):format(up_y, idle_y))
+  test.truthy(up_h < idle_h, "the label did not shrink")
+  test.eq(test.logs("warn"), {})
 end)
