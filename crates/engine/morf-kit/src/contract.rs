@@ -116,7 +116,9 @@ fn archetype_of(arguments: &[IpcValue], what: &str) -> Result<String, String> {
 }
 
 /// `morf.kit.native`'s `settings`, `signals`, `keys`, `slots`, `role`
-/// and `roles`: what an archetype answers to, by name.
+/// and `roles`: what an archetype answers to, by name; and `base`: the
+/// settings and signals every archetype has, and whether this build audits
+/// what an archetype raises and uses.
 pub(crate) fn functions() -> Vec<(&'static str, NativeFunction)> {
     let unknown = |name: &str| format!("no archetype {name}");
     vec![
@@ -172,6 +174,16 @@ pub(crate) fn functions() -> Vec<(&'static str, NativeFunction)> {
             Rc::new(|arguments| {
                 let archetype = archetype_of(&arguments, "roles")?;
                 Ok(vec![names(crate::access::roles_of(&archetype))])
+            }),
+        ),
+        (
+            "base",
+            Rc::new(|_| {
+                Ok(vec![
+                    names(BASE_SETTINGS.iter().copied()),
+                    names(BASE_SIGNALS.iter().copied()),
+                    cfg!(debug_assertions).into(),
+                ])
             }),
         ),
     ]

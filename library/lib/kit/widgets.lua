@@ -59,7 +59,7 @@ for _, group in ipairs { contract.archetypes(), contract.widgets.editor } do
   for name, entry in pairs(group) do
     for _, widget in ipairs(entry.widgets) do
       local make = MAKE[name]
-      M[widget.name] = function(spec) return make(widget.name, spec) end
+      if make then M[widget.name] = function(spec) return make(widget.name, spec) end end
     end
   end
 end
@@ -328,5 +328,8 @@ function M.activate(node) return require("lib.kit.control").activate(node) end
 --- AdwWrapBox and AdwClampScrollable (lib.kit.archetypes.adaptive).
 function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
 function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end
+
+-- A Lua archetype's widgets (lib.kit.archetype), as they are registered.
+setmetatable(M, { __index = function(_, name) return require("lib.kit.archetype").widget(name) end })
 
 return M

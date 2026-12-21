@@ -1,7 +1,8 @@
 -- LuaLS annotations of the kit, from the contract (lib.kit.contract): its
 -- tokens and their shape group, a spec class per archetype (its settings
 -- and its signals' handlers, from morf-kit), the constructors of
--- lib.kit.widgets and the skins a kit gives. `morf_dev types DIR` writes
+-- lib.kit.widgets, the skins a kit gives and `kit.archetype`'s impl
+-- (lib.kit.archetype). `morf_dev types DIR` writes
 -- what this returns to DIR/kit.lua:
 --
 --     return require("lib.kit.luals")()
@@ -117,8 +118,30 @@ return function()
   end
   p("")
 
+  p("---@class Kit.ArchetypeRoles")
+  p("---@field default string")
+  p("---@field checkable? string")
+  p("---@field widgets? table<string, string>")
+  p("---@field item? string")
+  p("")
+  p("---@class Kit.ArchetypeWidget")
+  p("---@field name string")
+  p("---@field adw? string")
+  p("---@field variants? string[]")
+  p("")
+  p("---@class Kit.ArchetypeContext")
+  p("---@field state table<string, any>")
+  p("---@field settings table<string, any>")
+  p("---@field raise fun(self: Kit.ArchetypeContext, signal: string, ...: any)")
+  p("---@field animate fun(self: Kit.ArchetypeContext)")
+  p("")
+  p("---@class Kit.ArchetypeImpl")
+  for _, field in ipairs(require("lib.kit.archetype").IMPL) do p(("---@field %s? %s"):format(field[1], field[3])) end
+  p("")
+
   p("---@class Kit")
   p("---@field tokens Kit.Tokens")
   p("---@field skins Kit.Skins")
+  p("---@field archetype fun(name: string, impl: Kit.ArchetypeImpl)")
   return table.concat(out, "\n") .. "\n"
 end

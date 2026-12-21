@@ -8,14 +8,19 @@
 -- control (`kit.skins.<name>`, a function), and -- the library's own -- a
 -- module for every composite. `check.editor(kit)` lists what it lacks of
 -- the editor group, which a theme may skip. Both return a list of
--- problems, empty when all is well. `check.adwaita(kit)` reports
--- libadwaita's coverage (lib.kit.adwaita). `morf::testing::check_kit` runs
--- them inside a loaded configuration.
+-- problems, empty when all is well; an archetype written in Lua that
+-- morf-kit lacks (lib.kit.archetype) is no problem left undrawn:
+-- `check.slots(kit)` warns of the slots a kit leaves undrawn instead.
+-- `check.adwaita(kit)` reports libadwaita's coverage (lib.kit.adwaita).
+-- `morf::testing::check_kit` runs them inside a loaded configuration.
 
 local contract = require("lib.kit.contract")
 local M = {}
 
 local function is_skin(v) return type(v) == "function" or type(v) == "table" end
+
+-- Whether a contract entry is an archetype written in Lua that morf-kit lacks.
+local function added(entry) return entry.lua == true and not entry.replaces end
 
 -- Whether `v` is a number from `least` to `most` (either nil: no bound).
 local function within(v, least, most)
@@ -93,8 +98,10 @@ function M.kit(kit, options)
     end
   end
   local skins = type(kit.skins) == "table" and kit.skins or {}
-  for name in pairs(contract.archetypes()) do
-    if not is_skin(skins[name]) then problems[#problems + 1] = ("archetype %s: kit.skins.%s is missing"):format(name, name) end
+  for name, entry in pairs(contract.archetypes()) do
+    if not added(entry) and not is_skin(skins[name]) then
+      problems[#problems + 1] = ("archetype %s: kit.skins.%s is missing"):format(name, name)
+    end
   end
   for _, entry in ipairs(contract.widgets.display) do
     if type(skins[entry.name]) ~= "function" then
@@ -121,6 +128,40 @@ function M.kit(kit, options)
   return problems
 end
 
+--- What `kit` leaves undrawn of the archetypes written in Lua, as
+--- warnings: each slot of its own (past `background`, `content` and a
+--- replaced native's) that no slot table of the archetype or its widgets
+--- draws, or the whole archetype when it adds one and nothing draws it. A
+--- drawing given as one function is taken to draw every slot.
+function M.slots(kit)
+  local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
+  local all, warnings = contract.archetypes(), {}
+  for name, entry in pairs(contract.widgets.editor) do all[name] = entry end
+  for name, entry in pairs(all) do
+    if entry.lua then
+      local keys, drawings, whole = { name }, {}, false
+      for _, w in ipairs(entry.widgets) do keys[#keys + 1] = w.name end
+      for _, key in ipairs(keys) do
+        local drawing = skins[key]
+        if is_skin(drawing) then
+          drawings[#drawings + 1] = drawing
+          whole = whole or type(drawing) == "function"
+        end
+      end
+      if #drawings == 0 and #entry.warn_slots == 0 and added(entry) then
+        warnings[#warnings + 1] = ("archetype %s: kit.skins.%s is missing"):format(name, name)
+      end
+      for _, slot in ipairs(whole and {} or entry.warn_slots) do
+        local drawn = false
+        for _, drawing in ipairs(drawings) do drawn = drawn or drawing[slot] ~= nil end
+        if not drawn then warnings[#warnings + 1] = ("archetype %s: slot %s is not drawn"):format(name, slot) end
+      end
+    end
+  end
+  table.sort(warnings)
+  return warnings
+end
+
 --- The vocabulary widgets (other than core's) a package's kit leaves to
 --- their vocabulary's default drawing, as `vocabulary.widget`: information,
 --- not problems (lib.kit.skin_package).
@@ -133,8 +174,10 @@ end
 function M.editor(kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
   local problems = {}
-  for name in pairs(contract.widgets.editor) do
-    if not is_skin(skins[name]) then problems[#problems + 1] = ("editor %s: kit.skins.%s is missing"):format(name, name) end
+  for name, entry in pairs(contract.widgets.editor) do
+    if not added(entry) and not is_skin(skins[name]) then
+      problems[#problems + 1] = ("editor %s: kit.skins.%s is missing"):format(name, name)
+    end
   end
   table.sort(problems)
   return problems
@@ -145,9 +188,13 @@ end
 function M.summary(kit, options)
   local due = #contract.widgets.display + #contract.composites() + #contract.shell.controls
   for _, names in pairs(contract.tokens) do due = due + #names end
-  for _ in pairs(contract.archetypes()) do due = due + 1 end
+  for _, entry in pairs(contract.archetypes()) do
+    if not added(entry) then due = due + 1 end
+  end
   local editor = 0
-  for _ in pairs(contract.widgets.editor) do editor = editor + 1 end
+  for _, entry in pairs(contract.widgets.editor) do
+    if not added(entry) then editor = editor + 1 end
+  end
   return { due = due, missing = #M.kit(kit, options), editor = editor, editor_missing = #M.editor(kit),
     api = contract.api }
 end
@@ -312,6 +359,7 @@ function M.skin(id)
     local first = type(font) == "string" and font:match("^%s*([^,]+)") or nil
     if first and not have[first:lower():gsub("%s+$", "")] then notes[#notes + 1] = "face " .. first .. " is not installed here" end
     for _, widget in ipairs(M.fallbacks(made)) do notes[#notes + 1] = "default drawing " .. widget end
+    for _, warning in ipairs(M.slots(made)) do notes[#notes + 1] = "warning " .. warning end
   end
   return problems, notes
 end

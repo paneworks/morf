@@ -222,6 +222,8 @@ function M.make(options)
     skin.define(name, { skins = kit.skins, motion = options.motion })
     skin.use(name, true, spread)
   end
+  --- Registers an archetype written in Lua (lib.kit.archetype).
+  kit.archetype = require("lib.kit.archetype").define
   if options.use ~= false then kit.use() end
   return kit
 end

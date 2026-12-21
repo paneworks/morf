@@ -712,6 +712,49 @@
 ---@field shell_switch fun(t: any, spec: any): any # a switch, as the skin's Press draws one
 ---@field shell_slider fun(t: any, spec: any): any # a slider with its icon and reading
 
+---@class Kit.ArchetypeRoles
+---@field default string
+---@field checkable? string
+---@field widgets? table<string, string>
+---@field item? string
+
+---@class Kit.ArchetypeWidget
+---@field name string
+---@field adw? string
+---@field variants? string[]
+
+---@class Kit.ArchetypeContext
+---@field state table<string, any>
+---@field settings table<string, any>
+---@field raise fun(self: Kit.ArchetypeContext, signal: string, ...: any)
+---@field animate fun(self: Kit.ArchetypeContext)
+
+---@class Kit.ArchetypeImpl
+---@field settings? string[]
+---@field signals? string[]
+---@field keys? string[]
+---@field slots? string[]
+---@field role? string|Kit.ArchetypeRoles
+---@field state? table<string, any>
+---@field widgets? (string|Kit.ArchetypeWidget)[]
+---@field section? "widgets"|"windows"|"editor"
+---@field adw? string
+---@field focus_policy? "auto"|"tab"|"click"|"strong"|"none"
+---@field axis? "x"|"y"|"both"|fun(spec: table): string
+---@field press? fun(a: Kit.ArchetypeContext, x: number, y: number, width: number, height: number, button: string, modifiers: string)
+---@field drag? fun(a: Kit.ArchetypeContext, x: number, y: number, width: number, height: number, modifiers: string)
+---@field release? fun(a: Kit.ArchetypeContext, canceled: boolean)
+---@field click? fun(a: Kit.ArchetypeContext)
+---@field key? fun(a: Kit.ArchetypeContext, name: string, modifiers: string, text: string): boolean?
+---@field focus? fun(a: Kit.ArchetypeContext, focused: boolean, visual: boolean)
+---@field pointer? fun(a: Kit.ArchetypeContext, kind: "entered"|"exited"|"wheel", dx?: number, dy?: number)
+---@field tick? fun(a: Kit.ArchetypeContext, ms: number): boolean?
+---@field configure? fun(a: Kit.ArchetypeContext, field: string, value: any)
+---@field accessible? fun(a: Kit.ArchetypeContext, role: string): table?
+---@field actions? table<string, fun(a: Kit.ArchetypeContext, value: any): boolean?>
+---@field events? table<string, fun(a: Kit.ArchetypeContext, ...: any)>
+
 ---@class Kit
 ---@field tokens Kit.Tokens
 ---@field skins Kit.Skins
+---@field archetype fun(name: string, impl: Kit.ArchetypeImpl)

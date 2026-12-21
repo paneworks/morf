@@ -198,6 +198,7 @@ pub fn check_kit(kit: &str) -> CheckReport {
           out[#out + 1] = ("contract: %d due, %d missing; editor: %d due, %d missing"):format(summary.due,
             summary.missing, summary.editor, summary.editor_missing)
           out[#out + 1] = check.adwaita_lines(adwaita)[1]
+          for _, warning in ipairs(check.slots(kit)) do out[#out + 1] = "warning " .. warning end
           return table.unpack(out)
         end
     "#;

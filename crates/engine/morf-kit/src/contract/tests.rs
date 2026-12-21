@@ -110,4 +110,9 @@ fn the_module_lists_what_an_archetype_answers_to() {
     assert_eq!(call("keys", "Breakpoint"), list(&[]));
     assert_eq!(call("roles", "Plane"), list(&["slider"]));
     assert_eq!(call("slots", "Control"), list(&["background", "content"]));
+    let (_, base) = functions.iter().find(|(n, _)| *n == "base").unwrap();
+    let base = base(Vec::new()).unwrap();
+    assert_eq!(base[0], list(BASE_SETTINGS));
+    assert_eq!(base[1], list(BASE_SIGNALS));
+    assert_eq!(base[2], IpcValue::Boolean(cfg!(debug_assertions)));
 }

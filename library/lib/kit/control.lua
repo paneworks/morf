@@ -1,6 +1,7 @@
--- The base every kit control is built on: a Rust archetype (crates/morf-kit,
--- `morf.kit.native`) owning its state and behaviour, and a skin
--- (lib.kit.skin) drawing it in slots.
+-- The base every kit control is built on: an archetype owning its state
+-- and behaviour -- a Rust one (crates/morf-kit, `morf.kit.native`) or one
+-- written in Lua (lib.kit.archetype) -- and a skin (lib.kit.skin) drawing
+-- it in slots.
 --
 --     local control = require("lib.kit.control")
 --     local node = control.make("Control", "Card", { width = 200, height = 80 })
@@ -14,7 +15,8 @@
 -- of its `background` and `content` with `padding` and `insets` around
 -- them.
 local ui = require("morf.ui")
-local native = require("morf.kit.native")
+local archetypes = require("lib.kit.archetype")
+local native = archetypes.native
 local skin = require("lib.kit.skin")
 
 local M = {}
@@ -85,15 +87,16 @@ local SPOKEN = { checked = true, partial = true, expanded = true, value = true, 
 local function value(v) if type(v) == "function" then return v() end return v end
 
 -- An archetype's settings (the spec fields that are the archetype's, not
--- the node's), as a list and a set, and its slot names, made once per
--- archetype.
-local FIELDS, SLOT_NAMES = {}, {}
+-- the node's), as a list and a set, the set made once per list.
+local FIELDS = setmetatable({}, { __mode = "k" })
 local function fields_of(archetype)
-  local kept = FIELDS[archetype]
-  if kept then return kept[1], kept[2] end
-  local list, set = native.settings(archetype), {}
-  for _, field in ipairs(list) do set[field] = true end
-  FIELDS[archetype] = { list, set }
+  local list = native.settings(archetype)
+  local set = FIELDS[list]
+  if not set then
+    set = {}
+    for _, field in ipairs(list) do set[field] = true end
+    FIELDS[list] = set
+  end
   return list, set
 end
 
@@ -185,9 +188,10 @@ function M.make(archetype, widget, spec, extra)
   if spec.mirrored == nil and needs_mirror then
     spec.mirrored = function() return root ~= nil and root.effective_direction == "rtl" end
   end
-  local slot_names = SLOT_NAMES[archetype] or native.slots(archetype)
-  SLOT_NAMES[archetype] = slot_names
+  local slot_names = native.slots(archetype)
   local fields, is_setting = fields_of(archetype)
+  -- (A Lua archetype's handlers say what its node takes.)
+  local lua = archetypes.traits(archetype)
   -- (`extra.keeps`: settings the caller sends itself, in its own form.)
   local keeps = extra.keeps or {}
   local settings = {}
@@ -198,7 +202,7 @@ function M.make(archetype, widget, spec, extra)
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
   state.width, state.height = nil, nil
-  local pressable = archetype == "Press"
+  local pressable = archetype == "Press" or lua ~= nil
   local track_pointer = pressable and require("lib.kit.motion").needs_pointer()
   if pressable then
     state.press_x, state.press_y = -1, -1
@@ -233,7 +237,7 @@ function M.make(archetype, widget, spec, extra)
     local spoken = false
     for field, v in pairs(effects.state) do
       t[field] = encode(v)
-      spoken = spoken or SPOKEN[field] == true
+      spoken = spoken or SPOKEN[field] == true or lua ~= nil
     end
     if spoken then speak() end
     -- Slots a skin left to be built when first wanted.
@@ -280,6 +284,7 @@ function M.make(archetype, widget, spec, extra)
     end
   end
   appliers[id] = apply
+  native.listen(id, apply)
   local function send(event, ...) local effects = native.send(id, event, ...) apply(effects) return effects end
   -- Where a press or a drag is along the skin's track: the archetype maps
   -- the pointer onto the travel the skin drew.
@@ -296,10 +301,12 @@ function M.make(archetype, widget, spec, extra)
   -- After the archetype has the event, the configuration's own handler
   -- for it, with what the pointer said.
   local function also(name, ...) local own = spec[name] if own then return own(...) end end
-  local axis = AXIS[archetype] and function() return AXIS[archetype](spec) end
+  local axis_of = lua and lua.axis or AXIS[archetype]
+  local axis = axis_of and function() return axis_of(spec) end
+  local drags = DRAG[archetype] or (lua and lua.drag) or spec.on_dragged
   local finger = axis and finger_gate(axis, send)
   local props = {
-    focus_policy = POLICY[archetype] or "none",
+    focus_policy = lua and lua.policy or POLICY[archetype] or "none",
     drag_axis = axis or nil,
     on_entered = function(...) send("entered") also("on_entered", ...) end,
     on_exited = function(...)
@@ -323,7 +330,7 @@ function M.make(archetype, widget, spec, extra)
       if not (finger and finger.press(event, sx, sy)) then send(table.unpack(event)) end
       also("on_pressed", sx, sy, x, y, button, modifiers, ...)
     end,
-    on_dragged = (DRAG[archetype] or spec.on_dragged) and function(sx, sy, dx, dy, x, y, modifiers, ...)
+    on_dragged = drags and function(sx, sy, dx, dy, x, y, modifiers, ...)
       if not finger or finger.drag(sx, sy) then
         if SURFACE_POINTER[archetype] then send("dragged", sx, sy)
         else local a, b, w, h = travel(x, y) send("dragged", a, b, w, h, modifiers or "") end
@@ -357,7 +364,7 @@ function M.make(archetype, widget, spec, extra)
   -- (A control that cannot take focus takes no keys either: it would
   -- otherwise be where a surface with no focus sends them.)
   local focusable = (extra.props and extra.props.focus_policy or props.focus_policy) ~= "none"
-  if KEYS[archetype] and focusable then
+  if (KEYS[archetype] or (lua and lua.keys)) and focusable then
     -- A key the archetype does not use goes on to what is around it.
     props.on_key_pressed = function(keysym, text, modifiers, repeat_, name)
       local effects = native.send(id, "key", name or "", modifiers or "", text or "", clock:elapsed_ms())
@@ -369,7 +376,7 @@ function M.make(archetype, widget, spec, extra)
   end
   -- (`wheel = false`: the wheel goes past it -- a scroll bar leaves it to
   -- the view it scrolls.)
-  if WHEEL[archetype] and spec.wheel ~= false then
+  if (WHEEL[archetype] or (lua and lua.wheel)) and spec.wheel ~= false then
     props.on_wheel = function(_, _, _, _, step_x, step_y) send("wheel", step_x or 0, step_y or 0) end
   end
   -- The configuration's other handlers go to the node as they are.
@@ -449,8 +456,11 @@ function M.make(archetype, widget, spec, extra)
     end
   end
   speak()
-  -- A screen reader's value, set as the user would set it.
-  if archetype == "Range" then
+  -- A screen reader's value, set as the user would set it; a Lua
+  -- archetype's own actions first, the keys standing in for the rest.
+  if lua and lua.actions then
+    voice.on_accessible_action = function(action, v) return send("action", action, v).handled end
+  elseif archetype == "Range" then
     voice.on_accessible_action = function(action, v)
       if action == "set_value" and type(v) == "number" then send("set", v) return true end
       return false
@@ -542,6 +552,7 @@ function M.headless(archetype, spec)
       if handler then handler(table.unpack(signal, 2)) end
     end
   end
+  native.listen(id, apply)
   apply(made)
   for _, field in ipairs(fields) do
     if type(spec[field]) == "function" then
