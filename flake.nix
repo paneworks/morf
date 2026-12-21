@@ -84,6 +84,9 @@
         # driver is found on the device and nothing is needed here.
         crossLibs = [ crossPkgs.wayland crossPkgs.libxkbcommon ];
 
+        # The toolchain rust-toolchain.toml names, shared with CI and rustup.
+        rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
         guiLibs = with pkgs; [
           # Linux-PAM, so authentication works from this shell at all. A binary
           # built against Nix's glibc uses Nix's loader, and that loader never
@@ -125,9 +128,7 @@
         # the device managing it itself.
         devShells.cross-aarch64 = pkgs.mkShell {
           packages = [
-            (pkgs.rust-bin.stable.latest.default.override {
-              targets = [ crossTriple ];
-            })
+            (rustToolchain.override { targets = [ crossTriple ]; })
             pkgs.pkg-config
             crossPkgs.stdenv.cc
           ];
@@ -164,12 +165,7 @@
 
         devShells.default = pkgs.mkShell {
           packages = [
-            # rust-overlay's stable rather than nixpkgs' rustc: the native Lua
-            # tier (luna's `jit` feature, Cranelift) needs a newer compiler
-            # than the pinned nixpkgs carries.
-            (pkgs.rust-bin.stable.latest.default.override {
-              extensions = [ "rust-src" "rust-analyzer" "clippy" "rustfmt" ];
-            })
+            rustToolchain
             pkgs.git-cliff
             pkgs.clang
             pkgs.pkg-config
