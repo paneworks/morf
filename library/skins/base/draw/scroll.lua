@@ -37,11 +37,10 @@ return function(S, theme, draw)
     return ui.Item { id = spec.id and (spec.id .. "-refresh") or nil,
       anchors = { left = true, right = true, top = true }, height = gesture.REST, z = 6,
       visible = function() return t.refreshing or (t.pull or 0) > 0.02 end,
-      ui.Rect { width = 40, height = 40, radius = 20, anchors = { horizontal_center = true },
+      draw.surface { width = 40, height = 40, size = "full", radius = 20, anchors = { horizontal_center = true },
         y = function() return t.refreshing and (gesture.REST - 40) / 2 or pull() * gesture.REST / 2 - 20 end,
         scale = function() return t.refreshing and 1 or 0.3 + 0.7 * math.min(1, pull()) end,
-        color = function() return P().popover_bg end,
-        shadow_color = function() return P().shade end, shadow_blur = 8, shadow_offset_y = 2,
+        fill = function() return P().popover_bg end, depth = "shadow",
         behavior = { y = draw.quick() },
         spinner } }
   end
