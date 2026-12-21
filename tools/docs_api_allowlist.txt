@@ -60,7 +60,6 @@ morf.easing.number	undocumented: easing interpolators; the guide documents easin
 morf.easing.point	undocumented: easing interpolators; the guide documents easing names only
 morf.easing.rect	undocumented: easing interpolators; the guide documents easing names only
 morf.easing.value	undocumented: easing interpolators; the guide documents easing names only
-morf.easing.curve	undocumented: no guide section yet
 morf.time.elapsed	undocumented: no guide section yet
 morf.encoding.base64_decode	undocumented: byte encodings and hashes; IO.md documents compression only
 morf.encoding.base64_encode	undocumented: byte encodings and hashes; IO.md documents compression only
