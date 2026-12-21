@@ -211,26 +211,43 @@ function M.make(archetype, widget, spec, extra)
   -- (`extra.keeps`: settings the caller sends itself, in its own form.)
   local keeps = extra.keeps or {}
   -- A binding's value now is one of the settings it is made with.
+  -- A plain spec is read by what it holds, one that looks fields up by
+  -- the archetype's list.
   local settings = {}
   morf.untrack_begin()
-  for _, field in ipairs(fields) do
-    local v = spec[field]
-    if type(v) == "function" and not keeps[field] then v = v() end
-    if v ~= nil and type(v) ~= "function" and not keeps[field] then settings[field] = v end
+  if getmetatable(spec) == nil then
+    for field, v in pairs(spec) do
+      if is_setting[field] and not keeps[field] then
+        if type(v) == "function" then v = v() end
+        if type(v) ~= "function" then settings[field] = v end
+      end
+    end
+  else
+    for _, field in ipairs(fields) do
+      local v = spec[field]
+      if type(v) == "function" and not keeps[field] then v = v() end
+      if v ~= nil and type(v) ~= "function" and not keeps[field] then settings[field] = v end
+    end
   end
   morf.untrack_end()
   local id, state, made = native.new(archetype, settings)
-  for field, v in pairs(state) do state[field] = encode(v) end
+  local has_field = {}
+  for field, v in pairs(state) do
+    has_field[field] = true
+    if type(v) == "table" then state[field] = encode(v) end
+  end
   state.width, state.height = nil, nil
   local pressable = archetype == "Press" or lua ~= nil
   local track_pointer = pressable and require("lib.kit.motion").needs_pointer()
   if pressable then
     state.press_x, state.press_y = -1, -1
-    if track_pointer then state.pointer_x, state.pointer_y = -1, -1 end
+    has_field.press_x, has_field.press_y = true, true
+    if track_pointer then
+      state.pointer_x, state.pointer_y = -1, -1
+      has_field.pointer_x, has_field.pointer_y = true, true
+    end
   end
-  for field, v in pairs(extra.state or {}) do state[field] = v end
-  local has_field = {}
-  for field in pairs(state) do has_field[field] = true end
+  for field, v in pairs(extra.state or {}) do state[field], has_field[field] = v, true end
   local raw_t = morf.state(state)
   local t = setmetatable({}, {
     __index = function(_, k)

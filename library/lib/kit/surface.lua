@@ -205,12 +205,15 @@ function M.attach(theme, draw)
   -- `color` over `under()`: a field's layer takes the place of what it
   -- covers, so a tone more see-through than the one below carries it along.
   local function over(color, under)
+    if type(color) == "string" then color = morf.color(color) end
+    if type(color) ~= "function" and (color.a or 1) >= 1 then return color end
     return function()
-      local top, below = get(color), under()
-      if top == nil or below == nil then return top end
+      local top = get(color)
       if type(top) == "string" then top = morf.color(top) end
+      if top == nil or (top.a or 1) >= 1 then return top end
+      local below = under()
       if type(below) == "string" then below = morf.color(below) end
-      if (top.a or 1) >= (below.a or 1) then return top end
+      if below == nil or top.a >= (below.a or 1) then return top end
       return top:composite(below)
     end
   end
@@ -239,7 +242,8 @@ function M.attach(theme, draw)
     if states then
       local on, motion, t = o.on, o.motion or quick(), o.t
       local marked = {}
-      local function plate() if o.plate ~= false then return get(o.fill) end end
+      local plated = o.plate ~= false and o.fill ~= nil and o.fill ~= "transparent"
+      local function plate() if plated then return get(o.fill) end end
       local function under()
         for i = #marked, 1, -1 do if marked[i].opacity() > 0 then return marked[i].tone() end end
         return plate()
@@ -252,8 +256,11 @@ function M.attach(theme, draw)
           if when then opacity = function() return when() and 1 or 0 end
           elseif t then opacity = SHOWN[name](t)
           else error(("surface: state %q needs `t` or `on.%s`"):format(name, name), 3) end
-          local tone = over(color, ATOP[name] and under or plate)
-          if name == "selected" or name == "checked" then marked[#marked + 1] = { opacity = opacity, tone = tone } end
+          local tone = color
+          if plated or #marked > 0 then tone = over(color, ATOP[name] and #marked > 0 and under or plate) end
+          if name == "selected" or name == "checked" then
+            marked[#marked + 1] = { opacity = opacity, tone = function() return get(tone) end }
+          end
           out[name] = box { shape = "box", fill_color = tone, operation = out.plate and "union" or join,
             opacity = opacity, behavior = { opacity = motion[name] or motion, fill_color = o.fill_motion } }
         end
