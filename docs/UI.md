@@ -3686,7 +3686,7 @@ names a skin (`base` stays the root every chain ends in, and
 |----|------|-------|
 | `pixel` | fields cut in 2 px grid steps (`corner = "steps"`, `edge = "grid"`), 1 px strong edges, hard shadows a grid step out, block meters, pixel sprites; everything moves in held steps | Goku (bundled), Victor Mono, IBM Plex Mono |
 | `tsugumori` | hard chamfers on every size class, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, covers and boot passes, all in held steps | Victor Mono, IBM Plex Mono, IBM Plex Sans JP |
-| `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards; SDF motion, ripples and springs | Roboto, IBM Plex Mono |
+| `material` | Material 3 Expressive tones from the seed, pills that square up as they are pressed or checked, tonal fills, no edges, 16 px cards; liquid seams, blob presses and springs | Roboto Flex (else Roboto), Roboto Mono; Material Symbols Rounded |
 
 Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
 way halo's CSS does), and each blends translucent colours in sRGB
@@ -3733,11 +3733,28 @@ way halo's CSS does), and each blends translucent colours in sRGB
   are base's, and Backdrop lays base's picture under its own scanned
   ground. Victor Mono comes first, then IBM Plex Mono (both OFL, on the
   Nix package's font path), then the system's monospace.
-- **material** (halo's Material You). Pill buttons with a state layer. The
-  pressed tone ripples from the press, and the shape gives as it is
-  pressed: corners to 6 px, scale .97, both on the spatial spring. A menu
-  opens from 0.87 x 0.72 of itself. Every other verb is base's SDF
-  motion. The header bar carries two soft waves.
+- **material** (Material 3 Expressive, after halo's Material You). The one
+  liquid skin: its seams are wide and round, and what moves melts. Pill
+  buttons with a state layer; a press is a blob that swells from the
+  pointer with two droplets that it takes up through round seams, while
+  the shape squares toward a squircle (`corner_mix` on the snappy spring);
+  a toggle button turns from a pill to a rounded square when checked, as
+  a quick tile does. The switch's handle grows from a dot to a disc, a
+  check blooms, a radio's dot springs in. The slider is M3's: a thick
+  track split round an upright handle that narrows as it is held. The
+  hover plate runs ahead of a drop it drags on a neck of liquid; a menu
+  opens from 0.87 x 0.72 of itself; a dialog pours out of its button (a
+  container transform); pages swap on M3's shared axis; a disclosure's
+  content shows behind a bulging liquid front; the spinner morphs from a
+  burst to a cookie, an oval and a disc; a live skin change opens a
+  turning cookie. Window chrome, shell controls and every shell
+  archetype are its own; the faces are Roboto Flex (Roboto where it is
+  missing, which morf's Nix package ships) and Material Symbols Rounded.
+  Left to base: plain panes, scrolling, collections, disclosure rows,
+  drags, navigation, selection groups, the editor archetypes, the
+  composites and display widgets, a spin button and scrollbar, a
+  revealer's pour and the `morph`, `text_morph`, `focus`, `edge`,
+  `arrive` and `body` verbs. The header bar carries two soft waves.
 
 A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
