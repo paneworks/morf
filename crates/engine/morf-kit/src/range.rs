@@ -8,7 +8,9 @@
 //! `"vertical"`), `inverted`, `logarithmic`, `wrap` (an angle: past one
 //! end is the other; with `wrap_mode = "ends"`, as GtkSpinButton, both
 //! ends are values, a step past one lands on it and the next goes round,
-//! raising `wrapped`), `range` (two values, `first` and `second`), and
+//! raising `wrapped`), `range` (two values, `first` and `second`: the
+//! keys move the handle last pressed, Tab and Shift+Tab pass from the first
+//! to the second and back before focus leaves), and
 //! `handle_size` (px: the travel a pointer maps onto is the length less
 //! the handle), `drag_mode` (`"linear"` along the track; `"vertical"`:
 //! a knob turned by dragging up and down `drag_travel` pixels (200) for
@@ -22,7 +24,8 @@
 //!
 //! State: `value`, `position` (0..1 along the range), `visual_position`
 //! (where to draw it: right to left and inverted taken into account),
-//! `first`, `second` and their positions for a pair, `dragging`, `angle`
+//! `first`, `second` and their positions for a pair, `active_handle` (1 or
+//! 2: the one the keys move), `dragging`, `angle`
 //! (where a knob's pointer stands, in degrees from twelve o'clock).
 //!
 //! Events: the base's, plus `"pressed"` and `"dragged"` (local x, y,
@@ -77,6 +80,8 @@ pub(crate) struct Range {
     handle_size: f64,
     /// The handle a drag moves, and the position it has reached.
     dragging: Option<(usize, f64)>,
+    /// The handle the keys move: a pair's first (0) or second (1).
+    active: usize,
     /// Where the last drag event was, along the axis, for a fine drag.
     last_along: f64,
     drag_mode: DragMode,
@@ -109,6 +114,7 @@ impl Range {
             wrap_ends: false,
             handle_size: 0.0,
             dragging: None,
+            active: 0,
             last_along: 0.0,
             drag_mode: DragMode::Linear,
             drag_travel: 200.0,
@@ -269,6 +275,7 @@ impl Range {
             ("position".into(), shown(0).into()),
             ("visual_position".into(), self.visual(shown(0)).into()),
             ("dragging".into(), self.dragging.is_some().into()),
+            ("active_handle".into(), (self.active as f64 + 1.0).into()),
             (
                 "angle".into(),
                 (self.angle_from + self.visual_angle(shown(0)) * self.angle_sweep).into(),
@@ -360,7 +367,8 @@ impl Range {
     }
 
     fn by(&mut self, amount: f64) -> Effects {
-        let old = self.values[0];
+        let index = self.active;
+        let old = self.values[index];
         let mut value = old + amount;
         let mut wrapped = false;
         if self.wrap && self.wrap_ends {
@@ -374,11 +382,25 @@ impl Range {
                 value = if wrapped { high } else { low };
             }
         }
-        let mut effects = self.set_value(0, value, true);
+        let mut effects = self.set_value(index, value, true);
         if wrapped {
             effects.raise("wrapped", vec![]);
         }
         effects
+    }
+
+    /// Tab (or Shift+Tab) in a pair: to the other handle, or nothing at
+    /// the last one, so focus goes on.
+    fn pass_handle(&mut self, name: &str, modifiers: &str) -> Effects {
+        let back = name == "ISO_Left_Tab" || modifiers.contains("shift");
+        let next = if back { 0 } else { 1 };
+        let mut effects = Effects::default();
+        if self.active == next {
+            return effects;
+        }
+        self.active = next;
+        self.fields_into(&mut effects);
+        effects.handled()
     }
 }
 

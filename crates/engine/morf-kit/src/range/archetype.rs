@@ -19,7 +19,7 @@ impl Archetype for Range {
     fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
         vec![
             ("disabled", (!self.base.enabled).into()),
-            ("value", self.values[0].into()),
+            ("value", self.values[self.active].into()),
             ("minimum", self.from.min(self.to).into()),
             ("maximum", self.from.max(self.to).into()),
         ]
@@ -73,6 +73,7 @@ impl Archetype for Range {
                         if let Some((position, along)) = self.position_from_point(arguments) {
                             self.last_along = along;
                             let index = self.nearest_handle(position);
+                            self.active = index;
                             effects.extend(self.drag_to(index, position));
                         }
                     }
@@ -166,7 +167,7 @@ impl Archetype for Range {
             // the user would.
             "set" => {
                 let v = crate::value::expect_number(arguments.first(), "value")?;
-                Ok(self.set_value(0, v, true))
+                Ok(self.set_value(self.active, v, true))
             }
             "increase" => Ok(self.by(self.climbed(number(arguments.first())))),
             "decrease" => Ok(self.by(-self.climbed(number(arguments.first())))),
@@ -187,6 +188,9 @@ impl Archetype for Range {
                     return Ok(Effects::default());
                 }
                 let name = text(arguments.first()).unwrap_or("");
+                if self.pair && matches!(name, "Tab" | "ISO_Left_Tab") {
+                    return Ok(self.pass_handle(name, text(arguments.get(1)).unwrap_or("")));
+                }
                 let backwards = self.visual(1.0) < 0.5;
                 let horizontal = |more: bool| {
                     if backwards && !self.vertical {
@@ -217,8 +221,8 @@ impl Archetype for Range {
                     return Ok(self.by(amount * sign).handled());
                 }
                 match name {
-                    "Home" => Ok(self.set_value(0, self.from, true).handled()),
-                    "End" => Ok(self.set_value(0, self.to, true).handled()),
+                    "Home" => Ok(self.set_value(self.active, self.from, true).handled()),
+                    "End" => Ok(self.set_value(self.active, self.to, true).handled()),
                     _ => Ok(Effects::default()),
                 }
             }
@@ -319,6 +323,9 @@ impl Archetype for Range {
             }
             "range" => {
                 self.pair = expect_boolean(Some(value), field)?;
+                if !self.pair {
+                    self.active = 0;
+                }
                 self.fields_into(&mut effects);
             }
             _ => return Err(format!("Range has no setting `{field}`")),

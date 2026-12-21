@@ -96,6 +96,8 @@ const RANGE: Contract = Contract {
         "Page_Down",
         "Home",
         "End",
+        "Tab",
+        "ISO_Left_Tab",
     ],
 };
 

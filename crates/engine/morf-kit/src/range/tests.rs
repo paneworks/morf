@@ -187,6 +187,53 @@ fn a_pair_moves_the_nearer_handle_and_never_crosses() {
 }
 
 #[test]
+fn a_pairs_keys_move_the_active_handle_and_tab_passes_between() {
+    let mut pair = range(&[
+        ("range", true.into()),
+        ("to", 10.0.into()),
+        ("step", 1.0.into()),
+        ("second", 6.0.into()),
+        ("first", 2.0.into()),
+    ]);
+    let key = |r: &mut Range, name: &str, modifiers: &str| {
+        r.handle("key", &[name.into(), modifiers.into()]).unwrap()
+    };
+    assert!(key(&mut pair, "Right", "").handled);
+    assert_eq!(pair.values, [3.0, 6.0]);
+    assert!(key(&mut pair, "Tab", "").handled, "on to the second");
+    assert!(key(&mut pair, "Left", "").handled);
+    assert_eq!(pair.values, [3.0, 5.0]);
+    assert!(
+        !key(&mut pair, "Tab", "").handled,
+        "the last: focus goes on"
+    );
+    assert!(key(&mut pair, "End", "").handled);
+    assert_eq!(pair.values, [3.0, 10.0]);
+    assert!(key(&mut pair, "ISO_Left_Tab", "shift").handled);
+    assert!(key(&mut pair, "Home", "").handled);
+    assert_eq!(pair.values, [0.0, 10.0]);
+    pair.configure("mirrored", &true.into()).unwrap();
+    assert!(
+        key(&mut pair, "Left", "").handled,
+        "right to left, Left raises"
+    );
+    assert_eq!(pair.values, [1.0, 10.0]);
+    let active = |r: &Range| {
+        r.state()
+            .into_iter()
+            .find(|(k, _)| k == "active_handle")
+            .map(|(_, v)| v)
+    };
+    assert_eq!(active(&pair), Some(1.0.into()));
+    pair.handle(
+        "pressed",
+        &[10.0.into(), 0.0.into(), 100.0.into(), 10.0.into()],
+    )
+    .unwrap();
+    assert_eq!(active(&pair), Some(2.0.into()), "a press picks the nearer");
+}
+
+#[test]
 fn an_angle_wraps_round() {
     let mut angle = range(&[
         ("to", 360.0.into()),
