@@ -174,6 +174,17 @@ local HOST = [==[
     return c.layout_x - box.layout_x, c.layout_y - box.layout_y, c.translate_x, c.translate_y
   end
 
+  -- Three pages a navigation hands from one swap to the next.
+  local pages, swap = {}, nil
+  morf.ipc.pages = function()
+    for _, name in ipairs { "a", "b", "c" } do
+      pages[name] = ui.Item { width = 200, height = 120 }
+      ui.reparent(pages[name], root)
+    end
+    swap = kit.motion.swap({ current = "a" }, { pages = { "a", "b", "c" } }, {})
+  end
+  morf.ipc.swap = function(from, to) swap(pages[from], pages[to], 1) end
+  morf.ipc.shown = function() return pages.a.visible, pages.b.visible, pages.c.visible end
 ]==]
 
 local function load(reduced)
@@ -251,6 +262,17 @@ test.it("draws registration marks on a box's diagonal, inside its edge, that tra
   test.eq({ test.ipc("mark_at", 1) }, { 2, 2, 0, 0 })
   test.eq({ test.ipc("mark_at", 4) }, { 88, 48, 0, 0 })
   test.eq(test.get("regs").opacity, 0.5)
+end)
+
+test.it("puts away a page whose cover a newer swap cut short", function()
+  load()
+  test.ipc("pages")
+  test.settle(50)
+  test.ipc("swap", "a", "b")
+  test.advance(32)
+  test.ipc("swap", "b", "c")
+  test.settle(1000)
+  test.eq({ test.ipc("shown") }, { false, false, true })
 end)
 
 test.it("carries a node in held steps", function()

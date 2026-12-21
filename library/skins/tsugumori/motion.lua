@@ -371,8 +371,8 @@ function M.swap(base, t, spec, o)
     running = morf.animation.play { { parallel = covering }, on_finished = function(reason)
       ui.destroy(over, true)
       ui.destroy(text, true)
-      if reason ~= "completed" or mine ~= generation then return done() end
       if from ~= latest then from.visible = false reset(from) end
+      if reason ~= "completed" or mine ~= generation then return done() end
       to.opacity, to.z = 1, 1
       fx.engage(to)
       local under, slices = bands(to, W, H, 0, W, true)
