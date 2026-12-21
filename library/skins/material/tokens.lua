@@ -1,8 +1,6 @@
--- The material skin's tokens, Material 3 Expressive after halo's Material
--- You: Roboto Flex (Roboto where it is not installed) at 14, 13 and 12 px;
--- Material Symbols Rounded; M3's shape scale (8, 16, 28 and a pill) cut
--- round and joined by wide liquid seams; controls 34 px on an 8 px step;
--- the expressive spatial springs and the effects springs.
+-- The material skin's tokens, Material 3 Expressive: Roboto Flex (else
+-- Roboto) at 14, 13 and 12 px, Material Symbols Rounded, M3's shape scale
+-- joined by wide liquid seams, controls 34 px, the expressive springs.
 local base = require("skins.base.tokens")
 
 local M = setmetatable({}, { __index = base })
@@ -27,8 +25,7 @@ M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 48, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 48, header_height = 51 }
--- M3's corner scale for each size class, smooth edges melted by a wide
--- quadratic seam, a hairline, a soft elevation, a bloom and an inner shade.
+-- M3's corners per size class, a wide quadratic seam and soft elevations.
 M.shape = {
   window_radius = 20, dialog_radius = 28, card_radius = 16, button_radius = 17, popover_radius = 16,
   border_opacity = 0.12, dim_opacity = 0.32, disabled_opacity = 0.38, focus_ring_width = 3,
@@ -52,10 +49,8 @@ function M.duration(reduced)
   return out
 end
 
---- M3 Expressive's springs as morf's (a damping ratio over a stiffness):
---- spatial ones that overshoot for what moves and changes shape, effects
---- ones that do not for colour and opacity; durations and the easings.
---- Every one instant when `reduced`.
+--- M3 Expressive's spatial and effects springs, durations and easings;
+--- every one instant when `reduced`.
 function M.motion(reduced)
   local function spring(stiffness, ratio)
     if reduced then return { duration = 0 } end
@@ -71,9 +66,7 @@ function M.motion(reduced)
   }
 end
 
--- The kit's switches: icons at M3's weight 400, pill spin buttons and
--- 600 initials in the base drawings, linked choices on the accent, a
--- scale's thumb a bar.
+-- Switches the base drawings read: icon weight, pills, linked choices, a bar thumb.
 M.extra = {
   icon_weight = 400,
   halo = { round = true, weight = 600 },

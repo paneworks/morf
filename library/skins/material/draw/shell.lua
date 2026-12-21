@@ -1,9 +1,7 @@
--- The material skin's window chrome, M3's: no hairlines -- the window's
--- surface, bars in the header tone (none when flat, a line under a
--- raised_border one), a bottom bar on the side container; a sidebar on
--- the side container, and as a drawer round at its free edge over a deep
--- shade; the page beside a split view's sidebar a pane on the content tone
--- round at its top corners. High contrast draws the lines back.
+-- The material skin's window regions, M3's, with no hairlines but in high
+-- contrast: bars in the header tone, a bottom bar and sidebar on the side
+-- container, a drawer round at its free edge over a deep shade, and the
+-- page beside a split view's sidebar on the content tone, round at its top.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)

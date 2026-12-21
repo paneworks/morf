@@ -1,11 +1,7 @@
--- The material skin's popups, M3's: menus on the container tone with 16 px
--- corners and an elevation shade, no beak, one liquid hover for all their
--- rows (draw.motion.hover); plain tooltips and snackbars on the inverse
--- surface; dialogs on the high container with 28 px corners, poured out of
--- the press that opened them (draw.motion.pour); a bottom sheet round at
--- the top with a drag handle; a notification a raised card. Each is the
--- Popup drawing's, chosen by the widget; how it comes in is the appear
--- verb's.
+-- The material skin's popups, M3's, chosen by widget: menus on the
+-- container tone, no beak, one liquid hover for their rows; tooltips and
+-- snackbars on the inverse surface; dialogs at 28 px poured out of their
+-- press; a bottom sheet with a drag handle; a notification a raised card.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
