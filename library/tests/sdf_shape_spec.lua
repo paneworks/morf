@@ -48,6 +48,12 @@ local HOST = [==[
     end)
     return ok, tostring(message)
   end
+  morf.ipc.digit = function(id, to)
+    local digit = ui.SdfShape { id = id, shape = "glyph", glyph = "1", width = 20, height = 20 }
+    ui.Sdf { width = 20, height = 20, digit }
+    if to then digit.morph_to, digit.glyph_morph_to, digit.morph_progress = "glyph", to, 1 end
+    return true
+  end
   morf.ipc.box = function()
     local region = morf.window.region { width = 8, height = 8, shape = "blob" }
     return region.shape, region.width, #region.regions
@@ -100,6 +106,14 @@ test.it("takes a run of text placed by its outline or its canvas", function()
   local ok, message = test.ipc("run", "page")
   test.eq(ok, false)
   test.truthy(message:find("not outline or canvas"), message)
+end)
+
+test.it("reads a glyph layer's text as the glyph its morph is nearer", function()
+  load()
+  test.ipc("digit", "still")
+  test.eq(test.get("still").text, "1")
+  test.ipc("digit", "rolled", "4")
+  test.eq(test.get("rolled").text, "4")
 end)
 
 test.it("gives a shape with no cpu function its box", function()
