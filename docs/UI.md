@@ -3320,7 +3320,7 @@ skin.define("calm", { skins = require("kit").skins, motion = {
 | `press(t, radius, down, up)` | the pressed tone pouring out of where the press went down |
 | `feedback(t, o)` | what a control or an entry wears under the pointer and on a press, from its live state `t` (`hovered`, `down`, `width`, `height`, `pointer_x`, `pointer_y`, `press_x`, `press_y`), in `o.ink` and `o.wash`; the base skin's wears nothing |
 | `focus(node, disc, o)` | a focus ring flooding from the caret |
-| `appear(widget, spec, state)` | a popup's pose coming in and going, and its springs |
+| `appear(widget, spec, state)` | a popup's pose coming in and going, and its springs; a pose's `play(node, open)` runs as the popup opens or closes, on whichever surface holds it |
 | `pour(t, spec, o)` | a dialog poured out of the press that opened it |
 | `reveal(t, node, o)` | content shown as its control grows: fading, or pouring down in drops |
 | `edge(node, o)` | a drawer's leading edge bowing as it slides |
@@ -3552,7 +3552,7 @@ names a skin (`base` stays the root every chain ends in, and
 | id | look | faces |
 |----|------|-------|
 | `pixel` | fields cut in 2 px grid steps (`corner = "steps"`, `edge = "grid"`), 1 px strong edges, hard shadows a grid step out, block meters, pixel sprites; everything moves in held steps | Goku (bundled), Victor Mono, IBM Plex Mono |
-| `tsugumori` | square everywhere, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, glints and covers | Victor Mono, IBM Plex Sans JP |
+| `tsugumori` | hard chamfers on every size class, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, covers and boot passes, all in held steps | Victor Mono, IBM Plex Mono, IBM Plex Sans JP |
 | `material` | Material You tones from the seed, pills and tonal fills, no edges, 18 px cards; SDF motion, ripples and springs | Roboto, IBM Plex Mono |
 
 Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
@@ -3580,16 +3580,26 @@ way halo's CSS does), and each blends translucent colours in sRGB
   Canvas, Dock, the display widgets, the link button, menu item and tab
   button, `shell_button`, `shell_switch` and `shell_icon` are the base
   skin's, drawn by pixel's tokens.
-- **tsugumori** (halo's Tsugumori). Square buttons. Under the pointer they
-  close a reticle of glowing corner brackets and a glint crosses them. A
-  press flashes and runs a scan beam across. A destructive button is
-  hatched at -55°. The switch is a square block that snaps across. A panel
-  arrives as a unit: it is clipped in from the left under a cover of the
-  primary that names it (カゲロウ, コンゴウ, ...) and uncovers to the
-  right. Tooltips and toasts lock open from a band. A page is swapped
-  under three bands that carry its register. A card's corner ticks engage
-  as it is drawn. The shared easings are out `{ .33, 1, .68, 1 }` and
-  snap `{ .25, 1.4, .45, 1 }`.
+- **tsugumori** (halo's Tsugumori, eva's tsugumori). Hard chamfers on
+  every size class, joined by chamfer seams; a window is square, with
+  corner brackets on the corners no screen edge or neighbour holds.
+  Everything moves in held steps on the motion tokens (`steps`,
+  `stepped`). Under the pointer four corner-bracket fields close on a
+  control from its middle and travel out to its corners over a wash. A
+  press flashes and a cover runs out from where it went down. A
+  destructive button is hatched. The switch's grooved knob snaps across.
+  A popover, a menu or a drop-down list boots in through the `appear`
+  verb, on its own surface too: its outline traced from 0 to 1 under a
+  lifting scanline shutter, a lit edge and brackets; tooltips and toasts
+  lock open from a band. A page is swapped under three bands that carry
+  its register. A card's corner ticks engage as it is drawn. Icons are
+  chamfered fields (`icon_mode = "field"`). Its own files draw Press,
+  popups, window chrome, the shell and every shell archetype on surfaces
+  and fields; Range, Selection, TextField, Scroll, Collection,
+  Disclosure, Drag, Navigation, Plane, Canvas, Dock and the composites
+  are base's, and Backdrop lays base's picture under its own scanned
+  ground. Victor Mono comes first, then IBM Plex Mono (both OFL, on the
+  Nix package's font path), then the system's monospace.
 - **material** (halo's Material You). Pill buttons with a state layer. The
   pressed tone ripples from the press, and the shape gives as it is
   pressed: corners to 6 px, scale .97, both on the spatial spring. A menu
@@ -3600,9 +3610,10 @@ A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
 height }`), laid on its ground; a preferences group's title (with no
 `header_suffix`) asks for a `section_mark` (`{ width, height, title,
-caption }`), laid at its right. `skins.halo.details` draws that mark as
+caption }`), laid at its right (tsugumori draws a hatch and the group's
+`caption`, in `skins/tsugumori/draw/details.lua`). `skins.halo.details` draws that mark as
 `section` says ("grip": pixel's dotted grip under a wash; "caption":
-tsugumori's hatch and the group's `caption`, Japanese words, `"目次"` when it
+a hatch and the group's `caption`, Japanese words, `"目次"` when it
 gives none), and adds `numbered` (view switchers count their views, read
 upwards at each one's left), `decode` (headings flicker in from 8 px
 left as they are drawn and as their words change) and `bloom` (a check
