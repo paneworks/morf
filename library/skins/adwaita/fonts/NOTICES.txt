@@ -1,0 +1,9 @@
+Adwaita Sans 49.0, upright, from GNOME's adwaita-fonts.
+
+A variable font: its weight axis runs from 100 to 900, so the skin's 400,
+700 and 800 come from this one file. It is derived from Inter.
+
+Licensed under the SIL Open Font License, Version 1.1; the complete text,
+with its copyright lines, is in OFL.txt beside this file.
+
+Upstream: <https://gitlab.gnome.org/GNOME/adwaita-fonts>
