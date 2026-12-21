@@ -373,10 +373,11 @@ return function(S, theme, draw)
   S.WindowSwitcher.background = function() return H.ground("float") end
   S.WindowSwitcher.highlight = function(t, spec)
     return draw.surface { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
-      width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, size = "large", radius = R.large + 4,
+      width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
+      size = "large", radius = R.large + 4,
       visible = function() return t.current > 0 end, fill = function() return P().accent_soft end,
       border = { width = 3, color = function() return P().accent_fill end },
-      behavior = { x = H.spatial, y = H.spatial } }
+      behavior = { x = H.spatial, y = H.spatial, width = H.spatial, height = H.spatial } }
   end
   S.WindowSwitcher.item = function(t, spec)
     local w = spec.item_width or 120

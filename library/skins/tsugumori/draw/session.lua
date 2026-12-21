@@ -61,10 +61,10 @@ return function(S, theme, draw)
     highlight = function(t, spec)
       local hop = H.hop(3)
       return draw.surface { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
-        width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, size = "medium",
-        visible = function() return t.current > 0 end, fill = H.tint(0.14),
+        width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
+        size = "medium", visible = function() return t.current > 0 end, fill = H.tint(0.14),
         border = { width = 2, color = H.accent }, depth = { "glow", color = H.tint(0.5) },
-        behavior = { x = hop, y = hop } }
+        behavior = { x = hop, y = hop, width = hop, height = hop } }
     end,
     item = function(_, spec)
       local w = spec.item_width or 120

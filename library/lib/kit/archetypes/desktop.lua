@@ -65,7 +65,8 @@ end
 --- `o.columns()` or `o.again()` changes; `s` gives `hovered()`,
 --- `pressed()`, `area` and each of `o.state` (`s.current()`). `o.size(i)`
 --- is an item's width and height, `o.gap` the room between, `o.place` the
---- strip's properties; `o.role`, `o.name(i)`, `o.id(i)` name items.
+--- strip's properties; `o.at(i)`, when given, is an item's x and y in a
+--- plain item instead; `o.role`, `o.name(i)`, `o.id(i)` name items.
 --- `o.on_hover(i)` (0: left), `o.on_press(i, button)` and
 --- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`). Returns
 --- a function giving the strip's box.
@@ -81,8 +82,10 @@ function M.strip(o)
         pressed = function() return area ~= nil and area.pressed == true end }
       for k, f in pairs(o.state or {}) do s[k] = function() return f(i) end end
       local w, h = o.size(i)
+      local x, y
+      if o.at then x, y = o.at(i) end
       area = ui.MouseArea {
-        id = o.id and o.id(i) or nil, width = w, height = h, cursor = "pointer", accepted_buttons = o.buttons,
+        id = o.id and o.id(i) or nil, x = x, y = y, width = w, height = h, cursor = "pointer", accepted_buttons = o.buttons,
         accessible_role = o.role, accessible_name = o.name and o.name(i) or nil,
         on_entered = o.on_hover and function() o.on_hover(i) end or nil,
         on_exited = o.on_hover and function() o.on_hover(0) end or nil,
@@ -100,7 +103,10 @@ function M.strip(o)
     local box_props = { gap = value(o.gap) or 0 }
     for k, v in pairs(o.place or {}) do box_props[k] = v end
     for i, item in ipairs(items) do box_props[i] = item end
-    if columns > 0 then
+    if o.at then
+      box_props.gap = nil
+      box = ui.Item(box_props)
+    elseif columns > 0 then
       box_props.columns = columns
       box = ui.Grid(box_props)
     elseif value(o.vertical) then box = ui.Column(box_props)

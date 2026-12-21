@@ -11,10 +11,11 @@ return function(S, theme, draw)
     background = function() return H.ground("float", { radius = (R.large or 12) + 6 }) end,
     highlight = function(t, spec)
       return draw.surface { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
-        width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, size = "large",
-        radius = R.large or 12, visible = function() return t.current > 0 end,
+        width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
+        size = "large", radius = R.large or 12, visible = function() return t.current > 0 end,
         fill = function() return fade(P().accent_bg, 0.18) end,
-        border = { width = 2, color = function() return P().accent_bg end }, behavior = { x = H.quick(), y = H.quick() } }
+        border = { width = 2, color = function() return P().accent_bg end },
+        behavior = { x = H.quick(), y = H.quick(), width = H.quick(), height = H.quick() } }
     end,
     item = function(t, spec)
       local w = spec.item_width or 120

@@ -5300,14 +5300,17 @@ ctl.open(1)          -- Alt+Tab; ctl.open(-1) for Alt+Shift+Tab
 ```
 
 While open it has the keys: Tab and the arrows step, Home and End, Return
-commits, Escape cancels, and letting go of Alt or Super commits
-(`ctl.release()` says so from elsewhere); a press on a window commits
-it. The windows stand in a row, or rows of `columns`, `item_width` by
+commits, Escape cancels (`ctl.cancel()` from elsewhere), and letting go
+of Alt or Super commits (`ctl.release()` says so from elsewhere) unless
+`hold` (true) is false; a press on a window commits it. The windows
+stand in a row, or rows of `columns`, `item_width` by
 `item_height` (120 by 120), `spacing` (8) apart, `padding` (16) round,
-over a `title_height` (32) line. The skin draws `background`,
-`highlight` (at `t.current_x`, `t.current_y`), `item(i, entry, s)` for
-each window, `title` (the current one's, `t.title`) and `content`. It
-is there while `t.open`. Ids: `<id>-window-<i>`.
+over a `title_height` (32) line; `place(i)` instead gives window `i`'s
+box, `x, y, width, height` (numbers or bindings). The skin draws
+`background`, `highlight` (at `t.current_x`, `t.current_y`,
+`t.current_width` by `t.current_height`), `item(i, entry, s)` for each
+window, `title` (the current one's, `t.title`) and `content`. It is
+there while `t.open`. Ids: `<id>-window-<i>`.
 
 #### Backdrop
 

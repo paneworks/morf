@@ -329,11 +329,10 @@ return function(S, theme, draw)
   -- ----------------------------------------------------- window switcher --
 
   S.WindowSwitcher.background = function() return osd { size = "large", radius = 24 } end
-  S.WindowSwitcher.highlight = function(t, spec)
-    local w, h = spec.item_width or 120, spec.item_height or 120
+  S.WindowSwitcher.highlight = function(t)
     return ui.Item { anchors = { fill = true }, marker(A.ink(0.2), 16, function()
       if t.current < 1 then return nil end
-      return { t.current_x - 4, t.current_y - 4, w + 8, h + 8 }
+      return { t.current_x - 4, t.current_y - 4, t.current_width + 8, t.current_height + 8 }
     end) }
   end
   S.WindowSwitcher.item = function(_, spec)

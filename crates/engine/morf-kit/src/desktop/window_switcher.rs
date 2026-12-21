@@ -10,7 +10,7 @@
 //!
 //! Events: the base's, `"open"` (1 forward, -1 backward), `"hover"`
 //! (window), `"activate"` (window), `"release"` (the modifier was let
-//! go), `"key"` (Tab and Right step on, Shift+Tab and Left back, Up and
+//! go), `"cancel"` (as Escape), `"key"` (Tab and Right step on, Shift+Tab and Left back, Up and
 //! Down by a row, Home and End; Return commits, Escape cancels). Signals:
 //! `opened`, `current_changed` (window), `activated` (window),
 //! `canceled`.
@@ -75,6 +75,15 @@ impl WindowSwitcher {
         true
     }
 
+    fn cancel(&mut self, effects: &mut Effects) -> bool {
+        if !self.open {
+            return false;
+        }
+        self.open = false;
+        effects.raise("canceled", Vec::new());
+        true
+    }
+
     fn key(&mut self, arguments: &[IpcValue], effects: &mut Effects) -> bool {
         let (name, modifiers) = key_of(arguments);
         if !self.open {
@@ -105,11 +114,7 @@ impl WindowSwitcher {
             "Home" => return self.go(1, effects),
             "End" => return self.go(self.count, effects),
             "Return" | "KP_Enter" => return self.commit(effects),
-            "Escape" => {
-                self.open = false;
-                effects.raise("canceled", Vec::new());
-                return true;
-            }
+            "Escape" => return self.cancel(effects),
             _ => return false,
         };
         let to = if step.abs() > 1 {
@@ -163,6 +168,7 @@ impl Archetype for WindowSwitcher {
                 }
             }
             "release" => effects.handled = self.commit(&mut effects),
+            "cancel" => effects.handled = self.cancel(&mut effects),
             "key" => effects.handled = self.key(arguments, &mut effects),
             "open" | "hover" | "activate" | "clicked" => {}
             _ => {
@@ -240,5 +246,12 @@ mod tests {
         let effects = key(&mut w, "Escape", "");
         assert_eq!(effects.signals, vec![("canceled".into(), vec![])]);
         assert!(w.handle("release", &[]).unwrap().signals.is_empty());
+        w.handle("open", &[1.into()]).unwrap();
+        let effects = w.handle("cancel", &[]).unwrap();
+        assert_eq!(effects.signals, vec![("canceled".into(), vec![])]);
+        assert!(
+            w.handle("cancel", &[]).unwrap().signals.is_empty(),
+            "closed, nothing to cancel"
+        );
     }
 }

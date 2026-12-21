@@ -163,9 +163,9 @@ return function(S, theme, draw)
     background = function() return px.ground("float", { size = "large" }) end,
     highlight = function(t, spec)
       return plate { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
-        width = (spec.item_width or 120) + 8, height = (spec.item_height or 120) + 8, size = "medium",
-        visible = function() return t.current > 0 end, fill = function() return fade(accent(), 0.18) end,
-        border = { width = GRID, color = accent }, behavior = { x = travel, y = travel } }
+        width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
+        size = "medium", visible = function() return t.current > 0 end, fill = function() return fade(accent(), 0.18) end,
+        border = { width = GRID, color = accent }, behavior = { x = travel, y = travel, width = travel, height = travel } }
     end,
     item = function(t, spec)
       local w = spec.item_width or 120

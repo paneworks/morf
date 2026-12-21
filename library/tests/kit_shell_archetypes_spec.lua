@@ -369,6 +369,47 @@ test.it("a window switcher opens on the window before, steps, and commits", func
   test.eq(test.ipc("log"), "canceled")
 end)
 
+test.it("a window switcher stands each window where it is placed, its highlight on the current one's box", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local boxes = { { 10, 10, 200, 100 }, { 220, 10, 80, 100 }, { 10, 120, 290, 60 } }
+    local node, t, ctl = require("lib.kit.widgets").window_switcher { id = "sw", width = 320, height = 200,
+      windows = { { title = "A" }, { title = "B" }, { title = "C" } },
+      place = function(i) local b = boxes[i] or { 0, 0, 0, 0 } return b[1], b[2], b[3], b[4] end }
+    morf.ipc.open = function() ctl.open(1) end
+    morf.ipc.box = function() return { t.current_x, t.current_y, t.current_width, t.current_height } end
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.ipc("open") test.settle(30)
+  test.eq(test.ipc("box"), { 220, 10, 80, 100 })
+  local third = test.get("sw-window-3")
+  test.eq({ third.x, third.y, third.width, third.height }, { 10, 120, 290, 60 })
+  test.key("Tab") test.settle(30)
+  test.eq(test.ipc("box"), { 10, 120, 290, 60 })
+end)
+
+test.it("a window switcher not held stays when Alt comes up, and goes when canceled", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local log = {}
+    local node, t, ctl = require("lib.kit.widgets").window_switcher { id = "sw", hold = false,
+      windows = { { title = "A" }, { title = "B" } },
+      on_activated = function(i) log[#log + 1] = "activated:" .. i end,
+      on_canceled = function() log[#log + 1] = "canceled" end }
+    morf.ipc.open = function() ctl.open(1) end
+    morf.ipc.cancel = function() ctl.cancel() end
+    morf.ipc.is_open = function() return t.open end
+    morf.ipc.log = function() local s = table.concat(log, " ") log = {} return s end
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.ipc("open") test.settle(30)
+  test.key("Alt_L", { phase = "up" }) test.settle(30)
+  test.truthy(test.ipc("is_open"), "letting go of Alt committed it")
+  test.ipc("cancel") test.settle(30)
+  test.eq(test.ipc("log"), "canceled")
+  test.falsy(test.ipc("is_open"))
+end)
+
 test.it("the shell composites keep their handles on the archetypes", function()
   load()
   test.eq(test.ipc("composites"), "ok")
