@@ -122,7 +122,7 @@ make.recipe{
 
 make.recipe{
   name = "docs-check",
-  desc = "check docs/UI.md and docs/IO.md against emitted Lua types",
+  desc = "check docs/UI.md, IO.md and SKINS.md against emitted Lua types",
   run = function()
     sh.cargo("build", "-p", "morf", "--example", "morf_dev")
     assert(oslo.run{ "env", "MORF_BIN=target/debug/examples/morf_dev", "python3", "tools/test_docs_check.py" }.ok,

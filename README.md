@@ -68,3 +68,4 @@ oslo make verify
 Architecture & crate layering rules: [`docs/SYSTEM.md`](docs/SYSTEM.md).
 Writing Lua UI, layout, state, animation, SDF, shaders, kit & skins: [`docs/UI.md`](docs/UI.md).
 Processes, files, sockets, D-Bus, and `morf.*` namespaces: [`docs/IO.md`](docs/IO.md).
+Writing or changing a skin, from a setting to a new archetype: [`docs/SKINS.md`](docs/SKINS.md).

@@ -14,9 +14,10 @@ into a scratch directory; `library/types/` must match them byte for byte.
    Lua block) must exist in the inventory or be allow-listed as a dynamic
    name the generated types cannot see (surface properties and compositor
    capabilities are served through `__index`, so they emit no fields).
-2. Examples. Every fenced ```lua block in `README.md` and `docs/UI.md` runs
-   inside `tools/docs_harness.lua`, which stubs processes, writes, buses and
-   network and supplies the surrounding configuration's names. A block that
+2. Examples. Every fenced ```lua block in `README.md`, `docs/UI.md` and
+   `docs/SKINS.md` runs inside `tools/docs_harness.lua`, which stubs
+   processes, writes, buses and network and supplies the surrounding
+   configuration's names. A block that
    sets `morf.surface.namespace` is a complete configuration and goes
    through `morf check`; any other is a fragment, run by a generated spec
    under `morf test`, one case each. A block may opt out only with
@@ -40,7 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ALLOWLIST = ROOT / "tools" / "docs_api_allowlist.txt"
 HARNESS = ROOT / "tools" / "docs_harness.lua"
 WORK = ROOT / "target" / "docs-check"
-DOC_FILES = ["README.md", "docs/UI.md"]
+DOC_FILES = ["README.md", "docs/UI.md", "docs/SKINS.md"]
 INVENTORY_DOCS = ["docs/UI.md", "docs/IO.md"]
 SKIP_MARKER = re.compile(r"<!--\s*morf-check:\s*skip:\s*(.*?)\s*-->")
 FENCE = re.compile(r"^```lua\s*$")

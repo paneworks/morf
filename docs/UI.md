@@ -3121,7 +3121,8 @@ One skin dresses everything. The person picks it once (the appearance's
 draws with the kit take it, live. A skin is a package, a folder
 `skins/<id>/` on a module root, that extends another; every chain ends at
 `base`, which draws every widget of the contract. A skin changes what it
-wants and inherits the rest:
+wants and inherits the rest ([SKINS.md](SKINS.md) walks through the
+contract and the five ways to change a skin, with examples):
 
 | layer | what it holds | the manifest's field |
 |---|---|---|
