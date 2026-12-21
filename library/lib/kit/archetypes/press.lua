@@ -25,11 +25,12 @@ M.last = nil
 --- which a list that draws one hover for its rows calls with true.
 M.listed = setmetatable({}, { __mode = "k" })
 
--- What each widget sets unless its spec says otherwise.
+-- What each widget sets unless its spec says otherwise; a check button
+-- takes a press on its label as on its box.
 local DEFAULTS = {
   toggle_button = { checkable = true },
   switch = { checkable = true, width = 52, height = 32 },
-  check_button = { checkable = true, tristate = true },
+  check_button = { checkable = true, tristate = true, hit = "box" },
 }
 
 --- Whether `spec` carries the style class `name`.

@@ -2655,7 +2655,8 @@ button.hit_shape = plate
 - A control made by `lib.kit.control` whose ground is a `draw.surface` is
   hit by the surface's plate (`hit = "fill"`), so a chamfered, stepped
   or pointed control is not pressed off its corners; `hit = "box"` in the
-  control's spec keeps its box.
+  control's spec keeps its box. A check button keeps it unless told
+  otherwise: its label takes a press as its box does.
 
 ### Cursors
 
