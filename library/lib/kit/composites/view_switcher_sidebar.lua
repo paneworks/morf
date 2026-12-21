@@ -9,11 +9,15 @@
 -- The shown page is the chosen item and choosing one shows its page; an
 -- item carries its page's title, icon, badge and visibility, and follows
 -- the stack as pages come and go. `side.get_stack()` is the stack.
-local sidebar = require("lib.kit.composites.sidebar")
+local sidebar = require("lib.kit.composites.sidebar").make
 local widgets = require("lib.kit.widgets")
+local props = require("lib.kit.props")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local selected_changed = props.handler(spec, "on_selected_changed", "on_changed")
   local stack = spec.stack
   local function sections_of()
     local out, current = {}, nil
@@ -42,9 +46,9 @@ return function(spec)
   full.toggle = spec.toggle == true
   full.sections = sections_of()
   full.current = function() stack_rev:get() return stack and stack.t.current or nil end
-  full.on_changed = function(key)
+  full.on_selected_changed = function(key)
     if stack and stack.t.current ~= key then stack.go(key) end
-    if spec.on_changed then spec.on_changed(key) end
+    if selected_changed then selected_changed(key) end
   end
   local index_of_key = function(key, side)
     for i, item in ipairs(side.items()) do if item.key == key then return i end end
@@ -83,3 +87,5 @@ return function(spec)
   end
   return node, side
 end
+
+return M

@@ -15,13 +15,14 @@
 --     })
 --
 -- A skin's `item(index, value, s)` builds one entry; `s` reads its state:
--- `s.current()`, `s.selected()`, `s.hovered()`, `s.down()`, and `s.area`
--- (the entry's MouseArea). After the node it may return `moved(index)`,
+-- `s.current()`, `s.selected()`, `s.hovered()`, `s.down()`, `s.area`
+-- (the entry's MouseArea) and `s.state` (the selection's live state). After the node it may return `moved(index)`,
 -- called with the entry's new index when a reorder drag moves the entry
 -- in place. A skin may also give `place(index, value)`, the
 -- entry area's own properties (`x`, `width`, `layout`, ...), and
 -- `container()`, the node the entries go in (a Row, a Column or a Grid by
--- `orientation` otherwise). `spec.item_id(index, value)` names each
+-- `orientation` otherwise). An entry given as a table may carry its own
+-- `width` and `height`. `spec.item_id(index, value)` names each
 -- entry's area; `spec.delegate(index, value, s)`, when given, draws the
 -- entries instead of the skin (a layout's own swatches); and
 -- `spec.press_activates` makes one tap activate an entry, not only
@@ -353,6 +354,7 @@ function M.make(widget, spec)
         selected = function() return control.has(live.selected, slot.index) end,
         hovered = function() return area and area.hovered or false end,
         down = function() return area and area.pressed or false end,
+        state = t,
       }
       -- A reorderable entry (a tab bar's tab) drags along the row (a
       -- headless Drag): past a neighbour, it asks to swap with it.
@@ -366,7 +368,8 @@ function M.make(widget, spec)
             if spec.on_reorder then spec.on_reorder(slot.index, step) end
           end })
       end
-      local props = { width = spec.item_width, height = spec.item_height, cursor = "pointer",
+      local own = type(value) == "table" and value or {}
+      local props = { width = own.width or spec.item_width, height = own.height or spec.item_height, cursor = "pointer",
         id = spec.item_id and spec.item_id(index, value) or nil,
         on_touch_pressed = dragging and touched or nil,
         on_touch_moved = dragging and touched or nil,

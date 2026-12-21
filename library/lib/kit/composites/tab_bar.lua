@@ -32,7 +32,9 @@ local selection = require("lib.kit.archetypes.selection")
 local tabs = require("lib.kit.archetypes.tabs")
 local tokens = require("lib.kit.tokens")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local view = assert(spec.view, "tab_bar wants a tab view's handle (`view`)")
   local id = spec.id
@@ -332,3 +334,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

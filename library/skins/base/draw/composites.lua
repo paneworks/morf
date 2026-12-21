@@ -1,7 +1,13 @@
 -- The default kit's looks for what a composite adds over its parts: a
 -- boxed-list row's press (lib.kit.composites.rows: a wash under the
--- pointer and the keyboard's ring, the row's own content over it).
+-- pointer and the keyboard's ring, the row's own content over it), and the
+-- kit's own composites, which draw themselves over their archetype and
+-- take only the keyboard's ring from the skin.
 local ui = require("morf.ui")
+local native = require("morf.kit.native")
+
+-- Slots that are builders, not nodes.
+local BUILDERS = { item = true, place = true, container = true }
 
 return function(S, theme, draw)
   local fade = draw.fade
@@ -24,4 +30,28 @@ return function(S, theme, draw)
       indicator = draw.ring(t, 0),
     }
   end
+
+  -- A composite that draws itself: every slot of `archetype` an empty
+  -- item over the whole control, and in `ring` the keyboard's ring, its
+  -- corners `spec.ring_radius`.
+  local function own(archetype, ring)
+    return function(t, spec)
+      local slots = {}
+      for _, name in ipairs(native.slots(archetype)) do
+        if name == ring then slots[name] = draw.ring(t, spec.ring_radius or 0)
+        elseif not BUILDERS[name] then slots[name] = ui.Item { anchors = { fill = true } } end
+      end
+      return slots
+    end
+  end
+  S.chip = own("Press", "indicator")
+  S.drop_zone = own("Press", "indicator")
+  S.floating_button = own("Press", "indicator")
+  S.accordion = own("Disclosure")
+  S.rating = own("Range", "background")
+  S.range_slider = own("Range")
+  S.pin_input = own("TextField")
+  S.stepper = own("Selection")
+  S.menu_bar = own("Selection")
+  S.bar_chart = own("Selection")
 end

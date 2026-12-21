@@ -8,7 +8,9 @@ local rows = require("lib.kit.composites.rows")
 local tokens = require("lib.kit.tokens")
 local has = require("lib.kit.archetypes.press").has
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   local api = {}
   local given = {}
   for k, v in pairs(spec or {}) do given[k] = v end
@@ -45,3 +47,5 @@ return function(spec)
   api.node = node
   return node, api
 end
+
+return M

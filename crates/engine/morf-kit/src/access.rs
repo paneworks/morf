@@ -52,6 +52,8 @@ fn roles(archetype: &str) -> Roles {
                 ("swatch_grid", "grid"),
                 ("emoji_grid", "grid"),
                 ("sidebar_list", "list_box"),
+                ("menu_bar", "menu_bar"),
+                ("bar_chart", "list_box"),
             ],
         ),
         "Popup" => named(
@@ -130,6 +132,7 @@ pub fn item_role(archetype: &str, widget: &str) -> Option<&'static str> {
         ("Selection" | "Collection", "grid") => "grid_cell",
         ("Selection" | "Collection", "navigation") => "link",
         ("Selection" | "Collection", "list_box") => "list_box_option",
+        ("Selection", "menu_bar") => "menu_item",
         ("Collection", "list") => "list_item",
         ("Collection", "table" | "tree_grid") => "row",
         ("Collection", "tree") => "tree_item",

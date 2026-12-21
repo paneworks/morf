@@ -12,7 +12,9 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 
-local function make(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local W = spec.width or 360
   local item = require("lib.kit.composites.shortcuts_item").make
@@ -55,4 +57,4 @@ local function make(spec)
   return column, handle
 end
 
-return { make = make }
+return M

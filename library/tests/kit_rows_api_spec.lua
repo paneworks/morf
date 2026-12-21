@@ -38,7 +38,7 @@ local HOST = [[
   morf.ipc.type = function(s) entry.set_text("") end
   morf.ipc.entry = function() return entry.text() end
   morf.ipc.spin = function() local a = spin.get_adjustment() return a.value, a.lower, a.upper end
-  morf.ipc.spin_range = function() spin.set_range(0, 3) return spin.value() end
+  morf.ipc.spin_range = function() spin.set_range(0, 3) return spin.get_value() end
   morf.ipc.combo = function(i) combo.set_selected(i) end
   morf.ipc.fruits = function() fruits:set({ "x", "y", "z" }) end
   morf.ipc.bar = function(on) sheet.set_reveal_bottom_bar(on) end

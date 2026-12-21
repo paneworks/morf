@@ -11,7 +11,9 @@
 local widgets = require("lib.kit.widgets")
 local rows = require("lib.kit.composites.rows")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local widget = spec.activatable_widget
   local activatable = spec.on_activated or widget
@@ -30,3 +32,5 @@ return function(spec)
   function frame.set_activatable_widget(w) widget = w end
   return node, frame
 end
+
+return M

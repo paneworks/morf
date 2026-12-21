@@ -5,7 +5,7 @@
 --       id = "font", width = 360, height = 320,
 --       fonts = { "Inter", "IBM Plex Mono", ... },   -- or a binding
 --       value = function() return font:get() end,
---       on_picked = function(family) font:set(family) end,
+--       on_activated = function(family) font:set(family) end,
 --     }
 --
 -- A search entry over the families, a list view (a Collection: the arrows
@@ -23,7 +23,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local function installed()
   local text = morf.text
@@ -34,7 +34,9 @@ local function installed()
   return { "sans-serif", "serif", "monospace" }
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local id = spec.id
   local W, H = spec.width or 360, spec.height or 320
@@ -43,9 +45,9 @@ return function(spec)
   local SAMPLE = spec.sample == false and 0 or (spec.sample_height or 64)
   local LIST = H - SEARCH - 8 - (SAMPLE > 0 and SAMPLE + 8 or 0)
   local preview = spec.preview or "The quick brown fox jumps over the lazy dog"
-  local st = morf.state { query = "", cursor = get(spec.value) or "" }
+  local st = morf.state { query = "", cursor = read(spec.value) or "" }
   local own = spec.fonts == nil and installed() or nil
-  local function fonts() return own or get(spec.fonts) or {} end
+  local function fonts() return own or read(spec.fonts) or {} end
   local function shown()
     local list = fonts()
     if spec.filter == false or st.query == "" then return list end
@@ -64,7 +66,7 @@ return function(spec)
   local function pick(name)
     if not name or name == "" then return end
     st.cursor = name
-    if spec.on_picked then spec.on_picked(name) end
+    if spec.on_activated then spec.on_activated(name) end
   end
   local function blanks()
     local out = {}
@@ -145,7 +147,7 @@ return function(spec)
   root = ui.Item { width = W, height = H, search_node, list_node,
     widgets.label { x = 12, y = SEARCH + 20, width = W - 24, height = 40, wrap = true, variant = "dim",
       visible = function() return rows:len() == 0 end,
-      text = function() local s = get(spec.status) return (s and s ~= "") and s or "No matching fonts" end } }
+      text = function() local s = read(spec.status) return (s and s ~= "") and s or "No matching fonts" end } }
   morf.effect("kit.font_chooser.rows." .. tostring(root), refill, { owner = root })
   -- The family the list is on, or its first.
   local function sampled()
@@ -177,3 +179,5 @@ return function(spec)
   function handle.focus() search.focus = true end
   return root, handle
 end
+
+return M

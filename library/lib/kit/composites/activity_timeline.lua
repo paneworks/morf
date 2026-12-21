@@ -5,7 +5,7 @@ local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local TONES = {
   accent = "accent_bg",
@@ -15,7 +15,9 @@ local TONES = {
   destructive = "destructive_bg",
 }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local W = spec.width or 420
   local items = spec.items or {}
@@ -40,24 +42,24 @@ return function(spec)
         return tokens.color("window_fg")():alpha(style.dark() and 0.45 or 0.35)
       end,
       border_width = 2, border_color = tokens.color("card_bg") }
-    local top_row = { width = function() return math.max(80, get(W) - 48) end, height = 20,
+    local top_row = { width = function() return math.max(80, read(W) - 48) end, height = 20,
       widgets.label { x = 0, anchors = { vertical_center = true }, text = tostring(ev.title or ""),
-        variant = "heading", width = function() return math.max(60, get(W) - 134) end, elide = "right" } }
+        variant = "heading", width = function() return math.max(60, read(W) - 134) end, elide = "right" } }
     if ev.time then
       top_row[#top_row + 1] = widgets.label { anchors = { right = true, vertical_center = true },
         text = tostring(ev.time), variant = "caption dim" }
     end
-    local body_col = { x = 34, y = 6, gap = 2, width = function() return math.max(80, get(W) - 48) end,
+    local body_col = { x = 34, y = 6, gap = 2, width = function() return math.max(80, read(W) - 48) end,
       ui.Item(top_row) }
     if ev.description then
       body_col[#body_col + 1] = widgets.label { text = tostring(ev.description), variant = "caption dim",
-        width = function() return math.max(80, get(W) - 48) end, elide = "right" }
+        width = function() return math.max(80, read(W) - 48) end, elide = "right" }
     end
     row_props[#row_props + 1] = ui.Column(body_col)
     col[#col + 1] = ui.Item(row_props)
   end
 
-  local list = ui.Column { x = 12, y = 10, gap = 0, width = function() return math.max(80, get(W) - 24) end,
+  local list = ui.Column { x = 12, y = 10, gap = 0, width = function() return math.max(80, read(W) - 24) end,
     table.unpack(col) }
   return ui.Rect {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
@@ -67,3 +69,5 @@ return function(spec)
     list,
   }
 end
+
+return M

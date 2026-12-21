@@ -28,7 +28,9 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local view = assert(spec.view, "tab_overview wants a tab view's handle (`view`)")
   local id = spec.id
@@ -280,3 +282,5 @@ return function(spec)
   end
   return holder, handle
 end
+
+return M

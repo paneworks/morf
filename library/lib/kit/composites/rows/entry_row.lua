@@ -1,6 +1,6 @@
 -- AdwEntryRow: the title over a text field, both in the row; `text`,
 -- `placeholder`, `validator` (or `input_purpose`: `"number"`, `"digits"`,
--- `"email"`, `"url"`), `max_length`, `on_changed(text)`,
+-- `"email"`, `"url"`), `max_length`, `on_text_changed(text)`,
 -- `on_entry_activated(text)` (Return; `on_accepted` too; with
 -- `activates_default`, the open dialog's default widget after), and
 -- `show_apply_button` with `on_apply(text)`: a button at its end once the
@@ -18,6 +18,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local text_field = require("lib.kit.archetypes.text_field")
+local props = require("lib.kit.props")
 
 local PURPOSE = { number = "number", digits = "integer", email = "email", url = "url" }
 
@@ -52,8 +53,11 @@ local function nodes_width(list, gap)
   return total
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local text_changed = props.handler(spec, "on_text_changed", "on_changed")
   local tokens = require("lib.kit.tokens")
   local W, H = spec.width or 360, spec.height or math.max(54, tokens.space("row_height") or 54)
   local password = spec.widget == "password_entry"
@@ -88,7 +92,7 @@ return function(spec)
         if not emoji_ready then emoji_setup() end
         handle.complete_emoji(text)
       end
-      if spec.on_changed then spec.on_changed(text) end
+      if text_changed then text_changed(text) end
     end,
     on_accepted = function(text)
       if spec.on_entry_activated then spec.on_entry_activated(text) end
@@ -212,3 +216,5 @@ return function(spec)
   function handle.remove(n) ui.destroy(n, true) end
   return node, handle
 end
+
+return M

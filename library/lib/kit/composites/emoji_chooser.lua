@@ -3,7 +3,7 @@
 --
 --     local node, chooser = composites.emoji_chooser {
 --       id = "emoji", width = 340, height = 320,
---       on_picked = function(emoji, name) insert(emoji) end,
+--       on_activated = function(emoji, name) insert(emoji) end,
 --     }
 --
 -- A search entry over a toggle group of categories (each its icon) and an
@@ -19,6 +19,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
 local tokens = require("lib.kit.tokens")
+local props = require("lib.kit.props")
 
 -- The built-in emoji: categories of "emoji|name|keywords" lines.
 local BUILT_IN = {
@@ -302,8 +303,11 @@ local function parse(categories)
 end
 local parsed
 
-local function make(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local activated = props.handler(spec, "on_activated", "on_picked")
   local id = spec.id
   local categories
   if spec.emoji then categories = parse(spec.emoji)
@@ -336,7 +340,7 @@ local function make(spec)
   end
   local function pick(e)
     if not e then return end
-    if spec.on_picked then spec.on_picked(e.emoji, e.name) end
+    if activated then activated(e.emoji, e.name) end
   end
 
   local grid, flick
@@ -429,4 +433,6 @@ local function all()
   return out
 end
 
-return { make = make, all = all }
+M.all = all
+
+return M

@@ -5,9 +5,11 @@ local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 local appearance = require("lib.kit.appearance")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local kind = spec.kind or "rect"
 
@@ -41,13 +43,13 @@ return function(spec)
     local col = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, gap = 8, width = W }
     for i = 1, lines do
       local frac = i == lines and 0.62 or (i == 1 and 0.94 or 1)
-      col[#col + 1] = bar(function() return math.max(24, math.floor(get(W) * frac)) end, 12)
+      col[#col + 1] = bar(function() return math.max(24, math.floor(read(W) * frac)) end, 12)
     end
     root = ui.Column(col)
     pulse_target = root
   elseif kind == "card" then
     local W = spec.width or 280
-    local inner = function() return math.max(80, get(W) - 28) end
+    local inner = function() return math.max(80, read(W) - 28) end
     local body = ui.Item { anchors = { fill = true },
       ui.Row { x = 14, y = 14, gap = 12, align = "center",
         ui.Rect { width = 40, height = 40, radius = function()
@@ -93,3 +95,5 @@ return function(spec)
 
   return root
 end
+
+return M

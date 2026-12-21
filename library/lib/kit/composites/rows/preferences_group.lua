@@ -11,7 +11,9 @@ local tokens = require("lib.kit.tokens")
 local rows = require("lib.kit.composites.rows")
 local skin = require("lib.kit.skin")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   local props = require("lib.kit.props")
   local api = {}
   spec = props.settable(spec or {}, { "title", "description", "header_suffix", "separate_rows" }, api)
@@ -143,3 +145,5 @@ return function(spec)
   end
   return node, handle
 end
+
+return M

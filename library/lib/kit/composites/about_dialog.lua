@@ -47,7 +47,7 @@ local navigation = require("lib.kit.archetypes.navigation")
 local scroll = require("lib.kit.archetypes.scroll")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
-local preferences_group = require("lib.kit.composites.rows.preferences_group")
+local preferences_group = require("lib.kit.composites.rows.preferences_group").make
 
 -- A word on a pill of the accent's tint: the version, the licence.
 local function tag(text, height)
@@ -78,7 +78,9 @@ local LICENSES = { gpl_2_0 = "GPL 2.0", gpl_3_0 = "GPL 3.0", lgpl_2_1 = "LGPL 2.
   lgpl_2_1_only = "LGPL 2.1 only", lgpl_3_0_only = "LGPL 3.0 only", agpl_3_0 = "AGPL 3.0",
   agpl_3_0_only = "AGPL 3.0 only", bsd_3 = "BSD 3", apache_2_0 = "Apache 2.0", mpl_2_0 = "MPL 2.0", ["0bsd"] = "0BSD" }
 
-local function make(given)
+local M = {}
+
+function M.make(given)
   local spec = {}
   -- `appdata_resource_path`: a metainfo file's fields under the given ones
   -- (AdwAboutDialog.new_from_appdata).
@@ -427,4 +429,4 @@ local function make(given)
   return node, handle
 end
 
-return { make = make }
+return M

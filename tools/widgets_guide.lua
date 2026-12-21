@@ -112,7 +112,7 @@ end
 table.sort(composites, function(a, b) return a.name < b.name end)
 for _, c in ipairs(composites) do
   p()
-  p("#### " .. c.name .. " (" .. c.adw .. ")")
+  p("#### " .. c.name .. (c.adw and (" (" .. c.adw .. ")") or ""))
   p()
   if #c.parts > 0 then
     p("Built from " .. list(c.parts) .. (c.variants and ("; variants: " .. list(c.variants)) or "") .. ".")

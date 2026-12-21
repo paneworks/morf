@@ -65,6 +65,20 @@ local HOST = [[
       #contract.windows.composites, #contract.shell.composites, #contract.shell.controls
   end
   morf.ipc.selection_slots = function() return #contract.widgets.archetypes.Selection.slots end
+  -- Each composite a module whose `make` builds it.
+  morf.ipc.modules = function()
+    local rows = { action_row = true, switch_row = true, combo_row = true, entry_row = true, password_entry_row = true,
+      spin_row = true, expander_row = true, button_row = true, preferences_group = true, preferences_page = true,
+      preferences_row = true }
+    local wrong = {}
+    for _, list in ipairs { contract.widgets.composites, contract.windows.composites } do
+      for _, c in ipairs(list) do
+        local module = require("lib.kit.composites." .. (rows[c.name] and "rows." or "") .. c.name)
+        if type(module) ~= "table" or type(module.make) ~= "function" then wrong[#wrong + 1] = c.name end
+      end
+    end
+    return join(wrong)
+  end
   -- Each name once across the contract: a constructor of lib.kit.widgets.
   morf.ipc.unique = function()
     local widgets = require("lib.kit.widgets")
@@ -109,14 +123,19 @@ test.it("describes twelve archetypes and builds composites from them", function(
   load()
   local archetypes, names = test.ipc("counts")
   test.eq(archetypes, 12)
-  test.eq(names, 103)
+  test.eq(names, 133)
   test.eq(test.ipc("shapes"), "")
 end)
 
 test.it("splits the contract into widgets, windows and shell, and reads the lists from morf-kit", function()
   load()
-  test.eq({ test.ipc("sections") }, { 10, 27, 2, 4, 3, 8 })
+  test.eq({ test.ipc("sections") }, { 10, 57, 2, 4, 3, 8 })
   test.eq(test.ipc("selection_slots"), 7)
+end)
+
+test.it("finds each composite as a module with make", function()
+  load()
+  test.eq(test.ipc("modules"), "")
 end)
 
 test.it("names each widget once, and makes every one", function()

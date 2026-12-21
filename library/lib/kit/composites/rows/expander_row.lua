@@ -18,7 +18,9 @@ local function list_of(v)
   return { v }
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   local api = {}
   spec = require("lib.kit.props").settable(spec or {}, { "title", "subtitle", "title_lines", "subtitle_lines",
     "show_enable_switch" }, api)
@@ -85,3 +87,5 @@ return function(spec)
   function handle.set_enable_expansion(on) ctl.send("enable", on) end
   return node, handle
 end
+
+return M

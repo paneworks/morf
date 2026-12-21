@@ -118,9 +118,9 @@ local STUDIO_HOST = [[
   morf.ipc.tags_count = function() return #tags_h.tags() end
   morf.ipc.add_tag = function(t) tags_h.add(t) return #tags_h.tags() end
   morf.ipc.time = function() return tp_h.formatted() end
-  morf.ipc.pin_set = function(v) pin_h.set_value(v) return pin_h.value() end
-  morf.ipc.range_set = function() rng_h.set_range(30, 70) return rng_h.low() .. "-" .. rng_h.high() end
-  morf.ipc.dz_count = function() return #dz_h.files() end
+  morf.ipc.pin_set = function(v) pin_h.set_value(v) return pin_h.get_value() end
+  morf.ipc.range_set = function() rng_h.set_range(30, 70) return rng_h.get_low() .. "-" .. rng_h.get_high() end
+  morf.ipc.dz_count = function() return #dz_h.get_files() end
   morf.ipc.acc_open = function(i) return acc_h.is_open(i) end
   morf.ipc.kb_counts = function() local c = kb_h.columns() return #c[1].cards .. ":" .. #c[2].cards end
   morf.ipc.open_sheet = function() sheet.open() return sheet.is_open() end

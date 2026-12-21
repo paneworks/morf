@@ -3,8 +3,8 @@
 --     local node, cal = composites.calendar {
 --       id = "planner", width = 280,
 --       value = function() return day:get() end,        -- "YYYY-MM-DD"
---       on_changed = function(date) day:set(date) end,  -- the current day moved
---       on_picked = function(date) end,                 -- a click or Return chose it
+--       on_date_changed = function(date) day:set(date) end,  -- the current day moved
+--       on_activated = function(date) end,              -- a click or Return chose it
 --       marked = function(date) return count(date) > 0 end,
 --     }
 --     cal.step(1) ; cal.show("2026-12") ; cal.month() --> "2026-10"
@@ -18,7 +18,7 @@
 --
 -- `month` (a month index -- year * 12 + month - 1 -- or "YYYY-MM", or a
 -- binding to either) makes the shown month the configuration's: the
--- arrows by the title then only ask, through `on_month(month, delta)`.
+-- arrows by the title then only ask, through `on_month_changed(month, delta)`.
 -- `first_weekday` (1 Monday .. 7 Sunday), `cell_height`, `header_height`,
 -- `band` (a binding to `from, to` dates drawn as a run, for a range) and
 -- `press_activates` (a click picks, not only moves) are optional; the
@@ -103,7 +103,8 @@ local function as_index(v)
   end
   return nil
 end
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local read = props.read
 
 -- ------------------------------------------------------------ the panel --
 
@@ -115,6 +116,7 @@ local function page_of(index) return PAGES[index % 3 + 1] end
 
 function M.make(spec)
   spec = spec or {}
+  local date_changed = props.handler(spec, "on_date_changed", "on_changed")
   local id = spec.id
   local first = spec.first_weekday or 1
   local W = spec.width or 280
@@ -124,9 +126,9 @@ function M.make(spec)
   local WEEK = 22
   local GRID = 6 * ch
   local H = HEAD + 4 + WEEK + GRID
-  local sy, sm = M.parse(M.parse(get(spec.value)) and get(spec.value) or M.today())
-  local st = morf.state { selected = M.parse(get(spec.value)) and get(spec.value) or "",
-    month = as_index(get(spec.month)) or M.month_index(sy, sm), today = M.today() }
+  local sy, sm = M.parse(M.parse(read(spec.value)) and read(spec.value) or M.today())
+  local st = morf.state { selected = M.parse(read(spec.value)) and read(spec.value) or "",
+    month = as_index(read(spec.month)) or M.month_index(sy, sm), today = M.today() }
   local page_month = morf.state { a = 0, b = 0, c = 0 }
   page_month[page_of(st.month)] = st.month
   local nav, grids = nil, {}
@@ -157,9 +159,9 @@ function M.make(spec)
     if not M.parse(date) then return end
     if st.selected ~= date then
       st.selected = date
-      if spec.on_changed then spec.on_changed(date) end
+      if date_changed then date_changed(date) end
     end
-    if picked and spec.on_picked then spec.on_picked(date) end
+    if picked and spec.on_activated then spec.on_activated(date) end
   end
   -- Shows month `index`: the neighbouring page slides in.
   local function show(index)
@@ -179,7 +181,7 @@ function M.make(spec)
   end
   local function step(delta)
     local target = st.month + delta
-    if spec.on_month then spec.on_month(("%04d-%02d"):format(M.month_of(target)), delta) end
+    if spec.on_month_changed then spec.on_month_changed(("%04d-%02d"):format(M.month_of(target)), delta) end
     if spec.month == nil then show(target) end
   end
   local function focus_grid()
@@ -193,7 +195,7 @@ function M.make(spec)
     choose(date, false)
     local index = M.month_index(y, m)
     if index ~= st.month then
-      if spec.on_month then spec.on_month(("%04d-%02d"):format(y, m), index - st.month) end
+      if spec.on_month_changed then spec.on_month_changed(("%04d-%02d"):format(y, m), index - st.month) end
       if spec.month == nil then show(index) end
     end
     focus_grid()

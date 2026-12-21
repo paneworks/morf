@@ -35,7 +35,7 @@ local collection = require("lib.kit.archetypes.collection")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 --- The chords of `keys`: a list of alternatives, each a list of chords,
 --- each a list of key names.
@@ -67,7 +67,9 @@ end
 
 local serial = 0
 
-local function make(spec)
+local M = { chords = chords }
+
+function M.make(spec)
   spec = spec or {}
   serial = serial + 1
   local key = "kit.composites.shortcuts_dialog." .. tostring(spec.id) .. "." .. serial
@@ -78,8 +80,8 @@ local function make(spec)
   local LW = W - 2 * PAD
   local LIST_Y = PAD + FIELD_H + PAD
   local function groups()
-    local sections = get(spec.sections)
-    if not sections then return get(spec.groups) or {} end
+    local sections = read(spec.sections)
+    if not sections then return read(spec.groups) or {} end
     local out = {}
     for g, section in ipairs(sections) do
       local shortcuts = {}
@@ -315,4 +317,4 @@ local function make(spec)
   return node, handle
 end
 
-return { make = make, chords = chords }
+return M

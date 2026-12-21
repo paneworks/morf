@@ -5,7 +5,9 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local W = spec.width or 500
   local H = spec.height or 380
@@ -28,7 +30,7 @@ return function(spec)
     if not cmd then return end
     if dialog then dialog.close() end
     if cmd.on_run then cmd.on_run(cmd) end
-    if spec.on_run then spec.on_run(cmd) end
+    if spec.on_activated then spec.on_activated(cmd) end
   end
 
   local search_entry, field = widgets.search_entry { id = spec.id and (spec.id .. "-search") or nil,
@@ -122,3 +124,5 @@ return function(spec)
   }
   return body, handle
 end
+
+return M

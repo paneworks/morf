@@ -2,14 +2,18 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
-local chip = require("lib.kit.composites.chip")
+local chip = require("lib.kit.composites.chip").make
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local read = props.read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local tags_changed = props.handler(spec, "on_tags_changed", "on_changed")
   local W = spec.width or 360
   local list = {}
   for i, v in ipairs(spec.tags or {}) do list[i] = tostring(v) end
@@ -18,7 +22,7 @@ return function(spec)
 
   local function notify()
     rev:set(rev:get() + 1)
-    if spec.on_changed then spec.on_changed(tags_sig:get()) end
+    if tags_changed then tags_changed(tags_sig:get()) end
   end
 
   local function add_tag(raw)
@@ -46,13 +50,13 @@ return function(spec)
   end
 
   local chip_flow = ui.Flex { direction = "row", wrap = true, gap = 6,
-    width = function() return math.max(80, get(W) - 20) end, align = "center" }
+    width = function() return math.max(80, read(W) - 20) end, align = "center" }
   local built = {}
 
   local entry_node, input
   entry_node, input = widgets.entry {
     id = spec.id and (spec.id .. "-input") or nil,
-    width = function() return math.max(80, get(W) - 20) end,
+    width = function() return math.max(80, read(W) - 20) end,
     height = 34,
     placeholder = spec.placeholder or "Add a tag and press Enter…",
     on_accepted = function(text)
@@ -78,7 +82,7 @@ return function(spec)
   end, { owner = chip_flow })
 
   local body = ui.Column { x = 10, y = 10, gap = 8,
-    width = function() return math.max(80, get(W) - 20) end,
+    width = function() return math.max(80, read(W) - 20) end,
     chip_flow,
     entry_node,
   }
@@ -106,3 +110,5 @@ return function(spec)
   require("lib.kit.props").keep(node, handle)
   return node, handle
 end
+
+return M

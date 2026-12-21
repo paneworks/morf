@@ -4,15 +4,19 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
+local props = require("lib.kit.props")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local time_changed = props.handler(spec, "on_time_changed", "on_changed")
   local is_24h = spec.use_24h ~= false
   local hour = morf.signal("kit.time.h." .. tostring(spec), tonumber(spec.hour) or 9)
   local minute = morf.signal("kit.time.m." .. tostring(spec), tonumber(spec.minute) or 30)
 
   local function emit()
-    if spec.on_changed then spec.on_changed(hour:get(), minute:get()) end
+    if time_changed then time_changed(hour:get(), minute:get()) end
   end
   local function step_hour(d)
     hour:set((hour:get() + d) % 24)
@@ -80,3 +84,5 @@ return function(spec)
   require("lib.kit.props").keep(node, handle)
   return node, handle
 end
+
+return M

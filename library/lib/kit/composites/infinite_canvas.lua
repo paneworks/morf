@@ -5,16 +5,18 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local canvas_arch = require("lib.kit.archetypes.canvas")
-local floating_toolbar = require("lib.kit.composites.floating_toolbar")
-local floating_button = require("lib.kit.composites.floating_button")
+local floating_toolbar = require("lib.kit.composites.floating_toolbar").make
+local floating_button = require("lib.kit.composites.floating_button").make
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local TONES = { "accent", "success", "warning", "info", "extra", "error" }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local id = spec.id
   local items_sig = morf.signal("kit.infcanvas.items." .. tostring(spec), spec.items or {
@@ -199,7 +201,7 @@ return function(spec)
       visible = function() return minimap_sig:get() end,
       radius = function() return math.min(12, tokens.shape("card_radius") or 12) end,
       color = tokens.color("popover_bg", 0.92), border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return morf.color("#000000"):alpha(style.dark() and 0.32 or 0.12) end,
+      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.32 or 0.12) end,
       shadow_blur = 8, shadow_offset_y = 2,
       items_layer, viewport,
       ui.MouseArea { anchors = { fill = true }, cursor = "pointer", on_clicked = function(_, _, x, y)
@@ -284,7 +286,7 @@ return function(spec)
 
   local minimap = build_minimap(view)
 
-  local overlay = require("lib.kit.composites.overlay")
+  local overlay = require("lib.kit.composites.overlay").make
   local root = overlay { id = id, x = spec.x, y = spec.y, anchors = spec.anchors,
     width = spec.width or 720, height = spec.height or 460, child = canvas_node,
     overlays = {
@@ -310,3 +312,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

@@ -1,17 +1,28 @@
--- Floating action button (FAB) with optional extended label and expandable
--- speed-dial secondary actions. Respects the active skin's shape and motion.
+-- A floating action button: a press (the Press archetype) standing over
+-- the content, with an optional `label` beside its `icon`, and with
+-- `actions` a speed dial that its press opens above it.
+--
+--     local node, fab = composites.floating_button { icon = "add", on_clicked = compose }
+--
+-- Space and Return press it as a click does; Escape shuts an open dial.
+-- `size` ("small", "normal", "large"), `variant` ("suggested",
+-- "destructive", "card", "osd"). The handle: `open()`, `close()`,
+-- `toggle()`, `is_open()`. Ids: `<id>`, `<id>-action-<i>`.
 local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
-
-local function get(v) if type(v) == "function" then return v() end return v end
+local control = require("lib.kit.control")
+local props = require("lib.kit.props")
+local read = props.read
 
 local SIZES = { small = 40, normal = 52, large = 60 }
 local ICON_SIZES = { small = 18, normal = 22, large = 26 }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local size_key = spec.size or "normal"
   local H = spec.height or SIZES[size_key] or 52
@@ -36,7 +47,7 @@ return function(spec)
     local fg = tokens.color("window_fg")()
     if variant == "osd" then
       local a = down and 0.90 or (hovered and 0.80 or 0.72)
-      return morf.color("#000000"):alpha(a)
+      return tokens.role("surface_inverse")():alpha(a)
     elseif variant == "card" or variant == "surface" then
       local base = tokens.color("popover_bg")()
       if down then return base:mix(fg, 0.14) end
@@ -44,18 +55,18 @@ return function(spec)
       return base
     elseif variant == "destructive" then
       local c = tokens.color("destructive_bg")()
-      if down then return c:mix(morf.color("#000000"), 0.22) end
-      if hovered then return c:mix(morf.color("#ffffff"), 0.10) end
+      if down then return c:mix(tokens.role("shade")():alpha(1), 0.22) end
+      if hovered then return c:mix(tokens.color("destructive_fg")(), 0.10) end
       return c
     end
     local c = tokens.color("accent_bg")()
-    if down then return c:mix(morf.color("#000000"), 0.22) end
-    if hovered then return c:mix(morf.color("#ffffff"), 0.10) end
+    if down then return c:mix(tokens.role("shade")():alpha(1), 0.22) end
+    if hovered then return c:mix(tokens.color("accent_fg")(), 0.10) end
     return c
   end
 
   local function ink_color()
-    if variant == "osd" then return morf.color("#ffffff") end
+    if variant == "osd" then return tokens.role("ink_inverse")() end
     if variant == "card" or variant == "surface" then return tokens.color("window_fg")() end
     if variant == "destructive" then return tokens.color("destructive_fg")() end
     return tokens.color("accent_fg")()
@@ -76,16 +87,26 @@ return function(spec)
   end
 
   local function fab_width()
-    if spec.width then return get(spec.width) end
+    if spec.width then return read(spec.width) end
     if has_label then return math.max(H + 24, (inner.layout_width or 0) + 34) end
     return H
   end
 
-  local hovered = morf.signal("kit.fab.hov." .. tostring(spec), false)
-  local down = morf.signal("kit.fab.down." .. tostring(spec), false)
+  local btn, t = control.make("Press", "floating_button", { id = spec.id, width = fab_width, height = H,
+    cursor = "pointer", enabled = spec.enabled, ring_radius = fab_radius,
+    accessible_name = spec.accessible_name or read(spec.label) or "Action",
+    on_clicked = function()
+      if has_actions then
+        open:set(not open:get())
+      elseif spec.on_clicked then
+        spec.on_clicked()
+      end
+    end })
+  local function hovered() return t.hovered == true end
+  local function down() return t.down == true end
 
-  local plate = ui.Rect { anchors = { fill = true }, radius = fab_radius,
-    color = function() return bg_color(hovered:get(), down:get()) end,
+  ui.reparent(ui.Rect { anchors = { fill = true }, radius = fab_radius,
+    color = function() return bg_color(hovered(), down()) end,
     border_width = function()
       if style.high_contrast() then return 2 end
       local halo = tokens.extra("halo")
@@ -97,33 +118,19 @@ return function(spec)
       return tokens.color("border")()
     end,
     shadow_color = function()
-      if style.high_contrast() then return morf.color("#000000"):alpha(0) end
-      return morf.color("#000000"):alpha(style.dark() and 0.42 or 0.18)
+      if style.high_contrast() then return tokens.role("shade")():alpha(0) end
+      return tokens.role("shade")():alpha(style.dark() and 0.42 or 0.18)
     end,
-    shadow_blur = function() return down:get() and 6 or 12 end,
-    shadow_offset_y = function() return down:get() and 2 or 4 end,
+    shadow_blur = function() return down() and 6 or 12 end,
+    shadow_offset_y = function() return down() and 2 or 4 end,
     behavior = { color = { duration = 120, easing = "out_cubic" },
       shadow_blur = { duration = 120 }, shadow_offset_y = { duration = 120 } },
-    inner }
-
-  local btn = ui.MouseArea { id = spec.id, width = fab_width, height = H, cursor = "pointer",
-    accessible_role = "button", accessible_name = spec.accessible_name or get(spec.label) or "Action",
-    on_entered = function() hovered:set(true) end,
-    on_exited = function() hovered:set(false) down:set(false) end,
-    on_pressed = function() down:set(true) end,
-    on_released = function() down:set(false) end,
-    on_clicked = function()
-      if has_actions then
-        open:set(not open:get())
-      elseif spec.on_clicked then
-        spec.on_clicked()
-      end
-    end,
-    plate }
+    inner }, btn)
 
   if not has_actions then
     for _, k in ipairs { "x", "y", "anchors", "visible", "z" } do if spec[k] ~= nil then btn[k] = spec[k] end end
-    return btn, { node = btn, open = function() end, close = function() end, is_open = function() return false end }
+    local none = function() end
+    return btn, { node = btn, open = none, close = none, toggle = none, is_open = function() return false end }
   end
 
   -- Speed-dial stack rising above the main FAB.
@@ -133,7 +140,7 @@ return function(spec)
     local mini_label = act.label and ui.Rect { height = 28,
       radius = function() local br = tokens.shape("button_radius") or 9 return br == 0 and 0 or 8 end,
       color = tokens.color("popover_bg"), border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return morf.color("#000000"):alpha(style.dark() and 0.35 or 0.12) end,
+      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.35 or 0.12) end,
       shadow_blur = 6, shadow_offset_y = 2,
       width = function() return math.max(48, (act._lbl and act._lbl.layout_width or 60) + 20) end } or nil
     if mini_label then
@@ -176,6 +183,8 @@ return function(spec)
     toggle = function() open:set(not open:get()) end,
     is_open = function() return open:get() end,
   }
-  require("lib.kit.props").keep(root, handle)
+  props.keep(root, handle)
   return root, handle
 end
+
+return M

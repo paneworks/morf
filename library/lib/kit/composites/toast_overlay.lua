@@ -55,7 +55,7 @@ function M.toast(spec)
 end
 
 local serial = 0
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 function M.make(spec)
   spec = spec or {}
@@ -74,14 +74,14 @@ function M.make(spec)
   elseif spec.root then ui.reparent(corner, spec.root) end
   local function max_w()
     if spec.child then
-      local w = get(W_raw) or (wrap and wrap.layout_width) or 360
+      local w = read(W_raw) or (wrap and wrap.layout_width) or 360
       return math.min(540, math.max(240, w - 32))
     end
     if W_raw ~= nil then
-      local w = get(W_raw) or 360
+      local w = read(W_raw) or 360
       return w > 540 and math.min(540, w - 32) or w
     end
-    local host_w = spec.root and (spec.root.layout_width or get(spec.root.width))
+    local host_w = spec.root and (spec.root.layout_width or read(spec.root.width))
     if host_w and host_w > 0 then return math.min(540, math.max(240, host_w - 32)) end
     return 540
   end
@@ -229,4 +229,4 @@ function M.make(spec)
   return corner, handle
 end
 
-return setmetatable(M, { __call = function(_, spec) return M.make(spec) end })
+return M

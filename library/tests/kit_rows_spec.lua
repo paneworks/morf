@@ -90,7 +90,7 @@ test.it("a preferences row and a switch row", function()
   test.click(row.x + 100, row.y + row.height / 2) test.settle(50)
   test.eq(test.ipc("log"), "sw:true")
   test.ipc("call", "switch", "set_active", false) test.settle(20)
-  test.falsy(test.ipc("call", "switch", "active"))
+  test.falsy(test.ipc("call", "switch", "get_active"))
 end)
 
 test.it("a combo row shows its choice as the subtitle, by its label function", function()
@@ -98,7 +98,7 @@ test.it("a combo row shows its choice as the subtitle, by its label function", f
   test.contains(test.text_of(test.get("combo")), "Two")
   test.ipc("call", "combo", "set_selected", 3) test.settle(20)
   test.contains(test.text_of(test.get("combo")), "Three")
-  test.eq(test.ipc("call", "combo", "selected"), 3)
+  test.eq(test.ipc("call", "combo", "get_selected"), 3)
 end)
 
 test.it("a spin row takes a typed value and refuses one out of range", function()

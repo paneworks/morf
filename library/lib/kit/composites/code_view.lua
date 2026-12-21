@@ -6,9 +6,11 @@ local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local W = spec.width or 480
   local code = tostring(spec.code or "")
@@ -33,7 +35,7 @@ return function(spec)
         horizontal_alignment = "right", vertical_alignment = "center" }
     end
     line_props[#line_props + 1] = ui.Text { x = GUTTER_W + 4,
-      width = function() return math.max(40, get(W) - GUTTER_W - 16) end, height = LINE_H,
+      width = function() return math.max(40, read(W) - GUTTER_W - 16) end, height = LINE_H,
       text = text, font_family = mono, font_size = 12,
       color = tokens.color("view_fg"), vertical_alignment = "center", elide = "right" }
     rows[#rows + 1] = ui.Item(line_props)
@@ -79,3 +81,5 @@ return function(spec)
     ui.Column(rows),
   }
 end
+
+return M

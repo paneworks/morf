@@ -5,8 +5,8 @@ local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
+local read = props.read
 
-local function get(v) if type(v) == "function" then return v() end return v end
 
 local function page_slots(cur, total)
   if total <= 7 then
@@ -26,8 +26,11 @@ local function page_slots(cur, total)
   return out
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local page_changed = props.handler(spec, "on_page_changed", "on_changed")
   local total = math.max(1, tonumber(spec.total) or 1)
   local cur_sig = morf.signal("kit.pagination.cur." .. tostring(spec), math.max(1, math.min(total, tonumber(spec.page) or 1)))
   local H = spec.height or 34
@@ -41,7 +44,7 @@ return function(spec)
     p = math.max(1, math.min(total, p))
     if p == current() then return end
     cur_sig:set(p)
-    if spec.on_changed then spec.on_changed(p) end
+    if page_changed then page_changed(p) end
   end
 
   local strip = ui.Row { gap = 4, align = "center" }
@@ -114,3 +117,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

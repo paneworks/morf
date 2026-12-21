@@ -6,6 +6,10 @@
 --     local node, row = composites.preferences_row { title = "Plain" }
 local rows = require("lib.kit.composites.rows")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   return rows.frame(spec or {}, {})
 end
+
+return M

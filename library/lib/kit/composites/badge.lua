@@ -4,7 +4,7 @@ local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local TONES = {
   accent = { bg = "accent_bg", fg = "accent_fg" },
@@ -15,7 +15,9 @@ local TONES = {
   neutral = { bg = "window_fg", fg = "window_bg" },
 }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local tone = TONES[spec.tone or "destructive"] or TONES.destructive
   local is_dot = spec.dot == true
@@ -23,18 +25,18 @@ return function(spec)
 
   local function label_text()
     if is_dot then return "" end
-    local txt = get(spec.text)
+    local txt = read(spec.text)
     if txt ~= nil then return tostring(txt) end
-    local n = get(spec.count)
+    local n = read(spec.count)
     if n == nil then return "" end
     if n > max_val then return tostring(max_val) .. "+" end
     return tostring(n)
   end
 
   local function shown()
-    if spec.visible ~= nil and get(spec.visible) == false then return false end
+    if spec.visible ~= nil and read(spec.visible) == false then return false end
     if is_dot then return true end
-    local n = get(spec.count)
+    local n = read(spec.count)
     if n ~= nil and spec.show_zero ~= true and n <= 0 then return false end
     return label_text() ~= ""
   end
@@ -104,3 +106,5 @@ return function(spec)
     pill,
   }
 end
+
+return M

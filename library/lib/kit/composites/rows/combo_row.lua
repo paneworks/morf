@@ -1,5 +1,5 @@
 -- AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
--- `selected`, `on_changed(index, item)`, `enable_search` (a search entry
+-- `selected`, `on_selected_changed(index, item)`, `enable_search` (a search entry
 -- over the list, filtering by `search_match_mode`), `expression` (the text an
 -- item shows: a function of it, or its field's name; `label(item)` too),
 -- `use_subtitle` (the chosen item as the subtitle, the
@@ -7,20 +7,24 @@
 -- unless given, at most 55% of the row), `list_width`, `factory(item, index)`
 -- (the chosen item's node on the row), `list_factory(item, index)` (an
 -- entry's node in the list), `header_factory(section)` (a heading before
--- each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`,
+-- each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `get_selected()`, `get_selected_item()`,
 -- `set_selected(index)`, `set_model(list)` and `set_expression(e)` to the frame's.
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local rows = require("lib.kit.composites.rows")
+local props = require("lib.kit.props")
 
 local function label_of(item)
   if type(item) == "table" then return tostring(item.label or item.name or item.text or item.title or "") end
   return item == nil and "" or tostring(item)
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local selected_changed = props.handler(spec, "on_selected_changed", "on_changed")
   -- The model (a list, or a binding of one) and the GtkExpression that
   -- names an item: a function of it, or the name of its field.
   local model = spec.model or spec.items or {}
@@ -67,7 +71,7 @@ return function(spec)
     match = spec.search_match_mode }
   local made, settings = 0, morf.signal(rows.key(spec, "combo.settings"), 0)
   local drop, drop_node, face
-  local function chosen() settings:get() if not drop then return 0 end return to_item[drop.selected()] or 0 end
+  local function chosen() settings:get() if not drop then return 0 end return to_item[drop.get_selected()] or 0 end
   local suffix = ui.Row { gap = 0, align = "center" }
   local function make_drop(selected)
     local longest = 0
@@ -124,10 +128,10 @@ return function(spec)
       label_visible = not opt.use_subtitle and not factory, label_align = "end",
       passive = true,
       list_width = LW, placement = "bottom-end",
-      on_changed = function(index)
+      on_selected_changed = function(index)
         local i = to_item[index]
         if not i then return end
-        if spec.on_changed then spec.on_changed(i, items[i]) end
+        if selected_changed then selected_changed(i, items[i]) end
       end,
       accessible_name = spec.title, item_id = spec.item_id, placeholder = spec.placeholder,
     }
@@ -181,10 +185,9 @@ return function(spec)
     morf.effect(rows.key(spec, "combo.follow"), function() model() changed() end, { owner = node })
   end
   frame.drop = drop
-  frame.selected = chosen
-  frame.selected_item = function() return items[chosen()] end
-  frame.set_selected = function(i) drop.set(to_entry[i] or i) end
-  frame.get_selected, frame.get_selected_item = frame.selected, frame.selected_item
+  frame.get_selected = chosen
+  frame.get_selected_item = function() return items[chosen()] end
+  frame.set_selected = function(i) drop.set_selected(to_entry[i] or i) end
   frame.get_factory, frame.get_list_factory, frame.get_header_factory = function() return factory end,
     function() return list_factory end, function() return header_factory end
   local function again(f) return function(v) f(v) remake() frame.drop = drop end end
@@ -203,3 +206,5 @@ return function(spec)
   function frame.set_expression(e) expression = e changed() end
   return node, frame
 end
+
+return M

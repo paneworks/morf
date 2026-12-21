@@ -41,7 +41,7 @@ local tokens = require("lib.kit.tokens")
 
 local function dim() return tokens.color("window_fg", 0.55) end
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local M = {}
 
@@ -115,16 +115,16 @@ function M.make(spec)
   local id = spec.id
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
   local Wf, Hf = spec.width or 640, spec.height or 420
-  local W0, H0 = get(Wf), get(Hf)
+  local W0, H0 = read(Wf), read(Hf)
   local SB = spec.sidebar_width or 180
   local HEAD = 88
   local FOOT = 96
   local ROW = spec.row_height or 36
   local root_path = M.expand(spec.root or "/")
   local home = M.expand("~")
-  local function mode() return get(spec.mode) or "open" end
+  local function mode() return read(spec.mode) or "open" end
   local filters = spec.filters or {}
-  local st = morf.state { path = "", selected = "", selected_dir = false, name = get(spec.name) or "",
+  local st = morf.state { path = "", selected = "", selected_dir = false, name = read(spec.name) or "",
     filter = 1, status = "", revision = 0, ready = false }
 
   -- Places: the configuration's, or home and its usual folders and the root.
@@ -173,7 +173,7 @@ function M.make(spec)
 
   -- Where it opens: before anything that lists the path is made (a kit
   -- Selection takes its entries as they are when it is made).
-  local start = M.expand(get(spec.path) or root_path)
+  local start = M.expand(read(spec.path) or root_path)
   if not within(start, root_path) or not morf.fs.is_dir(start) then
     if morf.fs.is_dir(parent(start)) and within(parent(start), root_path) then start = parent(start) else start = root_path end
   end
@@ -182,7 +182,7 @@ function M.make(spec)
   local nav, nav_node, lists = nil, nil, {}
   local app
   local function cw()
-    local w = get(Wf) or W0
+    local w = read(Wf) or W0
     if not st.ready or not app then return w end
     return math.max(120, w - ((app.t.collapsed or not app.t.sidebar_open) and 0 or SB))
   end
@@ -316,7 +316,7 @@ function M.make(spec)
     local list = crumbs()
     morf.time.timer(1, function() rebuild(list) end, false)
   end, { owner = crumb_bar })
-  local function header_width() return get(Wf) or W0 end
+  local function header_width() return read(Wf) or W0 end
   local typing = morf.state { path = false, name = false }
   local function entry(spec_)
     spec_.vertical_alignment = "center"
@@ -359,7 +359,7 @@ function M.make(spec)
         widgets.label { x = 40, anchors = { vertical_center = true }, width = SB - 64, elide = "right", text = p.label,
           color = function() return (s.current() and tokens.color("window_fg") or dim())() end } }
     end })
-  local sidebar = ui.Item { width = SB, height = function() return (get(Hf) or H0) - HEAD end,
+  local sidebar = ui.Item { width = SB, height = function() return (read(Hf) or H0) - HEAD end,
     ui.Rect { anchors = { fill = true }, color = tokens.color("window_fg", 0.04) },
     place_list }
   -- A drawer over the files stands on the theme's opaque panel.
@@ -406,14 +406,14 @@ function M.make(spec)
       x = 10, y = 52, width = filter_w0, height = CTRL_H, items = filter_names,
       icon = filter_w0 >= 150 and "filter_list" or nil,
       selected = function() return st.filter end, placement = "top-start",
-      on_changed = function(i)
+      on_selected_changed = function(i)
         st.filter = i
         refresh(st.path)
       end }
     filter_node.visible = filtering
   end
   local function accept_label()
-    if spec.accept_label then return get(spec.accept_label) end
+    if spec.accept_label then return read(spec.accept_label) end
     local m = mode()
     return m == "save" and "Save" or (m == "folder" and "Choose" or "Open")
   end
@@ -443,7 +443,7 @@ function M.make(spec)
         on_clicked = function() if spec.on_cancelled then spec.on_cancelled() end end },
       widgets.button { id = sid("accept"), label = accept_label, width = 92, height = CTRL_H, variant = "suggested",
         on_clicked = function() handle.accept() end } } } do ui.reparent(part, footer) end
-  local content = ui.Item { width = function() return cw() end, height = function() return (get(Hf) or H0) - HEAD end,
+  local content = ui.Item { width = function() return cw() end, height = function() return (read(Hf) or H0) - HEAD end,
     folders, footer }
 
   local node

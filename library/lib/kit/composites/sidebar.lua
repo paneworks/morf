@@ -10,7 +10,7 @@
 --         { title = "Labels", collapsible = true, expanded = false, items = { ... } },
 --       },
 --       current = "inbox",                     -- a key, or a binding; or `selected`, an index
---       on_changed = function(key, item) end,
+--       on_selected_changed = function(key, item) end,
 --       mode = "sidebar",                      -- or "page": rows that activate, nothing kept chosen
 --       on_activated = function(key, item) end,
 --       filter = function(item) return true end, -- may read state: shown again as it changes
@@ -65,12 +65,16 @@ local selection = require("lib.kit.archetypes.selection")
 local control = require("lib.kit.control")
 local tokens = require("lib.kit.tokens")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local read = props.read
 
 local serial = 0
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local selected_changed = props.handler(spec, "on_selected_changed", "on_changed")
   serial = serial + 1
   local id = spec.id
   -- Items added or taken away (a bump re-gathers); sections, a rebuild.
@@ -80,7 +84,7 @@ return function(spec)
   local filter, drop_keys = spec.filter, spec.drop_keys
   local W, H = spec.width or 240, spec.height or 340
   -- The height may be a binding (a window's, as it resizes).
-  local Hn = function() return get(H) end
+  local Hn = function() return read(H) end
   local RAIL = spec.rail_width or 56
   local ROW = spec.item_height or 42
   local HEAD = spec.header_height or 32
@@ -109,7 +113,7 @@ return function(spec)
           return 0
         end
         item.get_index = function() return index_of[key_of(item)] or 0 end
-        if get(item.visible) ~= false and (not filter or filter(item) ~= false) then
+        if read(item.visible) ~= false and (not filter or filter(item) ~= false) then
           local list = shown[s_index]
           list[#list + 1] = item
           flat[#flat + 1] = item
@@ -125,12 +129,12 @@ return function(spec)
   -- each set again in place.
   local held = { prefix = spec.prefix, suffix = spec.suffix, placeholder = spec.placeholder }
   local held_rev, held_revs = morf.signal("kit.sidebar.held." .. serial, 0), 0
-  local st = morf.state { current = "", collapsed = get(spec.collapsed) == true, shown = 0, count = #flat }
+  local st = morf.state { current = "", collapsed = read(spec.collapsed) == true, shown = 0, count = #flat }
   local current_key, shown_count = "", 0
   local anchor = ui.Item {}
   local function records()
     local out = {}
-    for i, item in ipairs(flat) do out[i] = { section = section_of[i], enabled = get(item.enabled) ~= false } end
+    for i, item in ipairs(flat) do out[i] = { section = section_of[i], enabled = read(item.enabled) ~= false } end
     return out
   end
   local side = control.headless("Sidebar", { owner = anchor, mode = spec.mode or "sidebar", items = records(),
@@ -138,7 +142,7 @@ return function(spec)
       local item = flat[i]
       current_key = item and key_of(item) or ""
       st.current = current_key
-      if item and spec.on_changed then spec.on_changed(key_of(item), item) end
+      if item and selected_changed then selected_changed(key_of(item), item) end
     end,
     on_activated = function(i)
       local item = flat[i]
@@ -182,7 +186,7 @@ return function(spec)
   end
   -- Drops on an item, and a drag resting on it choosing it.
   local function drop_target(item, look)
-    local motion = get(item.drag_motion_activate) == true
+    local motion = read(item.drag_motion_activate) == true
     if not drop_keys and not motion then return end
     local wait
     ui.reparent(ui.DropArea { anchors = { fill = true }, keys = drop_keys or { "x-morf/none" },
@@ -219,7 +223,7 @@ return function(spec)
   local function entry(item, s, rail)
     local width = rail and RAIL or W - 12
     local look = ui.Item { anchors = { fill = true },
-      opacity = function() return get(item.enabled) == false and 0.5 or 1 end,
+      opacity = function() return read(item.enabled) == false and 0.5 or 1 end,
       ui.Rect { anchors = { fill = true },
         radius = function() return math.min(10, tokens.shape("button_radius") or 9) end,
         color = function()
@@ -249,7 +253,7 @@ return function(spec)
     if (paint or icon) then lead = lead + 28 end
     local badge = item.badge
     local function has_badge()
-      local v = get(badge)
+      local v = read(badge)
       return v ~= nil and v ~= false and v ~= 0 and v ~= ""
     end
     local suffix = not rail and item.suffix and (type(item.suffix) == "function" and item.suffix() or item.suffix) or nil
@@ -288,7 +292,7 @@ return function(spec)
         color = tokens.color("error_bg"), visible = has_badge }, look)
     elseif badge ~= nil then
       local count = widgets.label { anchors = { center_in = true }, variant = "caption_heading",
-        color = tokens.color("accent_fg"), text = function() return tostring(get(badge) or "") end }
+        color = tokens.color("accent_fg"), text = function() return tostring(read(badge) or "") end }
       ui.reparent(ui.Rect { anchors = { right = true, right_margin = 10, vertical_center = true }, height = 18,
         radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(9, r) end,
         color = tokens.color("accent_bg"), visible = has_badge,
@@ -640,3 +644,5 @@ return function(spec)
   handle.relayout = restructure
   return root, handle
 end
+
+return M

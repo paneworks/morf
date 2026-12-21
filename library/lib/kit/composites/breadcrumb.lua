@@ -3,17 +3,21 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local read = props.read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local activated = props.handler(spec, "on_activated", "on_selected")
   local holder = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     height = spec.height or 36, accessible_role = "navigation", accessible_name = spec.accessible_name or "Path" }
   local row
 
   local function rebuild()
     if row then ui.destroy(row, true) row = nil end
-    local items = get(spec.items) or {}
+    local items = read(spec.items) or {}
     local parts = { gap = 2, align = "center", anchors = { vertical_center = true } }
     for i, entry in ipairs(items) do
       local is_last = i == #items
@@ -34,7 +38,7 @@ return function(spec)
           content }
       else
         local bspec = { id = spec.id and (spec.id .. "-crumb-" .. i) or nil, variant = "flat", height = 30,
-          on_clicked = function() if spec.on_selected then spec.on_selected(i, entry) end end }
+          on_clicked = function() if activated then activated(i, entry) end end }
         if icon then
           bspec.child = widgets.button_content { icon_name = icon, label = label }
         else
@@ -51,3 +55,5 @@ return function(spec)
   morf.effect("kit.breadcrumb." .. tostring(holder), rebuild, { owner = holder })
   return holder
 end
+
+return M

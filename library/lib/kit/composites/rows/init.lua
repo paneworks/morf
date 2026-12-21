@@ -26,7 +26,7 @@ local M = {}
 M.PAD = 14
 local serial = 0
 
-function M.get(v) if type(v) == "function" then return v() end return v end
+M.get = require("lib.kit.props").read
 
 --- A unique key for one of a row's own signals.
 function M.key(spec, what)

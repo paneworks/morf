@@ -3,7 +3,7 @@ local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local TONES = {
   accent = "accent_bg",
@@ -30,7 +30,9 @@ local function arc_d(cx, cy, r, sweep_deg)
   return table.concat(parts, " ")
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local S = spec.size or 68
   local stroke = spec.thickness or math.max(4, math.floor(S * 0.11 + 0.5))
@@ -39,12 +41,12 @@ return function(spec)
   local tone_key = TONES[spec.tone or "accent"] or "accent_bg"
 
   local function frac()
-    return math.max(0, math.min(1, tonumber(get(spec.value) or 0) or 0))
+    return math.max(0, math.min(1, tonumber(read(spec.value) or 0) or 0))
   end
 
   local function center_text()
     if spec.show_value == false then return "" end
-    if spec.label ~= nil then return tostring(get(spec.label)) end
+    if spec.label ~= nil then return tostring(read(spec.label)) end
     return ("%d%%"):format(math.floor(frac() * 100 + 0.5))
   end
 
@@ -69,3 +71,5 @@ return function(spec)
       font_weight = 700, horizontal_alignment = "center", vertical_alignment = "center" } or nil,
   }
 end
+
+return M

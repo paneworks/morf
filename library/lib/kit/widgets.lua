@@ -25,7 +25,7 @@ local MAKE = {
   Plane = function(widget, spec) return archetype("plane").make(widget, spec) end,
   Selection = function(widget, spec)
     if widget == "view_switcher_sidebar" and spec and spec.stack then
-      return require("lib.kit.composites.view_switcher_sidebar")(spec)
+      return require("lib.kit.composites.view_switcher_sidebar").make(spec)
     end
     return archetype("selection").make(widget, spec)
   end,
@@ -328,19 +328,5 @@ function M.activate(node) return require("lib.kit.control").activate(node) end
 --- AdwWrapBox and AdwClampScrollable (lib.kit.archetypes.adaptive).
 function M.wrap_box(spec) return archetype("adaptive").wrap_box(spec) end
 function M.clamp_scrollable(spec) return archetype("adaptive").clamp_scrollable(spec) end
-
---- Extended composites: overlays, floating UI, canvases, charts, menus, forms, and workflow widgets.
-for _, name in ipairs {
-  "overlay", "floating_button", "floating_toolbar", "infinite_canvas", "drawing_canvas",
-  "info_bar", "breadcrumb", "command_palette",
-  "badge", "chip", "tag_input", "context_menu", "menu_bar", "side_sheet",
-  "range_slider", "progress_ring", "skeleton", "rating", "stepper", "pagination",
-  "code_view", "pin_input", "time_picker", "drop_zone", "accordion", "activity_timeline", "kanban",
-} do
-  M[name] = function(spec) return require("lib.kit.composites")[name](spec) end
-end
-for _, name in ipairs { "bar_chart", "donut_chart", "sparkline" } do
-  M[name] = function(spec) return require("lib.kit.composites.charts")[name](spec) end
-end
 
 return M

@@ -5,14 +5,14 @@
 --
 --     local node, drop = composites.drop_down {
 --       id = "size", width = 220, items = { "Small", "Medium", "Large" },
---       selected = 2,                     -- or a binding (then follow it in on_changed)
---       on_changed = function(index, item) end,
+--       selected = 2,                     -- or a binding (then follow it in on_selected_changed)
+--       on_selected_changed = function(index, item) end,
 --       variant = "flat",                 -- a button's: flat for a row's end
 --       placeholder = "Choose…", search = false,
 --       search_match_mode = nil,          -- "exact", "prefix", "substring"; fuzzy unless given
 --       search_in_popup = false,          -- GtkDropDown's: the button as usual, the entry over the list
 --     }
---     drop.open() drop.close() drop.selected() drop.set(3)
+--     drop.open() drop.close() drop.get_selected() drop.set_selected(3)
 --
 -- Items are strings or tables (`label`, `icon`, ...). The button opens on a
 -- press, Space, Return and Alt+Down; the list's arrows move, Return or a
@@ -38,7 +38,8 @@ local tokens = require("lib.kit.tokens")
 
 local M = {}
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local read = props.read
 
 local function label_of(item)
   if item == nil then return nil end
@@ -72,7 +73,7 @@ local function field_of(spec)
   local hi, lo = tokens.color("window_fg"), tokens.color("window_fg", 0.55)
   if spec.label_visible ~= false then
     local label_w = type(W) == "function"
-      and function() return math.max(1, (get(W) or 220) - x - tail_pad) end
+      and function() return math.max(1, (read(W) or 220) - x - tail_pad) end
       or math.max(1, W - x - tail_pad)
     children[#children + 1] = widgets.label { x = x, anchors = { vertical_center = true },
       width = label_w, elide = "right", text = spec.text,
@@ -104,7 +105,7 @@ end
 -- The list of a plain combo: a Selection in a Scroll, kept in sight of its
 -- current entry.
 local function plain_list(spec, items, highlight, pick, item_id, selected)
-  local W = (get(spec.list_width) or get(spec.width) or 220) - 12
+  local W = (read(spec.list_width) or read(spec.width) or 220) - 12
   local ITEM_H = spec.item_height or 36
   local most = spec.visible_items or 8
   local delegate = spec.delegate
@@ -159,11 +160,12 @@ local function plain_list(spec, items, highlight, pick, item_id, selected)
   return node
 end
 
-local function make(spec)
+function M.make(spec)
   spec = spec or {}
+  local selected_changed = props.handler(spec, "on_selected_changed", "on_changed")
   local id = spec.id
   local W, H = spec.width or 220, spec.height or 34
-  local function items() return get(spec.items) or {} end
+  local function items() return read(spec.items) or {} end
   local chosen = morf.signal(next_key(spec, "drop.chosen"), type(spec.selected) == "number" and spec.selected or 0)
   local function current()
     if type(spec.selected) == "function" then return tonumber(spec.selected()) or 0 end
@@ -180,7 +182,7 @@ local function make(spec)
   local function ensure()
     if menu then return menu end
     local content = build_content()
-    local header = get(spec.header)
+    local header = read(spec.header)
     if header then content = ui.Column { gap = 4, header, content } end
     -- (Over the popup's ground, which its skin adds after it.)
     content.z = 1
@@ -203,7 +205,7 @@ local function make(spec)
     local item = items()[i]
     if item == nil then return end
     chosen:set(i)
-    if spec.on_changed then spec.on_changed(i, item) end
+    if selected_changed then selected_changed(i, item) end
   end
   local function close(reason) if menu then menu.close(reason or "closed") end end
   local function pick(i)
@@ -356,7 +358,7 @@ local function make(spec)
         placeholder = function() return current_text() == "" end,
         open = function() return open:get() end,
         accessible_name = spec.accessible_name and function()
-          return get(spec.accessible_name) .. ": " .. current_text()
+          return read(spec.accessible_name) .. ": " .. current_text()
         end or nil,
         on_clicked = function() if is_open() then close("closed") else open_list() end end,
         on_key_pressed = function(_, _, modifiers, _, name)
@@ -392,7 +394,7 @@ local function make(spec)
       placeholder = function() return current_text() == "" end,
       open = function() return open:get() end,
       accessible_name = spec.accessible_name and function()
-        return get(spec.accessible_name) .. ": " .. current_text()
+        return read(spec.accessible_name) .. ": " .. current_text()
       end or nil,
       on_clicked = function() if is_open() then close("closed") else open_list() end end,
       on_key_pressed = function(_, _, modifiers, _, name)
@@ -410,12 +412,11 @@ local function make(spec)
   handle.is_open = is_open
   -- (A binding can follow this one: the popup is only made on first open.)
   handle.opened = function() return open:get() end
-  handle.selected = current
-  handle.set = function(i) chosen:set(i) end
+  handle.get_selected = current
+  handle.set_selected = function(i) chosen:set(i) end
   handle.highlight = function() return highlight:get() end
   handle.filtered = filtered and function() return filtered:get() end or nil
   return field, handle
 end
 
-M.make = make
 return M

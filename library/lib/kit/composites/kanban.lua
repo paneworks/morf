@@ -3,12 +3,12 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
-local badge = require("lib.kit.composites.badge")
+local badge = require("lib.kit.composites.badge").make
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
+local read = props.read
 
-local function get(v) if type(v) == "function" then return v() end return v end
 
 local TONES = {
   accent = "accent_bg",
@@ -18,8 +18,11 @@ local TONES = {
   destructive = "destructive_bg",
 }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local columns_changed = props.handler(spec, "on_columns_changed", "on_changed")
   local W = spec.width or 760
   local H = spec.height or 360
   local init_cols = {}
@@ -53,7 +56,7 @@ return function(spec)
     cols[to_col].cards[#cols[to_col].cards + 1] = card
     cols_sig:set(cols)
     rev:set(rev:get() + 1)
-    if spec.on_changed then spec.on_changed(cols) end
+    if columns_changed then columns_changed(cols) end
   end
 
   local function add_card(col_idx, title)
@@ -67,7 +70,7 @@ return function(spec)
     }
     cols_sig:set(cols)
     rev:set(rev:get() + 1)
-    if spec.on_changed then spec.on_changed(cols) end
+    if columns_changed then columns_changed(cols) end
   end
 
   local board_row = ui.Row { gap = 12, anchors = { fill = true } }
@@ -80,7 +83,7 @@ return function(spec)
       for _, n in ipairs(built) do ui.destroy(n, true) end
       built = {}
       local n = math.max(1, #cols)
-      local function lane_w() return math.max(160, math.floor((get(W) - (n - 1) * 12) / n)) end
+      local function lane_w() return math.max(160, math.floor((read(W) - (n - 1) * 12) / n)) end
 
       for c, col in ipairs(cols) do
         local card_list = { gap = 8, x = 10, y = 46, width = function() return lane_w() - 20 end }
@@ -161,3 +164,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

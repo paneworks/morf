@@ -1,15 +1,16 @@
 -- Floating elevated or OSD toolbar pill/bar for hovering over canvases, media,
 -- and documents. Supports icon buttons, toggle buttons, labels, and dividers.
-local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local vertical = spec.orientation == "vertical"
   local osd = spec.variant == "osd"
@@ -24,7 +25,7 @@ return function(spec)
         width = vertical and (btn_size - 10) or 1,
         height = vertical and 1 or (btn_size - 12),
         color = function()
-          if osd then return morf.color("#ffffff"):alpha(0.22) end
+          if osd then return tokens.role("ink_inverse")():alpha(0.22) end
           return tokens.color("border")()
         end }
     elseif entry.node then
@@ -71,7 +72,7 @@ return function(spec)
     height = function() return (strip.layout_height or 0) + pad * 2 end,
     radius = radius,
     color = function()
-      if osd then return morf.color("#000000"):alpha(0.76) end
+      if osd then return tokens.role("surface_inverse")():alpha(0.76) end
       return tokens.color("popover_bg")()
     end,
     border_width = function()
@@ -79,12 +80,12 @@ return function(spec)
       return osd and 1 or 1
     end,
     border_color = function()
-      if osd then return morf.color("#ffffff"):alpha(0.14) end
+      if osd then return tokens.role("ink_inverse")():alpha(0.14) end
       return tokens.color("border")()
     end,
     shadow_color = function()
-      if style.high_contrast() then return morf.color("#000000"):alpha(0) end
-      return morf.color("#000000"):alpha(style.dark() and 0.38 or 0.14)
+      if style.high_contrast() then return tokens.role("shade")():alpha(0) end
+      return tokens.role("shade")():alpha(style.dark() and 0.38 or 0.14)
     end,
     shadow_blur = 10, shadow_offset_y = 3,
     accessible_role = "toolbar", accessible_name = spec.accessible_name or "Floating Toolbar",
@@ -92,3 +93,5 @@ return function(spec)
 
   return node
 end
+
+return M

@@ -19,7 +19,9 @@ local widgets = require("lib.kit.widgets")
 
 local serial = 0
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   serial = serial + 1
   local id = spec.id
@@ -82,3 +84,5 @@ return function(spec)
     revealed = function() return revealed:get() end }
   return node, handle
 end
+
+return M

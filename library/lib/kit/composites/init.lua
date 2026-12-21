@@ -6,8 +6,8 @@
 --     local node, drop = composites.drop_down { items = { "One", "Two" }, selected = 1 }
 --
 -- Each composite is a module `lib.kit.composites.<name>` (the rows and
--- the preference groups and pages in `lib.kit.composites.rows`) returning
--- its constructor, `make(spec) -> node, handle`; this table finds them by
+-- the preference groups and pages in `lib.kit.composites.rows`), a table
+-- whose `make(spec) -> node, handle` builds one; this table finds them by
 -- name, loading each the first time it is asked for.
 local M = {}
 

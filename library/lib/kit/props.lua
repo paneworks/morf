@@ -17,6 +17,16 @@ local serial = 0
 local function read(v) if type(v) == "function" then return v() end return v end
 M.read = read
 
+--- The handler `spec` gives for `name` (`"on_value_changed"`), else
+--- for the first of `...`, the older names it answers to; nil for none.
+function M.handler(spec, name, ...)
+  if spec[name] ~= nil then return spec[name] end
+  for i = 1, select("#", ...) do
+    local found = spec[select(i, ...)]
+    if found ~= nil then return found end
+  end
+end
+
 --- A copy of `spec` with each of `fields` a binding of its cell, and the
 --- accessors over the cells (added to `api` when given, never over one
 --- it has).

@@ -4,7 +4,7 @@
 --     local node, chooser = composites.color_chooser {
 --       id = "tint", width = 320, height = 300,
 --       value = function() return tint:get() end,     -- any color notation
---       on_changed = function(hex) tint:set(hex) end, -- "#rrggbb" ("#rrggbbaa" with alpha)
+--       on_value_changed = function(hex) tint:set(hex) end, -- "#rrggbb" ("#rrggbbaa" with alpha)
 --       alpha = true, swatches = { "#e53935", ... },  -- or values / bindings
 --     }
 --
@@ -23,7 +23,8 @@ local plane = require("lib.kit.archetypes.plane")
 local selection = require("lib.kit.archetypes.selection")
 local tokens = require("lib.kit.tokens")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local props = require("lib.kit.props")
+local unwrap = props.read
 
 -- Hue (degrees), saturation, value and alpha of a color.
 local function hsva(c)
@@ -46,12 +47,15 @@ local function default_swatches()
   return out
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local value_changed = props.handler(spec, "on_value_changed", "on_changed")
   local id = spec.id
   local with_alpha = spec.alpha == true
   local W, H = spec.width or 320, spec.height or 300
-  local start = read(get(spec.value)) or morf.color.hsv(210, 0.6, 0.85)
+  local start = read(unwrap(spec.value)) or morf.color.hsv(210, 0.6, 0.85)
   local h0, s0, v0, a0 = hsva(start)
   local st = morf.state { h = h0, s = s0, v = v0, a = with_alpha and a0 or 1 }
   local function color()
@@ -65,7 +69,7 @@ return function(spec)
     return out
   end
   -- Each change, and the one the configuration hears.
-  local function changed() if spec.on_changed then spec.on_changed(hex()) end end
+  local function changed() if value_changed then value_changed(hex()) end end
   local function take(c, keep_hue)
     local h, s, v, a = hsva(c)
     -- A grey has no hue of its own: the one there stays.
@@ -74,7 +78,7 @@ return function(spec)
     if with_alpha then st.a = a end
   end
   local swatches = spec.swatches or default_swatches()
-  local function swatch(i) return read(get(swatches[i])) end
+  local function swatch(i) return read(unwrap(swatches[i])) end
 
   local panel
   local input
@@ -105,7 +109,7 @@ return function(spec)
     end
     -- The sample, the hex and the configuration's own control.
     local trailing = spec.trailing
-    local tw = trailing and ((trailing.width and tonumber(get(trailing.width))) or 100) + GAP or 0
+    local tw = trailing and ((trailing.width and tonumber(unwrap(trailing.width))) or 100) + GAP or 0
     local field_w = W - ROW - GAP - tw
     local field_node
     local focused = morf.state { on = false }
@@ -163,10 +167,10 @@ return function(spec)
     return panel
   end
   local handle = {}
-  function handle.value() return hex() end
-  function handle.color() return color() end
-  function handle.set(v) local c = read(v) if c then take(c) changed() end end
-  function handle.hsva() return st.h, st.s, st.v, st.a end
+  function handle.get_value() return hex() end
+  function handle.get_color() return color() end
+  function handle.set_value(v) local c = read(v) if c then take(c) changed() end end
+  function handle.get_hsva() return st.h, st.s, st.v, st.a end
   local root
   if spec.popup then
     local popup
@@ -204,3 +208,5 @@ return function(spec)
   end
   return root, handle
 end
+
+return M

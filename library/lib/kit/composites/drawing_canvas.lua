@@ -3,15 +3,17 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
-local floating_toolbar = require("lib.kit.composites.floating_toolbar")
-local overlay = require("lib.kit.composites.overlay")
+local floating_toolbar = require("lib.kit.composites.floating_toolbar").make
+local overlay = require("lib.kit.composites.overlay").make
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
 local PALETTE = { "accent", "error", "warning", "success", "info", "extra" }
 local WIDTHS = { 2, 4, 7 }
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local id = spec.id
   local items_sig = morf.signal("kit.drawcanvas.items." .. tostring(spec), spec.items or {
@@ -123,7 +125,7 @@ return function(spec)
   local palette_bar = ui.Rect { height = 34,
     radius = function() local br = tokens.shape("button_radius") or 9 return br == 0 and 0 or 17 end,
     color = tokens.color("popover_bg"), border_width = 1, border_color = tokens.color("border"),
-    shadow_color = function() return morf.color("#000000"):alpha(style.dark() and 0.34 or 0.12) end,
+    shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.34 or 0.12) end,
     shadow_blur = 8, shadow_offset_y = 2,
     width = function() return (swatches._row and swatches._row.layout_width or 180) + 20 end }
   local swatch_row = ui.Row(swatches)
@@ -163,3 +165,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

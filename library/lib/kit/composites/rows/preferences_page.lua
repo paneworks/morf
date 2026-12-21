@@ -11,7 +11,9 @@
 local ui = require("morf.ui")
 local scroll = require("lib.kit.archetypes.scroll")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   local props = require("lib.kit.props")
   local api = {}
   local given = {}
@@ -102,3 +104,5 @@ return function(spec)
   end
   return node, handle
 end
+
+return M

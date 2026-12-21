@@ -31,7 +31,9 @@ local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
 local menu_button = require("lib.kit.composites.menu_button")
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local H = spec.height or 34
   local AW = spec.arrow_width or 30
@@ -145,3 +147,5 @@ return function(spec)
   require("lib.kit.props").keep(node, handle)
   return node, handle
 end
+
+return M

@@ -6,9 +6,11 @@ local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local SW = spec.width or 340
   local side = spec.side == "left" and "left" or "right"
@@ -43,7 +45,7 @@ return function(spec)
       y = 0,
       color = tokens.color("dialog_bg"),
       border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return morf.color("#000000"):alpha(style.dark() and 0.45 or 0.18) end,
+      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.45 or 0.18) end,
       shadow_blur = 24, shadow_offset_x = side == "left" and 4 or -4,
       clip = true,
       ui.Item { width = SW, height = HEADER_H,
@@ -64,7 +66,7 @@ return function(spec)
       shortcuts = { Escape = function() close() return true end },
       ui.MouseArea { anchors = { fill = true }, on_clicked = close,
         ui.Rect { anchors = { fill = true }, color = function()
-          return morf.color("#000000"):alpha(style.dark() and 0.36 or 0.22)
+          return tokens.role("scrim")():alpha(style.dark() and 0.36 or 0.22)
         end } },
       panel,
     }
@@ -91,3 +93,5 @@ return function(spec)
   }
   return nil, handle
 end
+
+return M

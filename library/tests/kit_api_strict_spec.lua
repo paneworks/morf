@@ -60,11 +60,11 @@ local HOST = [[
     return before, plain.label, plain.get_description(), plain.get_use_underline(), plain.get_index()
   end
   morf.ipc.combo = function()
-    local first = combo.selected_item().name
+    local first = combo.get_selected_item().name
     combo.set_model({ { title = "kiwi" }, { title = "plum" } })
     combo.set_expression("title")
     combo.set_selected(2)
-    return first, combo.selected_item().title, #combo.get_model(), combo.get_expression()
+    return first, combo.get_selected_item().title, #combo.get_model(), combo.get_expression()
   end
   morf.ipc.wrap = function()
     local before = wrap.get_line_spacing()

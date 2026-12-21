@@ -5,7 +5,8 @@ local ui = require("morf.ui")
 
 local M = { span = { file_chooser = { 2, 2 }, color_chooser = { 1, 2 }, emoji_chooser = { 2, 2 },
   font_chooser = { 2, 2 }, preferences_page = { 2, 2 }, calendar = { 1, 2 }, sidebar = { 1, 2 },
-  shortcuts_dialog = { 2, 2 }, media_controls = { 2, 1 }, tab_overview = { 2, 1 } } }
+  shortcuts_dialog = { 2, 2 }, media_controls = { 2, 1 }, tab_overview = { 2, 1 }, drawing_canvas = { 2, 2 },
+  infinite_canvas = { 2, 2 }, kanban = { 2, 1 } } }
 
 local function c() return require("lib.kit.composites") end
 
@@ -128,5 +129,87 @@ function M.tab_overview(_, w)
   handle.open()
   return ui.Item { width = 560, height = 200, pages, overview }
 end
+
+function M.accordion(_, w)
+  return (c().accordion { width = 280, expanded = 1, items = {
+    { title = "General", icon = "settings", content = w.label { text = "Name and region" } },
+    { title = "Privacy", icon = "lock", content = w.label { text = "Location and history" } } } })
+end
+function M.activity_timeline(_, w)
+  return (c().activity_timeline { width = 280, items = {
+    { title = "Deployed", time = "2 min ago", tone = "success" },
+    { title = "Build started", time = "5 min ago" } } })
+end
+function M.badge(_, w)
+  return ui.Row { gap = 16, align = "center",
+    (c().badge { count = 12, child = w.button { icon = "mail", width = 36, height = 36 } }),
+    (c().badge { text = "New", tone = "accent" }), (c().badge { dot = true, tone = "success" }) }
+end
+function M.bar_chart(_, w)
+  return (c().bar_chart { width = 280, height = 200, data = { { label = "Mon", value = 12 },
+    { label = "Tue", value = 18 }, { label = "Wed", value = 9 } } })
+end
+function M.breadcrumb(_, w) return (c().breadcrumb { items = { "Home", "Music", "Albums" } }) end
+function M.chip(_, w)
+  return ui.Column { gap = 10, (c().chip { label = "Filter", selected = true }),
+    (c().chip { label = "Lua", icon = "code", closable = true, selectable = false }) }
+end
+function M.code_view(_, w) return (c().code_view { width = 280, language = "Lua", code = "local x = 1\nreturn x + 1" }) end
+function M.command_palette(_, w)
+  local _, palette = c().command_palette { commands = { { title = "Open File", shortcut = "Ctrl+O" } } }
+  return opener(w, "Commands…", function() palette.open() end)
+end
+function M.context_menu(_, w)
+  return (c().context_menu { width = 240, height = 100, items = { { label = "Copy" }, { label = "Paste" } },
+    child = w.label { anchors = { center_in = true }, text = "Right-click here" } })
+end
+function M.donut_chart(_, w)
+  return (c().donut_chart { width = 280, height = 140, ring_size = 90, center_label = "Disk",
+    data = { { label = "Used", value = 60 }, { label = "Free", value = 40 } } })
+end
+function M.drawing_canvas(_, w) return (c().drawing_canvas { width = 600, height = 460 }) end
+function M.drop_zone(_, w) return (c().drop_zone { width = 280, height = 154 }) end
+function M.floating_button(_, w)
+  return ui.Row { gap = 12, align = "center", (c().floating_button { icon = "add" }),
+    (c().floating_button { icon = "edit", label = "Compose", size = "small" }) }
+end
+function M.floating_toolbar(_, w)
+  return (c().floating_toolbar { pill = true, items = { { icon = "brush" }, "separator", { icon = "share" } } })
+end
+function M.infinite_canvas(_, w) return (c().infinite_canvas { width = 600, height = 460 }) end
+function M.info_bar(_, w)
+  return (c().info_bar { width = 280, tone = "success", title = "Saved", description = "All changes kept.",
+    closable = true })
+end
+function M.kanban(_, w)
+  return (c().kanban { width = 600, height = 240, columns = {
+    { id = "todo", title = "Todo", cards = { { id = "c1", title = "Ship it" } } },
+    { id = "done", title = "Done", cards = {} } } })
+end
+function M.menu_bar(_, w)
+  return (c().menu_bar { width = 280, menus = { { label = "File", items = { { label = "New" } } },
+    { label = "Edit", items = { { label = "Undo" } } } } })
+end
+function M.overlay(_, w)
+  return (c().overlay { width = 280, height = 160,
+    child = w.label { anchors = { center_in = true }, text = "Content" },
+    overlays = { { node = w.label { text = "Top" }, align = "top_center", margin = 8 } } })
+end
+function M.pagination(_, w) return (c().pagination { total = 5, page = 2 }) end
+function M.pin_input(_, w) return (c().pin_input { length = 4, value = "12" }) end
+function M.progress_ring(_, w) return (c().progress_ring { size = 68, value = 0.75 }) end
+function M.range_slider(_, w) return (c().range_slider { width = 280, low = 20, high = 80 }) end
+function M.rating(_, w) return (c().rating { value = 3 }) end
+function M.side_sheet(_, w)
+  local holder = ui.Item { width = 280, height = 220 }
+  local _, sheet = c().side_sheet { root = holder, width = 200, title = "Details", content = w.label { text = "Body" } }
+  ui.reparent(opener(w, "Details…", function() sheet.open() end), holder)
+  return holder
+end
+function M.skeleton(_, w) return (c().skeleton { kind = "card", width = 280, height = 100 }) end
+function M.sparkline(_, w) return (c().sparkline { width = 200, height = 48, values = { 2, 5, 3, 8, 6 } }) end
+function M.stepper(_, w) return (c().stepper { width = 300, current = 2, steps = { "Account", "Profile", "Done" } }) end
+function M.tag_input(_, w) return (c().tag_input { width = 280, tags = { "lua", "ui" } }) end
+function M.time_picker(_, w) return (c().time_picker { hour = 9, minute = 30 }) end
 
 return M

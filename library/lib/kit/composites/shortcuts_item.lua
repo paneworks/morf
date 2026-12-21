@@ -16,7 +16,9 @@ local widgets = require("lib.kit.widgets")
 local props = require("lib.kit.props")
 local get = props.read
 
-local function make(given)
+local M = {}
+
+function M.make(given)
   local api = {}
   local spec = props.settable(given or {}, { "title", "subtitle", "accelerator", "direction", "action_name" }, api)
   local W = spec.width or 360
@@ -65,4 +67,4 @@ local function make(given)
   return node, api
 end
 
-return { make = make }
+return M

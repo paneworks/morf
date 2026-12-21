@@ -18,7 +18,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local function clock(seconds)
   seconds = math.max(0, math.floor(tonumber(seconds) or 0))
@@ -27,15 +27,17 @@ local function clock(seconds)
   return ("%d:%02d"):format(m, s)
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local id = spec.id or "media"
   local W = spec.width or 460
-  local Wn = function() return get(W) or 460 end
+  local Wn = function() return read(W) or 460 end
   local H = spec.height or 48
-  local function length() return math.max(0, tonumber(get(spec.length)) or 0) end
-  local function position() return math.max(0, tonumber(get(spec.position)) or 0) end
-  local function playing() return get(spec.playing) == true end
+  local function length() return math.max(0, tonumber(read(spec.length)) or 0) end
+  local function position() return math.max(0, tonumber(read(spec.position)) or 0) end
+  local function playing() return read(spec.playing) == true end
   local B = H - 8
   local function button(name, icon, accessible, handler)
     return widgets.button { id = id .. "-" .. name, width = B, height = B, icon = icon, variant = "flat circular",
@@ -67,7 +69,7 @@ return function(spec)
     local VW = type(W) == "function" and function() return math.min(Wn(), spec.volume_width or 240) end
       or math.min(W, spec.volume_width or 240)
     local volume = widgets.scale { id = id .. "-volume", width = VW, height = 36, from = 0, to = 1, step = 0.05,
-      icon = "volume_up", value = function() return math.max(0, math.min(1, tonumber(get(spec.volume)) or 0)) end,
+      icon = "volume_up", value = function() return math.max(0, math.min(1, tonumber(read(spec.volume)) or 0)) end,
       accessible_name = "Volume",
       on_moved = function(v) if spec.on_volume then spec.on_volume(v) end end }
     rows[#rows + 1] = ui.Item { width = W, height = 36, ui.Item { anchors = { horizontal_center = true },
@@ -75,3 +77,5 @@ return function(spec)
   end
   return ui.Column(rows)
 end
+
+return M

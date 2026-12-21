@@ -38,7 +38,9 @@ local tokens = require("lib.kit.tokens")
 
 local serial = 0
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   serial = serial + 1
   local id = spec.id
@@ -236,3 +238,5 @@ return function(spec)
   function handle.add_toast(toast) build() return toasts.add_toast(toast) end
   return nil, handle
 end
+
+return M

@@ -2,7 +2,7 @@
 -- child at standard edge/corner alignments with configurable margins.
 local ui = require("morf.ui")
 
-local function get(v) if type(v) == "function" then return v() end return v end
+local read = require("lib.kit.props").read
 
 local ANCHOR_MAP = {
   top_start = { top = true, left = true },
@@ -27,7 +27,9 @@ local function make_anchors(align, mx, my)
   return a
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
   local root = ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     width = spec.width, height = spec.height, clip = spec.clip ~= false, visible = spec.visible }
@@ -48,8 +50,8 @@ return function(spec)
     local my = type(entry) == "table" and (entry.margin_y or margin) or margin
     local z = type(entry) == "table" and entry.z or (10 + #entries)
     local holder = ui.Item { z = z, anchors = make_anchors(align, mx, my),
-      width = function() return node.layout_width or get(node.width) or 0 end,
-      height = function() return node.layout_height or get(node.height) or 0 end }
+      width = function() return node.layout_width or read(node.width) or 0 end,
+      height = function() return node.layout_height or read(node.height) or 0 end }
     ui.reparent(node, holder)
     ui.reparent(holder, overlay_slot)
     entries[#entries + 1] = { node = node, holder = holder }
@@ -70,3 +72,5 @@ return function(spec)
   require("lib.kit.props").keep(root, handle)
   return root, handle
 end
+
+return M

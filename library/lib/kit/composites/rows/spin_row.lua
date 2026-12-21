@@ -2,15 +2,16 @@
 -- binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
 -- `numeric`, `snap_to_ticks` (false unless true), `update_policy`
 -- (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
--- `on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
+-- `on_wrapped()` when a step goes round, `on_value_changed(value)`, `spin_width`,
 -- `output(v)` (`on_output`, or `format`) writing the value and `input(text)`
 -- (`on_input`) reading typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
--- step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
+-- step_increment, page_increment }`). The handle adds `get_value()`, `set_value(v)`,
 -- `set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
 -- climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to
 -- the frame's.
 local range = require("lib.kit.archetypes.range")
 local rows = require("lib.kit.composites.rows")
+local props = require("lib.kit.props")
 
 -- A GtkAdjustment: `{ value, lower, upper, step_increment, page_increment }`.
 local function adjusted(spec)
@@ -21,8 +22,11 @@ local function adjusted(spec)
   if spec.value == nil then spec.value = a.value end
 end
 
-return function(spec)
+local M = {}
+
+function M.make(spec)
   spec = spec or {}
+  local value_changed = props.handler(spec, "on_value_changed", "on_changed")
   adjusted(spec)
   local value = morf.signal(rows.key(spec, "spin"), tonumber(rows.get(spec.value)) or spec.from or 0)
   local wraps = spec.wrap
@@ -48,18 +52,17 @@ return function(spec)
     on_wrapped = spec.on_wrapped,
     on_moved = function(v)
       value:set(v)
-      if spec.on_changed then spec.on_changed(v) end
+      if value_changed then value_changed(v) end
     end })
   local node, frame = rows.frame(spec, { suffix = spin })
-  frame.value, frame.set = current, function(v) value:set(v) end
-  frame.get_value, frame.set_value = current, frame.set
+  frame.get_value, frame.set_value = current, function(v) value:set(v) end
   --- GtkSpinButton's range: the value kept inside it.
   function frame.set_range(lo, hi)
     bounds.from, bounds.to = lo, hi
     ctl.configure("from", lo)
     ctl.configure("to", hi)
     local v = current()
-    if v < lo then frame.set(lo) elseif v > hi then frame.set(hi) end
+    if v < lo then frame.set_value(lo) elseif v > hi then frame.set_value(hi) end
   end
   function frame.get_range() return bounds.from, bounds.to end
   function frame.get_adjustment()
@@ -71,7 +74,7 @@ return function(spec)
     ctl.configure("step", bounds.step)
     ctl.configure("page_step", bounds.page_step)
     frame.set_range(a.lower or bounds.from, a.upper or bounds.to)
-    if a.value then frame.set(a.value) end
+    if a.value then frame.set_value(a.value) end
   end
   --- adw_spin_row_configure: the adjustment, the climb rate and the digits at once.
   function frame.configure(a, climb_rate, digits)
@@ -99,7 +102,9 @@ return function(spec)
   --- adw_spin_row_update: the value again, from what was typed, as Return would.
   function frame.update()
     local v = math.max(bounds.from, math.min(bounds.to, current()))
-    frame.set(v)
+    frame.set_value(v)
   end
   return node, frame
 end
+
+return M
