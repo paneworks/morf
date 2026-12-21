@@ -206,6 +206,28 @@ local HOST = [==[
     return word
   end, function(word) word:set("World") end)
 
+  -- The field verbs, each fed a progress and let go to land at 1.
+  local function field(name, make, watched, o)
+    case(name, function()
+      local target = make()
+      watch = watched(target)
+      verbs[name](target, { progress = 0 })
+      return target
+    end, function(target)
+      local go = { progress = 1, release = gesture.release(0, 1, 0) }
+      for k, v in pairs(o or {}) do go[k] = v end
+      verbs[name](target, go)
+    end)
+  end
+  local function square() return rect { x = 40, y = 40, width = 80, height = 80 } end
+  field("drag", square, function(r) return { { r, "scale" } } end, { x = 40, y = 10 })
+  field("notify", square, function(r) return { { r, "translate_x" } } end)
+  field("unlock", square, function(r) return { { r, "translate_y" } } end)
+  field("workspace", square, function(r) return { { r, "scale" } } end)
+  field("page", function()
+    return { from = rect { width = 200, height = 120 }, to = rect { x = 20, width = 200, height = 120 } }
+  end, function() return {} end)
+
   local made
   morf.ipc.setup = function(name)
     watch = {}
@@ -262,6 +284,15 @@ test.it("builds every slot, its shell's and its window's, with nothing for the c
     local kit = require("lib.kit.skin_package").make("material", { variant = variant, use = false })
     test.eq(check.slots(kit), {}, variant)
   end
+end)
+
+test.it("owns every motion verb", function()
+  local own = require("skins.material.motion")
+  local missing = {}
+  for _, name in ipairs(require("lib.kit.motion").VERBS) do
+    if type(own[name]) ~= "function" then missing[#missing + 1] = name end
+  end
+  test.eq(table.concat(missing, ","), "")
 end)
 
 test.it("plays frames for every motion verb", function()
