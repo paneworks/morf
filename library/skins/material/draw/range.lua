@@ -2,8 +2,9 @@
 -- split by a gap either side of an upright bar for a handle -- the primary
 -- up to it, the primary container past it with a dot at its end -- that
 -- narrows while held and follows the hand at once; marks are dots on the
--- track. Spin buttons and
--- scroll bars are the base skin's.
+-- track. A range slider two such bars on one track, the primary between
+-- them; a rating stars in the rounded symbols, filled in the primary.
+-- Spin buttons and scroll bars are the base skin's.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -137,6 +138,86 @@ return function(S, theme, draw)
         font_size = theme.size.small, color = function() return osd and morf.color("#ffffff") or P().ink_dim end }
     end
     return slots
+  end
+
+  --- A range slider: two upright bars on one thick track, the primary
+  --- between them and its container either side, a gap round each bar; a
+  --- held bar narrows to half and is the hand's at once, the other staying
+  --- put. Ids `<id>-low`, `<id>-high`; the keyboard's ring in `ticks`.
+  function S.range_slider(t, spec)
+    local thumb = SC.thumb or { 4, 44 }
+    local HW, inner = thumb[1], 2
+    local function W() return num(spec.width, 240) end
+    local function Hh() return num(spec.height, 44) end
+    local function span() return math.max(1, W() - HW) end
+    local function across() return math.floor(Hh() / 2) end
+    local function tall() return math.min(thumb[2], Hh()) end
+    local function at(v) return HW / 2 + span() * clamp01(v) end
+    local function low() return at(t.first_visual_position) end
+    local function high() return at(t.second_visual_position) end
+    local function held(i) return t.dragging == true and t.active_handle == i end
+    local function half(i) return held(i) and HW / 4 or HW / 2 end
+    local function near() return low() - half(1) - GAP end
+    local function far() return high() + half(2) + GAP end
+    local function from() return low() + half(1) + GAP end
+    local function to() return high() - half(2) - GAP end
+    local function bar(i, place)
+      local grip = draw.surface { id = spec.id and spec.id .. (i == 1 and "-low" or "-high"), size = "full",
+        y = function() return across() - tall() / 2 end, width = HW, height = tall, fill = active(false),
+        scale_x = function() return held(i) and 0.5 or 1 end, behavior = { scale_x = effects } }
+      local function line() return place() - HW / 2 end
+      ui.claims(grip, { motion = spatial,
+        hand = { when = function() return held(i) end, motion = { duration = 0 }, set = { x = line } },
+        free = { set = { x = line } } })
+      return grip
+    end
+    -- The travel a pointer maps onto, less the archetype's own handle size.
+    local handle = num(spec.handle_size, 0)
+    return {
+      track = ui.Item { x = (HW - handle) / 2, width = function() return span() + handle end, height = Hh },
+      background = ui.Item { width = W, height = Hh,
+        part("x", function() return 0 end, near, across, { TR / 2, inner }, rest(false),
+          function() return near() > 1 end),
+        part("x", far, W, across, { inner, TR / 2 }, rest(false), function() return W() - far() > 1 end) },
+      fill = part("x", from, to, across, { inner, inner }, active(false), function() return to() - from() > 1 end),
+      handle = bar(1, low),
+      second_handle = bar(2, high),
+      ticks = draw.ring(t, 2, "small"),
+    }
+  end
+
+  --- A rating: its stars (`spec.max`, else its `to`, else 5) in the
+  --- rounded symbols, filled in the primary (or the colour `spec.tone`
+  --- names) up to the one under the pointer (`spec.preview()`) or the
+  --- value, outlined in the dim ink past it, a lit star a touch larger on
+  --- the spatial spring; the keyboard's ring round them. A press maps onto
+  --- the star under it.
+  function S.rating(t, spec)
+    local n = math.max(1, math.floor(num(spec.max, num(spec.to, 5))))
+    local size, gap = num(spec.size, math.max(12, num(spec.height, 28) - 4)), num(spec.gap, 4)
+    local pitch = size + 4 + gap
+    local function shown()
+      local over = spec.preview and spec.preview() or 0
+      if over > 0 then return over end
+      return math.floor((tonumber(t.value) or 0) + 0.5)
+    end
+    local row = ui.Row { gap = gap, align = "center", anchors = { fill = true } }
+    for i = 1, n do
+      local function lit() return i <= shown() end
+      ui.reparent(ui.Item { width = size + 4, height = size + 4,
+        draw.icon(function() return lit() and (spec.filled_icon or "star") or (spec.empty_icon or "star") end, size,
+          function()
+            local p = P()
+            if lit() then return spec.tone and p[spec.tone] or p.accent_fill end
+            return p.ink_dim
+          end, { anchors = { center_in = true }, fill = lit,
+            scale = function() return lit() and 1 or 0.9 end, behavior = { scale = spatial } }) }, row)
+    end
+    return {
+      track = ui.Item { x = -pitch / 2, width = n * pitch, height = size + 4 },
+      background = draw.ring(t, spec.ring_radius or 6),
+      content = row,
+    }
   end
 
   function S.Range(t, spec, node, send)
