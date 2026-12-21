@@ -31,7 +31,7 @@ function M.make(inputs)
     track = fade(primary, 0.14), knob = dark and fg or raised, focus = primary,
     accent_fill = primary, accent_ink = on_primary, accent_text = primary,
     accent_soft = dark and at(h, 0.39, 0.09) or at(h, 0.9, 0.055),
-    accent_soft_ink = dark and at(h, 0.92, 0.05) or at(h, 0.28, 0.075),
+    accent_soft_ink = dark and at(h, 0.92, 0.05) or at(h, 0.28, 0.075), osd_accent = at(h, 0.81, 0.093),
     shade = dark and morf.color("#000000"):alpha(0.44) or morf.color("rgb(15 20 30)"):alpha(0.16),
     scrim = morf.color("#000000"):alpha(0.45),
     tertiary = at(h + 62, dark and 0.81 or 0.445, 0.1),

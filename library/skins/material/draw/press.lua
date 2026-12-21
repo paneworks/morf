@@ -212,7 +212,7 @@ return function(S, theme, draw)
     end, { owner = holder })
     local slots = { background = holder, badge = draw.ring(t, radio and 12 or 6, radio and "full" or "small") }
     if spec.label then
-      slots.content = ui.Row { gap = 6, align = "center",
+      slots.content = ui.Row { gap = 6, align = "center", y = function() return math.floor((height(t) - 26) / 2) end,
         ui.Item { width = 26, height = 26 },
         draw.text { text = spec.label, elide = "right" } }
     end

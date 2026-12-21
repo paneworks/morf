@@ -216,7 +216,7 @@ return function(S, theme, draw)
     end,
     fill = function(t, _, node)
       local function span() return math.max(0, (node.layout_width or 0) - LEFT - RIGHT) end
-      local function tone() return t.over and P().warning_bg or (t.muted and white:alpha(0.4) or P().accent_fill) end
+      local function tone() return t.over and P().warning_bg or (t.muted and white:alpha(0.4) or P().osd_accent) end
       return ui.Item { anchors = { left = true, vertical_center = true, left_margin = LEFT }, height = 16, z = 1,
         width = function() return span() * t.fraction end, behavior = { width = H.hop(2) },
         ui.Sdf(draw.edged { anchors = { fill = true }, fill_color = tone, glow_color = function() return fade(tone(), 0.6) end,
@@ -226,7 +226,7 @@ return function(S, theme, draw)
     end,
     value_label = function(t)
       return draw.text { anchors = { right = true, vertical_center = true, right_margin = 14 }, width = 40,
-        horizontal_alignment = "right", font_size = theme.size.small, color = function() return P().accent_fill end,
+        horizontal_alignment = "right", font_size = theme.size.small, color = function() return P().osd_accent end,
         text = function() return ("%03d"):format(math.floor(t.level * 100 + 0.5)) end }
     end,
     content = function() return ui.Item { anchors = { fill = true } } end,

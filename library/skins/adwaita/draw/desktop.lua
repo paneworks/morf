@@ -202,10 +202,10 @@ return function(S, theme, draw)
   end
   S.NotificationList.empty = function(t, spec)
     local top = (spec.header_height or 40) + (spec.padding or 12)
-    return ui.Column { anchors = { horizontal_center = true }, y = top + 24, gap = 8, align = "center",
-      visible = function() return t.count == 0 end,
-      draw.icon("notifications_off", 48, function() return fade(P().window_fg, 0.3) end),
-      draw.text { text = spec.empty_text or "No Notifications", color = A.dim, font_weight = 700 } }
+    return ui.Item { anchors = { fill = true, top_margin = top }, visible = function() return t.count == 0 end,
+      ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
+        draw.icon("notifications_off", 48, function() return fade(P().window_fg, 0.3) end),
+        draw.text { text = spec.empty_text or "No Notifications", color = A.dim, font_weight = 700 } } }
   end
 
   -- ---------------------------------------------------------------- osd --
