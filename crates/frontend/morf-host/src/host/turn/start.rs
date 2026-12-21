@@ -231,7 +231,7 @@ impl Host {
             clock_second,
             started,
             a11y: crate::a11y::surface::A11ySurfaces::default(),
-            layout_complaint: None,
+            layout_complaint: super::LayoutComplaint::default(),
             frame_accounting: FrameAccounting::default(),
             motion_reported: None,
             jit_logged: None,

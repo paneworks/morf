@@ -200,7 +200,7 @@ shown; `message` is put in front.
 | `test.load { source = [[...]] }`, `test.source(text, options)` | a configuration written in the spec |
 | `test.surfaces()` | `{ label, kind, name, width, height, x, y, visible, blend }` for each surface, the primary first; a popup at the default blend shows its parent's |
 | `test.reload()`, `test.reload { source = [[...]] }` | reloads the configuration in place, from its file or from that source, through the same worker command and host turn the shell's supervisor drives; returns `true`, or `false` and the error. A failed reload keeps the running configuration, and while the engine's error band is shown it is among the primary surface's nodes (`id = "morf-reload-error"`, its text `"morf-reload-error-text"`) |
-| `test.problems()` | what the runner itself found wrong since load: a frame that failed, a layout that could not be made, a surface that could not be worked out |
+| `test.problems()` | what the runner itself found wrong since load: a frame that failed or that the host skipped for its layout, a layout that could not be made, a surface that could not be worked out |
 
 `options`: `size = { w, h }`, `screens = n`, `args = { ... }` (the
 configuration's own arguments, what follows `--`: `morf.args`,

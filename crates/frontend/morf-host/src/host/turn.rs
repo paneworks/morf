@@ -7,6 +7,7 @@
 //! supervisor is on the other end of [`Links`].
 
 mod coalesce;
+mod complaint;
 mod frame;
 mod motion;
 mod stall;
@@ -14,6 +15,7 @@ mod start;
 mod stats;
 mod steps;
 
+use complaint::{LayoutComplaint, complain_layout, is_layout_error};
 use stats::FrameAccounting;
 use steps::Timed;
 
@@ -85,7 +87,7 @@ pub struct Host {
     clock_second: i64,
     started: Instant,
     a11y: crate::a11y::surface::A11ySurfaces,
-    layout_complaint: Option<Instant>,
+    layout_complaint: LayoutComplaint,
     frame_accounting: FrameAccounting,
     motion_reported: Option<Instant>,
     jit_logged: Option<Instant>,
@@ -345,6 +347,11 @@ impl Host {
         }
     }
 
+    /// The layout error a frame or an event was last skipped for, once.
+    pub fn take_layout_error(&mut self) -> Option<String> {
+        self.layout_complaint.unread.take()
+    }
+
     /// A configuration reloaded in place: node handles and layout revisions
     /// belong to a single runtime, and a new configuration may reuse an old
     /// handle for an unrelated node, or build an entirely different tree (a
@@ -434,23 +441,6 @@ fn event_kind(event: &Event) -> &'static str {
         Event::Frame { .. } => "a frame callback",
         _ => "an event",
     }
-}
-
-/// Whether an error is the layout's, from a scene that is mid-change, and
-/// not the compositor's or the GPU's. A layout error is a frame's, not the
-/// output's: the next paint starts from the scene as it is then.
-fn is_layout_error(error: &str) -> bool {
-    error.contains("scene layout error") || error.contains("stale scene node handle")
-}
-
-/// Says what the layout could not do, at most once a second, so a scene
-/// that stays broken does not flood the log.
-fn complain_layout(name: &str, error: &str, last: &mut Option<Instant>) {
-    if last.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
-        return;
-    }
-    *last = Some(Instant::now());
-    eprintln!("morf: output {name}: frame skipped: {error}");
 }
 
 /// Whether `MORF_LOG=jit` asks for the native Lua tier's counters.

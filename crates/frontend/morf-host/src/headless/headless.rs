@@ -323,6 +323,11 @@ impl Headless {
                         break;
                     }
                 }
+                if let Some(error) = host.take_layout_error()
+                    && !self.problems.contains(&error)
+                {
+                    self.problems.push(error);
+                }
             }
             None if self.lock.is_some() => {
                 let text = self.text.get_or_insert_with(TextSystem::new);

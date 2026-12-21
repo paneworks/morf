@@ -70,6 +70,11 @@ impl Headless {
                 }
             }
         }
+        if let Some(error) = host.take_layout_error()
+            && !self.problems.contains(&error)
+        {
+            self.problems.push(error);
+        }
         if let Some(backend) = host.backend.as_headless_mut() {
             backend.set_paced(false);
         }
