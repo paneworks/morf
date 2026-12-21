@@ -10,9 +10,8 @@ ends.
 | `skin.lua` | the manifest |
 | `palette.lua` | base's palette grown from a teal seed unless the appearance names one |
 | `tokens.lua` | chamfered corners and seams, a heavier stroke, `extra.slant` (how far a plate's ends reach in, as a share of its height) |
-| `shape.lua` | `lattice_hex`, registered with `ui.sdf_shape`: its distance in WGSL, the same in Lua as its `cpu` twin, `outside(x, y, width, height, slant)` and `region(box)`, an input region of the hexagon |
-| `draw.lua` | the press plates and the panel's background as surfaces whose every layer is `lattice_hex`; a press plate holds an area that takes the presses landing off the hexagon, so the control hears only those on it |
-| `motion.lua` | base's verbs, with the controls tracking the pointer the plates read |
+| `shape.lua` | `lattice_hex`, registered with `ui.sdf_shape`: its distance in WGSL, the same in Lua as its `cpu` twin, and `region(box)`, an input region of the hexagon |
+| `draw.lua` | the press plates and the panel's background as surfaces whose every layer is `lattice_hex`; a control is hit by its plate (docs/UI.md, "Hit by a shape"), which the `cpu` twin measures, so it hears only the presses on the hexagon |
 
 A shape is compiled when the renderer starts, so choose the skin before
 the program starts (the appearance file or `MORF_SKIN=lattice`), with the

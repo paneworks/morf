@@ -5,6 +5,5 @@ return {
   api = 1, id = "lattice", name = "Lattice", about = "hexagonal plates from a shape written in WGSL",
   palette = "skins.lattice.palette",
   tokens = "skins.lattice.tokens",
-  motion = "skins.lattice.motion",
   draw = { "skins.lattice.draw" },
 }

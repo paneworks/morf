@@ -8,7 +8,7 @@
 local test = morf.test
 
 local HERE = morf.paths.shell()
-local FILES = { "skin.lua", "palette.lua", "tokens.lua", "motion.lua", "shape.lua", "draw.lua" }
+local FILES = { "skin.lua", "palette.lua", "tokens.lua", "shape.lua", "draw.lua" }
 
 -- The gallery, and what its kit's tokens hold.
 local GALLERY = [==[

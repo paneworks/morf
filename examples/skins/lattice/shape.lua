@@ -24,13 +24,6 @@ ui.sdf_shape(M.NAME, {
   cpu = function(x, y, params) return M.distance(x, y, params.half_width, params.half_height, params.slant) end,
 })
 
---- Whether (x, y), from the top left of a `width` x `height` box, is in
---- the box but off the hexagon.
-function M.outside(x, y, width, height, slant)
-  if x < 0 or y < 0 or x > width or y > height then return false end
-  return M.distance(x - width / 2, y - height / 2, width / 2, height / 2, slant) > 0
-end
-
 --- The input region of a hexagon in `box` (`{ x, y, width, height, slant }`).
 function M.region(box)
   return morf.window.region { shape = M.NAME, x = box.x or 0, y = box.y or 0, width = box.width,
