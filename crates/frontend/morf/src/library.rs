@@ -7,6 +7,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use flate2::read::GzDecoder;
@@ -21,6 +22,9 @@ const READY: &str = ".ready";
 /// The cache entries this process uses, each with its marker held under a
 /// shared lock, so no other process's sweep removes them.
 static HELD: Mutex<Vec<(PathBuf, File)>> = Mutex::new(Vec::new());
+
+/// The number of the next fill in this process, part of its folder name.
+static FILLS: AtomicU64 = AtomicU64::new(0);
 
 /// Ensures the embedded `library/` tree is unpacked on disk and returns its path.
 /// Returns `None` if the `embed-library` feature was disabled.
@@ -94,7 +98,11 @@ fn install(
 ) -> Result<PathBuf, String> {
     let dir = root.join(format!("{kind}-{hash}"));
     if !hold(&dir)? {
-        let tmp = root.join(format!("{kind}-{hash}.tmp-{}", std::process::id()));
+        let fill_id = FILLS.fetch_add(1, Ordering::Relaxed);
+        let tmp = root.join(format!(
+            "{kind}-{hash}.tmp-{}-{fill_id}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir(&tmp).map_err(|e| format!("could not create {}: {e}", tmp.display()))?;
         fill(&tmp)?;
@@ -238,6 +246,31 @@ mod tests {
         );
         assert!(!stale.exists() && !unfinished.exists());
         assert!(library.exists(), "another kind is left alone");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn threads_filling_the_same_entry_do_not_collide() {
+        let root = env::temp_dir().join(format!("morf-cache-race-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        private_dir(&root).unwrap();
+        let fills: Vec<_> = (0..8)
+            .map(|_| {
+                let root = root.clone();
+                std::thread::spawn(move || {
+                    install(&root, "app", "same", |folder| {
+                        for i in 0..64 {
+                            write_file(&folder.join(format!("m{i}.lua")), b"x")?;
+                        }
+                        Ok(())
+                    })
+                })
+            })
+            .collect();
+        for fill in fills {
+            let dir = fill.join().unwrap().unwrap();
+            assert!(dir.join("m63.lua").is_file());
+        }
         let _ = fs::remove_dir_all(&root);
     }
 
