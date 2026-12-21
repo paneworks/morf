@@ -3522,9 +3522,9 @@ follow them.
 |---|---|
 | roles | slider, spin_button, scroll_bar |
 | settings | enabled, mirrored, highlighted, from, to, value, first, second, step, page_step, handle_size, drag_mode, drag_travel, angle_from, angle_sweep, snap, orientation, live, inverted, logarithmic, wrap, wrap_mode, climb_rate, numeric, update_policy, range |
-| state | angle, down, dragging, enabled, first, first_position, first_visual_position, focused, from, highlighted, hovered, mirrored, position, pressed_x, pressed_y, second, second_position, second_visual_position, to, value, visual_focus, visual_position |
+| state | active_handle, angle, down, dragging, enabled, first, first_position, first_visual_position, focused, from, highlighted, hovered, mirrored, position, pressed_x, pressed_y, second, second_position, second_visual_position, to, value, visual_focus, visual_position |
 | signals | on_pressed, on_released, on_moved, on_value_changed, on_wrapped, on_invalid |
-| keys | Left, Right, Up, Down, Page_Up, Page_Down, Home, End |
+| keys | Left, Right, Up, Down, Page_Up, Page_Down, Home, End, Tab, ISO_Left_Tab |
 | slots | background, track, fill, ticks, handle, second_handle, value_label, increase, decrease, content |
 | widgets | `scale` (osd), `spin_button`, `scrollbar` (overlay) |
 
@@ -3564,7 +3564,7 @@ local node = plane.make("color_plane", { x = 0.5, y = 0.5, hue = function() retu
 
 | | |
 |---|---|
-| roles | tab_list, radio_group, grid, list_box |
+| roles | tab_list, radio_group, grid, list_box, menu_bar |
 | settings | enabled, mirrored, highlighted, count, labels, current, selected, mode, orientation, wrap, follow_focus, reorderable, columns, page, disabled |
 | state | count, current, down, enabled, focused, highlighted, hovered, mirrored, pressed_x, pressed_y, selected, visual_focus |
 | signals | on_pressed, on_released, on_current_changed, on_selection_changed, on_activated, on_reorder |
@@ -3591,11 +3591,13 @@ selection.make("toggle_group", {
 ```
 
 A skin's `item(index, value, s)` builds one entry; `s` reads its state:
-`s.current()`, `s.selected()`, `s.hovered()`, `s.down()`, and `s.area`
-(the entry's MouseArea). A skin may also give `place(index, value)`, the
+`s.current()`, `s.selected()`, `s.hovered()`, `s.down()`, `s.area` (the
+entry's MouseArea) and `s.state` (the selection's live state). A skin may
+also give `place(index, value)`, the
 entry area's own properties (`x`, `width`, `layout`, ...), and
 `container()`, the node the entries go in (a Row, a Column or a Grid by
-`orientation` otherwise). `spec.item_id(index, value)` names each
+`orientation` otherwise). An entry given as a table may carry its own
+`width` and `height`. `spec.item_id(index, value)` names each
 entry's area; `spec.delegate(index, value, s)`, when given, draws the
 entries instead of the skin (a layout's own swatches); and
 `spec.press_activates` makes one tap activate an entry, not only
@@ -4059,6 +4061,27 @@ names, folded into the credits), `website` (a first link),
 `on_closed(reason)`. Ids: `<id>-pages`, `<id>-row-<page>`,
 `<id>-link-<n>`, `<id>-back-<page>`, `<id>-close`, `<id>-popup`.
 
+#### accordion
+
+Built from Disclosure.
+
+An accordion: sections that open and close under their headers, one
+at a time unless `exclusive = false` -- a disclosure (the Disclosure
+archetype) per section, sharing one group.
+
+```lua
+local node, accordion = composites.accordion { width = 440, expanded = 1, items = {
+  { title = "General", icon = "settings", content = node },
+}, on_expanded_changed = function(i, open) end }
+```
+
+A press on a header, Space or Return toggles its section; Right opens
+and Left closes it (the other way right to left); Tab goes from header
+to header. `on_expanded_changed(i, open)` (`on_changed`) hears each
+section that opens or closes. The handle: `get_expanded(i)`
+(`is_open`), `set_expanded(i, open)`, `toggle(i)`. Ids: `<id>`,
+`<id>-header-<i>`.
+
 #### action_row (AdwActionRow)
 
 Built from Press; variants: property.
@@ -4076,6 +4099,16 @@ local node, row = composites.action_row { title = "About", on_activated = about 
 row.set_subtitle("1.0") row.set_title("About Morf")
 ```
 
+#### activity_timeline
+
+Vertical activity / event timeline with semantic status dots, rail lines,
+timestamps, titles, and descriptions.
+
+#### badge
+
+Badge indicator: pill counter, text tag, or status dot, standalone or
+anchored over a child node (icon, button, avatar).
+
 #### banner (AdwBanner)
 
 Built from Disclosure, Press.
@@ -4090,10 +4123,35 @@ underlines the button's mnemonic letter.
 
 ```lua
 local node = composites.banner { id = "offline", width = 480, title = "You are offline",
-  button_label = "Retry", on_button = retry, revealed = function() return offline:get() end }
+  button_label = "Retry", on_button_clicked = retry, revealed = function() return offline:get() end }
 ```
 
 Ids: `<id>`, `<id>-button`.
+
+#### bar_chart
+
+Built from Selection.
+
+A bar chart: a bar per entry of `data` (`{ label, value, tone }`) over
+grid lines -- a selection (the Selection archetype) of the bars.
+
+```lua
+local node, chart = composites.bar_chart { width = 420, height = 200, unit = " ms",
+  data = { { label = "A", value = 10 } }, on_activated = function(i, item) end }
+```
+
+The pointer over a bar shows its value; Left and Right move between the
+bars (their sense following the text direction), Home and End to the
+ends, each read out as "label: value"; a press, Return or a double
+press activates one: `on_activated(i, item)` (`on_selected`).
+`on_current_changed(i)` hears the keys move. `max_value`,
+`show_values`, `tone`. Ids: `<id>`, `<id>-bar-<i>`.
+
+#### breadcrumb
+
+Built from Press.
+
+Clickable path / breadcrumb navigation bar with chevron separators.
 
 #### button_row (AdwButtonRow)
 
@@ -4114,8 +4172,8 @@ GtkCalendar (composite: Selection days + Navigation months), inline.
 local node, cal = composites.calendar {
   id = "planner", width = 280,
   value = function() return day:get() end,        -- "YYYY-MM-DD"
-  on_changed = function(date) day:set(date) end,  -- the current day moved
-  on_picked = function(date) end,                 -- a click or Return chose it
+  on_date_changed = function(date) day:set(date) end,  -- the current day moved
+  on_activated = function(date) end,              -- a click or Return chose it
   marked = function(date) return count(date) > 0 end,
 }
 cal.step(1) ; cal.show("2026-12") ; cal.month() --> "2026-10"
@@ -4130,12 +4188,39 @@ and last of the month.
 
 `month` (a month index -- year * 12 + month - 1 -- or "YYYY-MM", or a
 binding to either) makes the shown month the configuration's: the
-arrows by the title then only ask, through `on_month(month, delta)`.
+arrows by the title then only ask, through `on_month_changed(month, delta)`.
 `first_weekday` (1 Monday .. 7 Sunday), `cell_height`, `header_height`,
 `band` (a binding to `from, to` dates drawn as a run, for a range) and
 `press_activates` (a click picks, not only moves) are optional; the
 calendar is as tall as the month's weeks unless `fit = false`. Ids:
 `<id>-previous`, `<id>-next`, `<id>-month-title`, `<id>-day-<date>`.
+
+#### chip
+
+Built from Press.
+
+A chip: a filter, a choice or a tag -- a press (the Press archetype),
+checkable while `selectable`, with an optional leading `icon` and, when
+`closable`, a remove button.
+
+```lua
+local node, chip = composites.chip { label = "Wayland", selected = true,
+  on_selected_changed = function(on) end, closable = true, on_removed = drop }
+```
+
+Space and Return toggle a selectable chip (or click it); Delete and
+BackSpace remove a closable one. `selected` (`checked`) may be a
+binding; `on_selected_changed(on)` (`on_toggled`) hears each change;
+`tone` ("accent", "success", "warning", "error", "destructive") tints
+it. The handle: `get_selected()`, `set_selected(on)`. Ids: `<id>`,
+`<id>-remove`.
+
+#### code_view
+
+Built from Press.
+
+Monospace code block viewer with header bar, language badge, line numbers,
+and a one-click Copy button with temporary copied feedback.
 
 #### color_chooser (GtkColorChooserWidget)
 
@@ -4148,7 +4233,7 @@ TextField hex + Selection swatches; in a popover when asked).
 local node, chooser = composites.color_chooser {
   id = "tint", width = 320, height = 300,
   value = function() return tint:get() end,     -- any color notation
-  on_changed = function(hex) tint:set(hex) end, -- "#rrggbb" ("#rrggbbaa" with alpha)
+  on_value_changed = function(hex) tint:set(hex) end, -- "#rrggbb" ("#rrggbbaa" with alpha)
   alpha = true, swatches = { "#e53935", ... },  -- or values / bindings
 }
 ```
@@ -4168,7 +4253,7 @@ it in a popover. Ids: `<id>-plane`, `<id>-hue`, `<id>-alpha`, `<id>-hex`,
 Built from Press, Popup, Selection.
 
 AdwComboRow: a row with a drop-down at its end; `items` (or `model`),
-`selected`, `on_changed(index, item)`, `enable_search` (a search entry
+`selected`, `on_selected_changed(index, item)`, `enable_search` (a search entry
 over the list, filtering by `search_match_mode`), `expression` (the text an
 item shows: a function of it, or its field's name; `label(item)` too),
 `use_subtitle` (the chosen item as the subtitle, the
@@ -4176,8 +4261,51 @@ drop-down a chevron alone), `drop_width` (as wide as the longest label
 unless given, at most 55% of the row), `list_width`, `factory(item, index)`
 (the chosen item's node on the row), `list_factory(item, index)` (an
 entry's node in the list), `header_factory(section)` (a heading before
-each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `selected()`, `selected_item()`,
+each run of items with the same `section`). A press anywhere on the row opens it. The handle adds `drop`, `get_selected()`, `get_selected_item()`,
 `set_selected(index)`, `set_model(list)` and `set_expression(e)` to the frame's.
+
+#### command_palette
+
+Built from Popup, TextField, Scroll.
+
+Modal searchable command palette (Ctrl+K style): fuzzy-filters commands,
+shows icons and keyboard shortcut badges, and runs the chosen action.
+
+#### context_menu
+
+Built from Popup.
+
+A context menu: an area round `child` whose secondary press opens a
+popover menu of `items` where it was pressed.
+
+```lua
+local node, menu = composites.context_menu { child = node, width = 240, height = 120,
+  items = { { label = "Copy", on_clicked = copy } } }
+```
+
+The Menu key or Shift+F10, on the area or on what has focus inside it,
+opens the menu at the area's middle; the area is a Tab stop of its own
+(`focus_policy`). `on_opened`, `on_closed`; a primary press calls
+`on_clicked(x, y, button)`. The handle: `open_at(x, y)`, `close()`,
+`is_open()`. Ids: `<id>`, `<id>-menu`.
+
+#### donut_chart
+
+A donut chart: `data` (`{ label, value, tone }`) as a ring's arcs, a
+summary in its middle (`center_value`, `center_label`) and a legend
+beside it; a figure to a screen reader, each entry's share read out.
+
+```lua
+local node = composites.donut_chart { width = 360, height = 176,
+  data = { { label = "Used", value = 60 }, { label = "Free", value = 40 } } }
+```
+
+#### drawing_canvas
+
+Built from Canvas, Press.
+
+Interactive 2D vector drawing canvas composite with freehand pen, geometric
+shapes, palette swatches, stroke thickness, undo/redo, and clear controls.
 
 #### drop_down (GtkDropDown)
 
@@ -4191,14 +4319,14 @@ Collection).
 ```lua
 local node, drop = composites.drop_down {
   id = "size", width = 220, items = { "Small", "Medium", "Large" },
-  selected = 2,                     -- or a binding (then follow it in on_changed)
-  on_changed = function(index, item) end,
+  selected = 2,                     -- or a binding (then follow it in on_selected_changed)
+  on_selected_changed = function(index, item) end,
   variant = "flat",                 -- a button's: flat for a row's end
   placeholder = "Choose…", search = false,
   search_match_mode = nil,          -- "exact", "prefix", "substring"; fuzzy unless given
   search_in_popup = false,          -- GtkDropDown's: the button as usual, the entry over the list
 }
-drop.open() drop.close() drop.selected() drop.set(3)
+drop.open() drop.close() drop.get_selected() drop.set_selected(3)
 ```
 
 Items are strings or tables (`label`, `icon`, ...). The button opens on a
@@ -4215,6 +4343,25 @@ id; `<id>-item-<index>` otherwise), `except` (nodes a press on which
 does not close the list), `accessible_name`, `on_opened`,
 `on_closed(reason)`.
 
+#### drop_zone
+
+Built from Press.
+
+A drop zone: a dashed area to drop or browse for files, and the files
+taken so far as removable chips under it -- a press (the Press
+archetype) that browses.
+
+```lua
+local node, zone = composites.drop_zone { width = 420,
+  on_browse = function(add) add("report.pdf") end, on_files_changed = function(files) end }
+```
+
+A press, Space or Return calls `on_browse(add)`, which adds what it
+found with `add(name)`; a chip's remove button, or Delete on it, takes
+a file out. `on_files_changed(files)` hears each change. `title`,
+`subtitle`, `icon`, `files`. The handle: `get_files()`, `add(name)`,
+`remove(index)`. Ids: `<id>`.
+
 #### emoji_chooser (GtkEmojiChooser)
 
 Built from TextField, Selection, Popup.
@@ -4225,7 +4372,7 @@ GtkEmojiChooser (composite: TextField search + Selection category toggles
 ```lua
 local node, chooser = composites.emoji_chooser {
   id = "emoji", width = 340, height = 320,
-  on_picked = function(emoji, name) insert(emoji) end,
+  on_activated = function(emoji, name) insert(emoji) end,
 }
 ```
 
@@ -4245,7 +4392,7 @@ Built from TextField.
 
 AdwEntryRow: the title over a text field, both in the row; `text`,
 `placeholder`, `validator` (or `input_purpose`: `"number"`, `"digits"`,
-`"email"`, `"url"`), `max_length`, `on_changed(text)`,
+`"email"`, `"url"`), `max_length`, `on_text_changed(text)`,
 `on_entry_activated(text)` (Return; `on_accepted` too; with
 `activates_default`, the open dialog's default widget after), and
 `show_apply_button` with `on_apply(text)`: a button at its end once the
@@ -4316,6 +4463,30 @@ Ids: `<id>-sidebar-toggle`, `<id>-back`, `<id>-up`, `<id>-crumbs`,
 `<id>-folders`, `<id>-files` (each folder's list), `<id>-entry-<name>`,
 `<id>-name`, `<id>-filter`, `<id>-status`, `<id>-cancel`, `<id>-accept`.
 
+#### floating_button
+
+Built from Press; variants: suggested, destructive, card, osd.
+
+A floating action button: a press (the Press archetype) standing over
+the content, with an optional `label` beside its `icon`, and with
+`actions` a speed dial that its press opens above it.
+
+```lua
+local node, fab = composites.floating_button { icon = "add", on_clicked = compose }
+```
+
+Space and Return press it as a click does; Escape shuts an open dial.
+`size` ("small", "normal", "large"), `variant` ("suggested",
+"destructive", "card", "osd"). The handle: `open()`, `close()`,
+`toggle()`, `is_open()`. Ids: `<id>`, `<id>-action-<i>`.
+
+#### floating_toolbar
+
+Built from Press; variants: osd.
+
+Floating elevated or OSD toolbar pill/bar for hovering over canvases, media,
+and documents. Supports icon buttons, toggle buttons, labels, and dividers.
+
 #### font_chooser (GtkFontChooserWidget)
 
 Built from TextField, Collection.
@@ -4328,7 +4499,7 @@ local node, chooser = composites.font_chooser {
   id = "font", width = 360, height = 320,
   fonts = { "Inter", "IBM Plex Mono", ... },   -- or a binding
   value = function() return font:get() end,
-  on_picked = function(family) font:set(family) end,
+  on_activated = function(family) font:set(family) end,
 }
 ```
 
@@ -4343,6 +4514,28 @@ configuration that pages its own list); Return in the search picks the
 first. An empty name keeps a row's place, empty. `status` (a binding) is
 said while the list is empty. Ids: `<id>-search`, `<id>-list`,
 `<id>-option-<i>`, `<id>-preview-<i>`, `<id>-sample`.
+
+#### infinite_canvas
+
+Built from Canvas, Press.
+
+Batteries-included infinite pan/zoom canvas composite: wraps the Canvas
+archetype with a floating tool bar, floating zoom/fit pill, live minimap
+overview, grid switcher, and floating action button to create items.
+
+#### info_bar (GtkInfoBar)
+
+Built from Press.
+
+Contextual inline callout / info bar with semantic tones (info, success,
+warning, error, neutral), optional action button, and optional dismiss control.
+
+#### kanban
+
+Built from Press.
+
+Multi-column Kanban workflow board with priority badges, add-card button,
+and left/right card movement between lanes.
 
 #### media_controls (GtkMediaControls)
 
@@ -4367,6 +4560,26 @@ The buttons are `<id>-previous`, `<id>-play`, `<id>-next`; the seek
 scale `<id>-seek` (it seeks on the release; the arrows step it) and the
 volume `<id>-volume`. Leave out `on_volume` (or `volume = false`) for
 no volume scale. `height` is the transport row's (48).
+
+#### menu_bar
+
+Built from Selection, Popup.
+
+A menu bar: the titles of `menus` in a row, each opening its popover
+menu -- a selection (the Selection archetype) of the titles.
+
+```lua
+local node, bar = composites.menu_bar { width = 420, menus = {
+  { label = "File", items = { { label = "New", on_clicked = new } } },
+} }
+```
+
+A press on a title, Return, Space or Down opens its menu; Left and Right
+move between the titles (their sense following the text direction),
+and while a menu is open the pointer over another title opens that one.
+The handle: `open(i)`, `close()`, `get_open()` (the open menu's
+index, 0 for none). Ids: `<id>`, `<id>-item-<i>` (or a menu's `id`),
+`<id>-menu-<i>`.
 
 #### menu_button (GtkMenuButton)
 
@@ -4395,12 +4608,43 @@ to the button. Items are a popover menu's (lib.kit.archetypes.popup:
 `on_closed(reason)`, `accessible_name`. `menu(spec, anchor)` is the
 menu half alone, for a split button.
 
+#### overlay (GtkOverlay)
+
+Overlay container (GtkOverlay): stacks floating child nodes over a primary
+child at standard edge/corner alignments with configurable margins.
+
+#### pagination
+
+Built from Press.
+
+Numbered pagination strip (prev, page buttons with smart ellipsis, next).
+
 #### password_entry_row (AdwPasswordEntryRow)
 
 Built from TextField.
 
 AdwPasswordEntryRow: an entry row whose text is hidden, with a button
 that shows it; the entry row's fields otherwise.
+
+#### pin_input
+
+Built from TextField.
+
+A PIN or one-time code: `length` (6, 3 to 8) cells, a character in each
+-- a text field (the TextField archetype) drawn as cells.
+
+```lua
+local node, pin = composites.pin_input { length = 6, on_completed = verify,
+  on_value_changed = function(code) end }
+```
+
+It takes focus as a text field does (a press, Tab) and the keys as one:
+typing fills the next cell, BackSpace empties the last. Digits only
+unless `numeric = false`; `masked` shows dots and is read as a
+password. `on_value_changed(code)` (`on_changed`) hears each change,
+`on_completed(code)` a full one. The handle: `get_value()`,
+`set_value(code)`, `clear()`. Ids: `<id>`, `<id>-input`,
+`<id>-cell-<i>`.
 
 #### preferences_dialog (AdwPreferencesDialog)
 
@@ -4477,6 +4721,51 @@ says (lib.kit.composites.rows).
 ```lua
 local node, row = composites.preferences_row { title = "Plain" }
 ```
+
+#### progress_ring
+
+Determinate circular progress ring / gauge (0..1) with crisp vector arc and center label.
+
+#### range_slider
+
+Built from Range.
+
+A range slider: two handles on one track, `low` and `high` between
+`from` (0) and `to` (100) -- a range (the Range archetype) holding a
+pair.
+
+```lua
+local node, range = composites.range_slider { from = 0, to = 100, low = 20, high = 80,
+  on_value_changed = function(low, high) end }
+```
+
+A press moves the nearer handle there and a drag follows; the handles
+never cross. The keys move the handle last pressed (their sense
+following the text direction); Tab passes from the low handle to the
+high one before focus leaves, Shift+Tab back. `step` (1) snaps.
+`low` and `high` may be bindings; `on_value_changed(low, high)`
+(`on_changed`) hears each change. The handle: `get_low()`,
+`get_high()`, `set_range(low, high)`. Ids: `<id>`, `<id>-low`,
+`<id>-high`.
+
+#### rating
+
+Built from Range.
+
+A rating: `max` stars (5), the value among them -- a range (the Range
+archetype) from 0 to `max` in whole steps.
+
+```lua
+local node, rating = composites.rating { value = 3, on_value_changed = function(v) end }
+```
+
+A press on a star sets it; the pointer over the stars shows what a press
+would set. The arrows step it (their sense following the text
+direction), Home and End go to the ends; `read_only` takes no input.
+`value` may be a binding; `on_value_changed(v)` (`on_changed`) hears
+each change. `size` (24), `gap` (4), `filled_icon`, `empty_icon`,
+`tone` (a colour token). The handle: `get_value()`, `set_value(v)`.
+Ids: `<id>`, `<id>-star-<i>`.
 
 #### search_bar (GtkSearchBar)
 
@@ -4574,6 +4863,13 @@ An entry of `items` is an item's spec or a node made already. The same
 sections, as `sections`, fill a shortcuts dialog. The handle: `add(item)`,
 `get_n_items()`, `get_item(i)`.
 
+#### side_sheet
+
+Built from Popup, Press.
+
+Slide-over side sheet / inspector drawer anchored to left or right edge
+of a root surface, with backdrop scrim, header bar, and Escape dismissal.
+
 #### sidebar (AdwSidebar)
 
 Built from Selection, Disclosure.
@@ -4591,7 +4887,7 @@ local node, side = composites.sidebar {
     { title = "Labels", collapsible = true, expanded = false, items = { ... } },
   },
   current = "inbox",                     -- a key, or a binding; or `selected`, an index
-  on_changed = function(key, item) end,
+  on_selected_changed = function(key, item) end,
   mode = "sidebar",                      -- or "page": rows that activate, nothing kept chosen
   on_activated = function(key, item) end,
   filter = function(item) return true end, -- may read state: shown again as it changes
@@ -4642,18 +4938,32 @@ every item -- and back, the width easing between. Ids: `<id>-toggle`,
 `<id>-section-<s>`, `<id>-list-<s>`, `<id>-item-<key>`, `<id>-rail`,
 `<id>-rail-<key>`, `<id>-placeholder`.
 
+#### skeleton
+
+Animated loading placeholder skeleton (rect, circle, text, or card preset).
+
+#### sparkline
+
+A sparkline: `values` (a list, or a binding of one) as a line with a
+soft fill under it and a dot at its end, `tone` its colour; an image
+to a screen reader, read as where it starts and ends.
+
+```lua
+local node = composites.sparkline { width = 140, height = 40, values = { 1, 3, 2, 5 } }
+```
+
 #### spin_row (AdwSpinRow)
 
 Built from Range.
 
 AdwSpinRow: a row with a spin button at its end; `value` (a number or a
 binding), `from`, `to`, `step`, `page_step`, `digits`, `climb_rate`,
-`numeric`, `snap_to_ticks` (true unless false), `update_policy`
+`numeric`, `snap_to_ticks` (false unless true), `update_policy`
 (`"always"` or `"if_valid"`), `wrap` (`wrapped` too) with
-`on_wrapped()` when a step goes round, `on_changed(value)`, `spin_width`,
+`on_wrapped()` when a step goes round, `on_value_changed(value)`, `spin_width`,
 `output(v)` (`on_output`, or `format`) writing the value and `input(text)`
 (`on_input`) reading typed text (nil refuses it), `adjustment` (`{ value, lower, upper,
-step_increment, page_increment }`). The handle adds `value()`, `set(v)`,
+step_increment, page_increment }`). The handle adds `get_value()`, `set_value(v)`,
 `set_range`, `get_adjustment`, `set_adjustment`, `configure(adjustment,
 climb_rate, digits)`, `set_digits`, `set_climb_rate`, `update()` to
 the frame's.
@@ -4691,13 +5001,33 @@ name, `popover` a node shown instead of a menu); `icon_name` is
 `"left"`, `"right"`) sets where it opens and the arrow. Ids: `<id>`,
 `<id>-arrow`, `<id>-menu`.
 
+#### stepper
+
+Built from Selection.
+
+A stepper: a wizard's steps in a row, those done checked, the current
+one lit, rails between -- a selection (the Selection archetype) of the
+`steps`.
+
+```lua
+local node, stepper = composites.stepper { steps = { "Account", "Profile", "Done" },
+  current = 2, on_current_changed = function(i, step) end }
+```
+
+A press on a step makes it current, as do the arrows (their sense
+following the text direction), Home and End; `clickable = false` takes
+no input. `current` may be a binding; `on_current_changed(i, step)`
+(`on_changed`) hears each change. The handle: `get_current()`,
+`set_current(i)` (`go`), `next()`, `prev()`. Ids: `<id>`,
+`<id>-step-<i>`.
+
 #### switch_row (AdwSwitchRow)
 
 Built from Press.
 
 AdwSwitchRow: a row with a switch at its end; `active` (a value or a
 binding), `on_toggled(on)`. A press on the row toggles it too. The
-handle adds `active()` and `set_active(on)` to the frame's.
+handle adds `get_active()` and `set_active(on)` to the frame's.
 
 #### tab_bar (AdwTabBar)
 
@@ -4766,6 +5096,18 @@ title buttons. `child` is the node under the overview. Other fields:
 `columns` (3), `card_height`, `empty_text`. Ids: `<id>-grid`,
 `<id>-card-<i>`, `<id>-close-<i>`, `<id>-search`, `<id>-new`,
 `<id>-menu`, `<id>-overview` (the button).
+
+#### tag_input
+
+Built from TextField, Press.
+
+Multi-tag input combining removable chips with an inline text entry.
+
+#### time_picker
+
+Built from Press.
+
+Interactive HH:MM time picker with steppers, optional 12h/24h mode, and presets.
 
 #### toast_overlay (AdwToastOverlay)
 
