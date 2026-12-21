@@ -38,6 +38,7 @@ M.ease = {
   decelerate = { x1 = 0.05, y1 = 0.7, x2 = 0.1, y2 = 1 },
   accelerate = { x1 = 0.3, y1 = 0, x2 = 0.8, y2 = 0.15 },
   spatial = { x1 = 0.38, y1 = 1.21, x2 = 0.22, y2 = 1 },
+  linear = { x1 = 0, y1 = 0, x2 = 1, y2 = 1 },
 }
 
 local DURATION = { small = 200, normal = 300, large = 450, page = 400 }
