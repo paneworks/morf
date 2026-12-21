@@ -146,8 +146,10 @@ end
 --- What `kit` leaves undrawn of the archetypes written in Lua, as
 --- warnings: each slot of its own (past `background`, `content` and a
 --- replaced native's) that no slot table of the archetype or its widgets
---- draws, or the whole archetype when it adds one and nothing draws it. A
---- drawing given as one function is taken to draw every slot.
+--- draws, or the whole archetype when it adds one and nothing draws it;
+--- and each of the window's own slots (`contract.windows.chrome`) its
+--- `Window` leaves undrawn. A drawing given as one function is taken to
+--- draw every slot.
 function M.slots(kit)
   local skins = type(kit) == "table" and type(kit.skins) == "table" and kit.skins or {}
   local all, warnings = contract.archetypes(), {}
@@ -170,6 +172,14 @@ function M.slots(kit)
         local drawn = false
         for _, drawing in ipairs(drawings) do drawn = drawn or drawing[slot] ~= nil end
         if not drawn then warnings[#warnings + 1] = ("archetype %s: slot %s is not drawn"):format(name, slot) end
+      end
+    end
+  end
+  local chrome = skins.Window
+  if type(chrome) ~= "function" then
+    for _, slot in ipairs(contract.windows.chrome.slots) do
+      if type(chrome) ~= "table" or chrome[slot] == nil then
+        warnings[#warnings + 1] = ("window: slot %s is not drawn"):format(slot)
       end
     end
   end

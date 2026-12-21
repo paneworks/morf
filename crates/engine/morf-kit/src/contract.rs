@@ -116,7 +116,9 @@ fn archetype_of(arguments: &[IpcValue], what: &str) -> Result<String, String> {
 }
 
 /// `morf.kit.native`'s `settings`, `signals`, `keys`, `slots`, `role`
-/// and `roles`: what an archetype answers to, by name; and `base`: the
+/// and `roles`: what an archetype answers to, by name (`slots` also the
+/// window chrome's, `Window`, which the contract's windows section reads);
+/// and `base`: the
 /// settings and signals every archetype has, and whether this build audits
 /// what an archetype raises and uses.
 pub(crate) fn functions() -> Vec<(&'static str, NativeFunction)> {

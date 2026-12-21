@@ -21,7 +21,8 @@
 --                (lib.kit.composites); `editor`, the Canvas and Dock
 --                archetypes, which a theme may skip
 --   windows      an application's windows, dialogs and popups: their
---                `archetypes` and `composites`
+--                `archetypes` and `composites`, and `chrome`, the
+--                window's own slots a skin draws
 --   shell        what a desktop shell draws: `archetypes`, its behaviours
 --                with no look (morf-kit), each with the widgets made from
 --                it; `composites`, each for the surface that needs it;
@@ -377,6 +378,12 @@ M.windows.archetypes = {
       w("multi_layout_view", "AdwMultiLayoutView"),
     } }),
 }
+
+-- The window's own pieces a skin draws as `skins.Window`, one drawing a
+-- slot (morf-kit's slots for `Window`): its shadow and frame, the header
+-- bar's ground, a title button's glyph, a resize edge, and the grounds a
+-- dialog, a popover, a menu, a tooltip and a drop-down list are drawn on.
+M.windows.chrome = { name = "Window", slots = native.slots("Window") }
 
 M.windows.composites = {
   c("about_dialog", "AdwAboutDialog", { "Popup", "Navigation" }),

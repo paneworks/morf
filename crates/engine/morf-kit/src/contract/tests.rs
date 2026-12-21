@@ -111,6 +111,7 @@ fn the_module_lists_what_an_archetype_answers_to() {
     assert_eq!(call("keys", "Breakpoint"), list(&[]));
     assert_eq!(call("roles", "Plane"), list(&["slider"]));
     assert_eq!(call("slots", "Control"), list(&["background", "content"]));
+    assert_eq!(call("slots", "Window"), list(crate::slots::WINDOW));
     let (_, base) = functions.iter().find(|(n, _)| *n == "base").unwrap();
     let base = base(Vec::new()).unwrap();
     assert_eq!(base[0], list(BASE_SETTINGS));
