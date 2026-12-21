@@ -5,15 +5,18 @@
 --       users = { { name = "Ada", avatar = "/var/lib/AccountsService/icons/ada" } },
 --       sessions = { "GNOME", "Sway" }, form = (widgets.lock_form {}),
 --       on_user_changed = function(i) end, on_session_changed = function(i) end,
+--       on_user_activated = function(i) end,
 --     }
 --
 -- The users stand in a row, `user_size` (96) square, `spacing` (16)
--- apart: a press chooses one, as do Left and Right (Home, End). Under them
--- goes `form`; under that, the session, `session_height` (32) tall: a
--- press goes on to the next, as does Alt+Down (Alt+Up the one before). The
--- skin draws `background`, `user(i, entry, s)` for each user
+-- apart: a press chooses one, as do Left and Right (Home, End); a press on
+-- the one chosen activates it (`on_user_activated`). Under them goes
+-- `form`; under that, the session, `session_height` (32) tall: a press
+-- goes on to the next, as does Alt+Down (Alt+Up the one before). The skin
+-- draws `background`, `user(i, entry, s)` for each user
 -- (`s.current()`), `session` (the session's name: `t.session_name`) and
--- `content`. Ids: `<id>-user-<i>`, `<id>-session`.
+-- `content`. Ids: `<id>-user-<i>`, `<id>-session`. It returns its node,
+-- `t`, its handle and the session's area, which a host may place elsewhere.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local desktop = require("lib.kit.archetypes.desktop")
@@ -66,7 +69,7 @@ function M.make(widget, spec)
     state = { current = function(i) return t.user == i end },
     build = function(i, s) return builders_now.user and builders_now.user(i, users()[i] or {}, s) end,
     on_activate = function(i) ctl.send("select_user", i) end }
-  return root, t, ctl
+  return root, t, ctl, session
 end
 
 return M

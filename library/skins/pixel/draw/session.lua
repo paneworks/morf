@@ -137,6 +137,11 @@ return function(S, theme, draw)
           return t.phase == "failed" and p.bad or p.line_strong
         end } }), function() return t.shake end)
     end,
+    dot = function()
+      return function()
+        return draw.surface { anchors = { fill = true }, size = "none", fill = ink }
+      end
+    end,
     spinner = function(t, spec)
       local node = (draw.skins or S).spinner { size = 16 }
       node.visible = function() return t.phase == "pending" end

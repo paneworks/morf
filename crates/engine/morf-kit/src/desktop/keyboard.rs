@@ -4,7 +4,7 @@
 //! struck key types.
 //!
 //! Settings: `mode` (`"full"`, `"dev"`, `"letters"`, `"numbers"`,
-//! `"phone"`, `"pattern"`), `numbers` (a number row over the letters),
+//! `"phone"`, `"pattern"`, `"pin"`), `numbers` (a number row over the letters),
 //! `lock_within` (ms two taps must fall within to lock).
 //!
 //! State: `mode`, `page` (`"letters"`, `"symbols"`, `"symbols2"`),
@@ -25,7 +25,9 @@ use crate::module::list;
 use crate::value::{boolean, number, text};
 use crate::{Archetype, Effects};
 
-const MODES: &[&str] = &["full", "dev", "letters", "numbers", "phone", "pattern"];
+const MODES: &[&str] = &[
+    "full", "dev", "letters", "numbers", "phone", "pattern", "pin",
+];
 const PAGES: &[&str] = &["letters", "symbols", "symbols2"];
 const MODIFIERS: [&str; 3] = ["ctrl", "alt", "super"];
 
@@ -260,5 +262,14 @@ mod tests {
         assert!(k.handle("action", &["page:emoji".into()]).is_err());
         k.handle("reset", &[]).unwrap();
         assert_eq!(k.page, "letters");
+    }
+
+    #[test]
+    fn a_pin_pad_is_a_mode() {
+        let mut k = Keyboard::new();
+        k.configure("mode", &"pin".into()).unwrap();
+        assert_eq!(k.mode, "pin");
+        assert_eq!(strike(&mut k, "text", "7")[0], IpcValue::from("7"));
+        assert!(k.configure("mode", &"abacus".into()).is_err());
     }
 }

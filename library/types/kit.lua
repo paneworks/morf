@@ -373,6 +373,7 @@
 ---@field on_pressed? fun(...)
 ---@field on_released? fun(...)
 ---@field on_user_changed? fun(...)
+---@field on_user_activated? fun(...)
 ---@field on_session_changed? fun(...)
 
 ---@class Kit.Spec.Keyboard

@@ -79,8 +79,13 @@ local HOST = [[
     add("lock", w.lock_form { id = "lock", x = 800, y = 600, fingerprint = true, max_attempts = 2, lockout = 1000,
       on_submitted = function(p) note("submitted", p) end, on_rejected = function(m) note("rejected", m) end,
       on_locked = function(ms) note("locked", ms) end, on_accepted = function() note("accepted") end })
+    local typed = morf.signal("spec.held.length", 0)
+    morf.ipc.held = function(n) typed:set(n) end
+    add("held", w.lock_form { id = "held", x = 800, y = 760, font_size = 19, length = function() return typed:get() end,
+      on_submitted = function() note("held", typed:get()) end, on_rejected = function(m) note("refused", m) end })
     add("greeter", w.greeter { id = "greeter", x = 900, y = 120, users = { { name = "Ada" }, { name = "Grace" } },
       sessions = { "GNOME", "Sway" }, on_user_changed = function(i) note("user", i) end,
+      on_user_activated = function(i) note("activated", i) end,
       on_session_changed = function(i) note("session", i) end })
     add("osk", w.osk { id = "osk", y = 720, width = 600, send = function(e)
       local mods = {}
@@ -88,6 +93,10 @@ local HOST = [[
       table.sort(mods)
       note("typed", e.text or e.key, table.concat(mods, "+"))
     end })
+    local order = morf.signal("spec.pin.order", require("lib.shell.osk").PIN)
+    morf.ipc.scramble = function(keys) order:set(keys) end
+    add("pin", w.osk { id = "pin", mode = "pin", x = 1100, y = 800, width = 300, names = { enter = "Unlock" },
+      order = function() return order:get() end, send = function(e) note("pin", e.text or e.key) end })
     add("switcher", w.window_switcher { id = "switcher", x = 700, y = 300,
       windows = { { title = "One" }, { title = "Two" }, { title = "Three" } },
       on_activated = function(i) note("switched", i) end, on_canceled = function() note("canceled") end })
@@ -106,18 +115,27 @@ local HOST = [[
   morf.ipc.call = function(name, method, ...)
     local entry = made[name]
     local handle = entry[3] or entry[2]
-    if name == "center" or name == "lock" or name == "osk" then handle = entry[2] end
+    if name == "center" or name == "lock" or name == "held" or name == "osk" then handle = entry[2] end
     return handle[method](...)
   end
   morf.ipc.state = function(name, field)
     local entry = made[name]
     local t = entry[2]
     if name == "launcher" then t = entry[3] end
-    if name == "center" or name == "lock" then t = entry[2].t end
+    if name == "center" or name == "lock" or name == "held" then t = entry[2].t end
     if name == "osk" then t = entry[3] end
     return t[field]
   end
   morf.ipc.focus = function(name) morf.focus.set(made[name][1], true) end
+  morf.ipc.type_size = function(name) return made[name][2].input.font_size end
+  morf.ipc.touch_board = function()
+    local heard = {}
+    local function hear(kind) return function(id) heard[#heard + 1] = kind .. ":" .. tostring(id) end end
+    add("touched", require("lib.kit.widgets").osk { id = "touched", y = 560, width = 600,
+      touch = { down = hear("down"), move = hear("move"), up = hear("up"), cancel = hear("cancel"),
+        blocked = function() return false end } })
+    morf.ipc.heard = function() return table.concat(heard, " ") end
+  end
   -- The shell group's composites, rebuilt on the archetypes.
   local composites = {}
   morf.ipc.composites = function()
@@ -203,7 +221,7 @@ test.it("builds every shell archetype in every shipped skin, every slot drawn", 
     local status, problems, coverage, own = load(id)
     test.eq(status, "ok", id)
     test.eq(problems, "", id)
-    test.eq(coverage, "74/74", id)
+    test.eq(coverage, "75/75", id)
     if id ~= "base" then test.truthy(own > 0, id .. " draws its own") end
     test.settle(100)
     for _, part in ipairs { "panel", "dock-item-1", "launcher-result-1", "ws-1", "tray", "card-close", "center-clear",
@@ -384,7 +402,11 @@ end)
 test.it("a password form waits for its answer and locks after too many", function()
   load()
   test.click("lock-input") test.settle(30)
-  test.type("hunter2") test.key("Return") test.settle(30)
+  test.type("hunter2") test.settle(30)
+  test.eq(test.ipc("state", "lock", "length"), 7)
+  test.truthy(test.get("lock-dot-7").visible, "a mark for each character")
+  test.falsy(test.get("lock-dot-8").visible)
+  test.key("Return") test.settle(30)
   test.eq(test.ipc("log"), "submitted:hunter2")
   test.eq(test.ipc("state", "lock", "phase"), "pending")
   test.ipc("call", "lock", "result", false, "Wrong") test.settle(30)
@@ -397,11 +419,44 @@ test.it("a password form waits for its answer and locks after too many", functio
   test.eq(test.ipc("state", "lock", "phase"), "idle")
 end)
 
+test.it("a password form empties at once, even while it waits", function()
+  load()
+  test.click("lock-input") test.type("abc") test.key("Return") test.settle(30)
+  test.eq(test.ipc("state", "lock", "phase"), "pending")
+  test.ipc("call", "lock", "clear") test.settle(30)
+  test.eq(test.get("lock-input").text, "")
+  test.eq(test.ipc("state", "lock", "length"), 0, "the length goes with the text")
+  test.eq(test.ipc("state", "lock", "phase"), "pending", "the answer is still awaited")
+end)
+
+test.it("a password form held by its host follows its length and submits for it", function()
+  load()
+  test.eq(test.ipc("type_size", "held"), 19, "its type the size it was given")
+  test.ipc("held", 3) test.settle(30)
+  test.eq(test.ipc("state", "held", "length"), 3)
+  test.truthy(test.get("held-dot-3").visible)
+  test.falsy(test.get("held-dot-4").visible)
+  test.click("held-input") test.type("x") test.settle(30)
+  test.eq(test.ipc("state", "held", "length"), 3, "its input takes nothing")
+  test.ipc("call", "held", "submit") test.settle(30)
+  test.eq(test.ipc("state", "held", "phase"), "pending")
+  test.ipc("call", "held", "result", false, "No") test.settle(30)
+  test.eq(test.ipc("log"), "held:3 refused:No")
+  test.ipc("held", 0) test.settle(30)
+  test.eq(test.ipc("state", "held", "phase"), "idle")
+  test.falsy(test.get("held-dot-1").visible)
+  test.ipc("call", "held", "submit", 2) test.settle(30)
+  test.ipc("call", "held", "ask") test.settle(30)
+  test.eq(test.ipc("state", "held", "phase"), "idle", "another question, nothing refused")
+  test.eq(test.ipc("state", "held", "shake"), 1)
+end)
+
 test.it("a greeter chooses a user and a session by press", function()
   load()
   test.click("greeter-user-2") test.settle(30)
   test.click("greeter-session") test.settle(30)
-  test.eq(test.ipc("log"), "user:2 session:2")
+  test.click("greeter-user-2") test.settle(30)
+  test.eq(test.ipc("log"), "user:2 session:2 activated:2")
 end)
 
 test.it("an on-screen keyboard's shift types once in capitals", function()
@@ -411,6 +466,32 @@ test.it("an on-screen keyboard's shift types once in capitals", function()
   test.click("osk.key.full.letters.q") test.settle(30)
   test.eq(test.ipc("log"), "typed:Q: typed:q:")
   test.eq(test.ipc("state", "osk", "shift"), "off")
+end)
+
+test.it("an on-screen keyboard with touch hears contacts between its keys", function()
+  load()
+  test.ipc("touch_board") test.settle(30)
+  local q, w = test.get("touched.key.full.letters.q"), test.get("touched.key.full.letters.w")
+  local x, y = (q.x + q.width + w.x) / 2, q.y + q.height / 2
+  test.truthy(w.x - (q.x + q.width) >= 2, "the keys have a gap")
+  test.touch("down", 3, x, y) test.touch("move", 3, x, y + 40) test.touch("up", 3, x, y + 40)
+  test.settle(30)
+  test.eq(test.ipc("heard"), "down:3 move:3 up:3")
+end)
+
+test.it("a PIN pad types the key at each place, and the keys move where its order puts them", function()
+  load()
+  local spoken = {}
+  for _, row in ipairs(test.accessible()) do spoken[row.id or ""] = row.name end
+  test.eq({ spoken["pin.key.pin.letters.5"], spoken["pin.key.pin.letters.10"], spoken["pin.key.pin.letters.12"] },
+    { "5", "Backspace", "Unlock" })
+  for _, place in ipairs { 1, 11, 10, 12 } do test.click("pin.key.pin.letters." .. place) test.settle(30) end
+  test.eq(test.ipc("log"), "pin:1 pin:0 pin:backspace pin:enter")
+  test.ipc("scramble", { "9", "8", "7", "6", "5", "4", "3", "2", "1", "enter", "0", "backspace" }) test.settle(30)
+  for _, place in ipairs { 1, 10 } do test.click("pin.key.pin.letters." .. place) test.settle(30) end
+  test.eq(test.ipc("log"), "pin:9 pin:enter")
+  local one, three = test.get("pin.key.pin.letters.1"), test.get("pin.key.pin.letters.3")
+  test.truthy(three.x + three.width - one.x > 280, "the keys do not span the pad")
 end)
 
 test.it("a window switcher opens on the window before, steps, and commits", function()

@@ -14,6 +14,10 @@
 --   place(kb.node); height = kb.height   -- a function: it changes with the mode
 --   kb.mode:set("numbers")
 --
+-- `order` (fn) puts a "pin" pad's twelve keys in its places (osk.PIN's
+-- keys, scrambled say), `names` gives keys their spoken names by key
+-- (`{ enter = "Unlock" }`); a key a screen reader is told is a button named
+-- by its legend, else by its key.
 -- Optional theme hooks: `action(props)` constructs the pointer target and
 -- `key_face(key)` (an option, or `look.key_face`) draws its face (id, width, height, kind, label(), icon(),
 -- hint, down(), lit(), accent, dim, mirror). Faces do not handle input.
@@ -41,6 +45,8 @@
 --   letters   letters only
 --   numbers   a number pad
 --   phone     a dial pad: digits, * # +
+--   pin       a PIN pad: the digits, delete and enter, three keys a row
+--             across the board, each named by its place (1 to 12)
 --   pattern   a 3x3 grid of dots, drawn through; says the dots on release
 --
 -- Everything a phone keyboard does: shift once, twice for caps lock; a
@@ -59,7 +65,7 @@ local ui = require("morf.ui")
 
 local osk = {}
 
-osk.MODES = { "full", "dev", "letters", "numbers", "phone", "pattern" }
+osk.MODES = { "full", "dev", "letters", "numbers", "phone", "pattern", "pin" }
 
 -- ------------------------------------------------------------ the sender --
 
@@ -262,6 +268,28 @@ PAGES.phone = {
     k("⏎", "enter", 1, { accent = true, icon = "keyboard_return" }) },
 }
 
+-- A PIN pad's keys, by place.
+osk.PIN = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "backspace", "0", "enter" }
+local function pin_key(name, place)
+  local key
+  if name == "backspace" then key = k("⌫", "backspace", 1, { rep = true, dim = true, icon = "backspace" })
+  elseif name == "enter" then key = k("⏎", "enter", 1, { accent = true, icon = "arrow_forward" })
+  else key = c(tostring(name)) end
+  key.place = place
+  return key
+end
+local function pin_rows(keys)
+  local rows = {}
+  for r = 0, 3 do
+    rows[r + 1] = { pin_key(keys[3 * r + 1], 3 * r + 1), pin_key(keys[3 * r + 2], 3 * r + 2),
+      pin_key(keys[3 * r + 3], 3 * r + 3) }
+  end
+  return rows
+end
+-- Spoken names of the keys that type no character.
+local SPOKEN = { backspace = "Backspace", enter = "Enter", space = "Space", tab = "Tab", escape = "Escape",
+  delete = "Delete", left = "Left", right = "Right", up = "Up", down = "Down", shift = "Shift" }
+
 -- ------------------------------------------------------------------ build --
 
 function osk.new(options)
@@ -296,6 +324,8 @@ function osk.new(options)
   local KEY_FACE = options.key_face or look.key_face
   local send = options.send or osk.sender()
   local on_pattern = options.on_pattern or function() end
+  local names = options.names or {}
+  local function pin_order() return options.order and options.order() or osk.PIN end
 
   local metrics = options.metrics or {}
   local GAP = metrics.gap or math.max(4, math.floor(W / 150))
@@ -325,6 +355,7 @@ function osk.new(options)
   local function rows_for(m, p)
     if m == "numbers" then return PAGES.numbers end
     if m == "phone" then return PAGES.phone end
+    if m == "pin" then return pin_rows(pin_order()) end
     if m == "letters" then return PAGES.letters_only end
     if m == "dev" and p == "letters" then return PAGES.dev end
     local base = PAGES[p] or PAGES.letters
@@ -368,7 +399,7 @@ function osk.new(options)
 
   --- One key at (x, y) of w, as a pointer target with its face and label.
   local function key_node(spec, x, y, w, mode_name, page_name)
-    local what = spec.kind == "char" and spec.label or spec.key or spec.action or tostring(x)
+    local what = spec.place or (spec.kind == "char" and spec.label or spec.key or spec.action or tostring(x))
     local id = named("key." .. mode_name .. "." .. page_name .. "." .. what)
     local down = morf.signal(id .. ".down", false)
     local long_timer, repeat_timer, long, held = nil, nil, false, false
@@ -396,7 +427,7 @@ function osk.new(options)
     end
     cancellations[#cancellations + 1] = cancel
     local function show_preview()
-      if spec.kind ~= "char" then return end
+      if spec.kind ~= "char" or spec.place then return end
       preview.x:set(x) preview.y:set(y) preview.w:set(w)
       preview.text:set(label())
       preview.on:set(true)
@@ -410,7 +441,14 @@ function osk.new(options)
     end
     local area
     area = action {
-      id = id, x = x, y = body_top + y, width = w, height = KH, cursor = "pointer",
+      id = id, x = x, y = body_top + y, width = w, height = KH, cursor = "pointer", accessible_role = "button",
+      accessible_name = function()
+        local named_as = names[spec.key or spec.action or ""] or names[spec.label or ""]
+        if named_as then return named_as end
+        if spec.kind == "char" then return label() end
+        local plain = SPOKEN[spec.key or (spec.action or ""):gsub("^mod:", "")]
+        return plain or tostring(spec.label or spec.key or spec.action or "")
+      end,
       on_pressed = function()
         if not enabled() or (touch and touch.blocked()) then return end
         held = true
@@ -570,7 +608,8 @@ function osk.new(options)
       -- not fit (more than ten units) shrinks to.
       local units = 0
       for _, spec in ipairs(r) do units = units + spec.w end
-      local u = math.min(UNIT, (W - 2 * GAP - (units - 1) * GAP) / units)
+      local u = (W - 2 * GAP - (units - 1) * GAP) / units
+      if mode_name ~= "pin" then u = math.min(UNIT, u) end
       local row_w = units * u + (units - 1) * GAP
       local x = math.floor((W - row_w) / 2)
       for _, spec in ipairs(r) do
@@ -628,6 +667,21 @@ function osk.new(options)
   layer("letters", "letters")
   layer("numbers", "letters")
   layer("phone", "letters")
+  -- The PIN pad, laid out again whenever `order` moves its keys.
+  local pin = ui.Item { width = W, height = 1, visible = function() return mode:get() == "pin" end }
+  layers[#layers + 1] = pin
+  local pinned
+  morf.effect(named("pin"), function()
+    if not (used:get() and mode:get() == "pin") then return end
+    local rows = pin_rows(pin_order())
+    morf.untrack_begin()
+    if pinned then ui.destroy(pinned, true) end
+    local nodes = build_page("pin", "letters", rows)
+    nodes.width, nodes.height = W, 1
+    pinned = ui.Item(nodes)
+    ui.reparent(pinned, pin)
+    morf.untrack_end()
+  end, { owner = pin })
 
   -- ------------------------------------------------------------ pattern --
   local dots = morf.signal(named("pattern.dots"), {})
