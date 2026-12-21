@@ -222,16 +222,65 @@ function M.swipe(node, spec)
   return s
 end
 
+-- Every view an overscroll holds, to find a larger one round a pull.
+local pulled = setmetatable({}, { __mode = "k" })
+-- What may have a pull past a view's end first (`M.yield_to`).
+local takers = {}
+
+--- Gives `taker(way, x, y)` the pulls past a view's end it returns true
+--- for (`way` "up", "down", "left" or "right", from where the pull
+--- starts): an overscroll leaves those to what holds the view, a sheet
+--- such a pull shuts. Returns a function that takes it back.
+function M.yield_to(taker)
+  takers[#takers + 1] = taker
+  return function()
+    for i = #takers, 1, -1 do if takers[i] == taker then table.remove(takers, i) end end
+  end
+end
+
+local function covers(flick, x, y)
+  local left, top = flick.layout_x or 0, flick.layout_y or 0
+  return x >= left and x < left + (flick.layout_width or 0) and y >= top and y < top + (flick.layout_height or 0)
+end
+
+local function area(flick) return (flick.layout_width or 0) * (flick.layout_height or 0) end
+
+-- Whether a larger view under the point still has room the way `along` pulls.
+local function enclosed(own, along, x, y)
+  for other in pairs(pulled) do
+    if other ~= own and other.sideways == own.sideways and covers(other.flick, x, y)
+      and area(other.flick) >= area(own.flick) then
+      local at = other.flick[other.property] or 0
+      if along > 0 and at > 0.5 then return true end
+      if along < 0 and at < other.room() - 0.5 then return true end
+    end
+  end
+  return false
+end
+
+-- Whether a pull from `x`, `y` along `along` is another's: a taker's, or a larger view's.
+local function yields(own, along, across, x, y)
+  if not x or not y or math.abs(along) <= math.abs(across) then return false end
+  local way
+  if own.sideways then way = along < 0 and "left" or "right" else way = along < 0 and "up" or "down" end
+  for _, taker in ipairs(takers) do if taker(way, x, y) then return true end end
+  return enclosed(own, along, x, y)
+end
+
 --- A view (`spec.flick`) pulled past its end, on `holder`, the node holding
 --- it (sets its `on_panned`): a pull runs it on elastically and let go it
 --- settles back, each through the `overscroll` verb of `spec.motion`, else
 --- of the kit; with `spec.on_refresh(done)`, a pull past the start let go
---- past `M.REST` holds it there until `done()`. Returns `{ on_panned }`.
+--- past `M.REST` holds it there until `done()`. A pull a taker
+--- (`M.yield_to`) has, or one a larger view round it can still scroll, is
+--- left to them. Returns `{ on_panned }`.
 function M.overscroll(holder, spec)
   local flick, sideways = spec.flick, spec.sideways == true
   local property = sideways and "content_x" or "content_y"
   local reach = spec.reach or 120
   local held, refreshing, rest, shown = false, false, 0, 0
+  local own = { flick = flick, room = spec.room, sideways = sideways, property = property }
+  pulled[own] = true
   local function along(dx, dy) if sideways then return dx, dy end return dy, dx end
   local function pulled(fraction) if spec.on_pull then spec.on_pull(fraction, refreshing) end end
   local function show(offset, release)
@@ -254,10 +303,10 @@ function M.overscroll(holder, spec)
       if not held then glide(0, 0) end
     end)
   end
-  local function pan(phase, dx, dy, vx, vy)
+  local function pan(phase, dx, dy, vx, vy, x, y)
     local pull, across = along(dx, dy)
     if phase == "begin" then
-      if math.abs(pull) <= math.abs(across) then return false end
+      if math.abs(pull) <= math.abs(across) or yields(own, pull, across, x, y) then return false end
       rest, held = pull > 0 and 0 or math.max(0, spec.room()), true
     end
     if not held then return false end

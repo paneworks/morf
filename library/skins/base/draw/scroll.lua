@@ -2,8 +2,10 @@
 -- along its right edge while there is somewhere to scroll, shown as the
 -- view moves or the pointer is on it and faded a second after, and with the
 -- `undershoot_top` and `undershoot_bottom` classes a hairline and a short
--- shade along the edge the content goes on past.
+-- shade along the edge the content goes on past; a view that refreshes
+-- brings a raised disc down with the pull (`draw.refresh_indicator`).
 local ui = require("morf.ui")
+local gesture = require("lib.kit.gesture")
 
 return function(S, theme, draw)
   local P = theme.P
@@ -22,6 +24,26 @@ return function(S, theme, draw)
         end },
       X.undershoot_line ~= false and ui.Rect { anchors = { left = true, right = true, [edge] = true }, height = 1,
         color = function() local p = P() return p.headerbar_shade or p.shade end } or nil }
+  end
+
+  --- What a pull to refresh brings down over a view: a raised disc that
+  --- follows the pull, grown as it nears the threshold, holding the skin's
+  --- spinner, turned by the pull and running while the view refreshes.
+  function draw.refresh_indicator(t, spec)
+    local function pull() return math.max(0, math.min(1.4, t.pull or 0)) end
+    local spinner = draw.motion.busy(24, function() return P().accent_bg end,
+      { active = function() return t.refreshing end, anchors = { center_in = true } })
+    spinner.rotation = function() return t.refreshing and 0 or pull() * 320 end
+    return ui.Item { id = spec.id and (spec.id .. "-refresh") or nil,
+      anchors = { left = true, right = true, top = true }, height = gesture.REST, z = 6,
+      visible = function() return t.refreshing or (t.pull or 0) > 0.02 end,
+      ui.Rect { width = 40, height = 40, radius = 20, anchors = { horizontal_center = true },
+        y = function() return t.refreshing and (gesture.REST - 40) / 2 or pull() * gesture.REST / 2 - 20 end,
+        scale = function() return t.refreshing and 1 or 0.3 + 0.7 * math.min(1, pull()) end,
+        color = function() return P().popover_bg end,
+        shadow_color = function() return P().shade end, shadow_blur = 8, shadow_offset_y = 2,
+        behavior = { y = draw.quick() },
+        spinner } }
   end
 
   function S.Scroll(t, spec)
@@ -84,7 +106,7 @@ return function(S, theme, draw)
       end
       last, inside, bar_over = at, over, on_bar
     end, { owner = bar })
-    local slots = { scroll_bar_y = bar }
+    local slots = { scroll_bar_y = bar, overscroll = spec.refreshes and draw.refresh_indicator(t, spec) or nil }
     local top, bottom = has(spec, "undershoot_top"), has(spec, "undershoot_bottom")
     if top or bottom then
       slots.edge_fade = ui.Item { anchors = { fill = true }, z = 5,

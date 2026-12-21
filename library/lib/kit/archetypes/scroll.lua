@@ -18,8 +18,18 @@
 -- A snapping view settles once the scrolling pauses: the archetype picks
 -- the item or page, and the view glides there. A skin moves the view with
 -- `spec.glide(x, y)`, which eases there.
+--
+-- Pulled past an end by a finger the view runs on elastically and settles
+-- back (lib.kit.gesture's `overscroll`; `overscroll = false` keeps it
+-- still). With `on_refresh(done)` a pull past the start let go far
+-- enough holds it there until `done()`, `t.pull` (1 at the threshold)
+-- and `t.refreshing` following it for the skin's `overscroll` slot.
+-- A `sideways` view scrolls across: its pulls run that way, and the wheel
+-- turns it a notch at a time, an item (`item_size`) or a page (`snap =
+-- "pages"`).
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
+local gesture = require("lib.kit.gesture")
 
 local M = {}
 
@@ -28,6 +38,9 @@ local CONTROL = { x = true, y = true, z = true, anchors = true, visible = true, 
 local SETTINGS = { content = true, scroll_policy_x = true, scroll_policy_y = true, snap = true, item_size = true, step = true,
   widget = true, variant = true, on_scrolled = true, on_reached_start = true, on_reached_end = true, focus_policy = true,
   pages = true }
+
+-- The archetype's own keys: neither the flickable's nor the control's.
+local OWN = { overscroll = true, on_refresh = true, sideways = true }
 
 local GLIDE = { duration = 260, easing = "out_cubic" }
 
@@ -41,10 +54,11 @@ function M.make(widget, spec)
   for k, v in pairs(spec) do
     if type(k) == "number" then flick_props[k] = v
     elseif CONTROL[k] then control_props[k] = v
-    elseif not SETTINGS[k] then flick_props[k] = v end
+    elseif not SETTINGS[k] and not OWN[k] then flick_props[k] = v end
   end
   local flick = ui.Flickable(flick_props)
-  local settings = { widget = widget, id = spec.id and (spec.id .. "-scroll") or nil, flick = flick }
+  local settings = { widget = widget, id = spec.id and (spec.id .. "-scroll") or nil, flick = flick,
+    refreshes = spec.on_refresh ~= nil }
   for k, v in pairs(spec) do if SETTINGS[k] and type(k) == "string" then settings[k] = v end end
   -- Keys jump; a settle, a page dot or an arrow glides.
   -- (An eased offset does not wake the geometry's binding as it moves: it
@@ -82,7 +96,35 @@ function M.make(widget, spec)
   control_props.accepted_buttons = {}
   local t
   local root, ctl
-  root, t, ctl = control.make("Scroll", widget, settings, { children = { flick }, props = control_props })
+  local sideways = spec.sideways == true
+  -- A sideways view turns the wheel sideways, a notch at a time.
+  if sideways then
+    control_props.on_wheel = function(_, _, _, _, sx, sy)
+      local steps = (sy ~= nil and sy ~= 0) and sy or (sx or 0)
+      if steps == 0 then return end
+      local unit = get(spec.snap) == "pages" and (flick.layout_width or 0) or get(spec.item_size) or 48
+      if unit <= 0 then return end
+      local room = math.max(0, (t and t.content_width or 0) - (flick.layout_width or 0))
+      local base = gliding and glide_x or flick.content_x or 0
+      glide(math.max(0, math.min(room, (math.floor(base / unit + 0.5) + (steps > 0 and 1 or -1)) * unit)), nil)
+    end
+  end
+  local state
+  if spec.overscroll ~= false then
+    local on_pull
+    if spec.on_refresh then
+      state = { pull = 0, refreshing = false }
+      on_pull = function(fraction, refreshing) if t then t.pull, t.refreshing = fraction, refreshing end end
+    end
+    control_props.on_panned = gesture.overscroll({}, { flick = flick, sideways = sideways,
+      on_refresh = spec.on_refresh, on_pull = on_pull,
+      room = function()
+        if sideways then return (t and t.content_width or 0) - (flick.layout_width or 0) end
+        return (t and t.content_height or 0) - (flick.layout_height or 0)
+      end }).on_panned
+  end
+  root, t, ctl = control.make("Scroll", widget, settings, { children = { flick }, props = control_props,
+    state = state })
   -- A Flickable receives wheel input but is not itself a pointer target.
   -- Empty space between its controls must still start a touch inside its
   -- subtree, otherwise the panel behind it receives the drag instead.
