@@ -31,23 +31,28 @@ return function(S, theme, draw)
     local shown = morf.signal("kit.default.scroll.shown." .. tostring(spec.id or flick), theme.reduced == true)
     local nap, hide_timer, last
     local bar
+    -- Whether the pointer is over the bar; false once the bar is gone.
+    local function on_bar()
+      local ok, over = pcall(function() return bar ~= nil and bar.contains_pointer end)
+      return ok and over == true
+    end
     local function schedule_hide()
       if hide_timer then hide_timer:cancel() end
       hide_timer = morf.time.timer(280, function()
         hide_timer = nil
-        if not awake:get() and not (bar and bar.contains_pointer) then shown:set(false) end
+        if not awake:get() and not on_bar() then shown:set(false) end
       end, false)
     end
         local inset_y = math.max(4, math.min(14, R.large or 4))
         bar = require("lib.kit.archetypes.range").make("scrollbar", { width = 10, orientation = "vertical",
         opacity = function()
-          if awake:get() or theme.reduced or (bar and bar.contains_pointer) then return 1 end
+          if awake:get() or theme.reduced or on_bar() then return 1 end
           return 0
         end,
         behavior = { opacity = draw.timing("scrollbar") },
         inverted = true, accessible_name = "Scroll position",
         anchors = { right = true, top = true, bottom = true, right_margin = 3, top_margin = inset_y, bottom_margin = inset_y },
-        visible = function() return t.bar_y and (theme.reduced or shown:get() or (bar and bar.contains_pointer)) end,
+        visible = function() return t.bar_y and (theme.reduced or shown:get() or on_bar()) end,
         value = function() return t.position_y end,
         size = function() return t.size_y end,
         handle_size = function() return math.max(24, t.size_y * t.viewport_height) end,
@@ -60,14 +65,15 @@ return function(S, theme, draw)
       nap = morf.time.timer(1000, function()
         nap = nil
         awake:set(false)
-        if not theme.reduced and not (bar and bar.contains_pointer) then schedule_hide() end
-      end, false)
+        if not theme.reduced and not on_bar() then schedule_hide() end      end, false)
     end
     local inside, bar_over = false, false
     morf.effect("kit.default.scroll.wake." .. tostring(bar), function()
       local at = t.position_y
-      local over = flick and flick.contains_pointer or false
-      local on_bar = bar.contains_pointer or false
+      local live, over, on_bar = pcall(function()
+        return flick and flick.contains_pointer or false, bar.contains_pointer or false
+      end)
+      if not live then return end
       if (last ~= nil and at ~= last) or (over and not inside) then
         wake()
       elseif on_bar and not bar_over then
