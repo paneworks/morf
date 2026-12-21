@@ -38,6 +38,7 @@ local widgets = require("lib.kit.widgets")
 local shell = require("lib.kit.archetypes.shell")
 local selection = require("lib.kit.archetypes.selection")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local function dim() return tokens.color("window_fg", 0.55) end
 
@@ -250,10 +251,9 @@ function M.make(spec)
         local function now() return s.row() or row end
         local look
         look = ui.Item { id = sid("entry-" .. row.name), width = LW, height = ROW,
-          ui.Rect { x = 4, y = 1, height = ROW - 2,
-            radius = function() return math.min(8, tokens.shape("button_radius") or 0) end,
+          draw.surface { x = 4, y = 1, height = ROW - 2, size = "small",
             width = function() return cw() - 8 end,
-            color = function()
+            fill = function()
               local c = tokens.color("accent_bg")()
               if s.current() then return c:alpha(0.16) end
               return c:alpha(s.hovered() and 0.06 or 0)

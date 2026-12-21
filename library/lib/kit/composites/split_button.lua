@@ -37,8 +37,7 @@ function M.make(spec)
   spec = spec or {}
   local H = spec.height or 34
   local AW = spec.arrow_width or 30
-  local halo = tokens.extra("halo")
-  local has_lines = type(halo) == "table" and halo.lines == true
+  local has_lines = tokens.shape("lift") == "outline"
   local flat = press.has(spec, "flat")
   local show_divider = flat or not has_lines
   local MW = spec.width and (spec.width - AW - (show_divider and 1 or 0)) or nil

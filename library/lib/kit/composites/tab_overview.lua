@@ -27,6 +27,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -125,11 +126,9 @@ function M.make(spec)
         on_clicked = function() open_card(index()) end,
         widgets.box { variant = "card", anchors = { fill = true, margins = 6 } },
         thumb,
-        ui.Rect { anchors = { fill = true, margins = 6 },
-          radius = function() return tokens.shape("card_radius") or 0 end,
-          border_width = function() return is_current() and 2 or 0 end,
-          border_color = tokens.color("accent_bg"),
-          color = function()
+        draw.surface { anchors = { fill = true, margins = 6 }, size = "large",
+          border = { width = function() return is_current() and 2 or 0 end, color = tokens.color("accent_bg") },
+          fill = function()
             local c = tokens.color("accent_bg")()
             return c:alpha(is_current() and 0.14 or (area and area.hovered and 0.07 or 0))
           end },
@@ -141,9 +140,8 @@ function M.make(spec)
             widgets.image { icon = function() return now().icon or "tab" end, pixel_size = 16 },
             widgets.label { width = math.max(1, CW - 28 - 24 - 16), elide = "right",
               text = function() return now().title end } },
-          ui.Rect { anchors = { right = true, vertical_center = true }, width = 8, height = 8,
-            radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 4 end,
-            color = tokens.color("accent_bg"), visible = function() return now().needs_attention == true end } } }
+          draw.surface { anchors = { right = true, vertical_center = true }, width = 8, height = 8,
+            size = draw.pill(), fill = tokens.color("accent_bg"), visible = function() return now().needs_attention == true end } } }
       local close = widgets.button { id = sid(("close-%d"):format(row.slot)), width = 26, height = 26,
         variant = "osd circular", x = inverted and 12 or CW - 38, y = 12,
         icon = function() return now().pinned and "keep_off" or "close" end,

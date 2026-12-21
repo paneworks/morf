@@ -6,6 +6,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -42,19 +43,17 @@ function M.make(spec)
     end
     -- A window's corner, which the sheet's outer corners and the scrim keep inside.
     local function corner() return tokens.shape("window_radius") or 0 end
-    local outer = side == "left" and { "top_left_radius", "bottom_left_radius" }
-      or { "top_right_radius", "bottom_right_radius" }
+    local outer = side == "left" and { corner, 0, 0, corner } or { 0, corner, corner, 0 }
 
-    local panel = ui.Rect {
+    local panel = draw.surface {
       id = spec.id and (spec.id .. "-panel") or nil,
       width = function() return math.min(SW, root_w()) end, height = root_h,
       x = function() return side == "left" and 0 or math.max(0, root_w() - SW) end,
-      [outer[1]] = corner, [outer[2]] = corner,
+      size = "large", radius = outer,
       y = 0,
-      color = tokens.color("dialog_bg"),
-      border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.45 or 0.18) end,
-      shadow_blur = 24, shadow_offset_x = side == "left" and 4 or -4,
+      fill = tokens.color("dialog_bg"),
+      border = { width = 1, color = tokens.color("border") },
+      depth = "shadow",
       clip = true,
       ui.Item { width = SW, height = HEADER_H,
         widgets.label { x = 18, anchors = { vertical_center = true }, text = spec.title or "Inspector",
@@ -73,7 +72,7 @@ function M.make(spec)
       width = root_w, height = root_h,
       shortcuts = { Escape = function() close() return true end },
       ui.MouseArea { anchors = { fill = true }, on_clicked = close,
-        ui.Rect { anchors = { fill = true }, radius = corner, color = function()
+        draw.surface { anchors = { fill = true }, size = "large", radius = corner, fill = function()
           return tokens.role("scrim")():alpha(style.dark() and 0.36 or 0.22)
         end } },
       panel,

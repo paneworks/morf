@@ -2359,6 +2359,28 @@ ui.Rect {
 }
 ```
 
+`tokens.kit()` is the kit itself. `lib.kit.draw` hands what is built the
+same in every skin -- the composites, the archetypes, an application's own
+plates -- the kit's drawing helpers (*Surfaces*): `surface`, `region`,
+`surface_of`, `corner`, `box`, `edged`, `flat` and `clip`, each drawing
+with the kit in use as it is called, so a plate built again after a skin
+switch is cut as the new skin cuts. `draw.pill()` is the size class what
+is round-ended or round is cut at: `full`, `small` when the skin's
+`shape.pill` is `cut`, `none` when it is `square`.
+
+```lua
+local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
+local widgets = require("lib.kit.widgets")
+
+draw.surface {
+  width = 320, height = 120, size = "large", fill = tokens.color("card_bg"),
+  border = { width = 1, color = tokens.color("border") },
+  widgets.label { x = 16, y = 16, text = "Now playing", variant = "heading" },
+  draw.surface { x = 16, y = 52, width = 48, height = 20, size = draw.pill(), fill = tokens.color("accent_bg") },
+}
+```
+
 `make` also takes `tokens` (a tokens table in place of the default one; its
 `finish(palette, accent_bg, style)` derives what the palette leaves out)
 and `extend` (skin files run after the default ones, each
@@ -3385,6 +3407,9 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.clip(props, size, radius)` | an `Item` of `props` whose children show only inside a box cut as size class `size` is (at `radius` when given): a field masks them, so a clip has the skin's corners |
 | `draw.timing(name)` | the tokens' named motion as a behaviour takes it: a spring, or a tween `{ duration, easing }` (no length with motion reduced, its curve kept); base's when the skin's tokens lack the name (docs/SKINS.md) |
 
+What is drawn outside a skin's drawings, a composite's plate or an
+application's, takes the same helpers from `lib.kit.draw` (*The default look*).
+
 `draw.surface` reads these keys and gives the rest to the field, its
 placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any
 `ui.Sdf` property; the spec table becomes the field's props.
@@ -4054,13 +4079,15 @@ round is cut: `round`, `cut` (a pill control or a title button at its
 size class's corner, a menu's radio a square) or `square` (pills, discs,
 dots and bar ends square, a check box too); `lift`, how a card and a boxed
 list stand off their ground: `shade` (a soft shade under a faint edge) or
-`outline` (a line, no shade); and `field`, how a search entry and a spin
-button are cut: `box` or `pill`. Base's describe its look: round
+`outline` (a line, no shade); `field`, how a search entry and a spin
+button are cut: `box` or `pill`; and `fab`, how a floating action button
+is cut: `disc` or `box` (at the small, medium or large size class's
+corner, by its size). Base's describe its look: round
 corners on its radii, smooth edges, joins that butt, whole lines. Adwaita's
 are round with circular fillets, material's round with wide liquid (quadratic) seams, tsugumori's
 chamfered and hard, pixel's cut in steps on a 2 px grid. Pixel cuts pills and
 outlines cards, tsugumori squares pills and outlines cards, and material's
-search fields are pills.
+search fields are pills and its floating action buttons boxes.
 `skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
 blur, spread, opacity)` to write them; `check.kit` (and so `check.skin`)
 names a value the contract does not take, `check.shape(kit)` alone;

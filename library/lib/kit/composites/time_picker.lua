@@ -3,6 +3,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
 
@@ -35,9 +36,8 @@ function M.make(spec)
       widgets.button { id = spec.id and (spec.id .. "-" .. prefix .. "-up") or nil,
         icon = "keyboard_arrow_up", variant = "flat", width = 44, height = 28,
         accessible_name = "Increase " .. prefix, on_clicked = on_up },
-      ui.Rect { width = 54, height = 42,
-        radius = function() return tokens.shape("button_radius") or 9 end,
-        color = tokens.color("view_bg"), border_width = 1, border_color = tokens.color("border"),
+      draw.surface { width = 54, height = 42,
+        size = "small", fill = tokens.color("view_bg"), border = { width = 1, color = tokens.color("border") },
         ui.Text { anchors = { fill = true }, text = get_text, font_size = 20, font_weight = 700,
           color = tokens.color("window_fg"), horizontal_alignment = "center", vertical_alignment = "center" } },
       widgets.button { id = spec.id and (spec.id .. "-" .. prefix .. "-down") or nil,
@@ -52,11 +52,10 @@ function M.make(spec)
       on_clicked = function() hour:set(p[2]) minute:set(p[3]) emit() end }
   end
 
-  local node = ui.Rect {
+  local node = draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     width = spec.width or 256, height = 166,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
     ui.Column { anchors = { center_in = true }, gap = 10, align = "center",
       ui.Row { gap = 8, align = "center",
         spinner_col("hour", function()

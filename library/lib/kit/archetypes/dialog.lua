@@ -173,6 +173,7 @@ function M.bottom_sheet(spec)
   local animation = require("lib.kit.animation")
   local swipe = require("lib.kit.swipe")
   local tokens = require("lib.kit.tokens")
+  local draw = require("lib.kit.draw")
   local style = require("lib.kit.style")
   local id = spec.id
   local function sid(suffix) return id and (id .. "-" .. suffix) or nil end
@@ -223,30 +224,28 @@ function M.bottom_sheet(spec)
     if get(spec.full_width) ~= false then return w end
     return math.min(w, spec.sheet_width or 360)
   end
-  local function sheet_radius() return tokens.shape("dialog_radius") or 15 end
-  local function handle_radius() return math.min(3, tokens.shape("button_radius") or 3) end
+  local top = draw.corner("large").radius
   local fg = tokens.color("window_fg")
   local border = tokens.color("border")
   local shade_tok = tokens.color("shade")
   -- Drag handle overlaid at the top center of the sheet.
   local handle_node = ui.Item { id = sid("handle"), width = sheet_w, height = 22, z = 1,
     visible = function() return get(spec.show_drag_handle) ~= false end,
-    ui.Rect { width = 54, height = 5, radius = handle_radius, anchors = { horizontal_center = true }, y = 9,
-      color = function() return fg():alpha(style.high_contrast() and 0.8 or 0.25) end } }
+    draw.surface { width = 54, height = 5, size = draw.pill(), anchors = { horizontal_center = true }, y = 9,
+      fill = function() return fg():alpha(style.high_contrast() and 0.8 or 0.25) end } }
   holder = ui.Item { width = sheet_w, y = 0, height = function()
     held:get()
     local s = spec.sheet
     if s and (s.layout_height or 0) > 0 then return s.layout_height end
     return math.max(1, spec.sheet_height or math.floor(Hn() * 0.6))
   end, spec.sheet }
-  local sheet = ui.Rect { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
+  local sheet = draw.surface { id = sid("sheet"), width = sheet_w, height = SH, z = 20, clip = true,
     x = function() return math.floor((Wn() - sheet_w()) * (tonumber(get(spec.align)) or 0.5)) end,
     y = function() return Hn() - p:get() * SH() end,
     visible = function() return p:get() > 0.001 end,
-    top_left_radius = sheet_radius, top_right_radius = sheet_radius, color = tokens.color("dialog_bg"),
-    border_width = function() return style.high_contrast() and 2 or 1 end, border_color = border,
-    shadow_color = function() return style.high_contrast() and shade_tok():alpha(0) or shade_tok() end,
-    shadow_blur = 5,
+    size = "large", radius = { top, top, 0, 0 }, fill = tokens.color("dialog_bg"),
+    border = { width = function() return style.high_contrast() and 2 or 1 end, color = border },
+    depth = "shadow",
     accessible_role = "dialog", accessible_name = spec.accessible_name or "Sheet",
     holder, handle_node }
   -- The dimming: the shade at twice its strength.

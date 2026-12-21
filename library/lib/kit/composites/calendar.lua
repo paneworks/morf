@@ -31,6 +31,7 @@ local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
 local gesture = require("lib.kit.gesture")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -244,18 +245,16 @@ function M.make(spec)
     grids[name] = grid
     ui.reparent(grid, look)
     -- Today, and the days the configuration marks.
-    ui.reparent(ui.Rect { width = cw - 4, height = 3,
-      radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 1.5 end,
-      color = tokens.color("accent_bg"),
+    ui.reparent(draw.surface { width = cw - 4, height = 3,
+      size = draw.pill(), fill = tokens.color("accent_bg"),
       x = function() local i = now().at[st.today] return i and ((i - 1) % 7) * cw + 2 or 0 end,
       y = function() local i = now().at[st.today] return i and ((i - 1) // 7 + 1) * ch - 3 or 0 end,
       visible = function() return now().at[st.today] ~= nil end }, look)
     if spec.marked then
       for i = 1, 42 do
         local col, row = (i - 1) % 7, (i - 1) // 7
-        ui.reparent(ui.Rect { x = col * cw + cw / 2 - 2, y = row * ch + ch - 9, width = 4, height = 4,
-          radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 2 end,
-          color = tokens.color("accent"),
+        ui.reparent(draw.surface { x = col * cw + cw / 2 - 2, y = row * ch + ch - 9, width = 4, height = 4,
+          size = draw.pill(), fill = tokens.color("accent"),
           visible = function()
             local cell = now().list[i]
             return cell ~= nil and cell.date ~= nil and spec.marked(cell.date) and true or false

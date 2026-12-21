@@ -2,6 +2,7 @@
 -- anchored over a child node (icon, button, avatar).
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -63,23 +64,17 @@ function M.make(spec)
     return math.max(pill_h, math.ceil(len * 7.6) + 12)
   end
 
-  local function radius()
-    local br = tokens.shape("button_radius") or 9
-    if br <= 2 then return br end
-    return is_dot and (dot_size / 2) or (pill_h / 2)
-  end
-
-  local pill = ui.Rect {
+  local pill = draw.surface {
     id = spec.child and (spec.id and (spec.id .. "-badge") or nil) or spec.id,
     x = not spec.child and spec.x or nil,
     y = not spec.child and spec.y or nil,
     anchors = not spec.child and spec.anchors or nil,
     width = pill_w,
     height = is_dot and dot_size or pill_h,
-    radius = radius,
-    color = bg_color,
-    border_width = spec.child and 2 or (style.high_contrast() and 1 or 0),
-    border_color = spec.child and tokens.color("window_bg") or tokens.color("border"),
+    size = draw.pill(),
+    fill = bg_color,
+    border = { width = spec.child and 2 or (style.high_contrast() and 1 or 0),
+      color = spec.child and tokens.color("window_bg") or tokens.color("border") },
     visible = shown,
     not is_dot and ui.Text { anchors = { fill = true }, text = label_text, color = fg_color,
       font_size = 11, font_weight = 700, horizontal_alignment = "center", vertical_alignment = "center" } or nil,

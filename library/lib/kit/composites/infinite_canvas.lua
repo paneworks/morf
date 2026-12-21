@@ -8,6 +8,7 @@ local canvas_arch = require("lib.kit.archetypes.canvas")
 local floating_toolbar = require("lib.kit.composites.floating_toolbar").make
 local floating_button = require("lib.kit.composites.floating_button").make
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -172,19 +173,19 @@ function M.make(spec)
           if tone == "extra" then return tokens.color("accent_bg", 0.6)() end
           return tokens.color(tone .. "_bg", 0.75)()
         end
-        local r = ui.Rect {
+        local r = draw.surface {
           x = function() local mx = map_pt(ix, iy) return mx end,
           y = function() local _, my = map_pt(ix, iy) return my end,
           width = function() local _, _, sc = map_pt(ix, iy) return math.max(3, iw * sc) end,
           height = function() local _, _, sc = map_pt(ix, iy) return math.max(3, ih * sc) end,
-          radius = 2,
-          color = mini_color }
+          size = "small", radius = 2,
+          fill = mini_color }
         mini_nodes[#mini_nodes + 1] = r
         ui.reparent(r, items_layer)
       end
     end, { owner = items_layer })
 
-    local viewport = ui.Rect {
+    local viewport = draw.surface {
       x = function() local mx = map_pt(t.view_x or 0, t.view_y or 0) return mx end,
       y = function() local _, my = map_pt(t.view_x or 0, t.view_y or 0) return my end,
       width = function()
@@ -195,14 +196,13 @@ function M.make(spec)
         local _, _, sc = map_pt(0, 0)
         return math.max(8, ((t.height or 300) / math.max(0.01, t.zoom_y or 1)) * sc)
       end,
-      radius = 2, color = tokens.color("accent_bg", 0.14), border_width = 1.5, border_color = tokens.color("accent_bg") }
+      size = "small", radius = 2, fill = tokens.color("accent_bg", 0.14),
+      border = { width = 1.5, color = tokens.color("accent_bg") } }
 
-    return ui.Rect { id = id and (id .. "-minimap") or nil, width = MM_W, height = MM_H, clip = true,
+    return draw.surface { id = id and (id .. "-minimap") or nil, width = MM_W, height = MM_H, clip = true,
       visible = function() return minimap_sig:get() end,
-      radius = function() return math.min(12, tokens.shape("card_radius") or 12) end,
-      color = tokens.color("popover_bg", 0.92), border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.32 or 0.12) end,
-      shadow_blur = 8, shadow_offset_y = 2,
+      size = "large", fill = tokens.color("popover_bg", 0.92), border = { width = 1, color = tokens.color("border") },
+      depth = "shadow",
       items_layer, viewport,
       ui.MouseArea { anchors = { fill = true }, cursor = "pointer", on_clicked = function(_, _, x, y)
         local bx, by, bw, bh = bounds()
@@ -296,9 +296,8 @@ function M.make(spec)
       { node = fab, align = "bottom_end", margin = 14, z = 25 },
     } }
 
-  local frame = ui.Rect { anchors = { fill = true }, color = "transparent", z = 30,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    border_width = 1, border_color = tokens.color("border") }
+  local frame = draw.surface { anchors = { fill = true }, z = 30, size = "large",
+    border = { width = 1, color = tokens.color("border") } }
   ui.reparent(frame, root)
 
   local handle = {

@@ -4,6 +4,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -54,40 +55,20 @@ function M.make(spec)
   local strip = vertical and ui.Column(children) or ui.Row(children)
   strip.x, strip.y = pad, pad
 
-  local function radius()
-    local br = tokens.shape("button_radius") or 9
-    if br == 0 then return 0 end
-    local halo = tokens.extra("halo")
-    if type(halo) == "table" and halo.lines then return br end
-    if spec.pill then
-      local minor = vertical and ((strip.layout_width or btn_size) + pad * 2) or ((strip.layout_height or btn_size) + pad * 2)
-      return math.floor(minor / 2)
-    end
-    return math.min(14, br + 4)
-  end
-
-  local node = ui.Rect { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, z = spec.z or 15,
+  local node = draw.surface { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, z = spec.z or 15,
     visible = spec.visible,
     width = function() return (strip.layout_width or 0) + pad * 2 end,
     height = function() return (strip.layout_height or 0) + pad * 2 end,
-    radius = radius,
-    color = function()
+    size = spec.pill and draw.pill() or "medium",
+    fill = function()
       if osd then return tokens.role("surface_inverse")():alpha(0.76) end
       return tokens.color("popover_bg")()
     end,
-    border_width = function()
-      if style.high_contrast() then return 2 end
-      return osd and 1 or 1
-    end,
-    border_color = function()
+    border = { width = function() return style.high_contrast() and 2 or 1 end, color = function()
       if osd then return tokens.role("ink_inverse")():alpha(0.14) end
       return tokens.color("border")()
-    end,
-    shadow_color = function()
-      if style.high_contrast() then return tokens.role("shade")():alpha(0) end
-      return tokens.role("shade")():alpha(style.dark() and 0.38 or 0.14)
-    end,
-    shadow_blur = 10, shadow_offset_y = 3,
+    end },
+    depth = "shadow",
     accessible_role = "toolbar", accessible_name = spec.accessible_name or "Floating Toolbar",
     strip }
 

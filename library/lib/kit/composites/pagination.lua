@@ -3,6 +3,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
 local read = props.read
@@ -77,14 +78,12 @@ function M.make(spec)
             width = H, height = H, cursor = "pointer",
             accessible_role = "button", accessible_name = "Page " .. slot,
             on_clicked = function() go(slot) end,
-            ui.Rect { anchors = { fill = true },
-              radius = function() return tokens.shape("button_radius") or 9 end,
-              color = function()
+            draw.surface { anchors = { fill = true }, size = "small",
+              fill = function()
                 if is_cur then return tokens.color("accent_bg")() end
                 return tokens.color("window_fg")():alpha(style.dark() and 0.06 or 0.04)
               end,
-              border_width = style.high_contrast() and 1 or 0,
-              border_color = tokens.color("border") },
+              border = { width = style.high_contrast() and 1 or 0, color = tokens.color("border") } },
             ui.Text { anchors = { fill = true }, text = tostring(slot), font_size = 13,
               font_weight = is_cur and 700 or 500,
               color = is_cur and tokens.color("accent_fg") or tokens.color("window_fg"),

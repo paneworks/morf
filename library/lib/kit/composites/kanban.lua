@@ -5,6 +5,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local badge = require("lib.kit.composites.badge").make
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
 local read = props.read
@@ -105,16 +106,15 @@ function M.make(spec)
           local card_props = {
             id = spec.id and (spec.id .. "-card-" .. card.id) or nil,
             width = function() return lane_w() - 20 end, height = 66,
-            radius = function() return math.min(tokens.shape("card_radius") or 10, 10) end,
-            color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+            size = "medium", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
             widgets.label { x = 12, y = 10, width = function() return lane_w() - 44 end,
               text = tostring(card.title or ""), variant = "heading", elide = "right" },
           }
           if card.tag then
-            card_props[#card_props + 1] = ui.Rect { x = 12, y = 37,
+            card_props[#card_props + 1] = draw.surface { x = 12, y = 37,
               width = math.max(40, #tostring(card.tag) * 7 + 14), height = 20,
-              radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
-              color = function()
+              size = "small",
+              fill = function()
                 local base = tk and tokens.color(tk)() or tokens.color("accent_bg")()
                 return base:alpha(style.dark() and 0.22 or 0.15)
               end,
@@ -123,14 +123,14 @@ function M.make(spec)
                 horizontal_alignment = "center", vertical_alignment = "center" } }
           end
           card_props[#card_props + 1] = ui.Row(move_btns)
-          card_list[#card_list + 1] = ui.Rect(card_props)
+          card_list[#card_list + 1] = draw.surface(card_props)
         end
 
-        local lane = ui.Rect {
+        local lane = draw.surface {
           width = lane_w, height = H, clip = true,
-          radius = function() return tokens.shape("card_radius") or 12 end,
-          color = function() return tokens.color("window_fg")():alpha(style.dark() and 0.05 or 0.04) end,
-          border_width = 1, border_color = tokens.color("border"),
+          size = "large",
+          fill = function() return tokens.color("window_fg")():alpha(style.dark() and 0.05 or 0.04) end,
+          border = { width = 1, color = tokens.color("border") },
           ui.Item { width = lane_w, height = 40,
             widgets.label { x = 12, anchors = { vertical_center = true }, text = col.title or "",
               variant = "heading" },

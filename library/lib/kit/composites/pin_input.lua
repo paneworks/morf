@@ -14,6 +14,7 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local text_field = require("lib.kit.archetypes.text_field")
 local props = require("lib.kit.props")
@@ -68,17 +69,16 @@ function M.make(spec)
     local function active()
       return focused:get() and math.min(length, #val_sig:get() + 1) == i
     end
-    cells[#cells + 1] = ui.Rect {
+    cells[#cells + 1] = draw.surface {
       id = spec.id and (spec.id .. "-cell-" .. i) or nil,
       width = box_w, height = box_h,
-      radius = function() return tokens.shape("button_radius") or 9 end,
-      color = tokens.color("card_bg"),
-      border_width = function() return active() and 2 or 1 end,
-      border_color = function()
+      size = "small",
+      fill = tokens.color("card_bg"),
+      border = { width = function() return active() and 2 or 1 end, color = function()
         if active() then return tokens.color("accent_bg")() end
         if i <= #val_sig:get() then return tokens.color("window_fg")():alpha(style.dark() and 0.35 or 0.30) end
         return tokens.color("border")()
-      end,
+      end },
       ui.Text { anchors = { fill = true },
         text = function()
           local ch = val_sig:get():sub(i, i)

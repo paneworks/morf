@@ -6,7 +6,7 @@ local widgets = require("lib.kit.widgets")
 local floating_toolbar = require("lib.kit.composites.floating_toolbar").make
 local overlay = require("lib.kit.composites.overlay").make
 local tokens = require("lib.kit.tokens")
-local style = require("lib.kit.style")
+local draw = require("lib.kit.draw")
 
 local PALETTE = { "accent", "error", "warning", "success", "info", "extra" }
 local WIDTHS = { 2, 4, 7 }
@@ -108,25 +108,22 @@ function M.make(spec)
     swatches[#swatches + 1] = ui.MouseArea { width = 22, height = 22, cursor = "pointer",
       accessible_role = "button", accessible_name = name,
       on_clicked = function() tone_sig:set(name) end,
-      ui.Rect { anchors = { center_in = true }, width = 18, height = 18, radius = 9,
-        color = swatch_color(name),
-        border_width = function() return tone_sig:get() == name and 2 or 0 end,
-        border_color = tokens.color("window_fg") } }
+      draw.surface { anchors = { center_in = true }, width = 18, height = 18, size = draw.pill(),
+        fill = swatch_color(name),
+        border = { width = function() return tone_sig:get() == name and 2 or 0 end, color = tokens.color("window_fg") } } }
   end
   for _, w in ipairs(WIDTHS) do
     swatches[#swatches + 1] = ui.MouseArea { width = 24, height = 24, cursor = "pointer",
       accessible_role = "button", accessible_name = ("Width %d"):format(w),
       on_clicked = function() width_sig:set(w) end,
-      ui.Rect { anchors = { fill = true }, radius = 12,
-        color = function() return width_sig:get() == w and tokens.color("window_fg", 0.14)() or tokens.color("window_fg", 0)() end },
-      ui.Rect { anchors = { center_in = true }, width = w + 4, height = w + 4, radius = (w + 4) / 2,
-        color = tokens.color("window_fg") } }
+      draw.surface { anchors = { fill = true }, size = draw.pill(),
+        fill = function() return width_sig:get() == w and tokens.color("window_fg", 0.14)() or tokens.color("window_fg", 0)() end },
+      draw.surface { anchors = { center_in = true }, width = w + 4, height = w + 4, size = draw.pill(),
+        fill = tokens.color("window_fg") } }
   end
-  local palette_bar = ui.Rect { height = 34,
-    radius = function() local br = tokens.shape("button_radius") or 9 return br == 0 and 0 or 17 end,
-    color = tokens.color("popover_bg"), border_width = 1, border_color = tokens.color("border"),
-    shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.34 or 0.12) end,
-    shadow_blur = 8, shadow_offset_y = 2,
+  local palette_bar = draw.surface { height = 34,
+    size = draw.pill(), fill = tokens.color("popover_bg"), border = { width = 1, color = tokens.color("border") },
+    depth = "shadow",
     width = function() return (swatches._row and swatches._row.layout_width or 180) + 20 end }
   local swatch_row = ui.Row(swatches)
   swatch_row.anchors = { center_in = true }
@@ -156,9 +153,8 @@ function M.make(spec)
       { node = tools, align = "top_center", margin = 12, z = 20 },
       { node = palette_bar, align = "bottom_center", margin = 12, z = 20 },
     } }
-  ui.reparent(ui.Rect { anchors = { fill = true }, color = "transparent", z = 30,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    border_width = 1, border_color = tokens.color("border") }, root)
+  ui.reparent(draw.surface { anchors = { fill = true }, z = 30, size = "large",
+    border = { width = 1, color = tokens.color("border") } }, root)
 
   local handle = { node = root, view = view, undo = undo, redo = redo, clear = clear,
     items = function() return items_sig:get() end, set_tool = function(t) tool_sig:set(t) end }

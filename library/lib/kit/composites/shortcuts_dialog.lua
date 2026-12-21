@@ -34,6 +34,7 @@ local popup = require("lib.kit.archetypes.popup")
 local collection = require("lib.kit.archetypes.collection")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local read = require("lib.kit.props").read
 
@@ -191,7 +192,7 @@ function M.make(spec)
       end
       local caps = ui.Row { gap = 4, align = "center", anchors = { right = true, right_margin = 12, vertical_center = true } }
       local built = {}
-      local function draw(r)
+      local function show_keys(r)
         for _, n in ipairs(built) do ui.destroy(n, true) end
         built = {}
         for a, sequence in ipairs(chords(r.keys)) do
@@ -203,18 +204,16 @@ function M.make(spec)
         end
         for _, n in ipairs(built) do ui.reparent(n, caps) end
       end
+      local function top() return now().first and draw.corner("large").radius or 0 end
+      local function bottom() return now().last and draw.corner("large").radius or 0 end
       local area = ui.Item { id = id and ("%s-row-%d-%d"):format(id, row.g, row.n) or nil, width = LW, height = ROW_H,
         accessible_role = "list_item",
         accessible_name = function() local r = now() return (r.description or "") .. ", " .. (r.keys or ""):gsub("|", " or ") end,
-        ui.Rect { width = LW, height = function() return ROW_H + (now().last and 0 or 1) end,
-          color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("card_shade"),
-          top_left_radius = function() return now().first and (tokens.shape("card_radius") or 0) or 0 end,
-          top_right_radius = function() return now().first and (tokens.shape("card_radius") or 0) or 0 end,
-          bottom_left_radius = function() return now().last and (tokens.shape("card_radius") or 0) or 0 end,
-          bottom_right_radius = function() return now().last and (tokens.shape("card_radius") or 0) or 0 end },
-        ui.Rect { anchors = { fill = true, margins = 1 },
-          radius = function() return math.min(8, tokens.shape("button_radius") or 0) end,
-          color = function() local t = list_handle and list_handle.t return tokens.color("accent_bg")():alpha((t and t.current == index_now() and t.focused) and 0.14 or 0) end },
+        draw.surface { width = LW, height = function() return ROW_H + (now().last and 0 or 1) end,
+          size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("card_shade") },
+          radius = { top, top, bottom, bottom } },
+        draw.surface { anchors = { fill = true, margins = 1 }, size = "small",
+          fill = function() local t = list_handle and list_handle.t return tokens.color("accent_bg")():alpha((t and t.current == index_now() and t.focused) and 0.14 or 0) end },
         widgets.label { x = 12, anchors = { vertical_center = true },
           width = function()
             local cw = caps.layout_width or 0
@@ -223,11 +222,11 @@ function M.make(spec)
           elide = "right",
           text = function() return now().description or "" end },
         caps }
-      draw(row)
+      show_keys(row)
       return area, function(next_row)
         rebind(next_row)
         if id then area.id = ("%s-row-%d-%d"):format(id, next_row.g, next_row.n) end
-        draw(next_row)
+        show_keys(next_row)
       end
     end
     list_node, list_handle = collection.make("list_view", {

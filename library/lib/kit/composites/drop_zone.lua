@@ -15,6 +15,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local chip = require("lib.kit.composites.chip").make
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
@@ -84,9 +85,9 @@ function M.make(spec)
   local function hovered() return t.hovered == true end
   for _, child in ipairs {
     ui.Item { width = W, height = H,
-      ui.Rect { anchors = { fill = true },
-        radius = card_radius,
-        color = function()
+      draw.surface { anchors = { fill = true },
+        size = "large",
+        fill = function()
           if hovered() then return tokens.color("accent_bg")():alpha(style.dark() and 0.14 or 0.08) end
           return tokens.color("window_fg")():alpha(style.dark() and 0.04 or 0.03)
         end },

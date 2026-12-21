@@ -64,6 +64,7 @@ local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
 local control = require("lib.kit.control")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local props = require("lib.kit.props")
 local read = props.read
@@ -224,13 +225,12 @@ function M.make(spec)
     local width = rail and RAIL or W - 12
     local look = ui.Item { anchors = { fill = true },
       opacity = function() return read(item.enabled) == false and 0.5 or 1 end,
-      ui.Rect { anchors = { fill = true },
-        radius = function() return math.min(10, tokens.shape("button_radius") or 9) end,
-        color = function()
+      draw.surface { anchors = { fill = true }, size = "small",
+        fill = function()
           local c = tokens.color("window_fg")()
           local a = (s.down() and (s.current() and 0.09 or 0.16)) or (s.hovered() and (s.current() and 0.03 or 0.07)) or 0
           return c:alpha((c.a or 1) * a)
-        end, behavior = { color = { duration = 120 } } } }
+        end, fill_motion = { duration = 120 } } }
     local ink = tokens.color("window_fg")
     local lead = 14
     if item.prefix and not rail then
@@ -287,15 +287,13 @@ function M.make(spec)
     end
     if badge ~= nil and rail then
       -- Folded, a badge is a dot on the icon's shoulder.
-      ui.reparent(ui.Rect { x = RAIL / 2 + 2, y = 4, width = 7, height = 7,
-        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(3.5, r) end,
-        color = tokens.color("error_bg"), visible = has_badge }, look)
+      ui.reparent(draw.surface { x = RAIL / 2 + 2, y = 4, width = 7, height = 7, size = draw.pill(),
+        fill = tokens.color("error_bg"), visible = has_badge }, look)
     elseif badge ~= nil then
       local count = widgets.label { anchors = { center_in = true }, variant = "caption_heading",
         color = tokens.color("accent_fg"), text = function() return tostring(read(badge) or "") end }
-      ui.reparent(ui.Rect { anchors = { right = true, right_margin = 10, vertical_center = true }, height = 18,
-        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(9, r) end,
-        color = tokens.color("accent_bg"), visible = has_badge,
+      ui.reparent(draw.surface { anchors = { right = true, right_margin = 10, vertical_center = true }, height = 18,
+        size = draw.pill(), fill = tokens.color("accent_bg"), visible = has_badge,
         width = function() return math.max(18, (count.layout_width or 0) + 10) end, count }, look)
     end
     return look
@@ -467,8 +465,8 @@ function M.make(spec)
     behavior = { width = { duration = 220, easing = "out_cubic" } },
     accessible_role = "navigation", accessible_name = spec.accessible_name or "Sidebar" }
   if spec.background == true then
-    root_props[#root_props + 1] = ui.Rect { anchors = { fill = true }, radius = spec.radius or 0,
-      color = tokens.color("sidebar_bg") }
+    root_props[#root_props + 1] = draw.surface { anchors = { fill = true }, size = "large", radius = spec.radius or 0,
+      fill = tokens.color("sidebar_bg") }
   end
   root_props[#root_props + 1] = expanded_view
   root_props[#root_props + 1] = rail_view

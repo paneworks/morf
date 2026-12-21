@@ -22,6 +22,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local read = require("lib.kit.props").read
 
@@ -126,9 +127,8 @@ function M.make(spec)
         visible = function() return name() ~= "" end,
         accessible_role = "list_item", accessible_name = name,
         on_clicked = function() pick(name()) end,
-        ui.Rect { anchors = { fill = true, margins = 2 },
-          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-          color = function()
+        draw.surface { anchors = { fill = true, margins = 2 }, size = "small",
+          fill = function()
             local c = tokens.color("accent_bg")()
             if s.current() then return c:alpha(0.18) end
             return c:alpha(area and area.hovered and 0.08 or 0)
@@ -156,9 +156,8 @@ function M.make(spec)
     return ""
   end
   if SAMPLE > 0 then
-    ui.reparent(ui.Rect { y = H - SAMPLE, width = W, height = SAMPLE,
-      radius = function() return tokens.shape("card_radius") or 0 end,
-      color = tokens.color("window_fg", 0.06),
+    ui.reparent(draw.surface { y = H - SAMPLE, width = W, height = SAMPLE, size = "large",
+      fill = tokens.color("window_fg", 0.06),
       widgets.label { id = id and (id .. "-sample"), x = 14, anchors = { vertical_center = true }, width = W - 28,
         elide = "right", font_size = 22, font_source = "",
         font_family = function() local f = sampled() return f ~= "" and f or face end,

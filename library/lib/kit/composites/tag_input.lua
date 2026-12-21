@@ -4,6 +4,7 @@ local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local chip = require("lib.kit.composites.chip").make
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local props = require("lib.kit.props")
@@ -87,16 +88,14 @@ function M.make(spec)
     entry_node,
   }
 
-  local node = ui.Rect {
+  local node = draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     width = W,
     height = function() return math.max(82, (body.layout_height or 64) + 20) end,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"),
-    border_width = 1,
-    border_color = function()
+    size = "large", fill = tokens.color("card_bg"),
+    border = { width = 1, color = function()
       return style.high_contrast() and tokens.color("window_fg")() or tokens.color("border")()
-    end,
+    end },
     body,
   }
 

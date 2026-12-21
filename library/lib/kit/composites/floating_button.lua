@@ -12,6 +12,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
@@ -19,6 +20,8 @@ local read = props.read
 
 local SIZES = { small = 40, normal = 52, large = 60 }
 local ICON_SIZES = { small = 18, normal = 22, large = 26 }
+-- The size class and radius a boxed button (`shape.fab` "box") is cut at, by its size.
+local BOXES = { small = { "small", 12 }, normal = { "medium", 16 }, large = { "large", 20 } }
 
 local M = {}
 
@@ -32,14 +35,13 @@ function M.make(spec)
   local has_actions = type(spec.actions) == "table" and #spec.actions > 0
   local open = morf.signal("kit.fab.open." .. tostring(spec), false)
 
+  local box = tokens.shape("fab") == "box" and (BOXES[size_key] or BOXES.normal) or nil
+
   local function fab_radius()
-    local br = tokens.shape("button_radius") or 9
-    if br == 0 then return 0 end
-    local halo = tokens.extra("halo")
-    if type(halo) == "table" and halo.round then
-      return size_key == "large" and 20 or (size_key == "small" and 12 or 16)
-    end
-    if type(halo) == "table" and halo.lines then return br end
+    if box then return box[2] end
+    local pill = tokens.shape("pill")
+    if pill == "square" then return 0 end
+    if pill == "cut" then return draw.corner("small").radius end
     return math.floor(H / 2)
   end
 
@@ -105,26 +107,22 @@ function M.make(spec)
   local function hovered() return t.hovered == true end
   local function down() return t.down == true end
 
-  ui.reparent(ui.Rect { anchors = { fill = true }, radius = fab_radius,
-    color = function() return bg_color(hovered(), down()) end,
-    border_width = function()
+  ui.reparent(draw.surface { anchors = { fill = true }, size = box and box[1] or draw.pill(), radius = box and box[2],
+    fill = function() return bg_color(hovered(), down()) end,
+    fill_motion = { duration = 120, easing = "out_cubic" },
+    border = { width = function()
       if style.high_contrast() then return 2 end
-      local halo = tokens.extra("halo")
-      if type(halo) == "table" and (halo.square or halo.lines) then return 1 end
+      if tokens.shape("pill") == "square" or tokens.shape("lift") == "outline" then return 1 end
       return (variant == "card" or variant == "surface") and 1 or 0
-    end,
-    border_color = function()
+    end, color = function()
       if style.high_contrast() then return tokens.color("window_fg")() end
       return tokens.color("border")()
-    end,
-    shadow_color = function()
+    end },
+    shadow = { color = function()
       if style.high_contrast() then return tokens.role("shade")():alpha(0) end
       return tokens.role("shade")():alpha(style.dark() and 0.42 or 0.18)
-    end,
-    shadow_blur = function() return down() and 6 or 12 end,
-    shadow_offset_y = function() return down() and 2 or 4 end,
-    behavior = { color = { duration = 120, easing = "out_cubic" },
-      shadow_blur = { duration = 120 }, shadow_offset_y = { duration = 120 } },
+    end, blur = function() return down() and 6 or 12 end, offset_y = function() return down() and 2 or 4 end },
+    behavior = { shadow_blur = { duration = 120 }, shadow_offset_y = { duration = 120 } },
     inner }, btn)
 
   if not has_actions then
@@ -137,11 +135,9 @@ function M.make(spec)
   local dial_rows = { gap = 8, align = "end" }
   for i, act in ipairs(spec.actions) do
     local ah = 38
-    local mini_label = act.label and ui.Rect { height = 28,
-      radius = function() local br = tokens.shape("button_radius") or 9 return br == 0 and 0 or 8 end,
-      color = tokens.color("popover_bg"), border_width = 1, border_color = tokens.color("border"),
-      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.35 or 0.12) end,
-      shadow_blur = 6, shadow_offset_y = 2,
+    local mini_label = act.label and draw.surface { height = 28,
+      size = "small", fill = tokens.color("popover_bg"), border = { width = 1, color = tokens.color("border") },
+      depth = "shadow",
       width = function() return math.max(48, (act._lbl and act._lbl.layout_width or 60) + 20) end } or nil
     if mini_label then
       act._lbl = widgets.label { anchors = { center_in = true }, text = act.label, variant = "caption_heading" }

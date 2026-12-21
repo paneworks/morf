@@ -16,6 +16,7 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
@@ -58,35 +59,30 @@ function M.make(spec)
   local function track_w() return math.max(1, read(W) - K) end
   local function at(which) return (which == "low" and t.first_visual_position or t.second_visual_position) * track_w() end
   local function active(which) return t.active_handle == (which == "low" and 1 or 2) end
-  local function knob_radius()
-    local br = tokens.shape("button_radius") or 9
-    return br <= 2 and br or (K / 2)
-  end
   local function knob(which)
-    return ui.Rect {
+    return draw.surface {
       id = spec.id and (spec.id .. "-" .. which) or nil,
       x = function() return at(which) end,
       y = (H - K) / 2,
-      width = K, height = K, radius = knob_radius,
-      color = tokens.role("knob"),
-      border_width = function() return active(which) and (t.dragging or t.visual_focus) and 2 or 1 end,
-      border_color = function()
-        if active(which) and t.visual_focus then return tokens.role("focus")() end
-        if active(which) and t.dragging then return tokens.color("accent_bg")() end
-        return tokens.color("window_fg")():alpha(style.dark() and 0.25 or 0.22)
-      end,
-      shadow_color = function() return tokens.role("shade")():alpha(style.dark() and 0.35 or 0.14) end,
-      shadow_blur = 4, shadow_offset_y = 1,
+      width = K, height = K, size = draw.pill(),
+      fill = tokens.role("knob"),
+      border = { width = function() return active(which) and (t.dragging or t.visual_focus) and 2 or 1 end,
+        color = function()
+          if active(which) and t.visual_focus then return tokens.role("focus")() end
+          if active(which) and t.dragging then return tokens.color("accent_bg")() end
+          return tokens.color("window_fg")():alpha(style.dark() and 0.25 or 0.22)
+        end },
+      depth = "shadow",
     }
   end
   for _, child in ipairs {
-    ui.Rect { x = K / 2, y = (H - TR) / 2, width = track_w, height = TR, radius = TR / 2,
-      color = tokens.role("track") },
-    ui.Rect {
+    draw.surface { x = K / 2, y = (H - TR) / 2, width = track_w, height = TR, size = draw.pill(),
+      fill = tokens.role("track") },
+    draw.surface {
       x = function() return K / 2 + math.min(at("low"), at("high")) end,
       y = (H - TR) / 2,
       width = function() return math.abs(at("high") - at("low")) end,
-      height = TR, radius = TR / 2, color = tokens.color("accent_bg"),
+      height = TR, size = draw.pill(), fill = tokens.color("accent_bg"),
     },
     knob("low"),
     knob("high"),

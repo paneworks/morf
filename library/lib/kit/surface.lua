@@ -86,12 +86,17 @@ function M.attach(theme, draw)
   end
 
   -- A steps corner on `node` cut in as many steps as the grid fits in
-  -- radius `r`, which half of `box`'s shorter laid out side caps.
+  -- radius `r` (the largest of four), which half of `box`'s shorter laid
+  -- out side caps.
   local function stepped(node, r, box)
-    if type(r) == "table" then r = r[1] end
     node.corner_steps = function()
-      local w, h = box.layout_width or 0, box.layout_height or 0
-      return math.max(1, math.floor(math.min(get(r) or 0, w / 2, h / 2) / grid + 0.5))
+      local w, h, most = box.layout_width or 0, box.layout_height or 0, 0
+      if type(r) == "table" then
+        for i = 1, 4 do most = math.max(most, get(r[i]) or 0) end
+      else
+        most = get(r) or 0
+      end
+      return math.max(1, math.floor(math.min(most, w / 2, h / 2) / grid + 0.5))
     end
     return node
   end

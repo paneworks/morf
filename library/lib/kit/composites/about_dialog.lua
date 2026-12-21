@@ -47,6 +47,7 @@ local navigation = require("lib.kit.archetypes.navigation")
 local scroll = require("lib.kit.archetypes.scroll")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local preferences_group = require("lib.kit.composites.rows.preferences_group").make
 
 -- A word on a pill of the accent's tint: the version, the licence.
@@ -54,12 +55,8 @@ local function tag(text, height)
   height = height or 24
   local label = widgets.label { text = text, variant = height > 24 and "heading accent" or "caption_heading accent",
     anchors = { center_in = true } }
-  return ui.Rect { height = height,
-    radius = function()
-      local r = tokens.shape("button_radius") or 0
-      return r == 0 and 0 or (r >= 9 and height / 2 or r)
-    end,
-    color = tokens.color("accent_bg", 0.14),
+  return draw.surface { height = height,
+    size = draw.pill(), fill = tokens.color("accent_bg", 0.14),
     width = function() return (label.layout_width or 0) + height end, label }
 end
 
@@ -180,12 +177,12 @@ function M.make(given)
 
   local function about_page()
     local items = { space(HEAD),
-      ui.Rect { width = 128, height = 128,
-        radius = function()
-          local r = tokens.shape("card_radius") or 0
-          return r == 0 and 0 or (r >= 12 and 32 or r)
+      draw.surface { width = 128, height = 128,
+        size = "large", radius = function()
+          local r = draw.corner("large").radius
+          return r >= 12 and 32 or r
         end,
-        color = tokens.color("accent_bg", 0.14),
+        fill = tokens.color("accent_bg", 0.14),
         widgets.image { icon = spec.icon or "apps", pixel_size = 72, variant = "accent", anchors = { center_in = true } } },
       space(12),
       widgets.label { text = spec.app_name or "Application", width = PW, horizontal_alignment = "center",
@@ -308,9 +305,8 @@ function M.make(given)
       widgets.label { text = "To assist in troubleshooting, please include the following information.", width = PW,
         wrap = true, variant = "dim" },
       space(8),
-      ui.Rect { width = PW, height = 160,
-        radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-        color = tokens.color("window_fg", 0.06), clip = true,
+      draw.surface { width = PW, height = 160,
+        size = "small", fill = tokens.color("window_fg", 0.06), clip = true,
         widgets.label { x = 10, y = 8, width = PW - 20, wrap = true, text = spec.debug_info,
           font_family = function() local m = tokens.type("monospace") return m and m.family or "monospace" end } } }
     if spec.debug_info_filename then

@@ -15,6 +15,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local disclosure = require("lib.kit.archetypes.disclosure")
 local props = require("lib.kit.props")
@@ -52,13 +53,15 @@ function M.make(spec)
       on_toggled = function(open) if ready and changed then changed(i, open) end end,
     })
     local function hovered() return t.hovered == true and over:get() end
+    local top = i == 1 and draw.corner("large").radius or 0
+    local function bottom() return i == #items and not t.expanded and draw.corner("large").radius or 0 end
     local head = ui.Item { width = W, height = 46,
-      ui.Rect { anchors = { fill = true }, color = function()
+      draw.surface { anchors = { fill = true }, size = "large", radius = { top, top, bottom, bottom }, fill = function()
         local fg = tokens.color("window_fg")()
         return hovered() and fg:alpha(style.dark() and 0.06 or 0.04) or fg:alpha(0)
       end },
-      ui.Rect { anchors = { fill = true, margins = 2 }, color = "transparent", border_width = 2,
-        border_color = tokens.role("focus"), visible = function() return t.visual_focus == true end } }
+      draw.surface { anchors = { fill = true, margins = 2 }, size = "small",
+        focus = function() return t.visual_focus == true end } }
     if item.icon then
       ui.reparent(widgets.image { icon = item.icon, pixel_size = 18,
         anchors = { left = true, left_margin = 16, vertical_center = true },
@@ -82,12 +85,11 @@ function M.make(spec)
 
   ready = true
   local list = ui.Column(col)
-  local root = ui.Rect {
+  local root = draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
     width = W, height = function() return math.max(46, list.layout_height or 0) end,
-    clip = true,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    clip = true, size = "large",
+    fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
     accessible_role = "group", accessible_name = spec.accessible_name,
     list,
   }

@@ -3,6 +3,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -32,16 +33,13 @@ function M.make(spec)
       row_props[#row_props + 1] = ui.Rect { x = 15, y = 20, width = 2, height = row_h - 14,
         color = tokens.color("border") }
     end
-    row_props[#row_props + 1] = ui.Rect { x = 10, y = 10, width = 12, height = 12,
-      radius = function()
-        local br = tokens.shape("button_radius") or 9
-        return br <= 2 and br or 6
-      end,
-      color = function()
+    row_props[#row_props + 1] = draw.surface { x = 10, y = 10, width = 12, height = 12,
+      size = draw.pill(),
+      fill = function()
         if tone_key then return tokens.color(tone_key)() end
         return tokens.color("window_fg")():alpha(style.dark() and 0.45 or 0.35)
       end,
-      border_width = 2, border_color = tokens.color("card_bg") }
+      border = { width = 2, color = tokens.color("card_bg") } }
     local top_row = { width = function() return math.max(80, read(W) - 48) end, height = 20,
       widgets.label { x = 0, anchors = { vertical_center = true }, text = tostring(ev.title or ""),
         variant = "heading", width = function() return math.max(60, read(W) - 134) end, elide = "right" } }
@@ -61,11 +59,10 @@ function M.make(spec)
 
   local list = ui.Column { x = 12, y = 10, gap = 0, width = function() return math.max(80, read(W) - 24) end,
     table.unpack(col) }
-  return ui.Rect {
+  return draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     width = W, height = function() return math.max(56, (list.layout_height or 40) + 20) end,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
     list,
   }
 end

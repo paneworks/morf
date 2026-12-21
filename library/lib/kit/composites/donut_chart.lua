@@ -6,6 +6,7 @@
 --       data = { { label = "Used", value = 60 }, { label = "Free", value = 40 } } }
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local charts = require("lib.kit.composites.charts")
 
 local M = {}
@@ -44,9 +45,8 @@ function M.make(spec)
     local pct = math.floor((v / total) * 100 + 0.5)
     summary[#summary + 1] = ("%s %d%%"):format(tostring(d.label or ("Item " .. i)), pct)
     legend_rows[#legend_rows + 1] = ui.Row { gap = 8, align = "center",
-      ui.Rect { width = 10, height = 10,
-        radius = function() return math.min(tokens.shape("button_radius") or 5, 5) end,
-        color = function() return charts.series_color(i, d.tone) end },
+      draw.surface { width = 10, height = 10,
+        size = draw.pill(), fill = function() return charts.series_color(i, d.tone) end },
       ui.Text { text = tostring(d.label or ("Item " .. i)), font_size = 12, font_weight = 500,
         color = tokens.color("window_fg"), width = 104, elide = "right" },
       ui.Text { text = ("%d%%"):format(pct), font_size = 12, font_weight = 700,
@@ -59,13 +59,12 @@ function M.make(spec)
     spec.center_label and ui.Text { text = spec.center_label, font_size = 11,
       color = tokens.color("window_fg", 0.6), horizontal_alignment = "center" } or nil }
 
-  return ui.Rect {
+  return draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
     width = W, height = H,
     accessible_role = "figure", accessible_name = spec.accessible_name or spec.center_label or "Chart",
     accessible_description = table.concat(summary, ", "),
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
     ui.Item(ring_children),
     ui.Column { x = size + 34, anchors = { vertical_center = true }, gap = 8,
       table.unpack(legend_rows) },

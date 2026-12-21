@@ -22,6 +22,7 @@ local widgets = require("lib.kit.widgets")
 local plane = require("lib.kit.archetypes.plane")
 local selection = require("lib.kit.archetypes.selection")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local props = require("lib.kit.props")
 local unwrap = props.read
@@ -126,9 +127,8 @@ function M.make(spec)
       end,
       on_escape = function() input.text = hex() end }
     local row = ui.Item { width = W, height = ROW,
-      ui.Rect { width = ROW, height = ROW,
-        radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or math.min(ROW / 4, r) end,
-        color = color, border_width = 1, border_color = tokens.color("border") },
+      draw.surface { width = ROW, height = ROW,
+        size = "small", fill = color, border = { width = 1, color = tokens.color("border") } },
       field_node }
     if trailing then
       trailing.anchors = { right = true, vertical_center = true }
@@ -141,15 +141,10 @@ function M.make(spec)
         current = 0,
         item_id = function(i) return id and (id .. "-swatch-" .. i) or nil end,
         delegate = function(i, _, s)
-          return ui.Rect { anchors = { fill = true, margins = 2 },
-            radius = function()
-              local r = tokens.shape("button_radius") or 0
-              if r == 0 then return 0 end
-              return math.min(r, s.hovered() and sw / 6 or sw / 3)
-            end,
-            color = function() return swatch(i) or "transparent" end,
-            border_width = 1, border_color = tokens.color("border"),
-            behavior = { radius = tokens.motion("spring_gentle") } }
+          return draw.surface { anchors = { fill = true, margins = 2 },
+            size = "small",
+            fill = function() return swatch(i) or "transparent" end,
+            border = { width = 1, color = tokens.color("border") } }
         end,
         on_current_changed = function(i) local c = swatch(i) if c then take(c) changed() end end,
         on_activated = function(i)

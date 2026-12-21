@@ -16,6 +16,7 @@ local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
 local selection = require("lib.kit.archetypes.selection")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local props = require("lib.kit.props")
 
@@ -68,16 +69,14 @@ function M.make(spec)
   local function title(i, value, s)
     buttons[i] = s.area
     return ui.Item { anchors = { fill = true },
-      ui.Rect { anchors = { fill = true },
-        radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
-        color = function()
+      draw.surface { anchors = { fill = true }, size = "small",
+        fill = function()
           local fg = tokens.color("window_fg")()
           if active_idx:get() == i then return fg:alpha(style.dark() and 0.16 or 0.12) end
           if s.hovered() then return fg:alpha(style.dark() and 0.09 or 0.07) end
           return fg:alpha(0)
         end,
-        border_width = function() return s.current() and s.state.visual_focus and 2 or 0 end,
-        border_color = tokens.role("focus") },
+        focus = function() return s.current() and s.state.visual_focus == true end },
       ui.Text { anchors = { fill = true }, text = value.label, font_size = 13, font_weight = 500,
         color = tokens.color("window_fg"), horizontal_alignment = "center", vertical_alignment = "center" } }
   end
@@ -100,12 +99,11 @@ function M.make(spec)
     if open > 0 and over > 0 and over ~= open then props.untracked(open_index, over) end
   end, { owner = strip })
 
-  local bar = ui.Rect {
+  local bar = draw.surface {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
     width = spec.width or 420, height = H,
-    radius = function() return math.min(tokens.shape("card_radius") or 8, 8) end,
-    color = tokens.color("headerbar_bg"),
-    border_width = 1, border_color = tokens.color("border"),
+    size = "medium", fill = tokens.color("headerbar_bg"),
+    border = { width = 1, color = tokens.color("border") },
     strip,
   }
 

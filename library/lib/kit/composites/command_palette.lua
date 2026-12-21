@@ -4,6 +4,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -68,8 +69,8 @@ function M.make(spec)
         on_entered = function() hovered:set(true) active:set(i) end,
         on_exited = function() hovered:set(false) end,
         on_clicked = function() run(cmd) end,
-        ui.Rect { anchors = { fill = true }, radius = function() return tokens.shape("button_radius") or 9 end,
-          color = function()
+        draw.surface { anchors = { fill = true }, size = "small",
+          fill = function()
             local fg = tokens.color("window_fg")()
             if active:get() == i then return fg:alpha(0.11) end
             return hovered:get() and fg:alpha(0.06) or fg:alpha(0)

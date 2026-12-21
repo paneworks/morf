@@ -12,6 +12,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local rows = require("lib.kit.composites.rows")
 local props = require("lib.kit.props")
 
@@ -100,9 +101,8 @@ function M.make(spec)
           return head
         end
         local i = to_item[index] or index
-        local wash = ui.Rect { anchors = { fill = true },
-          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-          color = function()
+        local wash = draw.surface { anchors = { fill = true }, size = "small",
+          fill = function()
             return tokens.color("window_fg", (s.current() or s.hovered()) and 0.08 or 0)()
           end }
         local body

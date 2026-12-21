@@ -4,6 +4,7 @@ local morf = require("morf")
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 
 local read = require("lib.kit.props").read
@@ -49,21 +50,20 @@ function M.make(spec)
   if action_btn then trail_items[#trail_items + 1] = action_btn end
   if close_btn then trail_items[#trail_items + 1] = close_btn end
 
-  local node = ui.Rect { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
+  local node = draw.surface { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = W,
     height = function() return math.max(50, (words.layout_height or 24) + 22) end,
     visible = function() return shown:get() and (spec.visible == nil or read(spec.visible) ~= false) end,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = function()
+    size = "large",
+    fill = function()
       local c = tone_color()
       if spec.tone == "neutral" then return c:alpha(style.dark() and 0.08 or 0.06) end
       return c:alpha(style.dark() and 0.16 or 0.12)
     end,
-    border_width = 1,
-    border_color = function()
+    border = { width = 1, color = function()
       local c = tone_color()
       if style.high_contrast() then return c end
       return c:alpha(style.dark() and 0.35 or 0.28)
-    end,
+    end },
     accessible_role = "status", accessible_name = spec.title or "Notice",
     widgets.image { icon = spec.icon or meta.icon, pixel_size = 20, color = tone_ink,
       x = 14, anchors = { vertical_center = true } },

@@ -14,6 +14,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local control = require("lib.kit.control")
 local props = require("lib.kit.props")
@@ -114,8 +115,8 @@ function M.make(spec)
   local function trail() return closable and 26 or 10 end
   local function text_w() return math.max(16, chip_w() - lead() - trail()) end
   for _, child in ipairs {
-    ui.Rect { anchors = { fill = true }, radius = chip_radius, color = fill_color,
-      border_width = 1, border_color = border_color },
+    draw.surface { anchors = { fill = true }, size = spec.pill == false and "small" or draw.pill(),
+      fill = fill_color, border = { width = 1, color = border_color } },
     ui.Item { x = function() return at(10, 16) end, anchors = { vertical_center = true }, width = 16, height = 16,
       visible = leads,
       widgets.image {

@@ -31,6 +31,7 @@ local widgets = require("lib.kit.widgets")
 local selection = require("lib.kit.archetypes.selection")
 local tabs = require("lib.kit.archetypes.tabs")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -92,16 +93,14 @@ function M.make(spec)
     local closable = not pinned and ((page.closable == nil and closable_default) or page.closable == true)
     local width = pinned and PIN_W or tab_w()
     local node = ui.Item { anchors = { fill = true },
-      ui.Rect { anchors = { fill = true, margins = 3 },
-        radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-        color = function()
+      draw.surface { anchors = { fill = true, margins = 3 }, size = "small",
+        fill = function()
           return tokens.color("window_fg")():alpha((s.hovered() and not s.current()) and 0.05 or 0)
         end },
-      ui.Rect { anchors = { left = true, right = true, bottom = true, left_margin = 12, right_margin = 12,
-        bottom_margin = 4 }, height = 2,
-        radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 1 end,
+      draw.surface { anchors = { left = true, right = true, bottom = true, left_margin = 12, right_margin = 12,
+        bottom_margin = 4 }, height = 2, size = draw.pill(),
         visible = page.needs_attention == true,
-        color = tokens.color("accent_bg") },
+        fill = tokens.color("accent_bg") },
       -- The hairline before a tab, where neither it nor the one before it is chosen.
       ui.Rect { anchors = { left = true, vertical_center = true }, x = -1, width = 1, height = 20,
         color = tokens.color("window_fg", 0.15),
@@ -269,9 +268,8 @@ function M.make(spec)
       local x = over.x
       d:read(tabs.MIME, function(bytes) if bytes then drop(bytes, x) end end)
     end }
-  local mark = ui.Rect { width = 2, height = BAR - 12, y = 6,
-    radius = function() return (tokens.shape("button_radius") or 0) == 0 and 0 or 1 end,
-    color = tokens.color("accent_bg"),
+  local mark = draw.surface { width = 2, height = BAR - 12, y = 6, size = draw.pill(),
+    fill = tokens.color("accent_bg"),
     visible = function() return over.on end,
     x = function()
       local start = start_w() + (pinned_count() > 0 and pinned_count() * (PIN_W + 2) + 4 or 0)

@@ -11,7 +11,7 @@
 -- `is_open()`. Ids: `<id>`, `<id>-menu`.
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
-local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local props = require("lib.kit.props")
 
 local M = {}
@@ -66,8 +66,8 @@ function M.make(spec)
     spec.child,
     anchor,
   }
-  ui.reparent(ui.Rect { anchors = { fill = true }, z = 50, color = "transparent", border_width = 2,
-    border_color = tokens.role("focus"), visible = function() return area.visual_focus == true end }, area)
+  ui.reparent(draw.surface { anchors = { fill = true }, z = 50, size = "small",
+    focus = function() return area.visual_focus == true end }, area)
 
   local handle = {
     node = area,

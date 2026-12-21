@@ -14,6 +14,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local selection = require("lib.kit.archetypes.selection")
 local props = require("lib.kit.props")
@@ -38,23 +39,18 @@ function M.make(spec)
   for i, st in ipairs(steps) do
     titles[i] = type(st) == "table" and (st.title or st.label or ("Step " .. i)) or tostring(st)
   end
-  local function radius()
-    local br = tokens.shape("button_radius") or 9
-    return br <= 2 and br or (CIRCLE / 2)
-  end
-
   local function step(i, _, s)
     local function done() return i < (s.state.current or 1) end
     local function active() return s.current() end
     local function ringed() return active() and s.state.visual_focus == true end
     return ui.Item { anchors = { fill = true },
-      ui.Rect { x = 44 - CIRCLE / 2, y = 0, width = CIRCLE, height = CIRCLE, radius = radius,
-        color = function()
+      draw.surface { x = 44 - CIRCLE / 2, y = 0, width = CIRCLE, height = CIRCLE, size = draw.pill(),
+        fill = function()
           if done() or active() then return tokens.color("accent_bg")() end
           return tokens.color("card_bg")()
         end,
-        border_width = function() return ringed() and 2 or ((done() or active()) and 0 or 1.5) end,
-        border_color = function() return ringed() and tokens.role("focus")() or tokens.color("border")() end,
+        border = { width = function() return ringed() and 2 or ((done() or active()) and 0 or 1.5) end,
+          color = function() return ringed() and tokens.role("focus")() or tokens.color("border")() end },
         widgets.image { icon = "check", pixel_size = 16, anchors = { center_in = true },
           visible = done, color = tokens.color("accent_fg") },
         ui.Text { anchors = { fill = true }, visible = function() return not done() end,
@@ -87,12 +83,12 @@ function M.make(spec)
   ready = true
 
   for i = 1, n - 1 do
-    ui.reparent(ui.Rect {
+    ui.reparent(draw.surface {
       x = function() return step_x(i) + CIRCLE / 2 + 6 end,
       y = CIRCLE / 2 - 1,
       width = function() return math.max(1, step_x(i + 1) - step_x(i) - CIRCLE - 12) end,
-      height = 2, radius = 1,
-      color = function()
+      height = 2, size = draw.pill(),
+      fill = function()
         if i < (t.current or 1) then return tokens.color("accent_bg")() end
         return tokens.color("border")()
       end,

@@ -12,6 +12,7 @@
 -- `show_values`, `tone`. Ids: `<id>`, `<id>-bar-<i>`.
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local selection = require("lib.kit.archetypes.selection")
 local charts = require("lib.kit.composites.charts")
@@ -43,8 +44,7 @@ function M.make(spec)
   local children = {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
     width = W, height = H,
-    radius = function() return tokens.shape("card_radius") or 12 end,
-    color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
   }
 
   for g = 0, 3 do
@@ -70,15 +70,14 @@ function M.make(spec)
     local by = plot_h - bh
     local function lit() return s.hovered() or (s.current() and s.state.visual_focus == true) end
     return ui.Item { anchors = { fill = true },
-      ui.Rect {
+      draw.surface {
         x = function() return (slot_w() - bw()) / 2 end, y = by, width = bw, height = bh,
-        radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
-        color = function()
+        size = "small",
+        fill = function()
           local c = charts.series_color(i, item.tone or spec.tone)
           return lit() and c or c:alpha(0.86)
         end,
-        border_width = function() return s.current() and s.state.visual_focus and 2 or 0 end,
-        border_color = tokens.role("focus"),
+        focus = function() return s.current() and s.state.visual_focus == true end,
       },
       ui.Text {
         x = 0, y = plot_h + 6, width = slot_w, height = 18, text = tostring(item.label or i),
@@ -107,7 +106,7 @@ function M.make(spec)
   }))
 
   ready = true
-  return ui.Rect(children)
+  return draw.surface(children)
 end
 
 return M

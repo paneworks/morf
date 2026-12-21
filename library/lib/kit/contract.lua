@@ -103,7 +103,8 @@ M.tokens = {
 --- within) the fields `depth` names, each `{ name, least, most }`;
 --- `pill`, how what is round-ended is cut (one of `pills`), `lift`, how
 --- a card stands off its ground (`lifts`), `field`, how a search entry
---- and a spin button are cut (`fields`).
+--- and a spin button are cut (`fields`), `fab`, how a floating action
+--- button is cut (`fabs`).
 M.shape = {
   sizes = { "none", "small", "medium", "large", "full" },
   corners = { "round", "chamfer", "notch", "square", "steps" },
@@ -113,6 +114,7 @@ M.shape = {
   pills = { "round", "cut", "square" },
   lifts = { "shade", "outline" },
   fields = { "box", "pill" },
+  fabs = { "disc", "box" },
   depth = { { "offset_y" }, { "blur", 0 }, { "spread" }, { "opacity", 0, 1 } },
 }
 

@@ -73,6 +73,10 @@ local function resolve(tokens, name)
 end
 
 --- The installed theme's tokens table.
+--- The kit in use, whose tokens these are: `require("kit")`, else the
+--- default kit.
+function M.kit() return kit() end
+
 function M.all() return kit().tokens end
 
 --- A colour token as a binding: `tokens.color("accent_bg")`, by a

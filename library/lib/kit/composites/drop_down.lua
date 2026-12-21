@@ -35,6 +35,7 @@ local collection = require("lib.kit.archetypes.collection")
 local scroll = require("lib.kit.archetypes.scroll")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -124,9 +125,8 @@ local function plain_list(spec, items, highlight, pick, item_id, selected)
       local glyph = type(value) == "table" and (value.icon or value.icon_name) or nil
       local lx = glyph and 38 or 12
       local look = ui.Item { anchors = { fill = true },
-        ui.Rect { anchors = { fill = true },
-          radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-          color = function()
+        draw.surface { anchors = { fill = true }, size = "small",
+          fill = function()
             return tokens.color("window_fg")():alpha((s.hovered() and not s.current()) and 0.07 or 0)
           end },
         widgets.label { x = lx, width = math.max(1, W - lx - 32), anchors = { vertical_center = true },
@@ -296,9 +296,8 @@ function M.make(spec)
         local rev, revs = morf.signal(next_key(spec, "drop.row"), 0), 0
         local function now() rev:get() return cur end
         local look = ui.Item { width = LW, height = ITEM_H,
-          ui.Rect { anchors = { fill = true },
-            radius = function() return math.min(10, tokens.shape("button_radius") or 0) end,
-            color = function()
+          draw.surface { anchors = { fill = true }, size = "small",
+            fill = function()
               return tokens.color("window_fg")():alpha((s.current() or s.hovered()) and 0.08 or 0)
             end },
           widgets.label { x = 12, width = math.max(1, LW - 44), anchors = { vertical_center = true },

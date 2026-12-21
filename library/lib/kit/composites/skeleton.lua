@@ -2,6 +2,7 @@
 local morf = require("morf")
 local ui = require("morf.ui")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 local style = require("lib.kit.style")
 local appearance = require("lib.kit.appearance")
 
@@ -19,23 +20,19 @@ function M.make(spec)
   end
 
   local function bar(w, h, rad)
-    return ui.Rect {
+    return draw.surface {
       width = w, height = h,
-      radius = rad or function() return math.min(tokens.shape("button_radius") or 6, h / 2) end,
-      color = fill_color,
+      size = "small", radius = rad,
+      fill = fill_color,
     }
   end
 
   local root, pulse_target
   if kind == "circle" then
     local sz = spec.size or spec.width or 40
-    root = ui.Rect { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
+    root = draw.surface { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
       width = sz, height = sz,
-      radius = function()
-        local br = tokens.shape("button_radius") or 9
-        return br <= 2 and br or (sz / 2)
-      end,
-      color = fill_color }
+      size = draw.pill(), fill = fill_color }
     pulse_target = root
   elseif kind == "text" then
     local W = spec.width or 240
@@ -52,27 +49,23 @@ function M.make(spec)
     local inner = function() return math.max(80, read(W) - 28) end
     local body = ui.Item { anchors = { fill = true },
       ui.Row { x = 14, y = 14, gap = 12, align = "center",
-        ui.Rect { width = 40, height = 40, radius = function()
-          local br = tokens.shape("button_radius") or 9
-          return br <= 2 and br or 20
-        end, color = fill_color },
+        draw.surface { width = 40, height = 40, size = draw.pill(), fill = fill_color },
         ui.Column { gap = 6,
           bar(function() return math.max(40, inner() - 72) end, 13),
           bar(function() return math.max(30, math.floor((inner() - 72) * 0.65)) end, 10) } },
       ui.Column { x = 14, y = 68, gap = 8, width = inner,
         bar(inner, 11),
         bar(function() return math.floor(inner() * 0.72) end, 11) } }
-    root = ui.Rect { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
+    root = draw.surface { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
       width = W, height = spec.height or 120,
-      radius = function() return tokens.shape("card_radius") or 12 end,
-      color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+      size = "large", fill = tokens.color("card_bg"), border = { width = 1, color = tokens.color("border") },
       body }
     pulse_target = body
   else
-    root = ui.Rect { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
+    root = draw.surface { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
       width = spec.width or 180, height = spec.height or 20,
-      radius = spec.radius or function() return math.min(tokens.shape("button_radius") or 6, 8) end,
-      color = fill_color }
+      size = "small", radius = spec.radius,
+      fill = fill_color }
     pulse_target = root
   end
 

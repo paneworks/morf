@@ -2,6 +2,7 @@
 local ui = require("morf.ui")
 local widgets = require("lib.kit.widgets")
 local tokens = require("lib.kit.tokens")
+local draw = require("lib.kit.draw")
 
 local props = require("lib.kit.props")
 local read = props.read
@@ -31,9 +32,8 @@ function M.make(spec)
         local content = ui.Row { anchors = { center_in = true }, gap = 6, align = "center",
           icon and widgets.image { icon = icon, pixel_size = 15, color = tokens.color("window_fg") } or nil,
           widgets.label { text = label, variant = "heading" } }
-        parts[#parts + 1] = ui.Rect { height = 30,
-          radius = function() return tokens.shape("button_radius") or 9 end,
-          color = tokens.color("window_fg", 0.08),
+        parts[#parts + 1] = draw.surface { height = 30,
+          size = "small", fill = tokens.color("window_fg", 0.08),
           width = function() return math.max(44, (content.layout_width or 0) + 24) end,
           content }
       else

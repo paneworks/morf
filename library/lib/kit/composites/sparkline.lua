@@ -5,6 +5,7 @@
 --     local node = composites.sparkline { width = 140, height = 40, values = { 1, 3, 2, 5 } }
 local ui = require("morf.ui")
 local style = require("lib.kit.style")
+local draw = require("lib.kit.draw")
 local charts = require("lib.kit.composites.charts")
 local read = require("lib.kit.props").read
 
@@ -56,11 +57,11 @@ function M.make(spec)
       d = function() local l = paths() return l end,
       fill_color = "transparent", stroke_width = 2, stroke_cap = "round", stroke_join = "round",
       stroke_color = function() return charts.series_color(1, tone) end },
-    ui.Rect {
-      width = 7, height = 7, radius = 3.5,
+    draw.surface {
+      width = 7, height = 7, size = draw.pill(),
       x = function() local _, _, lx = paths() return lx - 3.5 end,
       y = function() local _, _, _, ly = paths() return ly - 3.5 end,
-      color = function() return charts.series_color(1, tone) end,
+      fill = function() return charts.series_color(1, tone) end,
     },
   }
 end
