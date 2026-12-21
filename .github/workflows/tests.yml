@@ -55,7 +55,8 @@ jobs:
           cargo clippy --workspace --all-targets --all-features -- -Dwarnings
           FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
           export FONTCONFIG_FILE
-          cargo test --workspace --all-targets --all-features
+          cargo test --workspace --all-targets
+          cargo test -p morf-lua --features jit
       - name: Docs check
         run: |
           FONTCONFIG_FILE=$(bash tools/test-fonts.sh "$RUNNER_TEMP/morf-test-fonts")
