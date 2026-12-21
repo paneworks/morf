@@ -29,7 +29,7 @@ function M.make(spec)
   local hover_idx = morf.signal("kit.rating.hov." .. tostring(spec), 0)
   local enabled = spec.enabled
   if read_only then enabled = false elseif enabled == nil then enabled = true end
-  local changed, ready = props.handler(spec, "on_value_changed", "on_changed"), false
+  local changed = props.handler(spec, "on_value_changed", "on_changed")
   local function whole(v) return math.tointeger(v) or v end
   local node, t, ctl = control.make("Range", "rating", {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
@@ -38,9 +38,8 @@ function M.make(spec)
     enabled = enabled, wheel = false,
     accessible_name = spec.accessible_name or "Rating",
     ring_radius = function() return math.min(tokens.shape("button_radius") or 6, 6) end,
-    on_value_changed = function(v) if ready and changed then changed(whole(v)) end end,
+    on_value_changed = function(v) if changed then changed(whole(v)) end end,
   })
-  ready = true
   local function current() return whole(t.value or 0) end
   local row = { gap = gap, align = "center", anchors = { fill = true } }
   for i = 1, max_n do

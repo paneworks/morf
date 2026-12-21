@@ -3127,7 +3127,8 @@ archetype's answers update `t`, a reactive table of its state the skin
 reads (`t.hovered`, `t.down`, `t.checked`, `t.visual_position`, ...), and
 raise the spec's handlers (`on_clicked`, `on_toggled`, `on_moved`, ...).
 Spec fields that are the archetype's settings (`checked`, `value`, `from`,
-`mode`, ...) configure it, as bindings when given as functions; node
+`mode`, ...) configure it, as bindings when given as functions (a
+binding's value then is one of the settings the archetype is made with); node
 fields (`id`, `x`, `anchors`, `visible`, ...) go to the node. `extra` takes
 the node's own `props`, its `children`, `builders` (slots that build parts
 rather than nodes: a list's row delegate) and a `voice` (the node a screen
@@ -4264,7 +4265,9 @@ The Range widgets (contract.lua): `scale` (a slider: `orientation`,
 `snap` make it discrete, `logarithmic` a frequency, `live = false` a
 seek bar that waits for the release), `spin_button` (its buttons and the
 arrows step it; a drag up or down scrubs it) and `scrollbar` (the wheel
-goes past it to the view it scrolls).
+goes past it to the view it scrolls). A range raises `on_value_changed`
+for each change once it is made, not for the settings it is made with. A
+pair's handle set past the other takes it along; one dragged stops at it.
 
 ```lua
 local range = require("lib.kit.archetypes.range")

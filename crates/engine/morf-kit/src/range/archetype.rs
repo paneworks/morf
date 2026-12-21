@@ -16,6 +16,10 @@ impl Archetype for Range {
         Some(&self.base)
     }
 
+    fn made(&mut self) {
+        self.made = true;
+    }
+
     fn accessible_states(&self, _role: &str) -> Vec<(&'static str, IpcValue)> {
         vec![
             ("disabled", (!self.base.enabled).into()),

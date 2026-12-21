@@ -8,6 +8,7 @@ fn range(settings: &[(&str, IpcValue)]) -> Range {
     for (field, value) in settings {
         range.configure(field, value).unwrap();
     }
+    range.made();
     range
 }
 
@@ -321,4 +322,45 @@ fn a_spin_button_wraps_past_its_ends() {
         spin.values[0], 23.0,
         "a typed value past the end is clamped"
     );
+}
+
+#[test]
+fn the_settings_it_is_made_with_raise_nothing_and_a_pair_takes_them_in_any_order() {
+    let mut fresh = Range::new();
+    let settings: [(&str, IpcValue); 3] = [
+        ("to", 10.0.into()),
+        ("range", true.into()),
+        ("first", 4.0.into()),
+    ];
+    for (field, value) in &settings {
+        assert!(fresh.configure(field, value).unwrap().signals.is_empty());
+    }
+    let effects = fresh.configure("second", &8.0.into()).unwrap();
+    assert!(effects.signals.is_empty(), "made: {:?}", effects.signals);
+    assert_eq!(fresh.values, [4.0, 8.0]);
+    fresh.made();
+    let effects = fresh.configure("first", &9.0.into()).unwrap();
+    assert_eq!(
+        signal(&effects, "value_changed"),
+        Some(&vec![9.0.into(), 9.0.into()]),
+        "a setting past the other handle takes it along"
+    );
+    let mut pair = range(&[
+        ("range", true.into()),
+        ("to", 10.0.into()),
+        ("first", 2.0.into()),
+        ("second", 6.0.into()),
+    ]);
+    assert_eq!(pair.values, [2.0, 6.0]);
+    pair.handle(
+        "pressed",
+        &[90.0.into(), 5.0.into(), 100.0.into(), 10.0.into()],
+    )
+    .unwrap();
+    pair.handle(
+        "dragged",
+        &[10.0.into(), 5.0.into(), 100.0.into(), 10.0.into()],
+    )
+    .unwrap();
+    assert_eq!(pair.values, [2.0, 2.0], "a drag stops at the other handle");
 }

@@ -132,6 +132,8 @@ pub trait Archetype {
     fn handle(&mut self, event: &str, arguments: &[IpcValue]) -> Result<Effects, String>;
     /// Takes a setting the configuration wrote (`checked`, `value`, ...).
     fn configure(&mut self, field: &str, value: &IpcValue) -> Result<Effects, String>;
+    /// Told once the settings it was made with are in.
+    fn made(&mut self) {}
     /// The exclusive group it belongs to, if any: the registry keeps one
     /// checked at a time across its members.
     fn group(&self) -> Option<group::Membership> {

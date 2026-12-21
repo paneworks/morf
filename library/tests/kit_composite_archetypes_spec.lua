@@ -70,6 +70,34 @@ test.it("moves a range slider's handles by keys, Tab passing from low to high", 
   test.eq(test.ipc("log"), "range:21-80,range:21-79,range:20-79")
 end)
 
+test.it("raises nothing while a rating and a range slider are made, bound or not", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local c = require("lib.kit.composites")
+    local log = {}
+    local function note(s) log[#log + 1] = s end
+    local bound = morf.signal("spec.made.bound", 2)
+    local stars = c.rating { id = "stars", value = function() return bound:get() end,
+      on_value_changed = function(v) note("rate:" .. v) end }
+    local fixed = c.rating { id = "fixed", y = 40, value = 4, on_value_changed = function(v) note("fixed:" .. v) end }
+    local range = c.range_slider { id = "rng", y = 80, from = 0, to = 100, low = 30, high = 70,
+      on_value_changed = function(a, b) note("range:" .. a .. "-" .. b) end }
+    local follow = c.range_slider { id = "follow", y = 130, low = function() return bound:get() * 10 end, high = 90,
+      on_value_changed = function(a, b) note("follow:" .. a .. "-" .. b) end }
+    local made = table.concat(log, ",")
+    morf.ipc.made = function() return made end
+    morf.ipc.bind = function(v) bound:set(v) end
+    morf.ipc.log = function() local s = table.concat(log, ",") log = {} return s end
+    return ui.Item { width = 400, height = 200, stars, fixed, range, follow }
+  ]==], size = { 400, 200 } }
+  test.settle(100)
+  test.eq(test.ipc("made"), "")
+  test.eq(test.ipc("log"), "")
+  test.ipc("bind", 5) test.settle(50)
+  test.eq(test.ipc("log"), "rate:5,follow:50-90")
+end)
+
 test.it("mirrors a range slider's arrows right to left", function()
   load(RANGE, "rtl")
   key("Tab") key("Right")

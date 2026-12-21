@@ -296,6 +296,7 @@ impl NativeKit {
                 effects.extend(control.configure(field, value)?);
             }
         }
+        control.made();
         let state = control.state();
         let mut registry = self.registry.borrow_mut();
         registry.next += 1;

@@ -32,15 +32,22 @@ function M.make(spec)
   local lo_bound = spec.from or 0
   local hi_bound = spec.to or 100
   local step = spec.step or 1
-  local changed, ready = props.handler(spec, "on_value_changed", "on_changed"), false
+  local changed = props.handler(spec, "on_value_changed", "on_changed")
+  local low = spec.low or (lo_bound + (hi_bound - lo_bound) * 0.25)
+  local high = spec.high or (lo_bound + (hi_bound - lo_bound) * 0.75)
+  local function ends() local a, b = read(low), read(high) return math.min(a, b), math.max(a, b) end
+  local bound = type(low) == "function" or type(high) == "function"
+  local first, second = ends()
   local function whole(v) return math.tointeger(v) or v end
   local node, t, ctl = control.make("Range", "range_slider", {
     id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, visible = spec.visible,
     width = W, height = H, cursor = "pointer", enabled = spec.enabled,
     from = lo_bound, to = hi_bound, step = step, snap = step > 0 and "always" or "none",
     range = true, handle_size = K,
+    first = bound and function() return (ends()) end or first,
+    second = bound and function() return select(2, ends()) end or second,
     accessible_name = spec.accessible_name or "Range slider",
-    on_value_changed = function(a, b) if ready and changed then changed(whole(a), whole(b)) end end,
+    on_value_changed = function(a, b) if changed then changed(whole(a), whole(b)) end end,
     on_key_pressed = function(_, _, modifiers, _, name)
       if name ~= "Tab" and name ~= "ISO_Left_Tab" then return false end
       if name == "ISO_Left_Tab" or tostring(modifiers or ""):find("shift", 1, true) then
@@ -54,20 +61,9 @@ function M.make(spec)
   node.tab_navigation = false
 
   local function set_range(a, b)
-    local lo, hi = math.min(a, b), math.max(a, b)
-    ctl.configure("second", hi)
-    ctl.configure("first", lo)
-    ctl.configure("second", hi)
+    ctl.configure("first", math.min(a, b))
+    ctl.configure("second", math.max(a, b))
   end
-  local low = spec.low or (lo_bound + (hi_bound - lo_bound) * 0.25)
-  local high = spec.high or (lo_bound + (hi_bound - lo_bound) * 0.75)
-  if type(low) == "function" or type(high) == "function" then
-    morf.effect("kit.range_slider.values." .. ctl.id, function() set_range(read(low), read(high)) end,
-      { owner = node })
-  else
-    set_range(low, high)
-  end
-  ready = true
 
   local function track_w() return math.max(1, read(W) - K) end
   local function at(which) return (which == "low" and t.first_visual_position or t.second_visual_position) * track_w() end

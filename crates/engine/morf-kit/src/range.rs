@@ -34,8 +34,8 @@
 //! range), `"key"` (name, modifiers), `"increase"` and `"decrease"` (the
 //! repeats a held step has made), `"typed"` (text). Signals: `invalid`
 //! (text typed that gives no value), `moved` (the user changed it) and
-//! `value_changed` (anything did), each with the value (and for a pair
-//! both values).
+//! `value_changed` (anything did, once it is made), each with the value
+//! (and for a pair both values).
 
 mod archetype;
 
@@ -93,6 +93,9 @@ pub(crate) struct Range {
     climb_rate: f64,
     numeric: bool,
     if_valid: bool,
+    /// Whether the settings it was made with are in: until then a change
+    /// raises nothing.
+    made: bool,
 }
 
 impl Range {
@@ -124,6 +127,7 @@ impl Range {
             climb_rate: 0.0,
             numeric: false,
             if_valid: false,
+            made: false,
         }
     }
 
@@ -305,18 +309,31 @@ impl Range {
         if self.snap == Snap::Always || !by_user {
             value = self.snapped(value);
         }
-        // A pair's handles do not cross.
+        let before = self.values;
+        // A pair's handles do not cross: a drag stops at the other handle,
+        // a setting takes it along.
         if self.pair {
-            value = if index == 0 {
-                value.min(self.values[1])
+            let other = 1 - index;
+            let crosses = if index == 0 {
+                value > self.values[1]
             } else {
-                value.max(self.values[0])
+                value < self.values[0]
             };
+            if crosses && by_user {
+                value = self.values[other];
+            } else if crosses {
+                self.values[other] = value;
+            }
         }
-        let changed = (value - self.values[index]).abs() > f64::EPSILON * 16.0;
         self.values[index] = value;
+        let moved = |i: usize| (self.values[i] - before[i]).abs() > f64::EPSILON * 16.0;
+        let changed = if self.pair {
+            moved(0) || moved(1)
+        } else {
+            index == 0 && moved(0)
+        };
         self.fields_into(&mut effects);
-        if changed {
+        if changed && self.made {
             let arguments: Vec<IpcValue> = if self.pair {
                 vec![self.values[0].into(), self.values[1].into()]
             } else {

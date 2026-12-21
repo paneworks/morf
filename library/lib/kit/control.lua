@@ -207,11 +207,15 @@ function M.make(archetype, widget, spec, extra)
   local lua = archetypes.traits(archetype)
   -- (`extra.keeps`: settings the caller sends itself, in its own form.)
   local keeps = extra.keeps or {}
+  -- A binding's value now is one of the settings it is made with.
   local settings = {}
+  morf.untrack_begin()
   for _, field in ipairs(fields) do
     local v = spec[field]
+    if type(v) == "function" and not keeps[field] then v = v() end
     if v ~= nil and type(v) ~= "function" and not keeps[field] then settings[field] = v end
   end
+  morf.untrack_end()
   local id, state, made = native.new(archetype, settings)
   for field, v in pairs(state) do state[field] = encode(v) end
   state.width, state.height = nil, nil
@@ -552,10 +556,13 @@ function M.headless(archetype, spec)
   spec = spec or {}
   local fields = fields_of(archetype)
   local settings = {}
+  morf.untrack_begin()
   for _, field in ipairs(fields) do
     local v = spec[field]
+    if type(v) == "function" then v = v() end
     if v ~= nil and type(v) ~= "function" then settings[field] = v end
   end
+  morf.untrack_end()
   local id, state, made = native.new(archetype, settings)
   if spec.owner and native.own then native.own(id, spec.owner) end
   for field, v in pairs(state) do state[field] = encode(v) end
