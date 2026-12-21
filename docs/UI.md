@@ -3927,6 +3927,17 @@ The two lived in `skins/halo`, which is gone: a manifest naming
 `skins.halo.details` or `skins.halo.sprites` names `lib.kit.draw.details`
 and `lib.kit.draw.sprites` instead.
 
+The material skin draws five optional readings, found by name with
+`require("lib.kit.skin").find` (`skins/material/draw/readings.lua`):
+`gauge` (an arc of `value` with a gap, its track and a stop dot; `wave`
+swings it, `disc` lays a tonal disc inside), `meter` (the same along a
+line, `vertical` from the foot; `gap = 0` lays the value over the
+track), `dial` (an outline ring, the value's arc and a knob riding it,
+a cookie at its centre), `emblem` (a status `kind`'s shape and glyph,
+morphing and turning once as it changes) and `status_banner` (a tonal
+pill with the emblem, `title`, `subtitle` and a trailing pill). Their
+plates and dots are fields; colours default to the palette's roles.
+
 The `adwaita` skin is libadwaita's look as GNOME 47 and 48 ship it: the
 stylesheet's colours, radii (buttons and entries 9, cards 12, popovers
 and windows 15, alert dialogs 18), paddings and focus ring (2 px of the

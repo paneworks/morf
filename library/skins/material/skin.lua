@@ -10,5 +10,5 @@ return {
   draw = { "skins.material.draw.press", "skins.material.draw.range", "skins.material.draw.text_field",
     "skins.material.draw.collection", "skins.material.draw.popup", "skins.material.draw.window",
     "skins.material.draw.shell", "skins.material.draw.controls", "skins.material.draw.desktop",
-    "skins.material.draw.marks" },
+    "skins.material.draw.marks", "skins.material.draw.readings" },
 }
