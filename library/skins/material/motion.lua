@@ -655,4 +655,9 @@ function M.overscroll(_, view, o)
     o.release, tok("spring"))
 end
 
+-- The shape and gesture verbs, sharing these helpers.
+local helpers = { tok = tok, ms = ms, still = still, role = role, get = get, seam = seam, step = step, disc = disc }
+require("skins.material.motion.shape")(M, helpers)
+require("skins.material.motion.gesture")(M, helpers)
+
 return M
