@@ -139,6 +139,22 @@ local function chrome(win, holder, box, decorated)
   return t
 end
 
+-- A mask of the window's box cut as the skin cuts a large surface's
+-- corners (`kind`), in as many grid steps as a stepped surface's frame.
+local function cut_mask(t, box, kind)
+  local tokens = require("lib.kit.tokens")
+  local function r(i) return function() return t.corners[i] end end
+  return ui.Sdf { fill_color = "#ffffff",
+    edge = function() return tokens.shape("edge") or "smooth" end,
+    edge_grid = function() return tokens.shape("edge_grid") or 1 end,
+    ui.SdfShape { shape = "box", anchors = { fill = true }, corner = kind,
+      top_left_radius = r(1), top_right_radius = r(2), bottom_right_radius = r(3), bottom_left_radius = r(4),
+      corner_steps = function()
+        local grid = tokens.shape("edge_grid") or 1
+        return math.max(1, math.floor(math.min(t.corners[1], box.width() / 2, box.height() / 2) / grid + 0.5))
+      end } }
+end
+
 -- A decorated window's resize edges: each a grip along its side of the
 -- window reaching `grip` px out into the frame, gone while that side is
 -- not free.
@@ -229,9 +245,14 @@ function M.window(spec)
   holder.height = function() return win.height end
   -- (Ctrl+Shift+M, as GTK's inspector has it.)
   holder.shortcuts = { ["ctrl+shift+m"] = function() preview.on = not preview.on return true end }
-  -- The window's box inside its frame, its corners rounded as the skin says.
+  -- The window's box inside its frame, its corners cut as the skin cuts a
+  -- large surface's: a rounded clip, or a mask of any other cut.
   local t = chrome(win, holder, box, decorated)
-  local function corner(i) return function() return t.corners[i] end end
+  local function kind()
+    local c = require("lib.kit.tokens").shape("corner")
+    return c and c.large and c.large.kind or "round"
+  end
+  local function corner(i) return function() return kind() == "round" and t.corners[i] or 0 end end
   local inside = ui.ClipRect { id = (spec.id or "window") .. "-box", color = "transparent",
     x = function() return M.frame(win).left end, y = function() return M.frame(win).top end,
     width = box.width, height = box.height,
@@ -239,6 +260,15 @@ function M.window(spec)
     bottom_right_radius = corner(3), bottom_left_radius = corner(4) }
   ui.reparent(inside, holder)
   ui.reparent(frame, inside)
+  local mask
+  morf.effect("kit.app.cut." .. tostring(holder), function()
+    local cut = kind() ~= "round"
+    if cut and not mask then
+      mask = require("lib.kit.props").untracked(function() return cut_mask(t, box, kind) end)
+      inside.mask = mask
+    end
+    if mask then mask.visible = cut end
+  end, { owner = holder })
   local content
   if spec.build then
     run_batch(function()

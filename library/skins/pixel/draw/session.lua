@@ -1,7 +1,8 @@
 -- The pixel skin's desktop shell, part two: an on-screen display on a card
 -- with its icon in the ink, its level in lit blocks and a three-digit reading,
 -- quick-settings tiles that sink into their hard shadow, the password
--- form's sunk field that shakes in grid steps when refused, the greeter's
+-- form's sunk field that shakes in grid steps when refused, avatars cut to
+-- a disc in grid steps with their colours in held bands, the greeter's
 -- users framed in stepped squares, a backdrop whose scrim steps in, and an
 -- on-screen keyboard of keys that sink into their shadow as they are hit.
 -- Every ground and mark is a field.
@@ -161,6 +162,26 @@ return function(S, theme, draw)
     end,
     content = empty,
   }
+
+  local avatar = S.avatar
+  --- An avatar as base's, cut to a disc in grid steps (its picture too) and
+  --- its two colours in three held bands.
+  function S.avatar(spec)
+    local node = avatar(spec)
+    local function tones()
+      local c = draw.avatar_colors[draw.avatar_color(tostring(get(spec.text) or ""))]
+      local a, b = morf.color(c[1]), morf.color(c[2])
+      return a, a:mix(b, 0.5), b
+    end
+    node.radius = 0
+    node.gradient = function()
+      local a, m, b = tones()
+      return { angle = 180, stops = { a, { a, 0.34 }, { m, 0.34 }, { m, 0.67 }, { b, 0.67 }, b } }
+    end
+    node.mask = ui.Sdf { fill_color = "#ffffff", edge = "grid", edge_grid = GRID,
+      ui.SdfShape { shape = "circle", anchors = { fill = true } } }
+    return node
+  end
 
   S.Greeter = {
     background = empty,

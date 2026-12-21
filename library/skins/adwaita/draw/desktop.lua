@@ -171,8 +171,8 @@ return function(S, theme, draw)
 
   -- ------------------------------------------------------- notifications --
 
-  S.Notification.background = function(t)
-    return A.ground("card", { radius = 16, shadow = { offset_y = 2, blur = 8, spread = 2, color = A.shade(0.12) },
+  S.Notification.background = function(t, _, node)
+    return A.ground("card", { control = node, radius = 16, shadow = { offset_y = 2, blur = 8, spread = 2, color = A.shade(0.12) },
       focus = function() return t.visual_focus end })
   end
   S.Notification.urgency = function(t)

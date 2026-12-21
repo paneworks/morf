@@ -1,6 +1,7 @@
 -- The base skin's notification card (the Notification archetype): a card,
 -- a red edge on a critical one, the app's icon on an accent tint, a close
--- mark, and a hairline running out with its timeout.
+-- mark, and a hairline running out with its timeout, cut to the card's
+-- shape.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -33,9 +34,17 @@ return function(S, theme, draw)
         draw.icon("close", 16, H.dim, { anchors = { center_in = true } }) }
     end,
     progress = function(t, spec, node)
-      local bar = draw.surface { anchors = { left = true, bottom = true, left_margin = R.large or 12,
-          bottom_margin = 1 }, height = 2, width = 0, size = "full", radius = 1, z = 1,
-        fill = function() return fade(P().accent_bg, 0.6) end }
+      local function radius()
+        local card = draw.surface_of(node)
+        local r = card and card.spec.radius
+        if r == nil then return draw.corner("large").radius end
+        return draw.get(r)
+      end
+      local bar = ui.SdfShape { shape = "box", operation = "intersect", x = R.large or 12, width = 0, height = 2,
+        y = function() return (node.layout_height or 0) - 3 end }
+      local field = ui.Sdf(draw.edged { anchors = { fill = true }, z = 1,
+        fill_color = function() return fade(P().accent_bg, 0.6) end,
+        draw.box({ anchors = { fill = true } }, "large", radius), bar })
       local running
       morf.effect("kit.base.notification.progress." .. tostring(bar), function()
         local ms, total = t.remaining, t.timeout
@@ -47,8 +56,8 @@ return function(S, theme, draw)
         bar.width = from
         running = morf.animation.play { { node = bar, property = "width", from = from, to = 0, duration = ms,
           easing = draw.timing("countdown").easing } }
-      end, { owner = bar })
-      return bar
+      end, { owner = field })
+      return field
     end,
     content = function() return ui.Item { anchors = { fill = true } } end,
   }
