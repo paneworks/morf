@@ -68,9 +68,10 @@ end
 --- strip's properties; `o.at(i)`, when given, is an item's x and y in a
 --- plain item instead; `o.role`, `o.name(i)`, `o.id(i)` name items.
 --- `o.on_hover(i)` (0: left), `o.on_press(i, button, x, y)` and
---- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`);
---- `o.props(i)` gives an area more properties, and `o.fill(i, s)` a node
---- over the face. Returns a function giving the strip's box.
+--- `o.on_activate(i, button)` hear `o.buttons` (`{ "left" }`),
+--- `o.on_long_press(i)` a long press; `o.props(i)` gives an area more
+--- properties, and `o.fill(i, s)` a node over the face. Returns a
+--- function giving the strip's box.
 function M.strip(o)
   local box, made = nil, 0
   local function build()
@@ -95,6 +96,7 @@ function M.strip(o)
           if o.on_press then o.on_press(i, button, px, py) end
         end,
         on_clicked = o.on_activate and function() o.on_activate(i, button or "left") end or nil,
+        on_long_pressed = o.on_long_press and function() o.on_long_press(i) end or nil,
       }
       for k, v in pairs(o.props and o.props(i) or {}) do
         if area_props[k] == nil then area_props[k] = v end

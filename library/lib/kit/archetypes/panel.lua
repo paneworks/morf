@@ -17,6 +17,12 @@
 -- `separator` (along the side that faces the screen) and `handle` (while
 -- it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 -- shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+-- With `frame = { id, box, opening, shapes, on_drawn }` the skin's `frame`
+-- carries its ground round `box` less `opening` as one field joining
+-- `shapes`, in place of `background` and `separator` (docs/UI.md).
+-- With `ground = false` it draws neither: it lies on what is under it.
+-- With `placed = true` each section fills the `content` slot and its
+-- nodes keep the places the configuration gives them.
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 
@@ -26,12 +32,13 @@ local M = {}
 local AWAY = { top = { "translate_y", -1 }, bottom = { "translate_y", 1 }, left = { "translate_x", -1 },
   right = { "translate_x", 1 } }
 
-local function section(nodes, where, horizontal, gap)
+local function section(nodes, where, horizontal, gap, placed)
   local a = horizontal and { top = true, bottom = true } or { left = true, right = true }
   if where == "start" then a[horizontal and "left" or "top"] = true
   elseif where == "end" then a[horizontal and "right" or "bottom"] = true
   else a[horizontal and "horizontal_center" or "vertical_center"] = true end
-  local box = (horizontal and ui.Row or ui.Column) { anchors = a, gap = gap, align = "center" }
+  local box = placed and ui.Item { anchors = { fill = true } }
+    or (horizontal and ui.Row or ui.Column) { anchors = a, gap = gap, align = "center" }
   for _, node in ipairs(nodes or {}) do
     if type(node) == "userdata" then ui.reparent(node, box) end
   end
@@ -51,9 +58,16 @@ function M.make(widget, spec)
   end
   local full = desktop.full(widget, spec)
   full.start, full.center, full["end"] = nil, nil, nil
+  local frame = type(spec.frame) == "table" and spec.frame or nil
   local root, t, ctl = desktop.make("Panel", widget, full, { props = props, clock = "hide_in",
-    children = { section(spec.start, "start", horizontal, gap), section(spec.center, "center", horizontal, gap),
-      section(spec["end"], "end", horizontal, gap) } })
+    held = frame and frame.shapes or nil,
+    on_rebuild = (frame or spec.ground == false) and function(_, _, _, slots)
+      for _, name in ipairs { "background", "separator" } do
+        if slots[name] then slots[name].visible = false end
+      end
+    end or nil,
+    children = { section(spec.start, "start", horizontal, gap, spec.placed), section(spec.center, "center", horizontal,
+      gap, spec.placed), section(spec["end"], "end", horizontal, gap, spec.placed) } })
   local axis = horizontal and "height" or "width"
   if spec[axis] == nil then root[axis] = function() return t.size end end
   if spec[away[1]] == nil then root[away[1]] = function() return away[2] * t.offset end end

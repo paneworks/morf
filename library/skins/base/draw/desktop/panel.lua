@@ -1,6 +1,7 @@
 -- The base skin's panel (the Panel archetype): the header bar's ground, a
--- hairline on the side facing the screen, a grip while it hides; and the
--- shell's icon, button and switch, the kit's own.
+-- hairline on the side facing the screen, a grip while it hides, and the
+-- ground as a frame round an opening cut at the large corner when asked;
+-- and the shell's icon, button and switch, the kit's own.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -8,6 +9,9 @@ return function(S, theme, draw)
   local P = theme.P
 
   S.Panel = {
+    frame = function(_, spec, node)
+      return draw.frame(spec, { fill = function() local p = P() return p.headerbar_bg or p.window_bg end }, node)
+    end,
     background = function() return H.ground("bar") end,
     separator = function(t, spec)
       local anchors = H.side(H.get(spec.edge) or "top", true)

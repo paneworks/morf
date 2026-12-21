@@ -7,7 +7,9 @@
 --     local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
 --       icon = function() return "volume_up" end, title = "Volume", on_activated = activate }
 --
--- `size` (28) is the icon's square; `on_scrolled(delta, orientation)`
+-- `size` (28) is the icon's square; a `child` (the item's own picture)
+-- rides in its content, and `status` is the item's (`"active"`,
+-- `"passive"`, `"needs_attention"`); `on_scrolled(delta, orientation)`
 -- hears the wheel. Ids: `<id>`, `<id>-menu`.
 local popup = require("lib.kit.archetypes.popup")
 local widgets = require("lib.kit.widgets")
@@ -36,7 +38,7 @@ function M.make(spec)
   local t
   node, t, ctl = widgets.tray_icon { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
     size = spec.size or 28, icon = spec.icon or "apps", title = spec.title or "Tray item",
-    has_menu = spec.address ~= nil,
+    child = spec.child, status = spec.status, has_menu = spec.address ~= nil,
     on_activated = function() if spec.on_activated then spec.on_activated() end end,
     on_secondary_activated = spec.on_secondary_activated, on_scrolled = spec.on_scrolled,
     on_menu_requested = open_menu }

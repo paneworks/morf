@@ -28,6 +28,10 @@ function M.level_bar(_, w)
   return ui.Column { gap = 14, w.level_bar { width = 240, value = 0.7 },
     w.level_bar { width = 240, mode = "discrete", min_value = 0, max_value = 5, value = 2, offsets = { low = 0.25 } } }
 end
+function M.battery(_, w)
+  return ui.Row { gap = 16, align = "center", w.battery { charge = 0.64 }, w.battery { charge = 0.82, charging = true },
+    w.battery { size = 24, charge = 0.15 }, w.battery { size = 24, charge = 0.5, plugged = true, saver = true } }
+end
 function M.separator(_, w)
   return ui.Item { width = 240, height = 120,
     w.label { text = "Above" }, w.separator { y = 40, width = 240 }, w.label { y = 56, text = "Below" } }

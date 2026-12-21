@@ -74,6 +74,7 @@ function M.motion(reduced)
   end
   return {
     spring = held.travel, spring_snappy = held.tone, spring_gentle = held.gesture,
+    charge = held.travel, mark = held.tone, tint = held.tone,
     duration_short = d.small, duration_normal = d.normal, duration_long = d.large,
     easing = M.ease.standard, held = held,
   }

@@ -275,6 +275,7 @@ M.widgets.display = {
   w("spinner", "AdwSpinner"),
   w("progress_bar", "GtkProgressBar", { "osd" }),
   w("level_bar", "GtkLevelBar"),
+  w("battery"),
   w("separator", "GtkSeparator", { "spacer" }),
   w("status_page", "AdwStatusPage", { "compact", "spinner" }),
   w("shortcut_label", "GtkShortcutLabel"),

@@ -146,7 +146,9 @@ local HOST = [[
     composites.stack = stack
     local _, osd = c.osd { id = "vol", root = root, value = 0.5, timeout = 500 }
     composites.osd = osd
-    local tray = c.tray_item { id = "item", x = 300, y = 140, title = "Item", on_activated = function() note("item") end }
+    local tray = c.tray_item { id = "item", x = 300, y = 140, title = "Item", icon = "", status = "needs_attention",
+      child = ui.Item { id = "item-picture", anchors = { center_in = true }, width = 16, height = 16 },
+      on_activated = function() note("item") end }
     ui.reparent(tray, root)
     return "ok"
   end
@@ -221,7 +223,7 @@ test.it("builds every shell archetype in every shipped skin, every slot drawn", 
     local status, problems, coverage, own = load(id)
     test.eq(status, "ok", id)
     test.eq(problems, "", id)
-    test.eq(coverage, "75/75", id)
+    test.eq(coverage, "76/76", id)
     if id ~= "base" then test.truthy(own > 0, id .. " draws its own") end
     test.settle(100)
     for _, part in ipairs { "panel", "dock-item-1", "launcher-result-1", "ws-1", "tray", "card-close", "center-clear",
@@ -286,6 +288,33 @@ test.it("a workspace indicator asks for the workspace pressed", function()
   load()
   test.click("ws-3") test.settle(50)
   test.eq(test.ipc("log"), "workspace:3")
+end)
+
+test.it("a workspace indicator's item size and names may be bindings", function()
+  test.load { size = { 200, 200 }, source = [[
+    local ui = require("morf.ui")
+    require("lib.kit.app").kit()
+    local w = require("lib.kit.widgets")
+    local long, group = morf.signal("spec.long", 20), morf.signal("spec.group", 0)
+    morf.ipc.grow = function() long:set(30) group:set(10) end
+    local root = ui.Item { width = 200, height = 200 }
+    local node, t = w.workspace_indicator { id = "ws", count = 3, current = 2, orientation = "vertical",
+      spacing = 0, padding = 0, item_width = 40, item_height = function() return long:get() end,
+      names = function(i) return "Desk " .. (group:get() + i) end }
+    morf.ipc.current = function() return t.current_y, t.current_height end
+    ui.reparent(node, root)
+    return root
+  ]] }
+  test.settle(100)
+  test.eq(test.get("ws").height, 60)
+  test.eq({ test.get("ws-2").y, test.get("ws-2").height }, { 20, 20 })
+  test.eq({ test.ipc("current") }, { 20, 20 })
+  test.eq(test.accessible({ id = "ws-3" })[1].name, "Desk 3")
+  test.ipc("grow") test.settle(400)
+  test.eq(test.get("ws").height, 90)
+  test.eq({ test.get("ws-2").y, test.get("ws-2").height }, { 30, 30 })
+  test.eq({ test.ipc("current") }, { 30, 30 })
+  test.eq(test.accessible({ id = "ws-3" })[1].name, "Desk 13")
 end)
 
 test.it("a tray icon activates, and asks for its menu on a secondary press", function()
@@ -729,6 +758,8 @@ test.it("the shell composites keep their handles on the archetypes", function()
   test.truthy(test.find("vol-level"))
   test.advance(600) test.settle(50)
   test.eq(test.ipc("osd", "is_open"), false)
+  local item, picture = test.get("item"), test.get("item-picture")
+  test.truthy(picture.x >= item.x and picture.x + picture.width <= item.x + item.width, "the picture rides in the item")
   test.click("item") test.settle(30)
   test.eq(test.ipc("log"), "item")
 end)

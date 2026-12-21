@@ -110,7 +110,7 @@ p("(`widgets.<name>(spec)`, through `lib.kit.skin.draw`):")
 p()
 p("| widget | class | variants |")
 p("|---|---|---|")
-for _, e in ipairs(contract.widgets.display) do p(("| `%s` | %s | %s |"):format(e.name, e.adw, list(e.variants))) end
+for _, e in ipairs(contract.widgets.display) do p(("| `%s` | %s | %s |"):format(e.name, e.adw or "", list(e.variants))) end
 
 p()
 p("### Composites")

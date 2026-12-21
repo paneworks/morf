@@ -139,12 +139,13 @@ end
 -- duration and curve (a countdown's length is its own).
 local SPRINGS = { pop = { 520, 26 }, grip = { 520, 24 }, port = { 520, 30 }, drop = { 520, 40 }, knob = { 500, 26 },
   outline = { 420, 22 }, glide = { 420, 30 }, lift = { 380, 22 }, underline = { 380, 30 }, slide = { 380, 40 },
-  disclose = { 320, 36 }, sort = { 300, 26 } }
+  disclose = { 320, 36 }, sort = { 300, 26 }, charge = { 380, 30 }, mark = { 800, 30 } }
 local TWEENS = { row_enter = { 260, "out_cubic" }, row_exit = { 200, "in_cubic" }, turn = { 260, "out_back" },
   flood = { 260, "out_cubic" }, fade = { 260, "in_quad" }, scrollbar = { 260, "out_quad" },
   morph = { 320, "in_out_cubic" }, pour = { 380, "out_cubic" }, neck = { 300, "in_quad" },
   settle = { 400, "in_out_quad" }, drip = { 620, "in_quad" }, merge = { 160 }, key = { 90 }, shake = { 260 },
-  page_slide = { 300 }, carousel = { 360 }, carousel_fade = { 260 }, countdown = { 0, "linear" } }
+  page_slide = { 300 }, carousel = { 360 }, carousel_fade = { 260 }, countdown = { 0, "linear" },
+  tint = { 150, "out_quad" } }
 
 --- Critically damped springs, durations and easing, and the drawings'
 --- named motions; every length 0 when `reduced`, a tween keeping its curve.

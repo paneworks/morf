@@ -1886,7 +1886,8 @@ ui.Item {
 
 Tuck a closed drawer further out than the seam (`size + THICK + SEAM`),
 or the fillet of its far edge still dimples the frame. `examples/demos/motion/drawers.lua`
-puts one on every edge, opened over IPC.
+puts one on every edge, opened over IPC. A Panel's `frame` slot draws such a
+frame in the skin's look (*Panel*).
 
 #### Letters, runs of text and drawings
 
@@ -3406,6 +3407,7 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.surface(spec)` | a control's surface: its field |
 | `draw.surface_of(node)` | a surface's handle, by its node or by its control |
 | `draw.region(spec)` | one field neighbouring surfaces join, with the skin's seam |
+| `draw.frame(spec, look, control)` | a Panel's `frame` slot as `spec.frame` asks, or nil: the ground less the opening in `look` (a surface's `fill`, `border`, `shadow` and `depth`, and `seam`, `size`, `radius`, `edge` and `marks(field, opening, frame)`), `control` hit by the ground |
 | `draw.corner(size)` | a size class's corner token, `{ kind, radius }` |
 | `draw.box(props, size, radius)` | an `SdfShape` box of `props` cut as size class `size` is (at `radius` when given) |
 | `draw.edged(props)` | a `ui.Sdf`'s props with the tokens' `edge` and `edge_grid` |
@@ -4895,7 +4897,7 @@ base's in `skins/base/draw/desktop/`, a package's own over them
 | surface | a bar along an edge of the screen |
 | signals | on_pressed, on_released, on_revealed, on_zone_changed |
 | keys | none |
-| slots | background, separator, handle, content |
+| slots | frame, background, separator, handle, content |
 | widgets | `panel` |
 
 Panels (the Panel archetype): a bar along an edge of the screen -- a top
@@ -4918,6 +4920,49 @@ lists of nodes -- sit at the start, the middle and the end of the skin's
 `separator` (along the side that faces the screen) and `handle` (while
 it is hidden). `ctl.edge_reached()` (the pointer at the screen's edge)
 shows it; `ctl.hold(on)` keeps it shown while a popup of its own is open.
+With `ground = false` it draws neither `background` nor `separator` and
+lies on what is under it -- a rail on a frame's band. With `placed = true`
+each section fills the `content` slot and its nodes keep the places the
+configuration gives them -- a bar whose own layout places its modules.
+
+A panel can draw a screen frame. Its `frame` slot draws nothing unless
+the configuration gives `frame`; given, the skin carries the panel's
+ground round a box as one field with an opening cut in it, in place of
+`background` and `separator`, and joins the configuration's shapes to
+that field with its seam, so a drawer's background grows out of the frame
+(*Fields* draws one by hand).
+
+```lua
+local drawer = ui.Item { x = 200, y = 42, width = 300, height = 160 }
+local node = widgets.panel {
+  anchors = { fill = true }, exclusive = false,
+  frame = {
+    id = "frame",
+    opening = { anchors = { fill = true, margins = 10, top_margin = 42 } },
+    shapes = { ui.SdfShape { shape = "box", radius = 18, operation = "smooth_union", blend_group = 1, track = drawer } },
+    on_drawn = function(field, opening) opening.radius = 24 end,
+  },
+}
+```
+
+| key | what it says |
+|---|---|
+| `id` | the field's id; its ground is `<id>-ground`, its opening `<id>-opening` and a skin's marks over it `<id>-marks` |
+| `box` | the frame's box: an `Item`'s placement in the panel's space (`x`, `y`, `width`, `height` or `anchors`, values or bindings); the panel's own box unless given |
+| `opening` | the opening's `SdfShape` properties in the frame's box: `x`, `y`, `width` and `height` (or `anchors`), values or bindings, and a `radius` or `corner` to set over the skin's; without it, no opening |
+| `shapes` | `SdfShape`s joined into the field, kept across a skin switch: a `smooth_union` meets the ground with the skin's seam |
+| `on_drawn` | `function(field, opening, marks)`, each time the skin draws the frame: the field, the opening and what the skin draws over them (or `nil`), for the configuration to animate |
+
+The panel is then hit where the ground is, so a frame over the whole
+screen lets the pointer through its opening. Base carries the header
+bar's ground round an opening cut at the large corner; adwaita the top
+bar's, in 12 px circular fillets; material the surface tone round a
+rounded opening with circular seams and a shadow cast inward; pixel the
+bar's tone round a stepped opening on its hard shadow; tsugumori the
+surface tone round a square opening, joined without a seam, with a ruler
+along each side of the opening whose ticks `S.frame_ruler(edge, from,
+to)` places (`{ at, length, major }` each; a package's drawing replaces
+it to pace them). A skin draws the slot with `draw.frame` (*Surfaces*).
 
 #### AppDock
 
@@ -4950,9 +4995,14 @@ widgets.app_dock {
 s)` for an app and `indicator(i, entry, s)` for its running mark, with
 `s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
 are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
-`item_size` (48) square at rest, `spacing` (6) apart, `padding` (8)
-inside the ground. A primary press activates an app, a middle one opens
-another window (`on_launched`), a secondary one asks for its menu
+`item_size` (48) square at rest -- `item_width` wide when given (a value
+or a binding: a taskbar's button with its title) -- `spacing` (6) apart,
+`padding` (8) inside the ground; `item_id(i, entry)` names each (else
+`<id>-item-<i>`), and `item_tooltip(i, entry)` gives each its tooltip
+(a text, a binding or a spec as `popup.tooltip` takes; nil for none),
+opening away from the edge after `tooltip_delay` ms (600). A primary
+press activates an app, a middle one opens another window
+(`on_launched`), a secondary one or a long press asks for its menu
 (`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
 
 #### Launcher
@@ -5062,8 +5112,11 @@ on the current one says `on_reactivated(i)`. The skin draws
 `s.urgent()`, `s.target()`) and `indicator`, which travels to the
 current one's box (`t.current_x`, `t.current_y`, `t.current_width`,
 `t.current_height`). An item is `item_width` by `item_height` (24 by
-24), `spacing` (4) apart, `padding` (4) inside; `names` (a list, or a
-function of `i`) are what a screen reader calls them.
+24, values or bindings, so an indicator sized from its screen follows
+it), `spacing` (4) apart, `padding` (4) inside; `names` (a list, or a
+function of `i` read live) are what a screen reader calls them. A switch
+passes the indicator through the kit's `workspace` verb (*Motion
+verbs*), which a skin's motion overrides to move its own marks.
 
 `place(i)` stands workspace `i` at a box of its own instead (`x, y,
 width, height`, numbers or bindings), the indicator reaching as far as
@@ -5507,6 +5560,7 @@ No input, each drawn by the current theme's skin of its name
 | `spinner` | AdwSpinner |  |
 | `progress_bar` | GtkProgressBar | osd |
 | `level_bar` | GtkLevelBar |  |
+| `battery` |  |  |
 | `separator` | GtkSeparator | spacer |
 | `status_page` | AdwStatusPage | compact, spinner |
 | `shortcut_label` | GtkShortcutLabel |  |
@@ -5514,6 +5568,29 @@ No input, each drawn by the current theme's skin of its name
 | `button_content` | AdwButtonContent |  |
 | `box` | GtkBox | card, linked, toolbar, osd, boxed_list, view |
 | `frame` | GtkFrame |  |
+
+`battery` is morf's own: a battery's charge and state in a `2 * size` by
+`size` box (`size`, the body's height, 16 by default). `charge` is 0..1;
+`charging` draws the bolt and fills in the `good` role; `plugged` (on
+mains) draws the plug while not charging; on battery the fill takes
+`warn` at 20 % or less and `bad` at 10 % or less, with the alert mark;
+`saver` draws the leaf beside the mark and fills in `info` where nothing
+else colours it; `plain` fills in the ink whatever the state; `mark`
+names the mark instead (`"bolt"`, `"shield"`, `"plug"`, `"alert"`, or
+`""` for none); `color` is the ink. Each may be a binding. The level
+moves by the tokens' `charge` motion, the marks by `mark` and the
+colours by `tint` (`draw.timing`), and `<id>-level` is the node whose
+width the charge sets. A skin draws it as `kit.skins.battery(spec,
+look)` from `lib.kit.battery`'s parts; a package's `after` file may
+pass a `look` of `{ tone = function(role) return color end }` to give
+a role a colour of its own.
+
+```lua
+local widgets = require("lib.kit.widgets")
+local level = morf.signal("example.battery", 0.64)
+local battery = widgets.battery { id = "battery", size = 16, charging = true,
+  charge = function() return level:get() end }
+```
 
 ### Composites
 
@@ -6765,7 +6842,9 @@ local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
   icon = function() return "volume_up" end, title = "Volume", on_activated = activate }
 ```
 
-`size` (28) is the icon's square; `on_scrolled(delta, orientation)`
+`size` (28) is the icon's square; a `child` (the item's own picture)
+rides in its content, and `status` is the item's (`"active"`,
+`"passive"`, `"needs_attention"`); `on_scrolled(delta, orientation)`
 hears the wheel. Ids: `<id>`, `<id>-menu`.
 
 ### Shell controls

@@ -1,5 +1,6 @@
 -- The adwaita skin's shell archetypes, GNOME Shell's: the top bar (black
--- on a dark desktop) and its pill buttons, workspace dots whose current
+-- on a dark desktop, carried round the screen in 12 px fillets as a frame)
+-- and its pill buttons, workspace dots whose current
 -- one stretches into a pill, the dash, an overview-like launcher (a pill
 -- search entry over a card of results), notification banners and the
 -- message list on 16 and 18 px cards, the OSD pill with its 6 px level,
@@ -51,6 +52,9 @@ return function(S, theme, draw)
 
   -- -------------------------------------------------------------- panel --
 
+  S.Panel.frame = function(_, spec, node)
+    return draw.frame(spec, { fill = panel_bg, seam = { profile = "circular", blend = 12 } }, node)
+  end
   S.Panel.background = function() return draw.surface { anchors = { fill = true }, size = "none", fill = panel_bg } end
   S.Panel.separator = function() return ui.Item {} end
   S.Panel.handle = function(t, spec)
