@@ -488,6 +488,24 @@ test.it("a launcher keeps the rows whose keys stay, sizes rows by kind and passe
   test.truthy(test.find { text = "Alpha again", visible = true }, "it shows what it is now")
 end)
 
+test.it("a launcher builds only the rows in sight", function()
+  test.load { size = { 800, 600 }, source = [[
+    local ui = require("morf.ui")
+    local results = {}
+    for i = 1, 100 do results[i] = { key = i, title = "Row " .. i } end
+    local node = require("lib.kit.widgets").launcher { id = "l", width = 400, rows = 5, results = results }
+    return ui.Item { width = 800, height = 600, node }
+  ]] }
+  test.settle(50)
+  test.truthy(test.find { id = "l-result-5" })
+  test.falsy(test.find { id = "l-result-40" }, "a row far out of sight was built")
+  test.click("l-query")
+  for _ = 1, 5 do test.key("Page_Down") end
+  test.settle(50)
+  test.truthy(test.find { id = "l-result-41" }, "the current row was not built")
+  test.falsy(test.find { id = "l-result-2" }, "a row scrolled far away stayed")
+end)
+
 test.it("a launcher keeps a bound current while its results change under it", function()
   test.load { size = { 800, 600 }, source = [[
     local ui = require("morf.ui")

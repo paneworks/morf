@@ -4980,10 +4980,12 @@ and their heights say where the skin draws. Returns the node, the input,
 `t` and the control's handle.
 
 A result's own `height`, else `row_heights[kind]`, else `row_height`,
-sizes its row, `row_spacing` (0) apart. Results with a `key` keep their
-rows while the key stays, so a skin's entering motion runs for new rows
+sizes its row, `row_spacing` (0) apart. Only the rows in sight, and
+`overscan` (3) rows' height either side, are built. Results with a `key`
+keep their rows while the key stays, so a skin's entering motion runs for new rows
 only; `s.at()` and `s.entry()` say where a kept row is and what it
-shows now. A result with `skip`, or whose `kind` is in `skip_kinds`
+shows now, and `s.new` whether its result is new to the results (a row
+brought into sight by scrolling is not). A result with `skip`, or whose `kind` is in `skip_kinds`
 (headings, separators), is never current: the keys and the pointer pass
 over it. `step(current, step)` says where a step key goes (`nil`: the
 usual step; the launcher raises `on_step_requested` for it).

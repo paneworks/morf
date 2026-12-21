@@ -199,19 +199,41 @@ function M.make(widget, spec)
   for k, v in pairs(spec.list or {}) do box[k] = v end
   local view = ui.Item(box)
   ui.reparent(view, holder)
-  -- The rows, by key: a key that stays keeps its row and tells it where it
-  -- is and what it shows now.
+  -- The rows in sight and `overscan` rows' height either side, by key: a
+  -- key that stays keeps its row and tells it where it is and what it shows.
   local item_role = select(2, control.roles("Launcher", widget))
   local model, found, made, serial, rows_made = morf.list_model({}), {}, {}, 0, 0
+  local over, shown, lists, keyed = (spec.overscan or 3) * row_h, nil, 0, ""
+  -- What each result was known by, and which of them are new to the results.
+  local known, new = {}, {}
   morf.effect("kit.launcher.rows." .. ctl.id, function()
-    local generation, out = again:get(), {}
-    serial = serial + 1
-    found = {}
-    for i, entry in ipairs(list()) do
-      local key = generation .. ":" .. (entry.key ~= nil and ("k" .. tostring(entry.key)) or (serial .. "#" .. i))
-      found[key] = { index = i, entry = entry }
-      out[i] = { key = key, index = i, serial = serial }
+    local generation, out, keys, entries, s = again:get(), {}, {}, list(), spans:get()
+    local top, bottom = t.scroll_y - over, t.scroll_y + list_h() + over
+    local fresh = entries ~= shown
+    if fresh then
+      shown, lists, new = entries, lists + 1, {}
+      local names = {}
+      for i, entry in ipairs(entries) do
+        local name = entry.key ~= nil and ("k" .. tostring(entry.key)) or (lists .. "#" .. i)
+        names[name], new[i] = true, not known[name]
+      end
+      known = names
     end
+    local now = {}
+    for i, entry in ipairs(entries) do
+      local start = s.starts[i] or 0
+      if start + (s.heights[i] or row_h) >= top and start <= bottom then
+        local key = generation .. ":" .. (entry.key ~= nil and ("k" .. tostring(entry.key)) or (lists .. "#" .. i))
+        now[key] = { index = i, entry = entry, new = fresh and new[i] == true }
+        keys[#keys + 1] = key
+        out[#out + 1] = { key = key, index = i }
+      end
+    end
+    -- The same rows over the same results: nothing to send.
+    local joined = table.concat(keys, "\n")
+    if not fresh and joined == keyed then return end
+    keyed, found, serial = joined, now, serial + 1
+    for _, row in ipairs(out) do row.serial = serial end
     model:replace(out, "key")
   end, { owner = holder })
   local function delegate(row)
@@ -220,7 +242,8 @@ function M.make(widget, spec)
     local at = morf.signal("kit.launcher.at." .. ctl.id .. "." .. rows_made, own.index)
     local now = morf.signal("kit.launcher.entry." .. ctl.id .. "." .. rows_made, own.entry)
     local area
-    local s = { index = own.index, at = function() return at:get() end, entry = function() return now:get() end,
+    local s = { index = own.index, new = own.new == true, at = function() return at:get() end,
+      entry = function() return now:get() end,
       hovered = function() return area ~= nil and area.hovered == true end,
       pressed = function() return area ~= nil and area.pressed == true end,
       current = function() return t.current == at:get() end }
