@@ -98,6 +98,28 @@ test.it("raises nothing while a rating and a range slider are made, bound or not
   test.eq(test.ipc("log"), "rate:5,follow:50-90")
 end)
 
+test.it("hands Tab from a range slider's high handle on to what follows it", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local c = require("lib.kit.composites")
+    local w = require("lib.kit.widgets")
+    local range = c.range_slider { id = "rng", from = 0, to = 100, low = 30, high = 70 }
+    local after = w.button { id = "after", y = 60, label = "After" }
+    morf.ipc.focused = function() local n = morf.focus.get() return n and n.id or "none" end
+    return ui.Item { width = 400, height = 200, range, after }
+  ]==], size = { 400, 200 } }
+  test.settle(100)
+  key("Tab")
+  test.eq(test.ipc("focused"), "rng")
+  key("Tab")
+  test.eq(test.ipc("focused"), "rng", "on to the high handle")
+  key("Tab")
+  test.eq(test.ipc("focused"), "after")
+  key("Tab", { "shift" })
+  test.eq(test.ipc("focused"), "rng")
+end)
+
 test.it("mirrors a range slider's arrows right to left", function()
   load(RANGE, "rtl")
   key("Tab") key("Right")

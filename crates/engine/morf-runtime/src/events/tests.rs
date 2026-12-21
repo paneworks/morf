@@ -259,3 +259,30 @@ fn a_text_input_has_the_last_word_on_its_keys() {
     ));
     assert_eq!(*host.log.borrow(), [format!("press {input:?}")]);
 }
+
+#[test]
+fn a_key_offered_is_kept_only_by_a_handler_that_returns_true() {
+    const TAB: u32 = 0xff09;
+    let plain = KeyModifiers::default();
+    let (mut host, [root, area, child, input, _]) = host();
+    host.scene.reparent(child, Some(area)).unwrap();
+    host.events
+        .set(child, UiEvent::KeyPressed, Some(handler(1)));
+    host.events.set(root, UiEvent::KeyPressed, Some(handler(3)));
+    assert!(!offer_key_bubbling(
+        &mut host, child, TAB, None, plain, false
+    ));
+    assert_eq!(*host.log.borrow(), ["key 1", "key 3"]);
+    host.log.borrow_mut().clear();
+    host.replies.push((3, vec![IpcValue::Boolean(true)]));
+    assert!(offer_key_bubbling(
+        &mut host, child, TAB, None, plain, false
+    ));
+    assert_eq!(*host.log.borrow(), ["key 1", "key 3"]);
+    host.log.borrow_mut().clear();
+    // A text input ends the route, the key not typed into it.
+    assert!(!offer_key_bubbling(
+        &mut host, input, TAB, None, plain, false
+    ));
+    assert!(host.log.borrow().is_empty());
+}

@@ -48,17 +48,7 @@ function M.make(spec)
     second = bound and function() return select(2, ends()) end or second,
     accessible_name = spec.accessible_name or "Range slider",
     on_value_changed = function(a, b) if changed then changed(whole(a), whole(b)) end end,
-    on_key_pressed = function(_, _, modifiers, _, name)
-      if name ~= "Tab" and name ~= "ISO_Left_Tab" then return false end
-      if name == "ISO_Left_Tab" or tostring(modifiers or ""):find("shift", 1, true) then
-        morf.focus.previous()
-      else
-        morf.focus.next()
-      end
-      return true
-    end,
   })
-  node.tab_navigation = false
 
   local function set_range(a, b)
     ctl.configure("first", math.min(a, b))

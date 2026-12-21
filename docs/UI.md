@@ -2067,7 +2067,10 @@ a click, and a click on nothing that does leaves focus where it was.
 A key goes to the focused node. When that node takes no keys of its own --
 a button -- Return, the keypad's Enter and Space click it, and any other
 key goes up to the nearest ancestor that takes keys, so a launcher's
-arrows reach the launcher while one of its rows has focus.
+arrows reach the launcher while one of its rows has focus. Tab and
+Shift+Tab are offered the same way first, and a handler keeps one only by
+returning `true` (a canvas walking its items, a range slider passing
+from handle to handle); otherwise focus moves on.
 
 `focus_scope = true` makes a group that remembers which of its nodes last
 had focus. Tab into the group lands there, and Tab out of it goes to what

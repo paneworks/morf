@@ -15,7 +15,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
-pub use deliver::{EventHost, deliver, press_key_bubbling};
+pub use deliver::{EventHost, deliver, offer_key_bubbling, press_key_bubbling};
 pub use held::{held, set_held};
 pub use table::Events;
 

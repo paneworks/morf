@@ -26,7 +26,11 @@ local HOST = [[
   local level = morf.signal("test.level", 0.5)
   local parent_keys = 0
   ui.Item { width = 600, height = 300,
-    on_key_pressed = function(_, _, _, _, name) parent_keys = parent_keys + 1 note("parent:" .. tostring(name)) end,
+    -- (Tab is offered to it too on its way to moving focus.)
+    on_key_pressed = function(_, _, _, _, name)
+      parent_keys = parent_keys + 1
+      if name ~= "Tab" then note("parent:" .. tostring(name)) end
+    end,
     w.switch { id = "sw", x = 10, y = 10, on_toggled = function(on) note("switch:" .. tostring(on)) end },
     w.check_button { id = "r1", x = 10, y = 60, group = "g", checked = true, on_toggled = function(on) note("r1:" .. tostring(on)) end },
     w.check_button { id = "r2", x = 40, y = 60, group = "g", on_toggled = function(on) note("r2:" .. tostring(on)) end },

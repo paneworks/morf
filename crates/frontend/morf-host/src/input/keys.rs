@@ -120,10 +120,17 @@ pub fn dispatch_key_in_subtree(
         return true;
     }
     // A node that set `tab_navigation = false` keeps Tab (and Shift+Tab,
-    // which arrives as ISO_Left_Tab) as a key of its own.
+    // which arrives as ISO_Left_Tab) as a key of its own; any other is
+    // offered it first and keeps it by answering true.
     let keeps_tab = current.is_some_and(|node| !runtime.tab_navigates(node));
     let plain = !modifiers.ctrl && !modifiers.alt && !modifiers.logo;
     if (keysym == TAB || keysym == ISO_LEFT_TAB) && plain && !keeps_tab {
+        let route = current.and_then(|node| runtime.key_route(node));
+        if route
+            .is_some_and(|node| runtime.offer_key_bubbling(node, keysym, text, modifiers, repeat))
+        {
+            return true;
+        }
         let backwards = keysym == ISO_LEFT_TAB || modifiers.shift;
         // Inside a modal overlay, Tab stays inside it.
         let next = runtime.next_focus_in(runtime.focus_root(root), current, backwards);
@@ -179,7 +186,7 @@ mod tests {
     use super::*;
     use morf_value::IpcValue;
 
-    fn tab_setup(first: &str) -> (Runtime, NodeHandle, NodeHandle) {
+    fn tab_setup(first: &str, keep: bool) -> (Runtime, NodeHandle, NodeHandle) {
         let mut runtime = Runtime::default();
         let source = format!(
             r#"
@@ -188,7 +195,7 @@ mod tests {
                 ui.Item {{
                     ui.TextInput {{
                         width = 100, height = 20, focus = true, {first}
-                        on_key_pressed = function(keysym) keys[#keys + 1] = keysym end,
+                        on_key_pressed = function(keysym) keys[#keys + 1] = keysym return {keep} end,
                     }},
                     ui.TextInput {{ width = 100, height = 20 }},
                 }}
@@ -201,49 +208,47 @@ mod tests {
         (runtime, root, children[0])
     }
 
-    #[test]
-    fn tab_moves_focus_unless_the_field_keeps_it() {
+    fn press_tab(runtime: &mut Runtime, root: NodeHandle, focused: &mut Option<NodeHandle>) {
         const TAB: u32 = 0xff09;
-        let (mut runtime, root, first) = tab_setup("");
-        let mut focused = Some(first);
         dispatch_key_in_subtree(
-            &mut runtime,
+            runtime,
             root,
-            &mut focused,
+            focused,
             KeyAction::Press { repeat: false },
             TAB,
             Some("\t"),
             Default::default(),
         );
-        assert_ne!(focused, Some(first));
-        assert_eq!(
-            runtime.call_ipc("keys", &[]).unwrap(),
-            [IpcValue::Integer(0)]
-        );
+    }
 
-        let (mut runtime, root, first) = tab_setup("tab_navigation = false,");
+    #[test]
+    fn tab_is_offered_to_the_field_then_moves_focus_unless_kept() {
+        let keys = |runtime: &mut Runtime| runtime.call_ipc("keys", &[]).unwrap();
+        let (mut runtime, root, first) = tab_setup("", false);
         let mut focused = Some(first);
-        dispatch_key_in_subtree(
-            &mut runtime,
-            root,
-            &mut focused,
-            KeyAction::Press { repeat: false },
-            TAB,
-            Some("\t"),
-            Default::default(),
-        );
+        press_tab(&mut runtime, root, &mut focused);
+        assert_ne!(focused, Some(first));
+        assert_eq!(keys(&mut runtime), [IpcValue::Integer(1)]);
+
+        let (mut runtime, root, first) = tab_setup("", true);
+        let mut focused = Some(first);
+        press_tab(&mut runtime, root, &mut focused);
+        assert_eq!(focused, Some(first), "a handler answering true keeps it");
+        assert_eq!(keys(&mut runtime), [IpcValue::Integer(1)]);
+        assert_eq!(runtime.scene().string_value(first, "text").unwrap(), "");
+
+        let (mut runtime, root, first) = tab_setup("tab_navigation = false,", false);
+        let mut focused = Some(first);
+        press_tab(&mut runtime, root, &mut focused);
         assert_eq!(focused, Some(first));
-        assert_eq!(
-            runtime.call_ipc("keys", &[]).unwrap(),
-            [IpcValue::Integer(1)]
-        );
+        assert_eq!(keys(&mut runtime), [IpcValue::Integer(1)]);
         assert_eq!(runtime.scene().string_value(first, "text").unwrap(), "");
     }
 
     #[test]
     fn shift_tab_walks_back_and_tab_draws_the_ring() {
         const ISO_LEFT_TAB: u32 = 0xfe20;
-        let (mut runtime, root, first) = tab_setup("");
+        let (mut runtime, root, first) = tab_setup("", false);
         let second = runtime.scene().children(root).unwrap()[1];
         let mut focused = Some(first);
         dispatch_key_in_subtree(

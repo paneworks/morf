@@ -104,3 +104,38 @@ pub fn press_key_bubbling<H: EventHost>(
     }
     ran
 }
+
+/// Offers a key that does something of its own when nobody keeps it (Tab
+/// moving focus) along the key route from `node`: a handler keeps it only
+/// by returning `true`. The route ends at a node with the last word on its
+/// keys (a text input, a terminal), after its own handler.
+pub fn offer_key_bubbling<H: EventHost>(
+    host: &mut H,
+    node: NodeHandle,
+    keysym: u32,
+    text: Option<&str>,
+    modifiers: KeyModifiers,
+    repeat: bool,
+) -> bool {
+    let mut current = Some(node);
+    while let Some(node) = current {
+        if let Some(handler) =
+            host.with_events(|_, events| events.handler(node, UiEvent::KeyPressed))
+        {
+            let args = key_args(keysym, text, modifiers, Some(repeat));
+            match host.run_key_handler(&handler, &args) {
+                Ok(values) if values.first() == Some(&IpcValue::Boolean(true)) => return true,
+                Ok(_) => {}
+                Err(message) => host.warn(format!("{node:?}.on_key_pressed: {message}")),
+            }
+        }
+        if !host.with_events(|scene, events| bubbles_keys(scene, events, node)) {
+            return false;
+        }
+        current = host.with_events(|scene, events| {
+            let parent = scene.parent(node).ok().flatten();
+            parent.and_then(|parent| key_route(scene, events, parent))
+        });
+    }
+    false
+}

@@ -11,7 +11,7 @@
 
 use morf_scene::NodeHandle;
 
-use crate::runtime::events::{press_key_bubbling, routing};
+use crate::runtime::events::{offer_key_bubbling, press_key_bubbling, routing};
 use crate::{EventPoint, KeyModifiers, Runtime, UiEvent};
 
 /// BTN_LEFT, which a click by key stands in for.
@@ -58,6 +58,20 @@ impl Runtime {
         repeat: bool,
     ) -> bool {
         press_key_bubbling(self, node, keysym, text, modifiers, repeat)
+    }
+
+    /// Offers a key that does something of its own unless a handler keeps
+    /// it (Tab) at `node` and up its key route: only a handler returning
+    /// `true` keeps it. Returns whether one did.
+    pub fn offer_key_bubbling(
+        &mut self,
+        node: NodeHandle,
+        keysym: u32,
+        text: Option<&str>,
+        modifiers: KeyModifiers,
+        repeat: bool,
+    ) -> bool {
+        offer_key_bubbling(self, node, keysym, text, modifiers, repeat)
     }
 
     /// Returns the first key handler within one scene root.

@@ -88,6 +88,18 @@ test.it("a press picks an item, a drag moves it on the grid, Shift adds", functi
   test.eq(test.ipc("log"), "deleted:a+b")
 end)
 
+test.it("Tab and Shift+Tab walk a focused canvas's items", function()
+  load()
+  test.click(300, 260) test.settle(30)
+  test.eq(test.ipc("selection"), "")
+  test.key("Tab") test.settle(30)
+  test.eq(test.ipc("selection"), "a")
+  test.key("Tab") test.settle(30)
+  test.eq(test.ipc("selection"), "b")
+  test.key("Tab", { "shift" }) test.settle(30)
+  test.eq(test.ipc("selection"), "a")
+end)
+
 test.it("a selected box resizes by its corner handle, on the grid", function()
   load()
   test.click(40, 30) test.settle(30)
