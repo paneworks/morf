@@ -67,16 +67,21 @@ return function(theme, draw, verbs)
   --- by a seam most of the box wide that is gone again when it lands, and
   --- a plain box's corners round off on the way. `o.stroke` (a colour)
   --- and `o.depth` (a shadow) dress the field; `o.extra` nodes ride the
-  --- track. Returns `{ node, track, go(box[, duration]), place(box) }`.
+  --- track; `o.size`, a size class, cuts the boxes' corners as the shape
+  --- tokens cut its. Returns `{ node, track, go(box[, duration]), place(box) }`.
   function verbs.body(o)
     local track = o.track or ui.Item { visible = o.visible }
     track.stretch = draw.motion.stretch("body")
     for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
     local radius, round = o.radius, type(o.radius) ~= "function"
     local function r(h) if round then return radius end return radius(h or track.height or 0) end
+    local function box(props)
+      if o.size then return draw.box(props, o.size, props.radius) end
+      return ui.SdfShape(props)
+    end
     local cups = {}
-    for i = 1, 2 do cups[i] = ui.SdfShape { shape = "box", operation = "smooth_union", opacity = 0, radius = r } end
-    cups[3] = ui.SdfShape { shape = "box", track = track, radius = round and radius or function() return r() end }
+    for i = 1, 2 do cups[i] = box { shape = "box", operation = "smooth_union", opacity = 0, radius = r } end
+    cups[3] = box { shape = "box", track = track, radius = round and radius or function() return r() end }
     local field = { anchors = { fill = true }, fill_color = o.color, blend = 0, cups[3], cups[1], cups[2] }
     if o.stroke then field.stroke_color, field.stroke_width = o.stroke, 1 end
     if o.depth then
@@ -86,7 +91,7 @@ return function(theme, draw, verbs)
       end
       field.shadow_blur, field.shadow_offset_y = 2 + o.depth * 2, o.depth
     end
-    local sdf = ui.Sdf(field)
+    local sdf = ui.Sdf(draw.edged(field))
     local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, track } }
     local running, moving, token = nil, nil, 0
     local function stop()
@@ -142,13 +147,14 @@ return function(theme, draw, verbs)
     return h
   end
 
-  --- A liquid hover in `o.color` of `o.radius`: a plate that runs to the
-  --- box `o.at()` gives ({x, y, w, h} and a key for the place; nil off
-  --- them all), settles when only the box changes, and fades a moment
-  --- after nothing is under the pointer, so passing between two places is
-  --- one journey. Faded out, it is hidden, so an idle one costs nothing to draw.
+  --- A liquid hover in `o.color` of `o.radius`, cut as size class `o.size`
+  --- when given: a plate that runs to the box `o.at()` gives ({x, y, w, h}
+  --- and a key for the place; nil off them all), settles when only the box
+  --- changes, and fades a moment after nothing is under the pointer, so
+  --- passing between two places is one journey. Faded out, it is hidden, so
+  --- an idle one costs nothing to draw.
   function verbs.hover(o)
-    local plate = draw.motion.body { radius = o.radius, color = o.color }
+    local plate = draw.motion.body { radius = o.radius, color = o.color, size = o.size }
     local node = ui.Item { anchors = { fill = true }, opacity = 0, visible = false,
       behavior = { opacity = { duration = theme.reduced and 0 or 150 } }, plate.node }
     local was, leaving, hiding

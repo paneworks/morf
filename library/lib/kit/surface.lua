@@ -1,0 +1,281 @@
+-- Surfaces: a control's plate, border, state layers and focus ring drawn
+-- as one distance field (ui.Sdf), cut, edged and joined the way the skin's
+-- `shape` tokens say (contract.lua, `M.shape`). `attach(theme, draw)`
+-- gives a kit's drawing helpers `draw.surface`, `draw.region` and
+-- `draw.surface_of`; docs/UI.md, "Surfaces", is the reference.
+local ui = require("morf.ui")
+
+local M = {}
+
+--- The state layers in the order they paint: a later one covers an earlier.
+M.STATES = { "hover", "selected", "checked", "press", "disabled" }
+local STATES = M.STATES
+
+-- Each state's layer opacity, read from a control's live state `t`.
+local SHOWN = {
+  hover = function(t) return function() return t.hovered and 1 or 0 end end,
+  selected = function(t) return function() return t.selected and 1 or 0 end end,
+  checked = function(t) return function() return t.checked and 1 or 0 end end,
+  press = function(t) return function() return t.down and 1 or 0 end end,
+  disabled = function(t) return function() return t.enabled == false and 1 or 0 end end,
+}
+
+-- The field's own properties a holder's `behavior` gives the field.
+local FIELD = { stroke_color = true, stroke_width = true, shadow_color = true, shadow_blur = true,
+  shadow_spread = true, shadow_offset_x = true, shadow_offset_y = true, softness = true, blend = true }
+
+-- Base's look, for a tokens table that names no shape.
+local FALLBACK = { corner = { small = { kind = "round", radius = 6 } }, edge = "smooth", edge_grid = 1,
+  seam = { profile = "quadratic", blend = 0 }, stroke = { width = 1 }, focus_ring_width = 2, depth = {} }
+
+-- Takes a surface spec's own keys out of it, leaving the field's props.
+local function own_of(spec)
+  local o = { size = spec.size, radius = spec.radius, fill = spec.fill, border = spec.border, focus = spec.focus,
+    focus_color = spec.focus_color, focus_width = spec.focus_width, states = spec.states, on = spec.on, t = spec.t,
+    motion = spec.motion, shadow = spec.shadow, depth = spec.depth, track = spec.track, control = spec.control,
+    plate = spec.plate, fill_motion = spec.fill_motion }
+  spec.size, spec.radius, spec.fill, spec.border, spec.focus, spec.focus_color = nil, nil, nil, nil, nil, nil
+  spec.focus_width, spec.states, spec.on, spec.t, spec.motion, spec.shadow = nil, nil, nil, nil, nil, nil
+  spec.depth, spec.track, spec.control, spec.plate, spec.fill_motion = nil, nil, nil, nil, nil
+  return o
+end
+
+function M.attach(theme, draw)
+  if draw.surface then return draw end
+  local shape = theme.shape or FALLBACK
+  local corners = shape.corner or FALLBACK.corner
+  local grid = shape.edge_grid or 1
+  local edge = shape.edge or "smooth"
+  local seam = shape.seam or FALLBACK.seam
+  local stroke = (shape.stroke or FALLBACK.stroke).width
+  local ring = shape.focus_ring_width or 2
+  local made = setmetatable({}, { __mode = "k" })
+
+  local function get(v) if type(v) == "function" then return v() end return v end
+  local fade_in
+  local function quick() fade_in = fade_in or draw.quick() return fade_in end
+  local function border_color() return theme.P().border end
+  local function focus_color() return theme.P().focus end
+
+  --- The corner token of a size class: `{ kind, radius }`.
+  local function corner_of(size) return corners[size or "small"] or corners.small or FALLBACK.corner.small end
+  draw.corner = corner_of
+
+  -- Sets a box's corners: `token`'s kind at radius `r` (a number, binding,
+  -- or four of them from the top left).
+  local function cut(props, token, r)
+    if type(r) == "table" then
+      props.top_left_radius, props.top_right_radius = r[1] or 0, r[2] or 0
+      props.bottom_right_radius, props.bottom_left_radius = r[3] or 0, r[4] or 0
+    else
+      props.radius = r
+    end
+    if token.kind ~= "round" then props.corner = token.kind end
+    return props
+  end
+
+  -- A steps corner on `node` cut in as many steps as the grid fits in
+  -- radius `r`, which half of `box`'s shorter laid out side caps.
+  local function stepped(node, r, box)
+    if type(r) == "table" then r = r[1] end
+    node.corner_steps = function()
+      local w, h = box.layout_width or 0, box.layout_height or 0
+      return math.max(1, math.floor(math.min(get(r) or 0, w / 2, h / 2) / grid + 0.5))
+    end
+    return node
+  end
+
+  --- An SdfShape box of `props` cut as the tokens cut size class `size`,
+  --- at `radius` when given.
+  function draw.box(props, size, radius)
+    props.shape = props.shape or "box"
+    local token = corner_of(size)
+    if radius == nil then radius = token.radius end
+    local node = ui.SdfShape(cut(props, token, radius))
+    if token.kind == "steps" then stepped(node, radius, props.track or node) end
+    return node
+  end
+
+  --- `props` (a ui.Sdf's) edged as the tokens edge every field.
+  local function edged(props)
+    if edge ~= "smooth" then props.edge, props.edge_grid = edge, grid end
+    return props
+  end
+  draw.edged = edged
+
+  -- A drop shadow from `shadow` (the field's own shadow_* values) or a
+  -- `depth` token: a name, or `{ name, ... }` with fields over the token's.
+  local function lifted(props, o)
+    local s, d = o.shadow, o.depth
+    if s == nil and d == nil then return props end
+    if d ~= nil then
+      local name = type(d) == "table" and d[1] or d
+      local token = (shape.depth or {})[name] or {}
+      local over = type(d) == "table" and d or {}
+      local opacity = over.opacity or token.opacity or 0
+      s = { offset_y = over.offset_y or token.offset_y, blur = over.blur or token.blur,
+        spread = over.spread or token.spread, inner = name == "inner",
+        color = over.color or function()
+          local p = theme.P()
+          local c = name == "glow" and (p.accent_bg or p.focus) or p.shade
+          return c:alpha((c.a or 1) * get(opacity))
+        end }
+    end
+    props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, s.blur, s.spread
+    props.shadow_offset_x, props.shadow_offset_y, props.shadow_inner = s.offset_x, s.offset_y, s.inner
+    return props
+  end
+
+  -- The outline: the border, given way to the focus ring while `focus()`.
+  local function outlined(props, o)
+    local border, focus = o.border, o.focus
+    if not border and not focus then return props end
+    if focus == true then
+      local t = o.t
+      focus = function() return t.visual_focus == true end
+    end
+    local bw, bc
+    if border then bw, bc = border.width, border.color end
+    if bw == nil then bw = stroke end
+    if bc == nil then bc = border_color end
+    props.stroke_alignment = "inside"
+    if focus then
+      local fw, fc = o.focus_width or ring, o.focus_color or focus_color
+      props.stroke_width = function() if focus() then return fw end return get(bw) end
+      props.stroke_color = function() if focus() then return get(fc) end return get(bc) end
+    else
+      props.stroke_width, props.stroke_color = bw, bc
+    end
+    return props
+  end
+
+  -- Edges, outlines and lifts field `props` as `o` (a surface's own keys) says.
+  local function dressed(props, o)
+    if edge ~= "smooth" then props.edge, props.edge_grid = edge, grid end
+    if o.border or o.focus then outlined(props, o) end
+    if o.shadow ~= nil or o.depth ~= nil then lifted(props, o) end
+    return props
+  end
+
+  -- The plate and the state layers of `o` (a surface's own keys), into
+  -- `into` (a list), each a box at `o.track` (or filling the field).
+  local function layers(o, into, join)
+    local out = {}
+    local track = o.track
+    local token = corner_of(o.size)
+    local r = o.radius
+    if r == nil then r = token.radius end
+    local steps = token.kind == "steps"
+    local function box(props)
+      if track then props.track = track else props.anchors = { fill = true } end
+      local node = ui.SdfShape(cut(props, token, r))
+      if steps then stepped(node, r, track or node) end
+      into[#into + 1] = node
+      return node
+    end
+    if o.plate ~= false then
+      out.plate = box { shape = "box", fill_color = o.fill or "transparent", operation = join,
+        behavior = o.fill_motion and { fill_color = o.fill_motion } or nil }
+    end
+    local states = o.states
+    if states then
+      local on, motion, t = o.on, o.motion or quick(), o.t
+      for i = 1, #STATES do
+        local name = STATES[i]
+        local color = states[name]
+        if color ~= nil then
+          local when, opacity = on and on[name], nil
+          if when then opacity = function() return when() and 1 or 0 end
+          elseif t then opacity = SHOWN[name](t)
+          else error(("surface: state %q needs `t` or `on.%s`"):format(name, name), 3) end
+          out[name] = box { shape = "box", fill_color = color, operation = out.plate and "union" or join,
+            opacity = opacity, behavior = { opacity = motion[name] or motion, fill_color = o.fill_motion } }
+        end
+      end
+    end
+    return out
+  end
+
+  --- One control's surface: `{ size, radius, fill, border, focus, states,
+  --- on, t, motion, shadow, depth, track, control, plate }` and the field's
+  --- own placement (`anchors`, `x`, `z`, `visible`, ...). Gives the field;
+  --- with children, an Item placed so holding the field and them over it.
+  --- `draw.surface_of` gives its handle.
+  function draw.surface(spec)
+    local o = own_of(spec)
+    local props, holder = spec, nil
+    if spec[1] ~= nil then
+      holder, props = spec, { anchors = { fill = true } }
+      local mixed = holder.behavior
+      if mixed then
+        holder.behavior, props.behavior = {}, {}
+        for k, v in pairs(mixed) do (FIELD[k] and props.behavior or holder.behavior)[k] = v end
+      end
+    end
+    props.fill_color = "transparent"
+    local handle = { spec = o, layers = layers(o, props) }
+    local field = ui.Sdf(dressed(props, o))
+    local node = field
+    if holder then
+      table.insert(holder, 1, field)
+      node = ui.Item(holder)
+    end
+    handle.node, handle.field, handle.outline = node, field, props.stroke_width
+    made[node] = handle
+    if o.control then made[o.control] = handle end
+    return node
+  end
+
+  --- The handle of the surface drawn as `node`, or for control `node`:
+  --- `{ node, layers = { plate, hover, selected, checked, press, disabled } }`.
+  function draw.surface_of(node) return made[node] end
+
+  --- A field neighbouring surfaces join, with the skin's seam where they
+  --- meet: `seam` (`{ profile, blend }`, the tokens' by default), `border`,
+  --- `shadow` or `depth`, and the field's placement. Gives the region:
+  --- `region.node` is its field, `region.surface(spec)` adds a member
+  --- tracking `spec.track`, `region.adopt(control)` moves a control's own
+  --- surface into it.
+  function draw.region(spec)
+    local props = spec or {}
+    local s = props.seam or seam
+    props.seam = nil
+    local o = own_of(props)
+    local blend = s.blend or 0
+    props.fill_color = "transparent"
+    if blend > 0 then props.blend = blend end
+    if s.profile ~= "quadratic" then props.blend_profile = s.profile end
+    local field = ui.Sdf(dressed(props, o))
+    local join = blend > 0 and "smooth_union" or "union"
+    local region = { node = field, members = {} }
+    function region.surface(member)
+      local list = {}
+      local handle = { node = field, region = region, layers = layers(member, list, join) }
+      for _, layer in ipairs(list) do ui.reparent(layer, field) end
+      region.members[#region.members + 1] = handle
+      if member.control then made[member.control] = handle end
+      return handle
+    end
+    function region.adopt(control)
+      local own = made[control]
+      if not own or own.region then return own end
+      local member = {}
+      for k, v in pairs(own.spec) do if type(k) ~= "number" then member[k] = v end end
+      member.track = control
+      local joined = region.surface(member)
+      for name, layer in pairs(own.layers) do
+        if name == "plate" then layer.fill_color = "transparent" else ui.destroy(layer, true) end
+      end
+      local outline = own.outline
+      own.field.visible = outline ~= nil and function() return (get(outline) or 0) > 0 end or false
+      joined.own = own
+      made[control] = joined
+      return joined
+    end
+    return region
+  end
+
+  return draw
+end
+
+return M

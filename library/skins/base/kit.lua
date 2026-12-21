@@ -173,6 +173,7 @@ function M.make(options)
 
   local S, draw = {}, {}
   draw.skins = S
+  require("lib.kit.surface").attach(theme, draw)
   for _, file in ipairs(HELPERS) do require("skins.base.draw." .. file)(S, theme, draw) end
   require("lib.kit.motion").attach(theme, draw)
   -- Lazy-load each base draw module on first use while preserving stub identity.
