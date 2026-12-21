@@ -26,6 +26,12 @@ local FIELD = { stroke_color = true, stroke_width = true, shadow_color = true, s
 
 local EMPTY = {}
 
+-- Points made control `control` (lib.kit.control's) at `plate`, so it is
+-- hit where the plate covers.
+local function hit_by(control, plate)
+  if control and plate and require("lib.kit.control").is_control(control) then control.hit_shape = plate end
+end
+
 -- Base's look, for a tokens table that names no shape.
 local FALLBACK = { corner = { small = { kind = "round", radius = 6 } }, edge = "smooth", edge_grid = 1,
   seam = { profile = "quadratic", blend = 0 }, stroke = { width = 1 }, focus_ring_width = 2, depth = {} }
@@ -204,7 +210,7 @@ function M.attach(theme, draw)
       return node
     end
     if o.plate ~= false then
-      out.plate = box { shape = "box", fill_color = o.fill or "transparent", operation = join,
+      out.plate = box { shape = "box", fill_color = o.fill or "transparent", operation = join, hit = "fill",
         behavior = o.fill_motion and { fill_color = o.fill_motion } or nil }
     end
     local states = o.states
@@ -253,6 +259,7 @@ function M.attach(theme, draw)
     handle.node, handle.field, handle.outline = node, field, props.stroke_width
     made[node] = handle
     if o.control then made[o.control] = handle end
+    hit_by(o.control, handle.layers.plate)
     return node
   end
 
@@ -289,6 +296,7 @@ function M.attach(theme, draw)
       for _, layer in ipairs(list) do ui.reparent(layer, field) end
       region.members[#region.members + 1] = handle
       if member.control then made[member.control] = handle end
+      hit_by(member.control, handle.layers.plate)
       return handle
     end
     function region.adopt(control)

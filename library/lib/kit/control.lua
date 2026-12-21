@@ -86,7 +86,7 @@ local appliers = {}
 local NODE = { id = true, x = true, y = true, z = true, anchors = true, visible = true, opacity = true,
   layout = true, focus_policy = true, cursor = true, scale = true, rotation = true, stretch = true,
   behavior = true, translate_x = true, translate_y = true, accessible_role = true, accessible_name = true,
-  accessible_description = true, accessible_hidden = true }
+  accessible_description = true, accessible_hidden = true, hit = true }
 -- Live state a screen reader is told of: a change to one of these refreshes
 -- the node's `accessible` table.
 local SPOKEN = { checked = true, partial = true, expanded = true, value = true, from = true, to = true,
@@ -94,6 +94,9 @@ local SPOKEN = { checked = true, partial = true, expanded = true, value = true, 
   orientation = true, placeholder = true, step = true, active = true, detail_open = true, level = true }
 
 local function value(v) if type(v) == "function" then return v() end return v end
+
+--- Whether `node` is a made control's node.
+function M.is_control(node) return by_node[node] ~= nil end
 
 -- An archetype's settings (the spec fields that are the archetype's, not
 -- the node's), as a list and a set, the set made once per list.
@@ -436,6 +439,7 @@ function M.make(archetype, widget, spec, extra)
   if props.width == nil then props.width = spec.width or function() return implicit("width") end end
   if props.height == nil then props.height = spec.height or function() return implicit("height") end end
   root = ui.MouseArea(props)
+  by_node[root] = send
   local named = type(props.id) == "string" and props.id ~= "" and props.id or nil
   -- The behaviour goes with its node, however the node goes.
   if native.own then native.own(id, root) end
@@ -528,7 +532,6 @@ function M.make(archetype, widget, spec, extra)
   end
   build()
   skin.track(root, build)
-  by_node[root] = send
   if spec and type(spec.on_activate) == "function" then activated[root] = spec.on_activate end
   return root, t, { id = id, send = send, configure = function(field, v) apply(native.configure(id, field, value(v))) end,
     slots = function()
