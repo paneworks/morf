@@ -8,7 +8,8 @@
 -- for it; it returns its node, and what its archetype gives besides (a
 -- popup returns its handle instead: it lives in the overlay layer; a text
 -- field the input inside it; a collection, a navigation, a shell and a
--- canvas their handle). A display widget is the theme's skin of that name
+-- canvas their handle; a shell archetype's widget what its module says). A
+-- display widget is the theme's skin of that name
 -- (lib.kit.skin's `draw`); a composite or a shell group widget is its
 -- module of lib.kit.composites.
 local contract = require("lib.kit.contract")
@@ -54,8 +55,15 @@ local MAKE = {
   Canvas = function(widget, spec) return archetype("canvas").make(widget, spec) end,
   Dock = function(widget, spec) return archetype("dock").make(widget, spec) end,
 }
+-- The shell's archetypes, each its module's `make`.
+for name, file in pairs { Panel = "panel", AppDock = "app_dock", Launcher = "launcher", Workspaces = "workspaces",
+  TrayItem = "tray_item", Notification = "notification", NotificationList = "notification_list", Osd = "osd",
+  QuickTile = "quick_tile", AuthForm = "auth_form", Greeter = "greeter", Keyboard = "keyboard",
+  WindowSwitcher = "window_switcher", Backdrop = "backdrop" } do
+  MAKE[name] = function(widget, spec) return archetype(file).make(widget, spec) end
+end
 
-for _, group in ipairs { contract.archetypes(), contract.widgets.editor } do
+for _, group in ipairs { contract.archetypes(), contract.widgets.editor, contract.shell.archetypes } do
   for name, entry in pairs(group) do
     for _, widget in ipairs(entry.widgets) do
       local make = MAKE[name]

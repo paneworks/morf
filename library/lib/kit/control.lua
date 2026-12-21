@@ -41,15 +41,20 @@ end
 -- what was just dragged.
 local POLICY = { Control = "none", Press = "tab", Range = "strong", Plane = "strong", Selection = "strong",
   TextField = "none", Scroll = "none", Collection = "strong", Disclosure = "tab", Drag = "tab", Navigation = "none",
-  Shell = "none", Canvas = "strong", Dock = "none" }
+  Shell = "none", Canvas = "strong", Dock = "none", Panel = "none", AppDock = "tab", Launcher = "none",
+  Workspaces = "tab", TrayItem = "tab", Notification = "tab", NotificationList = "strong", Osd = "none",
+  QuickTile = "tab", AuthForm = "none", Greeter = "tab", Keyboard = "none", WindowSwitcher = "strong",
+  Backdrop = "none" }
 -- Which take keys and the wheel.
 local KEYS = { Press = true, Range = true, Plane = true, Selection = true, Scroll = true, Collection = true,
-  Disclosure = true, Drag = true, Navigation = true, Canvas = true, Dock = true }
+  Disclosure = true, Drag = true, Navigation = true, Canvas = true, Dock = true, AppDock = true, Workspaces = true,
+  TrayItem = true, Notification = true, NotificationList = true, QuickTile = true, Greeter = true,
+  WindowSwitcher = true }
 -- Which take the pointer in surface coordinates: a handle that moves under
 -- the pointer would see its own local ones drift.
 local SURFACE_POINTER = { Drag = true }
 local DRAG = { Range = true, Plane = true, Drag = true, Canvas = true }
-local WHEEL = { Range = true, Plane = true }
+local WHEEL = { Range = true, Plane = true, Workspaces = true, TrayItem = true }
 -- The clock typeahead measures pauses on.
 local clock = morf.time.elapsed()
 -- Handlers that are an archetype's signals, raised through `apply`, not
@@ -69,7 +74,11 @@ local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_valu
   on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
   on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
   on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
-  on_close_attempt = true, on_apply = true, on_item_dragged = true, on_activate = true }
+  on_close_attempt = true, on_apply = true, on_item_dragged = true, on_activate = true, on_revealed = true,
+  on_zone_changed = true, on_launched = true, on_query_changed = true, on_dismissed = true, on_menu_requested = true,
+  on_secondary_activated = true, on_action_invoked = true, on_group_toggled = true, on_shown = true, on_hidden = true,
+  on_detail_toggled = true, on_accepted = true, on_rejected = true, on_locked = true, on_ready = true,
+  on_user_changed = true, on_session_changed = true, on_struck = true, on_canceled = true }
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}
@@ -82,7 +91,7 @@ local NODE = { id = true, x = true, y = true, z = true, anchors = true, visible 
 -- the node's `accessible` table.
 local SPOKEN = { checked = true, partial = true, expanded = true, value = true, from = true, to = true,
   enabled = true, text = true, read_only = true, x = true, y = true, modal = true, down = true,
-  orientation = true, placeholder = true, step = true }
+  orientation = true, placeholder = true, step = true, active = true, detail_open = true, level = true }
 
 local function value(v) if type(v) == "function" then return v() end return v end
 
@@ -176,7 +185,8 @@ local function sides(v)
 end
 
 local MIRRORED = { Range = true, Plane = true, Selection = true, Collection = true, Disclosure = true,
-  Navigation = true, Shell = true, Dock = true }
+  Navigation = true, Shell = true, Dock = true, AppDock = true, Workspaces = true, QuickTile = true, Greeter = true,
+  WindowSwitcher = true }
 
 --- Builds a control. See the head of this file.
 function M.make(archetype, widget, spec, extra)
@@ -485,8 +495,10 @@ function M.make(archetype, widget, spec, extra)
     end
   end
   local function build()
-    -- A child the configuration gave outlives the slots the skin put it in.
+    -- A child the configuration gave outlives the slots the skin put it in,
+    -- and so do the nodes the archetype's glue keeps in them (`extra.held`).
     if slots and spec.child then ui.reparent(spec.child, root) end
+    if slots then for _, node in ipairs(extra.held or {}) do ui.reparent(node, root) end end
     if slots then for _, node in pairs(slots) do ui.destroy(node, true) end end
     slots, waiting, builders = {}, nil, {}
     local built = skin.build(widget, archetype, slot_names, t, spec, nil, root, send)
@@ -512,7 +524,7 @@ function M.make(archetype, widget, spec, extra)
     end
     built_count = built_count + 1
     if generation then generation:set(built_count) end
-    if extra.on_rebuild then extra.on_rebuild(builders, t, send) end
+    if extra.on_rebuild then extra.on_rebuild(builders, t, send, slots) end
   end
   build()
   skin.track(root, build)

@@ -165,9 +165,10 @@ fn setting_rank(field: &str) -> u8 {
         "from" | "to" | "range" | "orientation" | "logarithmic" | "wrap" | "wrap_mode" | "step"
         | "tristate" | "checkable" | "group" | "exclusive" | "allow_none" | "mode" | "axis"
         | "pages" | "extent" | "minimum" | "maximum" | "layout" | "columns_spec" | "tree_rows"
-        | "count" | "labels" | "columns" | "x_from" | "x_to" | "y_from" | "y_to" | "disabled" => 0,
+        | "count" | "labels" | "columns" | "x_from" | "x_to" | "y_from" | "y_to" | "disabled"
+        | "items" | "users" | "sessions" => 0,
         "value" | "first" | "second" | "checked" | "partial" | "current" | "selected" | "x"
-        | "y" => 2,
+        | "y" | "focused" | "user" | "session" => 2,
         _ => 1,
     }
 }

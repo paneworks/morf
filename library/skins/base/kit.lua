@@ -40,14 +40,28 @@ local LAZY_FILES = {
   canvas = { "Canvas", "node_graph", "whiteboard", "diagram", "map_view", "image_viewer", "chart_inspector",
     "timeline_track", "drawing_board" },
   dock = { "Dock", "document_tabs", "tool_windows", "shelf_dock", "tabbed_container" },
-  shell_controls = { "shell_card", "shell_tile", "shell_state_ink", "shell_tabs", "shell_button", "shell_switch",
-    "shell_slider", "shell_icon" },
+  ["desktop.panel"] = { "Panel", "shell_icon", "shell_button", "shell_switch" },
+  ["desktop.app_dock"] = { "AppDock" },
+  ["desktop.launcher"] = { "Launcher" },
+  ["desktop.workspaces"] = { "Workspaces" },
+  ["desktop.tray_item"] = { "TrayItem" },
+  ["desktop.notification"] = { "Notification" },
+  ["desktop.notification_list"] = { "NotificationList", "shell_card" },
+  ["desktop.osd"] = { "Osd", "shell_slider" },
+  ["desktop.quick_tile"] = { "QuickTile", "shell_tile", "shell_state_ink", "shell_tabs" },
+  ["desktop.auth_form"] = { "AuthForm" },
+  ["desktop.greeter"] = { "Greeter" },
+  ["desktop.keyboard"] = { "Keyboard" },
+  ["desktop.window_switcher"] = { "WindowSwitcher" },
+  ["desktop.backdrop"] = { "Backdrop" },
 }
--- The entries drawn by a table of slot functions rather than one function.
+-- The entries drawn by a table of slot functions rather than one function,
+-- each shell archetype's among them.
 local TABLES = { Canvas = true, Dock = true, Drag = true, TextField = true }
 for _, file in ipairs { "collection", "shell" } do
   for _, key in ipairs(LAZY_FILES[file]) do TABLES[key] = true end
 end
+for name in pairs(contract.shell.archetypes) do TABLES[name] = true end
 local palette_seq = 0
 
 --- `(variant, accent)` to a tokens table's palette in morf colours, with an
@@ -162,13 +176,22 @@ function M.make(options)
   for _, file in ipairs(HELPERS) do require("skins.base.draw." .. file)(S, theme, draw) end
   require("lib.kit.motion").attach(theme, draw)
   -- Lazy-load each base draw module on first use while preserving stub identity.
-  local loaded, real, stubs = {}, {}, {}
+  -- A table's stub keeps the slots a skin set on it and takes the rest
+  -- from the base once loaded.
+  local loaded, real, stubs, file_of = {}, {}, {}, {}
   local function load_file(file)
     if loaded[file] then return end
     loaded[file] = true
     require("skins.base.draw." .. file)(real, theme, draw)
     for _, key in ipairs(LAZY_FILES[file]) do
-      if S[key] == stubs[key] then S[key] = real[key] end
+      local stub = stubs[key]
+      if S[key] == stub and type(stub) == "function" then
+        S[key] = real[key]
+      elseif S[key] == stub and type(real[key]) == "table" then
+        for slot, fill in pairs(real[key]) do
+          if rawget(stub, slot) == nil then rawset(stub, slot, fill) end
+        end
+      end
     end
   end
   for file, keys in pairs(LAZY_FILES) do
@@ -178,11 +201,7 @@ function M.make(options)
         stub = setmetatable({}, {
           __index = function(self, slot)
             load_file(file)
-            local target = real[key]
-            if type(target) == "table" then
-              for sk, sv in pairs(target) do rawset(self, sk, sv) end
-              return target[slot]
-            end
+            return rawget(self, slot)
           end,
         })
       else
@@ -191,10 +210,26 @@ function M.make(options)
           return real[key](...)
         end
       end
-      stubs[key], S[key] = stub, stub
+      stubs[key], S[key], file_of[key] = stub, stub, file
     end
   end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
+  -- Per shell archetype, the slots the skin's own files draw rather than
+  -- the base's, read when first asked for.
+  local drawn = setmetatable({}, { __index = function(self, name)
+    local entry = contract.shell.archetypes[name]
+    if not entry then return nil end
+    local own, mine = {}, S[name]
+    if mine == stubs[name] then load_file(file_of[name]) end
+    local base = mine == stubs[name] and real[name] or {}
+    if type(mine) == "table" then
+      for slot, fill in pairs(mine) do own[slot] = base[slot] ~= fill or nil end
+    elseif mine ~= nil then
+      for _, slot in ipairs(entry.slots) do own[slot] = true end
+    end
+    rawset(self, name, own)
+    return own
+  end })
   -- Every press drawing fades when disabled, a boxed list's row too.
   local press = { "action_row" }
   for _, entry in ipairs(contract.widgets.archetypes.Press.widgets) do press[#press + 1] = entry.name end
@@ -213,7 +248,7 @@ function M.make(options)
     skins = S, draw = draw, theme = theme, variant = fixed or "auto", palette = palette, motion = draw.motion,
     tokens = { colors = colors, roles = roles, space = tok.space, type = tok.type, shape = tok.shape,
       motion = theme.motion, extra = theme.extra },
-    blend = options.blend,
+    blend = options.blend, drawn = drawn,
   }
 
   local name = options.name or "default"

@@ -17,6 +17,11 @@
 -- Optional theme hooks: `action(props)` constructs the pointer target and
 -- `key_face(key)` (an option, or `look.key_face`) draws its face (id, width, height, kind, label(), icon(),
 -- hint, down(), lit(), accent, dim, mirror). Faces do not handle input.
+-- `preview_face()` and `alternates_face()` draw the grounds of the preview
+-- bubble and the alternates strip. The page, Shift and the sticky
+-- modifiers are a Keyboard control's (morf-kit): `keyboard`, a made one's
+-- `{ t, send, configure }` (lib.kit.archetypes.keyboard gives its own,
+-- and hands what it strikes to `kb.struck`), else one of the board's own.
 -- `metrics` can override gap, key_height and alternate_cell; `look` also
 -- styles previews and pattern input. Defaults retain the original rendering.
 -- `active()` gates interaction and cancels held keys when the host hides or
@@ -308,6 +313,14 @@ function osk.new(options)
   local shift = morf.signal(named("shift"), "off") -- off, once, lock
   local mods = { ctrl = morf.signal(named("ctrl"), "off"), alt = morf.signal(named("alt"), "off"),
     super = morf.signal(named("super"), "off") }
+  -- What a struck key types, with the modifiers held, to `send`.
+  local function struck(value, kind, held)
+    local m = {}
+    for _, name in ipairs(held or {}) do m[name] = true end
+    if kind == "key" then send { key = value, mods = m } else send { text = value, mods = m } end
+  end
+  local board = options.keyboard
+    or require("lib.kit.control").headless("Keyboard", { on_struck = struck })
 
   local function rows_for(m, p)
     if m == "numbers" then return PAGES.numbers end
@@ -331,55 +344,14 @@ function osk.new(options)
   end
 
   -- -------------------------------------------------------- striking --
-  local function held_mods()
-    local out = {}
-    for name, s in pairs(mods) do if s:get() ~= "off" then out[name] = true end end
-    return out
-  end
-  local function after_strike()
-    if shift:get() == "once" then shift:set("off") end
-    for _, s in pairs(mods) do if s:get() == "once" then s:set("off") end end
-  end
   local function shifted(text)
     if shift:get() ~= "off" then return text:upper() end
     return text
   end
-  local function strike_text(text)
-    local m = held_mods()
-    send { text = text, mods = m }
-    after_strike()
-  end
-  local function strike_key(key)
-    local m = held_mods()
-    if shift:get() ~= "off" then m.shift = true end
-    send { key = key, mods = m }
-    after_strike()
-  end
-  local last_shift = 0
-  local function cycle(sig, now)
-    local state = sig:get()
-    if state == "off" then sig:set("once")
-    elseif state == "once" then
-      -- Twice quickly: locked.
-      if now - last_shift < 400 then sig:set("lock") else sig:set("off") end
-    else sig:set("off") end
-  end
+  local function strike_text(text) board.send("strike", "text", text) end
+  local function strike_key(key) board.send("strike", "key", key) end
   local clock = morf.time.elapsed()
-  local function act(action)
-    if action == "shift" then
-      local now = clock:elapsed_ms()
-      cycle(shift, now)
-      last_shift = now
-    elseif action:match("^page:") then
-      page:set(action:sub(6))
-      shift:set("off")
-    elseif action:match("^mod:") then
-      local name = action:sub(5)
-      local now = clock:elapsed_ms()
-      cycle(mods[name], now)
-      last_shift = now
-    end
-  end
+  local function act(action) board.send("action", action, clock:elapsed_ms()) end
 
   -- -------------------------------------------------- the overlay bits --
   -- One preview bubble and one alternates strip for the whole board,
@@ -431,7 +403,7 @@ function osk.new(options)
     end
     local function commit()
       if not enabled() then return end
-      if spec.kind == "char" then strike_text(shifted(spec.text))
+      if spec.kind == "char" then strike_text(spec.text)
       elseif spec.kind == "key" then
         if spec.text then strike_text(spec.text) else strike_key(spec.key) end
       end
@@ -754,7 +726,8 @@ function osk.new(options)
     x = function() return preview.x:get() + preview.w:get() / 2 - KH * 0.55 end,
     y = function() return body_top + preview.y:get() - KH * 1.25 end,
     width = KH * 1.1, height = KH * 1.15,
-    ui.Rect { anchors = { fill = true }, radius = RADIUS * 1.4, color = function() return PRESS() end },
+    options.preview_face and options.preview_face()
+      or ui.Rect { anchors = { fill = true }, radius = RADIUS * 1.4, color = function() return PRESS() end },
     ui.Text { anchors = { center_in = true }, text = function() return preview.text:get() end,
       font_family = FONT, font_size = math.floor(LABEL * 1.3), color = function() return TEXT() end },
   }
@@ -778,7 +751,8 @@ function osk.new(options)
     x = function() return alts.x:get() - 4 end,
     y = function() return body_top + alts.y:get() - CELL - 12 end,
     width = function() return #alts.list:get() * CELL + 8 end, height = CELL + 8,
-    ui.Rect { anchors = { fill = true }, radius = RADIUS * 1.3, color = function() return PRESS() end },
+    options.alternates_face and options.alternates_face()
+      or ui.Rect { anchors = { fill = true }, radius = RADIUS * 1.3, color = function() return PRESS() end },
     ui.Row { x = 4, y = 4, gap = 0, table.unpack(strip) },
   }
 
@@ -809,6 +783,17 @@ function osk.new(options)
   morf.effect(named("used"), function()
     if enabled() and not used:get() then used:set(true) end
   end, { owner = root })
+  if not options.keyboard then board.own(root) end
+  morf.effect(named("keyboard.settings"), function()
+    board.configure("mode", mode:get())
+    board.configure("numbers", numbers:get())
+  end, { owner = root })
+  morf.effect(named("keyboard.state"), function()
+    local s = board.t
+    page:set(s.page)
+    shift:set(s.shift)
+    for name, sig in pairs(mods) do sig:set(s[name]) end
+  end, { owner = root })
 
   return {
     node = root,
@@ -818,7 +803,9 @@ function osk.new(options)
     page = page,
     shift = shift,
     cancel = cancel,
-    reset = function() cancel() page:set("letters") shift:set("off") for _, s in pairs(mods) do s:set("off") end end,
+    keyboard = board,
+    struck = struck,
+    reset = function() cancel() board.send("reset") end,
   }
 end
 

@@ -22,9 +22,10 @@
 --                archetypes, which a theme may skip
 --   windows      an application's windows, dialogs and popups: their
 --                `archetypes` and `composites`
---   shell        what a desktop shell draws: `composites`, each for the
---                surface that needs it, and `controls`, drawings a skin
---                gives by name
+--   shell        what a desktop shell draws: `archetypes`, its behaviours
+--                with no look (morf-kit), each with the widgets made from
+--                it; `composites`, each for the surface that needs it;
+--                and `controls`, drawings a skin gives by name
 --
 -- An archetype's `roles`, `settings`, `state`, `signals`, `keys` and
 -- `slots` are morf-kit's own (`morf.kit.native`), read when first asked
@@ -388,10 +389,35 @@ M.windows.composites = {
 
 M.shell = {}
 
+-- The bars, docks, notices, session screens and backdrops of a desktop,
+-- each with what it is for (`surface`).
+M.shell.archetypes = {
+  Panel = archetype("Panel", { surface = "a bar along an edge of the screen", widgets = { w("panel") } }),
+  AppDock = archetype("AppDock", { surface = "a dock or taskbar of applications",
+    widgets = { w("app_dock"), w("taskbar") } }),
+  Launcher = archetype("Launcher", { surface = "an application launcher or run prompt", widgets = { w("launcher") } }),
+  Workspaces = archetype("Workspaces", { surface = "a bar's workspace indicator",
+    widgets = { w("workspace_indicator") } }),
+  TrayItem = archetype("TrayItem", { surface = "a StatusNotifier item in a bar", widgets = { w("tray_icon") } }),
+  Notification = archetype("Notification", { surface = "one notification, a popup's or a centre's",
+    widgets = { w("notification_card") } }),
+  NotificationList = archetype("NotificationList", { surface = "the notification centre",
+    widgets = { w("notification_center") } }),
+  Osd = archetype("Osd", { surface = "volume and brightness pop-ups", widgets = { w("level_osd") } }),
+  QuickTile = archetype("QuickTile", { surface = "quick settings", widgets = { w("quick_tile") } }),
+  AuthForm = archetype("AuthForm", { surface = "the lock screen and a polkit agent",
+    widgets = { w("lock_form"), w("auth_dialog") } }),
+  Greeter = archetype("Greeter", { surface = "a display manager's login screen", widgets = { w("greeter") } }),
+  Keyboard = archetype("Keyboard", { surface = "an on-screen keyboard", widgets = { w("osk") } }),
+  WindowSwitcher = archetype("WindowSwitcher", { surface = "Alt+Tab", widgets = { w("window_switcher") } }),
+  Backdrop = archetype("Backdrop", { surface = "the wallpaper", widgets = { w("wallpaper") } }),
+}
+
 M.shell.composites = {
-  { name = "notification", surface = "the notification popups and centre", parts = { "Popup", "Press" } },
-  { name = "osd", surface = "volume and brightness pop-ups", parts = { "Popup" } },
-  { name = "tray_item", surface = "a StatusNotifier item in a bar", parts = { "Press", "Popup" } },
+  { name = "notification", surface = "the notification popups and centre",
+    parts = { "Popup", "Collection", "Drag", "Notification" } },
+  { name = "osd", surface = "volume and brightness pop-ups", parts = { "Osd" } },
+  { name = "tray_item", surface = "a StatusNotifier item in a bar", parts = { "TrayItem", "Popup" } },
 }
 
 -- Drawings a skin gives by name (`kit.skins.<name>`), called with `args`:
@@ -427,11 +453,11 @@ function M.composites()
   return out
 end
 
---- Where `name` is: its group (`archetypes`, `editor`, `display`,
---- `composites` or `controls`), its entry and, for an archetype's widget,
---- the archetype.
+--- Where `name` is: its group (`archetypes`, `editor`, `shell`,
+--- `display`, `composites` or `controls`), its entry and, for an
+--- archetype's widget, the archetype.
 function M.locate(name)
-  for group, archetypes in pairs { archetypes = M.archetypes(), editor = M.widgets.editor } do
+  for group, archetypes in pairs { archetypes = M.archetypes(), editor = M.widgets.editor, shell = M.shell.archetypes } do
     for archetype, entry in pairs(archetypes) do
       for _, widget in ipairs(entry.widgets) do
         if widget.name == name then return group, widget, archetype end

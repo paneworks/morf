@@ -42,6 +42,16 @@ return function(S, theme, draw)
     }
   end
 
+  -- A lit tile's ink: the accent as text on the dark instrument face.
+  function S.shell_state_ink(spec)
+    local on = spec.on or function() return false end
+    return function()
+      local p = P()
+      if on() then return p.accent_text or p.accent_fill end
+      return spec.idle or p.ink or p.window_fg
+    end
+  end
+
   -- Matte dual-line card surface with outer dark keyline and inset hairline.
   function S.shell_card(spec)
     spec = spec or {}
