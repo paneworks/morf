@@ -58,9 +58,9 @@ MORF_SPEC_FILTER=gallery_spec cargo test -p morf --test example_specs
 
 `MORF_SPEC_FILTER` keeps the spec files whose path contains it. A spec
 that calls `test.snapshot` writes its pictures to `tests/snapshots` beside
-it when there is a GPU (run under `nixVulkan` in the development shell) and
-skips them otherwise. `oslo make lua-test` runs `lua_specs`,
-`example_specs` and `skin_checks`.
+it when there is a GPU (run under `nixVulkan` or `nixLavapipe` in the
+development shell) and skips them otherwise. `oslo make lua-test` runs
+`lua_specs`, `example_specs` and `skin_checks`.
 
 The `morf_dev` example is the same API from a shell:
 
@@ -74,6 +74,38 @@ cargo run -p morf --example morf_dev -- lua tools/widgets_guide.lua
 `test` prints TAP (`ok N - name`, `not ok N - name` with `#` diagnostics,
 `# SKIP` for a skipped test) and takes `--no-dbus`; `lua` prints what a
 file run by `run_kit_lua_file` returns.
+
+## CI
+
+`.github/workflows/tests.yml` runs two jobs on every push to `develop` and
+`main` and on every pull request. Both install the Rust that
+`rust-toolchain.toml` names; the flake's development shell reads the same
+file, so CI and `nix develop` build with one compiler.
+
+- **verify**: `tools/layers.py --strict`, no Rust source over 500 lines
+  (`oslo make rust-loc-check`), `cargo fmt --check`, `cargo check`,
+  `cargo clippy -- -Dwarnings`, `cargo test --workspace --all-targets
+  --all-features` (which includes `lua_specs`, `example_specs`,
+  `skin_checks` and `example_programs`), then the docs check
+  (`oslo make docs-check`).
+- **gpu**: the tests that draw, on lavapipe, mesa's software Vulkan driver
+  (`mesa-vulkan-drivers`, chosen with `VK_DRIVER_FILES`): every
+  `morf-render` test, including those ignored as "requires a GPU adapter",
+  and `morf`'s own tests, whose `test.frame` and `test.snapshot` calls
+  then render instead of skipping.
+
+`oslo make gpu-test` runs the gpu job's tests locally on the same driver:
+`nixLavapipe`, from the development shell, runs a command with lavapipe
+as the only Vulkan driver.
+
+Ignored tests that neither job runs directly:
+
+| tests | why |
+|-------|-----|
+| `morf-lua`: `lib_hyprland::live::hyprland_library_reads_the_live_compositor` | needs a running Hyprland |
+| `morf-lua`: the twelve `private_bus_*` tests | the test above each one runs them inside `dbus-run-session` |
+| `morf-text`: the seven `probe_tests` | diagnostics that print what they measure |
+| `morf-image`: `benchmark_capture_preview`; `morf-lua`: `bench_vm`; `morf-paint`: `boxing_a_contour_opens_a_fraction_of_it` | measurements, not checks |
 
 ## Writing a spec
 
