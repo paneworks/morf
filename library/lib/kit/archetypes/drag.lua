@@ -10,7 +10,8 @@
 --     drag.swipe(card, { on_swiped = function(direction) dismiss() end })  -- on a node of the layout's
 --
 -- The control is the handle; the skin draws `handle`, `ghost` and
--- `drop_indicator`. `drag.swipe` gives a layout's own node the swipe: a
+-- `drop_indicator`. With `follow = true` a control is carried: it moves
+-- with the drag in a holder of its own (see `make`). `drag.swipe` gives a layout's own node the swipe: a
 -- headless Drag it feeds the pointer to, which moves the node with the
 -- finger, lets it go past its distance or speed, and springs it back
 -- otherwise.
@@ -36,6 +37,41 @@ local function lift(root, t)
       motion.current().drag(root, { progress = held and 1 or 0, release = gesture.release(0, 1, 0) })
     end)
   end, { owner = root })
+end
+
+-- The spring a carried control eases with: stiff and critically damped,
+-- so it keeps up with the finger; a layout that moves the holder on the
+-- same spring keeps it under the finger as it slots into a new place.
+local FOLLOW = { stiffness = 700, damping = 53 }
+
+-- A carried control's holder: it takes the spec's place, `z`, `visible`
+-- and `behavior` from the control, which fills it; `armed` has the
+-- control there only while it holds.
+local function holder_of(spec)
+  local holder = { width = spec.width, height = spec.height, visible = spec.visible }
+  for _, k in ipairs { "x", "y", "anchors" } do holder[k] = spec[k] spec[k] = nil end
+  spec.z, spec.behavior, spec.follow = nil, nil, nil
+  spec.anchors = { fill = true }
+  if spec.armed ~= nil then spec.visible, spec.armed = spec.armed, nil end
+  return holder
+end
+
+-- The holder moved with the drag, less how far the layout has moved it
+-- since the press (`home`), and set back on its spring once let go.
+local function carry(holder, given, t, home)
+  local function offset(axis)
+    if not t.active then return 0 end
+    return t["delta_" .. axis] - ((tonumber(get(given[axis])) or 0) - home[axis])
+  end
+  holder.translate_x = function() return offset("x") end
+  holder.translate_y = function() return offset("y") end
+  holder.z = function() return t.active and 10 or (tonumber(get(given.z)) or 0) end
+  local behavior = {}
+  for k, v in pairs(given.behavior or {}) do behavior[k] = v end
+  local spring = (given.behavior or {}).y or (given.behavior or {}).x or ui.spring(FOLLOW)
+  behavior.translate_x, behavior.translate_y = spring, spring
+  holder.behavior = behavior
+  return ui.Item(holder)
 end
 
 -- What each widget is unless its spec says otherwise.
@@ -104,7 +140,13 @@ end
 --- A drag of `widget` (paned, window_handle, drag_source, drop_target).
 --- A drag source starts a transfer of `payload` (a binding or a table of
 --- type -> data) as the drag begins: `on_transferred(dropped)` hears how
---- it ended.
+--- it ended. With `follow = true` (a reorderable row, a tile carried
+--- round a grid) the control moves with the drag and springs back once let
+--- go, riding in a holder returned in its place, which takes the spec's
+--- `x`, `y`, `anchors`, `z`, `visible` and `behavior`: `x` and
+--- `y` given as bindings are its place, so one the layout moves while it
+--- is carried stays under the finger. `armed` (a binding) has the control
+--- in it only while it holds, beside what the layout hangs on the holder.
 function M.make(widget, spec)
   spec = spec or {}
   if widget == "paned" then return paned(spec) end
@@ -115,8 +157,21 @@ function M.make(widget, spec)
   for k, v in pairs(given) do spec[k] = v end
   local children = {}
   for i, child in ipairs(spec) do children[i] = child spec[i] = nil end
+  local holder, home
+  if get(spec.follow) == true then
+    holder, home = holder_of(spec), { x = 0, y = 0 }
+    local started = spec.on_drag_started
+    spec.on_drag_started = function(...)
+      home.x, home.y = tonumber(get(given.x)) or 0, tonumber(get(given.y)) or 0
+      if started then started(...) end
+    end
+  end
   local root, t, ctl = control.make("Drag", widget, spec, { children = children })
   lift(root, t)
+  if holder then
+    holder[1] = root
+    holder = carry(holder, given, t, home)
+  end
   if get(spec.mode) == "transfer" then
     root.on_drag_started = function(...)
       local payload = get(spec.payload)
@@ -128,7 +183,7 @@ function M.make(widget, spec)
       if spec.on_drag_started then spec.on_drag_started(...) end
     end
   end
-  return root, t, ctl
+  return holder or root, t, ctl
 end
 
 --- The swipe, on a node of the layout's own: `axis` ("x"), `distance`
