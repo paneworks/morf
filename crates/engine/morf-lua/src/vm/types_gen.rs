@@ -129,6 +129,15 @@ fn lua_type(kind: &str) -> &'static str {
     }
 }
 
+/// A property's type on an element: `radius` where the element has corner
+/// radii also takes the corners as a list, `{ tl, tr, br, bl }`.
+fn property_type(name: &str, kind: &str, corners: bool) -> &'static str {
+    if name == "radius" && corners {
+        return "number|number[]";
+    }
+    lua_type(kind)
+}
+
 /// The definitions, as `(relative path, contents)`.
 pub fn generate_types() -> Vec<(String, String)> {
     let mut runtime = Runtime::default();
@@ -173,11 +182,14 @@ pub fn generate_types() -> Vec<(String, String)> {
             let _ = writeln!(ui, "---@field {key} any?");
         }
         let _ = writeln!(ui, "---@field on_destroyed (fun())?");
+        let corners = properties
+            .iter()
+            .any(|property| property.name == morf_scene::CORNER_RADII[0]);
         for property in properties {
             if !is_identifier(property.name) {
                 continue;
             }
-            let kind = lua_type(property.kind);
+            let kind = property_type(property.name, property.kind, corners);
             let _ = writeln!(
                 ui,
                 "---@field {} ({kind}|fun(): {kind})? default {:?}",
@@ -201,4 +213,26 @@ pub fn generate_types() -> Vec<(String, String)> {
         ("morf.lua".to_owned(), morf_file),
         ("morf/ui.lua".to_owned(), ui),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate_types;
+
+    #[test]
+    fn a_radius_with_corners_takes_a_list_of_them() {
+        let files = generate_types();
+        let ui = &files
+            .iter()
+            .find(|(path, _)| path == "morf/ui.lua")
+            .unwrap()
+            .1;
+        let rect = ui.split("---@class morf.ui.RectProps").nth(1).unwrap();
+        let rect = rect.split("---@class").next().unwrap();
+        assert!(
+            rect.contains("---@field radius (number|number[]|fun(): number|number[])?"),
+            "{rect}"
+        );
+        assert!(rect.contains("---@field top_left_radius (number|fun(): number)?"));
+    }
 }
