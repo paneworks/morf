@@ -19,11 +19,9 @@ impl Host {
         let primary_paint = self.plan_primary_paint(runtime, repaint, now);
         let any_window_dirty = repaint
             || moving
-            || self
-                .state
-                .windows
-                .values()
-                .any(|surface| surface.needs_paint || surface.layout.is_none());
+            || self.state.windows.values().any(|surface| {
+                surface.needs_paint || surface.layout.is_none() || layout_moved(runtime, surface)
+            });
 
         let mut did_paint = false;
         if primary_paint || any_window_dirty {
@@ -219,6 +217,7 @@ impl Host {
                     && !unmapped
                     && !animating
                     && !runtime.has_motion()
+                    && !layout_moved(runtime, surface)
                 {
                     continue;
                 }
@@ -334,6 +333,14 @@ impl Host {
             }
         }
     }
+}
+
+/// Whether a window's tree has changed what layout reads since its layout.
+fn layout_moved(runtime: &Runtime, surface: &Window) -> bool {
+    surface.updates_enabled
+        && surface.layout.as_ref().is_some_and(|cached| {
+            cached.revision != runtime.scene().layout_revision_of(surface.root)
+        })
 }
 
 /// Hands the free pages a dropped runtime leaves in the allocator's arenas
