@@ -22,7 +22,8 @@ local HOST = [[
     behavior = { rotation = ui.spring { stiffness = 400, damping_ratio = 0.5 } } }
   local kit_box = ui.Rect { id = "kit-box", x = 20, y = 280, width = 10, height = 10 }
   local curve_box = ui.Rect { id = "curve-box", x = 40, y = 280, width = 10, height = 10 }
-  ui.Item { width = 400, height = 300, box, nav_node, engine_box, kit_box, curve_box }
+  local thrown_box = ui.Rect { id = "thrown-box", x = 60, y = 280, width = 10, height = 10, rotation = 50 }
+  ui.Item { width = 400, height = 300, box, nav_node, engine_box, kit_box, curve_box, thrown_box }
   local seen, done = {}, 0
   local timed = animation.timed { target = animation.callback_target(function(v) seen[#seen + 1] = v end),
     value_from = 0, value_to = 10, duration = 200, easing = "in_out_cubic", on_done = function() done = done + 1 end }
@@ -30,6 +31,8 @@ local HOST = [[
     duration = 160, easing = "out_elastic" }
   local kit_spring = animation.spring { target = animation.property_target(kit_box, "rotation"), value_from = 0,
     value_to = 100, spring_params = animation.spring_params(0.5, 1, 400) }
+  local thrown = animation.spring { target = animation.property_target(thrown_box, "rotation"), value_from = 50,
+    value_to = 50, initial_velocity = 600, spring_params = animation.spring_params(0.5, 1, 400) }
   local kit_curve = animation.timed { target = animation.property_target(curve_box, "rotation"), value_from = 0,
     value_to = 100, duration = 400, easing = "out_back" }
   local timers, tickers = 0, 0
@@ -50,6 +53,8 @@ local HOST = [[
   morf.ipc.both = function() tickers = 0 timed.play() spring.play() return tickers end
   morf.ipc.springs = function() kit_spring.play() engine_box.rotation = 100 end
   morf.ipc.curve = function() kit_curve.play() end
+  morf.ipc.thrown = function() thrown.play() end
+  morf.ipc.thrown_state = function() return thrown.state(), thrown.value() end
   morf.ipc.looped = function() looped.play() return looped.estimated_duration() end
   morf.ipc.looped_state = function() return looped.state(), looped.value() end
   morf.ipc.spring = function() spring.play() return spring.estimated_duration() end
@@ -130,6 +135,18 @@ test.it("a kit spring on a node and an engine spring with its settings trace one
   end
   test.settle(1000)
   test.near(test.get("kit-box").rotation, 100, 1e-9)
+end)
+
+test.it("a kit spring on a node thrown from where it rests moves and comes back", function()
+  load()
+  test.ipc("thrown")
+  test.advance(48) test.settle(0)
+  local moved = test.get("thrown-box").rotation
+  test.truthy(moved > 55, tostring(moved))
+  test.near(select(2, test.ipc("thrown_state")), moved, 1e-6)
+  test.settle(1500)
+  test.eq(test.ipc("thrown_state"), "finished")
+  test.near(test.get("thrown-box").rotation, 50, 1e-9)
 end)
 
 test.it("repeats count in the duration and an odd alternate count ends at value_to", function()

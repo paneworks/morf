@@ -29,7 +29,9 @@
 -- `follow_enable_animations_setting = false`. Each property has `get_` and
 -- `set_`; a spring's `calculate_value(ms)` and `calculate_velocity(ms)`
 -- read it at any time. `spring_params_full(damping, mass, stiffness)`,
--- `timed_new` and `spring_new` take libadwaita's arguments.
+-- `timed_new` and `spring_new` take libadwaita's arguments. A spring
+-- with `value_from` equal to `value_to` and an `initial_velocity` swings
+-- out and back, as AdwSpringAnimation's does, on the ticker for a node too.
 local native = require("morf.kit.native")
 local style = require("lib.kit.style")
 
@@ -149,7 +151,13 @@ local function make(kind, spec)
     if spec.reverse then t = 1 - t end
     return from + (to - from) * native.ease(easing, t)
   end
-  local function on_node() return target.kind == "property" end
+  -- A spring thrown from where it rests (no distance, a velocity): the
+  -- engine's spring runs between two ends and cannot carry it, so the
+  -- ticker moves even a node target.
+  local function thrown()
+    return springy ~= nil and springy.value_to == springy.value_from and springy.initial_velocity ~= 0
+  end
+  local function on_node() return target.kind == "property" and not thrown() end
   -- How far a node target's engine animation has gone, in ms.
   local function node_elapsed()
     local progress = morf.animation.progress(target.node, target.property)
@@ -158,7 +166,8 @@ local function make(kind, spec)
   end
   local function deliver(v)
     st.value = v
-    if target.kind == "callback" then target.callback(v) end
+    if target.kind == "callback" then target.callback(v)
+    elseif target.kind == "property" and not on_node() then target.node[target.property] = v end
   end
   local function stop_driving()
     halt(advance)
