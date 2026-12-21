@@ -195,6 +195,7 @@ ui.Inset	undocumented: constructor with no guide section yet
 +morf.surface.height	dynamic: surface property served through __index in api/window/layer.rs
 +morf.surface.blend	dynamic: surface property served through __index in api/window/layer.rs
 +morf.surface.keyboard_focus	dynamic: surface property served through __index in api/window/layer.rs
++morf.surface.mask	dynamic: surface property served through __index in api/window/layer.rs
 +morf.surface.namespace	dynamic: surface property served through __index in api/window/layer.rs
 +morf.surface.on_focus_changed	dynamic: surface callback served through __index in api/window/layer.rs
 +morf.surface.on_pointer_changed	dynamic: surface callback served through __index in api/window/layer.rs

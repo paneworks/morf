@@ -1704,8 +1704,9 @@ another and a seam between two can be smooth. Each `SdfShape` says
   the nearest, the one a pixel lies deepest in; a later layer exactly as
   near as an earlier one (a box laid over another the same size) paints
   over it.
-- Hit testing reads the same corners and seams as the drawing, so a click
-  lands inside exactly where the shape is painted.
+- An area hit by a field (`hit_shape`, "Hit by a shape") reads the same
+  corners and seams as the drawing, so a press lands exactly where the
+  shape is painted.
 - `radius`, `corner_steps`, `corner_mix`, `blend`, `blend_steps` and
   `edge_grid` animate like any number (`behavior`, `enter`,
   `morf.animation`); a fractional step count blends the two whole counts
@@ -1824,8 +1825,9 @@ On an `SdfShape`, read on the engine's clock: nothing runs in Lua per frame.
 
 A drifting or jittering layer keeps its field drawing while it shows and
 motion is on (a reduced-motion scale of 0 holds it still), and each frame
-repaints only where that layer reaches. A displaced or repeated layer is
-clickable where it is drawn: hit testing reads the same noise and copies.
+repaints only where that layer reaches. A displaced or repeated layer an
+area is hit by is clickable where it is drawn: hit testing reads the same
+noise and copies.
 
 ```lua
 ui.Sdf {
@@ -1914,9 +1916,10 @@ ui.Sdf {
 - Every outline is a layer like any other: it unions, subtracts and blends,
   and takes the field's `edge` (a `"grid"` edge draws it in whole cells),
   outline, effects and modifiers. A fitted outline also has a twin on the
-  CPU, so a large field holding one is drawn in culled tiles, and its
-  outline can be dashed and trimmed (`stroke_dash`, `stroke_trim_end`); a
-  walked one has none.
+  CPU, so a large field holding one is drawn in culled tiles, an area hit
+  by it is hit where it is drawn (fitted when the area is laid out, before
+  anything is drawn), and its outline can be dashed and trimmed
+  (`stroke_dash`, `stroke_trim_end`); a walked one has none.
 - A loop is filled as SVG's `nonzero` rule fills it: loops wound the same
   way overlap without a seam, and a loop wound against the one round it is
   a hole.
@@ -1970,8 +1973,10 @@ ui.Sdf {
   `x` and `y` measured from the region's centre and `params` holding the
   region's parameters (or the defaults) plus `half_width` and
   `half_height`. The region it returns covers the rows where the function
-  is not positive, and can be passed to a surface's `mask`. Without `cpu`,
-  hit testing uses the shape's bounding box.
+  is not positive, and can be passed to a surface's `mask`. It also
+  measures where a press lands on an area hit by the shape (`hit_shape`),
+  run at the press. Without `cpu`, input regions and hit testing use the
+  shape's box.
 
 #### Input regions
 
@@ -2597,6 +2602,43 @@ pointer scrolls itself — `content_x`/`content_y` move by the pixel delta,
 kept between zero and how far its children reach past its viewport — and
 one with nothing to scroll that way lets the wheel on to what is beneath
 it.
+
+### Hit by a shape
+
+A `MouseArea` is hit where its box is unless it is hit by a field:
+`hit_shape` names an `Sdf` (its first layer) or one `SdfShape` of a field.
+A press, a hover, a touch or a wheel turn then lands on the area only
+where that layer covers -- its fill, or the band its outline paints when
+it draws an outline and no fill -- and goes on to what is beneath it
+elsewhere. The surface's input region takes the same shape, cut into
+whole pixels at the output's scale as `morf.window.region` is.
+
+| property | on | what it says |
+|---|---|---|
+| `hit` | `MouseArea` | `"auto"` (the default): the `hit_shape` field when there is one, else the box; `"box"`: always the box; `"shape"`: `hit_shape`, or else the first field drawn within the area and not within another area |
+| `hit_shape` | `MouseArea` | an `Sdf` or an `SdfShape`, or `nil` |
+| `hit` | `SdfShape` | `"auto"` (the default): counted only as an area's hit layer, as its fill or, drawing only an outline, its outline's band; `"fill"` or `"stroke"`: counted as its fill or as its band, and for every area hit by its field, joined by its `operation` (a subtracted layer is a hole in the hit) while its `opacity` is above 0 |
+
+```lua
+local ui = require("morf.ui")
+local plate = ui.SdfShape { shape = "hexagon", anchors = { fill = true } }
+local button = ui.MouseArea { width = 80, height = 80, on_clicked = function() end,
+  ui.Sdf { anchors = { fill = true }, fill_color = "#334155", plate } }
+button.hit_shape = plate
+```
+
+- The box is asked first and the field second, measured on the CPU by the
+  twin culling uses: corner kinds, steps and mixes, seams, polygons,
+  noise, copies, transforms and the `edge` grid, as drawn.
+- A registered shape (`ui.sdf_shape`) is measured by its `cpu` twin, in
+  Lua at the press, and as its box without one; the input region counts it
+  as its box.
+- A hidden field, one not laid out and a layer that is gone are no shape:
+  the area is hit by its box.
+- A control made by `lib.kit.control` whose ground is a `draw.surface` is
+  hit by the surface's plate (`hit = "fill"`), so a chamfered, stepped
+  or pointed control is not pressed off its corners; `hit = "box"` in the
+  control's spec keeps its box.
 
 ### Cursors
 
@@ -3335,7 +3377,7 @@ placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any
 | `motion` | the behavior the layers fade by, or one per state (`motion.press`); `draw.quick()` unless given |
 | `shadow`, `depth` | a drop shadow `{ color, blur, spread, offset_x, offset_y }`, and depth tokens by name: `"shadow"` (a drop shadow), `"glow"` (light round the edge in the accent, `blur` px out), `"inner"` (a shadow within), `{ name, ... }` with fields over the token's (a glow's `falloff` too), or a list of them |
 | `track` | a node every layer follows instead of filling the field |
-| `control` | the control it is drawn for, so `draw.surface_of(control)` finds it |
+| `control` | the control it is drawn for, so `draw.surface_of(control)` finds it; a control made by `lib.kit.control` is hit by the plate ("Hit by a shape") |
 | `plate` | `false` for the state layers alone |
 
 Each state layer is an `SdfShape` the plate's size whose `opacity` is 1
@@ -3370,7 +3412,8 @@ members, surface(spec), adopt(control) }`: `region.surface(spec)` adds a
 member, a surface spec whose layers track `spec.track`, and
 `region.adopt(control)` moves a control's own surface into it -- plate
 and state layers join the region, its border and focus ring stay its own --
-after which `draw.surface_of(control)` gives the joined handle. Base's
+after which `draw.surface_of(control)` gives the joined handle and the
+control is hit by the joined plate. Base's
 linked boxes adopt each child:
 
 <!-- morf-check: skip: inside a drawing, with its children -->
