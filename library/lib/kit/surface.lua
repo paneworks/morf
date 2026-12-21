@@ -122,14 +122,15 @@ function M.attach(theme, draw)
       return c:alpha((c.a or 1) * get(opacity))
     end
     local blur, spread, dy = over.blur or token.blur, over.spread or token.spread, over.offset_y or token.offset_y
+    local dx = over.offset_x or token.offset_x
     if name == "glow" then
       props.glow_color, props.glow_radius, props.glow_falloff = color, blur, over.falloff
     elseif name == "inner" then
       props.inner_shadow_color, props.inner_shadow_blur, props.inner_shadow_spread = color, blur, spread
-      props.inner_shadow_offset_x, props.inner_shadow_offset_y = over.offset_x, dy
+      props.inner_shadow_offset_x, props.inner_shadow_offset_y = dx, dy
     else
       props.shadow_color, props.shadow_blur, props.shadow_spread = color, blur, spread
-      props.shadow_offset_x, props.shadow_offset_y = over.offset_x, dy
+      props.shadow_offset_x, props.shadow_offset_y = dx, dy
     end
   end
 
