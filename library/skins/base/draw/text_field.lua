@@ -96,13 +96,15 @@ return function(S, theme, draw)
   --- holds text -- a move and a scale of one drawing.
   local function title(t, spec, always_up)
     if not spec.label then return nil end
-    local l, _, r = sides(spec.inset)
+    local l, top, r, b = sides(spec.inset)
     local size = theme.size.normal
-    local lh = math.ceil(size * 1.3)
+    local node
+    -- The title's height as its face sets it.
+    local function th() local h = node and node.layout_height or 0 return h > 0 and h or math.ceil(size * 1.3) end
     local function box() return math.max(0, (t.height or 0) - foot(spec)) end
-    local function rest() return math.floor((box() - lh) / 2) end
+    local function rest() return math.floor((box() - th()) / 2) end
     local function up() return always_up or t.focused or not t.empty or (spec.tags ~= nil) end
-    local node = draw.text { text = spec.label, x = l, height = lh, font_size = size, vertical_alignment = "center",
+    node = draw.text { text = spec.label, x = l, font_size = size,
       width = function() return math.max(1e-3, t.width - l - r) end, elide = "right",
       transform_origin_x = 0, transform_origin_y = 0, z = 4,
       y = rest,
@@ -135,7 +137,45 @@ return function(S, theme, draw)
       end
       if h > 0 then was_up = floated end
     end, { owner = node })
+    -- The input's text under the floated title: centred in what is left
+    -- below it, or at its top where a line does not fit there.
+    local input = spec.input
+    if input and not always_up then
+      morf.effect("kit.default.text_field.clear." .. tostring(node), function()
+        local under = math.ceil(5 + th() * 0.78) + 1
+        input.anchors = { fill = true, left_margin = l, top_margin = math.max(top, under), right_margin = r,
+          bottom_margin = b + foot(spec) }
+        local fits = (input.content_height or 0) <= box() - under - b
+        input.vertical_alignment = fits and "center" or "top"
+      end, { owner = node })
+    end
     return node
+  end
+
+  --- The least width a field takes: its insets round its placeholder (or
+  --- its title), the words counted up to 160 px; measured under `ground`,
+  --- a slot, so a new look measures again.
+  local given_layout = setmetatable({}, { __mode = "k" })
+  local function room(spec, node, ground)
+    local input = spec.input
+    if not (node and input and ground) then return ground end
+    local words = input.placeholder
+    if words == nil or words == "" then words = spec.label end
+    if words == nil or words == "" then return ground end
+    local l, _, r = sides(spec.inset)
+    local probe = draw.text { text = words, font_size = input.font_size, font_family = input.font_family,
+      visible = false, accessible_hidden = true }
+    ui.reparent(probe, ground)
+    if given_layout[node] == nil then given_layout[node] = type(node.layout) == "table" and node.layout or {} end
+    local given = given_layout[node]
+    morf.effect("kit.default.text_field.room." .. tostring(probe), function()
+      local layout = {}
+      for k, v in pairs(given) do layout[k] = v end
+      local words_w = math.min(160, math.ceil(probe.layout_width or 0))
+      layout.minimum_width = math.max(given.minimum_width or 0, l + r + words_w + 6)
+      node.layout = layout
+    end, { owner = probe })
+    return ground
   end
 
   --- A glyph at the start, centred on the well (or on its text line).
@@ -180,24 +220,24 @@ return function(S, theme, draw)
   local LOOK = {}
 
   --- GtkEntry: the well, its title, the ring.
-  function LOOK.entry(t, spec)
-    return { background = well(t, spec), placeholder = title(t, spec), error = ring(t, spec),
+  function LOOK.entry(t, spec, node)
+    return { background = room(spec, node, well(t, spec)), placeholder = title(t, spec), error = ring(t, spec),
       counter = supporting(t, spec) }
   end
 
   --- GtkPasswordEntry: a lock before it (the reveal is the archetype skin's).
-  function LOOK.password_entry(t, spec)
-    local s = LOOK.entry(t, spec)
+  function LOOK.password_entry(t, spec, node)
+    local s = LOOK.entry(t, spec, node)
     s.leading = leading(t, spec)
     return s
   end
 
   --- GtkSearchEntry: a round-ended well and a magnifier.
-  function LOOK.search_entry(t, spec)
+  function LOOK.search_entry(t, spec, node)
     local pill = X.halo and X.halo.round
     local r = pill and function() return math.max(0, (t.height or 0) - foot(spec)) / 2 end or nil
     local size = pill and "full" or "small"
-    return { background = well(t, spec, { radius = r, size = size }), placeholder = title(t, spec),
+    return { background = room(spec, node, well(t, spec, { radius = r, size = size })), placeholder = title(t, spec),
       error = ring(t, spec, r, size), leading = leading(t, spec) }
   end
 
