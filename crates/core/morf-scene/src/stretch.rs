@@ -314,6 +314,25 @@ impl Scene {
         changed
     }
 
+    /// Puts a stretching node's shape at rest at once, as one hidden while
+    /// it settles is: no layout reports it, so it would ask for frames for
+    /// ever. Shown again, it starts square.
+    pub fn rest_stretch(&mut self, node: NodeHandle) {
+        let Some(state) = self.stretch.get_mut(&node.id()) else {
+            return;
+        };
+        let rest = StretchState::new(state.spec);
+        if *state == rest {
+            return;
+        }
+        let had = state.matrix().is_some();
+        *state = rest;
+        if had {
+            self.bump_paint(node.id());
+            self.bump_input(node.id());
+        }
+    }
+
     /// Whether a stretch is still settling.
     pub(crate) fn stretch_moving(&self) -> bool {
         self.stretch.values().any(|state| state.moving)

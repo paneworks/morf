@@ -751,8 +751,9 @@ damping being `2 * sqrt(stiffness)`. The deformation is a symmetric 2×2
 matrix about the node's centre on its rendered transform, so the children
 bend with it, a pointer is mapped through it, and an `SdfShape` tracking
 the node (below) bends the same way. It is nothing per frame to set up and
-nothing at all at rest: a spring that has settled asks for no frames.
-`node.stretch = false` takes it away. A jump — a node that was somewhere
+nothing at all at rest: a spring that has settled asks for no frames, and
+one hidden while it settles is square at once. `node.stretch = false`
+takes it away. A jump — a node that was somewhere
 else a tenth of a second ago — is not speed and does not stretch.
 
 `transform_matrix = { a, b, c, d, tx, ty }` (or just `{ a, b, c, d }`) on

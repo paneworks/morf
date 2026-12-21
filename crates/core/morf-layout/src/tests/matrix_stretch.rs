@@ -178,6 +178,40 @@ fn a_stretching_node_lengthens_along_its_motion_and_settles_when_it_stops() {
 }
 
 #[test]
+fn a_stretch_under_a_panel_hidden_while_it_settles_asks_for_no_more_frames() {
+    let mut scene = Scene::new();
+    let root = scene.create(Element::Item);
+    let panel = scene.create(Element::Item);
+    scene.assign(panel, "width", 100.0).unwrap();
+    scene.assign(panel, "height", 50.0).unwrap();
+    scene.reparent(panel, Some(root)).unwrap();
+    let tab = scene.create(Element::Item);
+    scene.assign(tab, "width", 40.0).unwrap();
+    scene.assign(tab, "height", 10.0).unwrap();
+    scene.reparent(tab, Some(panel)).unwrap();
+    scene.set_stretch(tab, Some(Stretch::default())).unwrap();
+    scene
+        .set_behavior(
+            panel,
+            "translate_y",
+            Some(Behavior::timed(Duration::from_millis(160), Easing::Linear)),
+        )
+        .unwrap();
+    run(&mut scene, root, 1);
+    scene.assign(panel, "translate_y", 400.0).unwrap();
+    run(&mut scene, root, 8);
+    assert!(
+        scene.deformation(tab).is_some(),
+        "it stretched with the panel"
+    );
+    // The panel hides as it lands: nothing under it is laid out any more.
+    scene.assign(panel, "visible", false).unwrap();
+    run(&mut scene, root, 5);
+    assert_eq!(scene.deformation(tab), None, "square again");
+    assert!(!scene.has_motion(), "a hidden stretch asks for no frames");
+}
+
+#[test]
 fn a_stretch_turns_with_a_diagonal_motion_and_about_the_centre() {
     let mut scene = Scene::new();
     let root = scene.create(Element::Item);

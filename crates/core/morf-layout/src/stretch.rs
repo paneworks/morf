@@ -6,7 +6,7 @@
 //! steps from the motion between that and the last report. Its deformation is
 //! then part of its transform for the paint that follows.
 
-use morf_scene::Scene;
+use morf_scene::{NodeHandle, Scene};
 
 use crate::geometry::Transform2D;
 use crate::helpers::LayoutError;
@@ -24,6 +24,9 @@ pub fn observe_stretch(scene: &mut Scene, layout: &Layout) -> Result<bool, Layou
     let mut changed = false;
     for node in scene.stretch_nodes() {
         let Some(geometry) = layout.geometry(node) else {
+            if hidden(scene, node)? {
+                scene.rest_stretch(node);
+            }
             continue;
         };
         let parent = match scene.parent(node)? {
@@ -42,4 +45,16 @@ pub fn observe_stretch(scene: &mut Scene, layout: &Layout) -> Result<bool, Layou
         changed |= scene.observe_stretch(node, [centre.0, centre.1], to_local);
     }
     Ok(changed)
+}
+
+/// Whether `node` or one of its ancestors is hidden, so no layout places it.
+fn hidden(scene: &Scene, node: NodeHandle) -> Result<bool, LayoutError> {
+    let mut at = Some(node);
+    while let Some(current) = at {
+        if !scene.bool_value(current, "visible")? {
+            return Ok(true);
+        }
+        at = scene.parent(current)?;
+    }
+    Ok(false)
 }
