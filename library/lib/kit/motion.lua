@@ -8,7 +8,7 @@ local M = {}
 
 M.VERBS = { "travel", "body", "hover", "press", "feedback", "focus", "appear", "pour", "reveal", "edge", "swap",
   "morph", "busy", "busy_bar", "stretch", "change_skin", "dismiss", "overscroll", "arrive", "text_morph", "drag",
-  "page", "notify", "unlock", "workspace" }
+  "page", "notify", "unlock", "workspace", "drawer" }
 M.FLAGS = { needs_pointer = true, has_feedback = true }
 
 -- Verbs that land at once with motion reduced, each given the verb it

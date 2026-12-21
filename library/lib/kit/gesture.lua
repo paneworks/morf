@@ -340,10 +340,11 @@ function M.drag(node, spec)
 end
 
 local axes = 0
---- A drawer's travel, held by claims: `spec.spring` aims `spec.node`'s
---- `spec.property` at 0 while `spec.out()`, else at `spec.away()`, and a
---- hand takes it over and gives it back at the finger's speed. Returns
---- `away` (a presence), `grab`, `drag`, `release`, `stop` and `arrived`.
+--- A drawer's travel, held by claims: the `drawer` verb's spring (of
+--- `spec.motion`, else of the kit) aims `spec.node`'s `spec.property` at 0
+--- while `spec.out()`, else at `spec.away()`, and a hand takes it over and
+--- gives it back at the finger's speed. Returns `away` (a presence),
+--- `grab`, `drag`, `release`, `stop` and `arrived`.
 function M.axis(spec)
   axes = axes + 1
   local node, property, name = spec.node, spec.property, "kit.gesture.axis." .. axes
@@ -353,7 +354,7 @@ function M.axis(spec)
   local held = morf.signal(name .. ".held", false)
   local thrown = morf.signal(name .. ".thrown", false)
   local set = {
-    motion = spec.spring or motion.spring { stiffness = 320, damping_ratio = 1 },
+    motion = motion.styled((spec.motion or motion.current()).drawer { node = node, property = property }),
     hand = { class = "state", when = held, motion = { duration = 0 }, set = { [property] = hand } },
     throw = { class = "state", when = thrown, set = { [property] = flight },
       motion = { duration = still and 0 or COAST, easing = "linear" } },

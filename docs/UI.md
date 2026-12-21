@@ -3472,6 +3472,7 @@ skin.define("calm", { skins = require("kit").skins, motion = {
 | `notify(target, o)` | a notification arriving from `o.from` (`right`, `left`, `top`, `bottom`), `o.progress` 0 to 1: the base skin slides and fades it in, settles its plate's corners from round to its own and draws its outline in |
 | `unlock(target, o)` | a lock giving way, `o.progress` 0 to 1: the base skin swells, lifts and fades it as its corners round out and its plate breaks up |
 | `workspace(target, o)` | a workspace indicator's mark moving `o.from` to `o.to` (`o.direction`), `o.progress` 0 to 1: the base skin shrinks and wavers it as it sets off and grows it back as it lands |
+| `drawer(o)` | gives the timing a drawer's travel (`gesture.axis`, `o.node`'s `o.property`) settles on: the base skin's gentle spring token |
 
 `dismiss`, `overscroll`, `arrive` and the five field verbs (`drag`,
 `page`, `notify`, `unlock`, `workspace`) are told where a gesture or
@@ -3645,8 +3646,8 @@ gesture.overscroll(holder, { flick = list, room = function() return 600 end,
 ```
 
 **A drawer.** `axis(spec)` holds `spec.node`'s `spec.property` with
-claims: a spring (`spec.spring`, a gentle one by default, none with
-motion reduced) aims it at 0 while `spec.out()`, else at `spec.away()`,
+claims: the `drawer` verb's spring (of `spec.motion`, else of the kit;
+none with motion reduced) aims it at 0 while `spec.out()`, else at `spec.away()`,
 and aims it again in flight and whenever that moves. `grab(from)` takes
 it from where it is and returns that place, `drag(position)` moves it,
 `release(velocity, done)` gives it back at the finger's speed, coasting a
@@ -6424,13 +6425,14 @@ needs it.
 
 #### notification
 
-For the notification popups and centre; built from Popup, Collection, Drag, Notification.
+For the notification popups and centre; built from Popup, Collection, Notification.
 
 A desktop shell's notifications (the shell group's `notification`):
 cards that come in at the top, newest first, stay for a while and go --
 by a swipe, their close button or their timeout -- in a non-modal
-overlay at a corner of the surface (Popup + Collection + Drag, swipe;
-each card a notification card, lib.kit.archetypes.notification).
+overlay at a corner of the surface (Popup + Collection, swiped away
+through the kit's `dismiss` verb by lib.kit.gesture; each card a
+notification card, lib.kit.archetypes.notification).
 With `mode = "toast"` it is a toast overlay
 (lib.kit.composites.toast_overlay) instead.
 

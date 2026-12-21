@@ -1,8 +1,9 @@
 -- A desktop shell's notifications (the shell group's `notification`):
 -- cards that come in at the top, newest first, stay for a while and go --
 -- by a swipe, their close button or their timeout -- in a non-modal
--- overlay at a corner of the surface (Popup + Collection + Drag, swipe;
--- each card a notification card, lib.kit.archetypes.notification).
+-- overlay at a corner of the surface (Popup + Collection, swiped away
+-- through the kit's `dismiss` verb by lib.kit.gesture; each card a
+-- notification card, lib.kit.archetypes.notification).
 -- With `mode = "toast"` it is a toast overlay
 -- (lib.kit.composites.toast_overlay) instead.
 --
@@ -32,7 +33,7 @@
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
 local collection = require("lib.kit.archetypes.collection")
-local drag = require("lib.kit.archetypes.drag")
+local gesture = require("lib.kit.gesture")
 local card = require("lib.kit.archetypes.notification")
 
 local serial = 0
@@ -151,10 +152,19 @@ function M.make(spec)
         if note and note.on_activated then note.on_activated(note) end
         if note and spec.on_activated then spec.on_activated(note) end
       end }
-    local swipe = drag.swipe(area, { axis = "x", distance = spec.swipe_distance or 80,
-      on_swiped = function() dismiss(key(), "swiped") end })
-    -- It fades as it is dragged away.
-    area.opacity = function() return math.max(0.15, 1 - math.abs(swipe.t.delta_x or 0) / (W * 0.9)) end
+    -- Swiped sideways it goes through the kit's `dismiss` verb; a fling
+    -- short of the distance sends it off too.
+    local gone = false
+    local swipe = gesture.swipe(area, { ways = { left = true, right = true }, distance = spec.swipe_distance or 80,
+      on_dismiss = function()
+        if gone then return end
+        gone = true
+        dismiss(key(), "swiped")
+      end })
+    area.on_pressed = function(x, y) swipe.press(x, y) end
+    area.on_dragged = function(x, y) swipe.drag(x, y) end
+    area.on_released = function() swipe.release() end
+    area.on_swiped = function(way) if not gone and (way == "left" or way == "right") then swipe.dismiss(way) end end
     local face, drawn
     local function draw(r)
       local note = notes[r.key]
@@ -187,6 +197,7 @@ function M.make(spec)
     end
     draw(row)
     return area, function(next_row)
+      if next_row.key ~= cur.key then gone = false swipe.reset() end
       rebind(next_row)
       if id then area.id = ("%s-note-%s"):format(id, next_row.key) end
       draw(next_row)

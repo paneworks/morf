@@ -516,6 +516,9 @@ end
 --- Nothing squashes or stretches.
 function M.stretch() return nil end
 
+--- A drawer settles on the base's gentle spring.
+function M.drawer(base, o) return base(o) end
+
 --- The old look held over `root` (`o.picture`, a scrim until it shows) and
 --- cut away left to right in held steps behind a band of the primary that
 --- glows at its edge; `o.held` waits for `go()`.

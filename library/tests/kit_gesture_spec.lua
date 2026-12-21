@@ -1,7 +1,8 @@
 -- Gestures (lib.kit.gesture) and the verbs they feed: a card swiped away
 -- or let go short, a drawer dragged past its end, a list pulled past its
--- start, a skin restyling a swipe through its `dismiss` verb, and a
--- release landing at once with motion reduced.
+-- start, a skin restyling a swipe through its `dismiss` verb and a
+-- drawer through its `drawer` verb, and a release landing at once with
+-- motion reduced.
 --
 --     MORF_SPEC_FILTER=kit_gesture_spec cargo test -p morf --test lua_specs
 
@@ -13,7 +14,12 @@ local HOST = [==[
   local skin = require("lib.kit.skin")
   local default = require("lib.kit.skins.default")
   local dismissed, pulls, refreshes = {}, {}, 0
+  local asked
   skin.define("leaning", { motion = {
+    drawer = function(base, o)
+      asked = o.property
+      return base(o)
+    end,
     dismiss = function(base, node, o)
       base(node, o)
       return gesture.pose(node, { rotation = o.offset / 10 }, o.release,
@@ -61,6 +67,12 @@ local HOST = [==[
   morf.ipc.refreshed = function() finish() end
   morf.ipc.drawer = function() return drawer.translate_x, axis.arrived() end
   morf.ipc.use = function(name) skin.use(name) end
+  morf.ipc.sheet = function()
+    local sheet = ui.Item { width = 10, height = 10 }
+    gesture.axis { node = sheet, property = "translate_y", out = function() return true end,
+      away = function() return 100 end }
+    return asked
+  end
   morf.ipc.math = function()
     return gesture.band(90), gesture.between(-30, 0, 100, 60), gesture.between(50, 0, 100),
       gesture.fling(20, 500), gesture.fling(10, 900), gesture.release(10, 110, 50).velocity
@@ -219,4 +231,11 @@ test.it("with motion reduced a release lands at once", function()
   local lift = touch(100, 350, line(120, 0, 6))
   lift()
   test.near(test.ipc("still"), 332, 0.01)
+end)
+
+test.it("a drawer takes its spring from the skin's drawer verb", function()
+  load()
+  test.eq(test.ipc("sheet"), nil)
+  test.ipc("use", "leaning")
+  test.eq(test.ipc("sheet"), "translate_y")
 end)

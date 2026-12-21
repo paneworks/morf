@@ -269,8 +269,9 @@ local function load(reduced)
   test.settle(500)
 end
 
--- Verbs that keep moving while they run.
+-- Verbs that keep moving while they run; verbs that give a value.
 local LOOPING = { busy = true, busy_bar = true }
+local GIVES = { stretch = true, drawer = true }
 
 test.it("builds every slot, its shell's and its window's, with nothing for the checks", function()
   local check = require("lib.kit.check")
@@ -298,7 +299,7 @@ end)
 test.it("plays frames for every motion verb", function()
   load()
   for _, name in ipairs(test.ipc("verbs")) do
-    if name ~= "stretch" then
+    if not GIVES[name] then
       test.ipc("setup", name)
       test.settle(600)
       test.ipc("go", name)
@@ -315,7 +316,7 @@ end)
 test.it("lands every verb at once with motion reduced", function()
   load(true)
   for _, name in ipairs(test.ipc("verbs")) do
-    if name ~= "stretch" and name ~= "busy_bar" then
+    if not GIVES[name] and name ~= "busy_bar" then
       test.ipc("setup", name)
       test.settle(600)
       test.ipc("go", name)

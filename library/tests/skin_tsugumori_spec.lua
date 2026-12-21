@@ -98,6 +98,7 @@ local HOST = [==[
         dress = function(p) return p end }) end,
       reveal = function() return m.reveal({ expanded = false }, host, { header = 20 }) end,
       edge = function() m.edge(host, { opening = true, width = 200, lead_left = true }) return true end,
+      drawer = function() return m.drawer { node = node, property = "translate_x" } end,
       swap = function() return m.swap({ current = "a" }, { pages = { "a", "b" } }, {}) end,
       morph = function() return m.morph { text = function() return "42" end } end,
       text_morph = function() return m.text_morph { text = "Ready" } end,

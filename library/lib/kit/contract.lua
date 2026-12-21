@@ -424,7 +424,7 @@ M.shell.archetypes = {
 
 M.shell.composites = {
   { name = "notification", surface = "the notification popups and centre",
-    parts = { "Popup", "Collection", "Drag", "Notification" } },
+    parts = { "Popup", "Collection", "Notification" } },
   { name = "osd", surface = "volume and brightness pop-ups", parts = { "Osd" } },
   { name = "tray_item", surface = "a StatusNotifier item in a bar", parts = { "TrayItem", "Popup" } },
 }

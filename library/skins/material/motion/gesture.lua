@@ -136,6 +136,9 @@ return function(M, H)
     return pose(parts, o.release)
   end
 
+  --- A drawer's travel settles on the spatial spring.
+  function M.drawer() return tok("spring") end
+
   --- Parts `{ node, hidden, rest, order }` `o.progress` of the way to rest;
   --- let go, each lands on the spatial spring `o.lead` + `order` * `o.stagger`
   --- late.
