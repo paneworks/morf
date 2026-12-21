@@ -3417,14 +3417,19 @@ field is refused), `native.signals(archetype)` the signals it raises,
 `ctrl+a`, `text` for typed text, `any` for every key),
 `native.slots(archetype)` its slots, `native.role(archetype)` its default
 accessible role and its items' role, and `native.roles(archetype)` every
-role its widgets take, the default first.
+role its widgets take, the default first; `native.base()` gives the base's
+settings and signals, and whether this build audits an archetype's
+signals and keys against them. An archetype written in Lua (*Archetypes
+in Lua*) joins these lists, and the contract's section, as it registers.
 
 `library/types/kit.lua` holds the kit for LuaLS, written from the contract
 by `lib.kit.luals` whenever `morf types` runs: `Kit` (`tokens`, `skins`),
 each token group and the shape group's `Kit.Corners`, `Kit.Seam`,
 `Kit.Depth`, a `Kit.Spec.<Archetype>` per archetype (its settings and an
-`on_<signal>` per signal) and `Kit.Widgets`, every constructor of
-`lib.kit.widgets` (`---@type Kit.Widgets` on `require("lib.kit.widgets")`).
+`on_<signal>` per signal), `Kit.Widgets`, every constructor of
+`lib.kit.widgets` (`---@type Kit.Widgets` on `require("lib.kit.widgets")`),
+and `kit.archetype` with `Kit.ArchetypeImpl`, what an archetype written in
+Lua gives, and `Kit.ArchetypeContext`, what its handlers are given.
 
 Colours come two ways. A skin's palette gives the **roles**, named by what
 each colour is for: the grounds (`surface` the window's, `surface_content`
@@ -3498,6 +3503,157 @@ Every archetype is a `Control`: state `hovered`, `down`, `focused`,
 size `max(background + insets, content + padding)`; slots `background` and
 `content`; `focus_policy`; and `accessible_role`, `accessible_name`,
 `accessible_description` with states from its live state.
+
+### Archetypes in Lua
+
+`kit.archetype(name, impl)`, on every kit (`lib.kit.archetype`'s
+`define`), registers an archetype written in Lua for this process. It
+answers the events morf-kit's archetypes answer -- an event in, the state
+it changed and the signals it raised out -- so `lib.kit.control` builds
+it, a skin draws its slots (through a widget's alias too), `lib.kit.check`
+and the kit's types see it, and its `t` carries what the motion verbs read
+(`hovered`, `down`, `press_x`, `press_y`, and `pointer_x`, `pointer_y`
+for a skin that asks for them).
+
+A new name joins a contract section (`section`: `widgets`, the default,
+`windows` or `editor`) with the widgets it lists, each made by
+`widgets.<name>` like any other. A name morf-kit has replaces its
+archetype for every control made after: the replacement takes at least
+the native's settings, signals, keys and slots, and registration fails
+naming what it lacks. A refused impl changes nothing.
+
+| field | |
+|---|---|
+| `settings`, `signals`, `keys`, `slots` | its contract, as morf-kit's lists are; the base's settings (`enabled`, `mirrored`, `highlighted`) and signals (`pressed`, `released`) are every archetype's, and `background` comes first and `content` last unless listed |
+| `role` | its accessible role, or `{ default, checkable, widgets = { [widget] = role }, item }`; a replacement giving none keeps the native's, a new archetype is a `group` |
+| `state` | its live state, with each field's first value, beside the base's (`hovered`, `down`, `focused`, `visual_focus`, `enabled`, `mirrored`, `highlighted`, `pressed_x`, `pressed_y`) |
+| `widgets`, `section`, `adw` | its widgets (names, or `{ name, adw, variants }`), its section and its Adw or GTK model |
+| `focus_policy`, `axis` | how its node takes focus (a new archetype with a `key` handler `strong`, else `none`; a replacement the native's) and the axis a finger's drag must take before it reaches `drag` (`x`, `y`, `both`, or a function of the spec) |
+| `press(a, x, y, width, height, button, modifiers)` | a press, after the base has set `down`, `pressed_x` and `pressed_y` and raised `pressed` |
+| `drag(a, x, y, width, height, modifiers)` | the pointer moving while pressed, in the control (in its skin's `track` slot, when it draws one) |
+| `release(a, canceled)` | the press let go, after the base has cleared `down` (and raised `released`, unless `canceled`) |
+| `click(a)` | a click: let go where it was pressed |
+| `key(a, name, modifiers, text)` | a key while it has focus; true when it used it, else the key goes on to what is around it |
+| `focus(a, focused, visual)` | focus coming or going (`visual`: by the keyboard) |
+| `pointer(a, kind, dx, dy)` | the pointer `entered` or `exited`, or a `wheel` turn by its steps |
+| `tick(a, ms)` | once `a:animate()` is called, every frame the engine's ticker runs, with the milliseconds it moved; false stops it |
+| `configure(a, field, value)` | a setting written; without it, a setting that is a state field sets it |
+| `accessible(a, role)` | states for a screen reader over those read off the state (`disabled`, `checked`, `value`, `minimum`, `maximum`, `step`, `expanded`, ...) |
+| `actions` | what a screen reader may ask (`set_value`, `increment`, `click`, ...), each `(a, value)` and true when done; one it lacks is the key a keyboard user would press |
+| `events` | handlers for any other event the kit sends (`long_pressed`, `double_clicked`, `held`, `repeat`); with none, an event the archetype lists as a signal is raised as one |
+
+Each handler is given `a`: `a.state` reads the live state, and a field
+written there is a change the event made, sent on to the skin's `t`;
+`a.settings` holds the settings as last written; `a:raise(signal, ...)`
+raises a signal after the event; `a:animate()` starts `tick`; any other
+field is the archetype's own (`a.grab_y` below). A disabled control gets
+no presses, drags, clicks, keys, wheel turns or actions. In a debug build,
+as morf-kit's own are, raising a signal or using a key the contract does
+not list is an error; writing a state field it does not have always is.
+
+A knob, a rotary range that turns by its keys and by a drag up or down,
+and a spring-loaded one turning back to `rest` once let go:
+
+```lua
+local kit = require("kit")
+
+local function turn(a, value, how)
+  local s = a.state
+  local step = s.step > 0 and s.step or 1
+  value = math.max(s.from, math.min(s.to, s.from + math.floor((value - s.from) / step + 0.5) * step))
+  if value == s.value then return end
+  s.value = value
+  if how then a:raise(how, value) end
+  a:raise("value_changed", value)
+end
+local STEPS = { Up = 1, Right = 1, Down = -1, Left = -1, Page_Up = 10, Page_Down = -10 }
+
+kit.archetype("Knob", {
+  settings = { "from", "to", "step", "value", "rest" },
+  signals = { "moved", "value_changed" },
+  keys = { "Up", "Down", "Left", "Right", "Page_Up", "Page_Down", "Home", "End" },
+  slots = { "dial" },
+  role = "slider",
+  state = { from = 0, to = 100, step = 1, value = 0, turning = false },
+  widgets = { "knob" },
+  axis = "y",
+  press = function(a, _, y)
+    a.grab_y, a.grab_value, a.spring = y, a.state.value, nil
+    a.state.turning = true
+  end,
+  -- 100 px up turns it through its whole range.
+  drag = function(a, _, y)
+    local s = a.state
+    turn(a, a.grab_value + (a.grab_y - y) / 100 * (s.to - s.from), "moved")
+  end,
+  release = function(a)
+    a.state.turning = false
+    if a.settings.rest ~= nil then a:animate() end
+  end,
+  key = function(a, name, modifiers)
+    if modifiers ~= "" then return false end
+    local s = a.state
+    if STEPS[name] then turn(a, s.value + STEPS[name] * s.step, "moved") return true end
+    if name == "Home" or name == "End" then turn(a, name == "Home" and s.from or s.to, "moved") return true end
+    return false
+  end,
+  -- Back to rest at its whole range in half a second.
+  tick = function(a, ms)
+    local s, rest = a.state, a.settings.rest
+    if s.turning then return false end
+    local at, stride = a.spring or s.value, (s.to - s.from) * ms / 500
+    if math.abs(rest - at) <= stride then
+      a.spring = nil
+      turn(a, rest)
+      return false
+    end
+    a.spring = at + (rest > at and stride or -stride)
+    turn(a, a.spring)
+    return true
+  end,
+  actions = { set_value = function(a, v) turn(a, tonumber(v) or a.state.value, "moved") return true end },
+})
+
+local widgets = require("lib.kit.widgets")
+local gain = widgets.knob { width = 64, height = 64, from = 0, to = 10, value = 5, accessible_name = "Gain",
+  on_moved = function(v) morf.log("info", "gain " .. v) end }
+local jog = widgets.knob { width = 64, height = 64, from = 0, to = 10, value = 5, rest = 5, accessible_name = "Jog" }
+```
+
+A skin draws its `dial` as it draws any slot, here as a field from a
+package's drawing module; any `ui.Sdf` content will do:
+
+<!-- morf-check: skip: a module of a skin package, run by the skin's maker -->
+```lua
+local ui = require("morf.ui")
+local tokens = require("lib.kit.tokens")
+return function(S)
+  S.Knob = {
+    dial = function(t)
+      local function notch()
+        local turn = math.rad(-135 + 270 * (t.value - t.from) / (t.to - t.from))
+        local r = math.min(t.width, t.height) / 2 - 10
+        return t.width / 2 + r * math.sin(turn) - 4, t.height / 2 - r * math.cos(turn) - 4
+      end
+      return ui.Sdf { anchors = { fill = true }, fill_color = tokens.role("knob"),
+        ui.SdfShape { shape = "circle", anchors = { fill = true } },
+        ui.SdfShape { shape = "circle", operation = "subtract", width = 8, height = 8,
+          x = function() return (notch()) end, y = function() return select(2, notch()) end },
+      }
+    end,
+  }
+end
+```
+
+A skin that leaves a slot of a Lua archetype undrawn is not refused:
+`check.slots(kit)` lists each such slot (past `background`, `content` and
+a replaced native's), or the archetype when nothing draws a new one at all,
+and `check.skin`, `morf check --skin` and `morf check --kit` print them as
+warnings. A drawing given as one function is taken to draw every slot.
+`library/tests/kit_archetype_knob_spec.lua` holds this knob to its keys,
+drag, ticks, screen reader and skins, and
+`library/tests/kit_archetype_toggle_spec.lua` a Press written in Lua that
+keeps the switch, check button and button working in every shipped skin.
 
 ### The archetypes
 
