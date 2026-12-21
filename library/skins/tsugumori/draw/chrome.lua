@@ -2,7 +2,8 @@
 -- window's ground, bars in the side tone with a rule toward the page and,
 -- along the header, a lit rule of the primary at its start; a sidebar and
 -- an inspector in their tones with a rule at their inner edge (a drawer's
--- lifted under a deep shade); the window's edge a line round it all.
+-- lifted under a deep shade); a banner in the primary's tint over a rule
+-- with a lit band at its start; the window's edge a line round it all.
 local ui = require("morf.ui")
 
 return function(S, theme, draw)
@@ -52,6 +53,13 @@ return function(S, theme, draw)
       toolbar_top = bar("bottom", "top"),
       toolbar_bottom = bar("top", "bottom"),
       bottom_bar = bar("top", "bottom"),
+      banner = function()
+        return ui.Item { anchors = { fill = true },
+          ground(H.tint(0.18)),
+          H.rule("bottom", function() return P().line end),
+          draw.surface { anchors = { left = true, top = true, bottom = true }, width = 2, size = "none", z = 2,
+            fill = H.accent, depth = { "glow", color = H.tint(0.6) } } }
+      end,
       sidebar = function(t)
         return ui.Item { anchors = { fill = true },
           ground(function() return P().sidebar_bg end, { depth = { "shadow", offset_y = 0, color = function()

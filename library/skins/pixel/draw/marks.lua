@@ -2,8 +2,9 @@
 -- at its top right on a wash of the ink, which drop down it in held steps
 -- and take the ink while the pointer is on the card; a set's head wears a
 -- grip of blocks on a wash to its right edge; the header bar is ruled in
--- the ink's blocks; a boxed list's row wears the press's feedback. Each
--- mark is one field.
+-- the ink's blocks; a boxed list's row wears the press's feedback; a
+-- collection's section heading and footer open on a block of the accent.
+-- Each mark is one field.
 local ui = require("morf.ui")
 
 -- Each cell: right margin, top margin, the drop under the pointer.
@@ -78,5 +79,13 @@ return function(S, theme, draw)
   local row = S.action_row
   function S.action_row(t, spec, ...)
     return require("lib.kit.feedback").badge(t, row(t, spec, ...), draw.motion)
+  end
+
+  local function block(h)
+    return draw.surface { x = GRID, y = math.floor(h / 2) - GRID, width = 2 * GRID, height = 2 * GRID, size = "none",
+      fill = function() return P().accent_bg end }
+  end
+  for name, fill in pairs(require("skins.base.draw.collection_slots")(theme, draw, { mark = block })) do
+    S.Collection[name] = fill
   end
 end

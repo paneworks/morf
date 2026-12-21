@@ -1,7 +1,8 @@
 -- The adwaita skin's TextField, Selection and Range drawings: base's text
 -- fields (aliases) with libadwaita's 2 px focus ring drawn in by the focus
 -- verb; base's selections (aliases) but AdwCarouselIndicatorDots; base's
--- ranges (aliases) with a scale's handle never stretched.
+-- ranges (aliases) with a scale's handle never stretched; a collection's
+-- state drawings (aliases).
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -97,4 +98,6 @@ return function(S, theme, draw)
     end
     return slots
   end
+
+  for name, fill in pairs(require("skins.base.draw.collection_slots")(theme, draw)) do S.Collection[name] = fill end
 end

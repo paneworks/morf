@@ -2,7 +2,8 @@
 -- window's ground; a header bar and toolbars in the header tone over a
 -- rule of the strong line; a sidebar in the side tone that, as a drawer,
 -- lifts off the page on a hard shadow a grid step out; the inspector in
--- the side tone; the window's edge a line of the strong ink. Every Shell
+-- the side tone; a banner in the accent's tint over the rule; the
+-- window's edge a line of the strong ink. Every Shell
 -- widget is drawn here, by widget, through the archetype. The Window
 -- chrome: a floating window cut in grid steps (square where it meets a
 -- screen edge or a tile) on a hard shadow two steps deep, one while
@@ -58,6 +59,10 @@ return function(S, theme, draw)
       end or nil,
       header_bar = bar("bottom", "top"), toolbar_top = bar("bottom", "top"),
       toolbar_bottom = bar("top", "bottom"), bottom_bar = bar("top", "bottom"),
+      banner = function(t)
+        return draw.surface { anchors = { fill = true }, size = "none",
+          fill = function() return fade(P().accent_bg, 0.3) end, rule(t, "bottom", line) }
+      end,
       sidebar = function(t)
         return draw.surface { anchors = { fill = true }, size = "none", fill = function() return P().sidebar_bg end,
           depth = px.shadow(function() return t.collapsed == true end),

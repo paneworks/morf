@@ -4549,6 +4549,17 @@ row's state as it is now bound: `s.index()`, `s.current()`,
 own `delegate(row, s)` (returning node and updater too) draws the rows
 instead.
 
+Over the rows the skin draws the collection's state, each slot only when
+the spec calls for it: `loading` while a lazy tree node's children load
+(`load_children`), `placeholder_row` until a paged list's
+(`on_end_reached`) first rows come, `section_header` naming the current
+row's `section` for rows that carry one, `footer` counting the chosen
+rows while more than one is, and `content` the focus ring round the view
+while it holds the keyboard with no row current. Base draws them
+(`skins/base/draw/collection_slots.lua`, a busy bar, placeholder rows,
+pinned bars and a ring); a skin passes its own marks to the same drawings
+or draws its own.
+
 #### Disclosure (GtkExpander)
 
 | | |
@@ -4747,7 +4758,9 @@ top, `toolbar_bottom` at the bottom) take `top_bar_style` and
 runs under them with `extend_content_to_top_edge` and
 `extend_content_to_bottom_edge`. The regions are landmarks: navigation, main and
 complementary to a screen reader. The skin draws `background` and may
-decorate `sidebar`'s edge; the parts are the configuration's.
+decorate `sidebar`'s edge; a `banner` lies on the skin's `banner` ground
+(base's the accent's tint over a hairline); the parts are the
+configuration's.
 
 ### Shell archetypes
 

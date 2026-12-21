@@ -5,6 +5,7 @@
 -- stripes and the chosen row across every cell; tree rows with hairline
 -- indent guides and a chevron that turns as a node opens; grid tiles and
 -- flow box pills. Rows come in with a short rise and leave sliding away.
+-- Its state drawings over the rows are skins.base.draw.collection_slots'.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -114,7 +115,7 @@ return function(S, theme, draw)
   local function empty(t, spec)
     if spec.delegate then return nil end
     return ui.Column { anchors = { center_in = true }, gap = 6, align = "center",
-      visible = function() return (t.count or 0) == 0 end,
+      visible = function() return (t.count or 0) == 0 and not spec.on_end_reached end,
       draw.icon(spec.empty_icon or "inbox", 32, function() return fade(P().dim_fg, 0.7) end),
       draw.text { text = spec.empty_text or "Nothing here", font_size = SZ.normal, color = function() return P().dim_fg end } }
   end
@@ -382,4 +383,5 @@ return function(S, theme, draw)
     row = function(t, spec) return item_row(t, spec, {}) end,
     cell = table_cell, header = header, empty = empty,
   }
+  for name, fill in pairs(require("skins.base.draw.collection_slots")(theme, draw)) do S.Collection[name] = fill end
 end

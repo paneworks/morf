@@ -3,7 +3,7 @@
 -- the sidebar tone with a hairline at its inner edge (a drawer's edge
 -- carries the shade line instead), an inspector in the secondary
 -- sidebar's tone, toolbars and a bottom bar in the header tone with their
--- rule toward the page. Each ground is the skin's slot of that region,
+-- rule toward the page, a banner in the accent's tint over a hairline. Each ground is the skin's slot of that region,
 -- laid under the region by lib.kit.archetypes.shell so it moves with it.
 -- The behaviour -- breakpoints, the drawer, F9, F6 -- is the archetype's.
 local morf = require("morf")
@@ -63,6 +63,12 @@ return function(S, theme, draw)
       toolbar_top = bar("bottom", "top"),
       toolbar_bottom = bar("top", "bottom"),
       bottom_bar = bar("top", "bottom"),
+      banner = function()
+        return draw.surface { anchors = { fill = true }, size = "none",
+          fill = function() local p = P() return fade(p.accent_bg, p.dark and 0.3 or 0.2) end,
+          draw.flat { anchors = { left = true, right = true, bottom = true }, height = 1,
+            color = function() return P().headerbar_shade end } }
+      end,
       sidebar = function(t)
         return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end,

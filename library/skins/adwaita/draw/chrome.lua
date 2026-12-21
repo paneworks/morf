@@ -3,7 +3,8 @@
 -- (flat on the window, raised in the header bar's tone over its shade
 -- line, raised_border over a darker one), a sidebar in the sidebar's tone
 -- with its border at the inner edge (the shade and a shadow as a drawer),
--- an inspector in the secondary sidebar's. Each ground is one surface, its
+-- an inspector in the secondary sidebar's, AdwBanner's ground the accent
+-- mixed into the window. Each ground is one surface, its
 -- lines boxes of the same field.
 local ui = require("morf.ui")
 
@@ -74,6 +75,7 @@ return function(S, theme, draw)
     toolbar_top = bar("bottom", "top"),
     toolbar_bottom = bar("top", "bottom"),
     bottom_bar = bar("top", "bottom"),
+    banner = function(t) return band(t, function() return P().accent_bg:alpha(0.3) end) end,
     sidebar = function(t)
       return band(t, function() return P().sidebar_bg end,
         { { "end", function() local p = P() return t.collapsed and p.sidebar_shade or p.sidebar_border end } },

@@ -3,7 +3,8 @@
 -- headings read in from the left in held steps as they are drawn and as
 -- their words change; a check locks in from two thirds of its size in
 -- held steps. A boxed list's row wears the skin's feedback as a press
--- does.
+-- does. A collection's section heading and footer read in capitals after a
+-- lit band of the primary.
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
@@ -109,5 +110,13 @@ return function(S, theme, draw)
   local row = S.action_row
   function S.action_row(t, spec, ...)
     return require("lib.kit.feedback").badge(t, row(t, spec, ...), draw.motion)
+  end
+
+  local function band(h)
+    return draw.surface { x = 4, y = 6, width = 2, height = h - 12, size = "none", fill = function() return P().accent_bg end,
+      depth = { "glow", color = function() return fade(P().accent_bg, 0.6) end } }
+  end
+  for name, fill in pairs(require("skins.base.draw.collection_slots")(theme, draw, { upper = true, mark = band })) do
+    S.Collection[name] = fill
   end
 end
