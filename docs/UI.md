@@ -3743,21 +3743,24 @@ A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
 height }`), laid on its ground; a preferences group's title (with no
 `header_suffix`) asks for a `section_mark` (`{ width, height, title,
-caption }`), laid at its right (tsugumori draws a hatch and the group's
-`caption`, in `skins/tsugumori/draw/details.lua`). `skins.halo.details` draws that mark as
+caption }`), laid at its right. `lib.kit.draw.details` (a shared draw
+module a manifest names in its `draw`, as it names its own) draws that mark as
 `section` says ("grip": pixel's dotted grip under a wash; "caption":
 a hatch and the group's `caption`, Japanese words, `"目次"` when it
 gives none), and adds `numbered` (view switchers count their views, read
 upwards at each one's left), `decode` (headings flicker in from 8 px
 left as they are drawn and as their words change) and `bloom` (a check
 swells from two thirds past its size as it is checked). With `sprites`,
-`skins.halo.sprites` draws halo's 12 x 12 pixel sprites, at whole pixels,
+`lib.kit.draw.sprites` draws halo's 12 x 12 pixel sprites, at whole pixels,
 for the icons they stand for (`check`, `close`, `add`, `search`,
 `settings`, `lock`, `person`, `folder`, ...). A skin's
 `change_skin` covers a live switch its own way: pixel wipes the old look
 down in 15 steps behind a dither of blocks, and tsugumori sweeps a band of
 the primary across.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
+The two lived in `skins/halo`, which is gone: a manifest naming
+`skins.halo.details` or `skins.halo.sprites` names `lib.kit.draw.details`
+and `lib.kit.draw.sprites` instead.
 
 The `adwaita` skin is libadwaita's look as GNOME 47 and 48 ship it: the
 stylesheet's colours, radii (buttons and entries 9, cards 12, popovers

@@ -1,7 +1,8 @@
--- halo's details, shared by the pixel, tsugumori and material skins and
--- switched by `tokens.extra.halo`: `section`, a set's head mark ("grip",
--- pixel's dotted grip under a wash, or "caption", tsugumori's hatch and
--- Japanese caption); `numbered`, view switchers that count their views;
+-- Shared drawing details (lib.kit.draw.details), a draw module `(S, theme,
+-- draw)` a package names in its manifest's `draw`, as pixel, tsugumori
+-- and material do, switched by `tokens.extra.halo`: `section`, a set's
+-- head mark ("grip", pixel's dotted grip under a wash, or "caption",
+-- tsugumori's hatch and Japanese caption); `numbered`, view switchers that count their views;
 -- `decode`, headings that flicker in from the left as they are drawn and
 -- as their words change; `bloom`, a check that swells past its size as
 -- it is checked. A boxed list's row wears the skin's feedback as a press

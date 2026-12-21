@@ -1,5 +1,7 @@
--- halo's pixel sprites: 12 x 12 base glyphs and 16 x 16 hero shell sprites
--- drawn at whole pixels under `tokens.extra.halo.sprites`.
+-- Shared pixel sprites (lib.kit.draw.sprites), a draw module `(S, theme,
+-- draw)` a package names in its manifest's `draw`: 12 x 12 base glyphs and
+-- 16 x 16 hero shell sprites drawn at whole pixels under
+-- `tokens.extra.halo.sprites`.
 local ui = require("morf.ui")
 
 local SPRITES = {
