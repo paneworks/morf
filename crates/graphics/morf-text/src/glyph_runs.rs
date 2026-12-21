@@ -13,6 +13,7 @@ use crate::{BufferKey, FastMap, GlyphPair, RasterGlyph, TextSystem};
 
 #[cfg(test)]
 mod probes;
+pub(crate) mod run_outline;
 
 impl TextSystem {
     /// Rasterizes one cached text node at a physical origin and scale.

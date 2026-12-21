@@ -5,9 +5,11 @@ use morf_value::region::{BlendProfile, Operation, Shape};
 use crate::{commands::*, effects::*, sdf::*};
 
 mod looks;
+mod outline_source;
 
 pub(crate) use looks::field_look;
 use looks::{layer_corners, layer_look, layer_seam};
+use outline_source::{glyph_run, weighted};
 
 /// What a field hands down to every layer that does not speak for itself.
 ///
@@ -152,12 +154,13 @@ fn shape_layer(
         "" => None,
         source => Some(source),
     };
+    let run = glyph_run(scene, node)?;
     let name = scene.string_value(node, "shape")?;
     let named = shape_named(scene, name)?;
     // Naming a letter is enough to mean the layer *is* that letter, unless the
     // shape was named too — which is how a shape morphs into a letter rather
     // than out of one.
-    let shape = if (glyph.is_some() || svg_source.is_some()) && name == "circle" {
+    let shape = if (glyph.is_some() || svg_source.is_some() || run.is_some()) && name == "circle" {
         Shape::Polygon
     } else {
         named
@@ -206,6 +209,8 @@ fn shape_layer(
             },
             None => None,
         },
+        run,
+        fit_canvas: scene.string_value(node, "fit")? == "canvas",
         bounds,
         color: layer_color(scene, node, defaults)?,
         shape,
@@ -295,6 +300,8 @@ fn rect_layer(
         svg_source: None,
         svg_source_morph_to: None,
         font_family_morph_to: None,
+        run: None,
+        fit_canvas: false,
         bounds,
         // A rect brings its own colour into the composition, so a fused row of
         // differently coloured rects keeps every one of them and blends across
@@ -482,16 +489,4 @@ fn rotation_matrix(degrees: f32) -> [f32; 4] {
     }
     let (sin, cos) = degrees.to_radians().sin_cos();
     [cos, sin, -sin, cos]
-}
-
-/// A face as the text system is asked for a letter's outline: the family,
-/// and a weight other than regular after a NUL (`morf_text` reads it back),
-/// so the outline cache keeps the weights of one family apart.
-fn weighted(family: &str, weight: f64) -> Box<str> {
-    let weight = weight.round().clamp(1.0, 1000.0) as u16;
-    if weight == 400 {
-        family.into()
-    } else {
-        format!("{family}\0{weight}").into()
-    }
 }

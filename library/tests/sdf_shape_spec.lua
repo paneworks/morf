@@ -42,6 +42,12 @@ local HOST = [==[
     end
     return table.concat(runs, " ")
   end
+  morf.ipc.run = function(fit)
+    local ok, message = pcall(function()
+      ui.Sdf { width = 40, height = 20, ui.SdfShape { id = "word", text = "ab", fit = fit, axes = { wght = 700 } } }
+    end)
+    return ok, tostring(message)
+  end
   morf.ipc.box = function()
     local region = morf.window.region { width = 8, height = 8, shape = "blob" }
     return region.shape, region.width, #region.regions
@@ -85,6 +91,15 @@ test.it("samples the cpu function into the rows of an input region", function()
   test.eq(test.ipc("rows", 0),
     "14,20,2 13,21,4 12,22,6 11,23,8 10,24,10 10,25,10 11,26,8 12,27,6 13,28,4 14,29,2")
   test.eq(test.ipc("rows"), "14,22,2 13,23,4 12,24,6 12,25,6 13,26,4 14,27,2")
+end)
+
+test.it("takes a run of text placed by its outline or its canvas", function()
+  load()
+  test.eq(test.ipc("run", "canvas"), true)
+  test.eq(test.get("word").text, "ab")
+  local ok, message = test.ipc("run", "page")
+  test.eq(ok, false)
+  test.truthy(message:find("not outline or canvas"), message)
 end)
 
 test.it("gives a shape with no cpu function its box", function()

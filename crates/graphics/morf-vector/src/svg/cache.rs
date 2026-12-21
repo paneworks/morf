@@ -6,6 +6,7 @@
 //! and that is the only part that has to happen per frame.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::{Contour, Paired, contour_points, contours, pair_up, walk};
 
@@ -39,6 +40,8 @@ pub struct SvgOutlines {
     /// loop of the other and then rotated onto it — and it does not change as
     /// the morph runs.
     paired: HashMap<(Box<str>, Box<str>), Vec<Paired>>,
+    /// Documents' outlines as written, by source, for fitting at a size.
+    written: HashMap<Box<str>, Option<Arc<Outline>>>,
 }
 
 impl SvgOutlines {
@@ -114,6 +117,26 @@ impl SvgOutlines {
         self.loops.get(source).and_then(Option::as_ref)
     }
 
+    /// A drawing's outline as it was written, read once; `None`, said once,
+    /// when it cannot be read or has no outline.
+    pub fn written(&mut self, source: &str) -> Option<Arc<Outline>> {
+        if let Some(known) = self.written.get(source) {
+            return known.clone();
+        }
+        let read = match outline_of_source(source) {
+            Ok(outline) => Some(Arc::new(outline)),
+            Err(error) => {
+                eprintln!("morf: {error} (`{}`)", label_of(source));
+                None
+            }
+        };
+        if self.written.len() >= MAX_DOCUMENTS {
+            self.written.clear();
+        }
+        self.written.insert(Box::from(source), read.clone());
+        read
+    }
+
     /// One drawing's closed loops, for a caller pairing them with something
     /// that is not a drawing — a letter, most usefully.
     pub fn contours_of(&mut self, source: &str) -> Vec<Contour> {
@@ -133,6 +156,7 @@ impl SvgOutlines {
     pub fn clear(&mut self) {
         self.loops.clear();
         self.paired.clear();
+        self.written.clear();
     }
 
     /// Reads a document without keeping it, for a caller that wants the error.

@@ -227,6 +227,8 @@ fn a_blend_widens_the_area_a_field_may_reach() {
             svg_source_morph_to: None,
             font_family: None,
             font_family_morph_to: None,
+            run: None,
+            fit_canvas: false,
             bounds: Geometry {
                 x: 0.0,
                 y: 0.0,

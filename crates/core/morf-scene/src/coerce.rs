@@ -163,6 +163,13 @@ pub(crate) fn coerce(
                 )));
             }
         }
+        "fit" if element == Element::SdfShape => {
+            if let Value::String(name) = &value
+                && !matches!(name.as_str(), "outline" | "canvas")
+            {
+                return Err(invalid(format!("`{name}` is not outline or canvas")));
+            }
+        }
         "edge" if element == Element::Sdf => {
             if let Value::String(name) = &value
                 && EdgeMode::parse(name, 1.0).is_none()
@@ -289,7 +296,12 @@ pub(crate) fn coerce(
                 )));
             }
         }
-        "axes" if matches!(element, Element::Text | Element::TextInput) => {
+        "axes"
+            if matches!(
+                element,
+                Element::Text | Element::TextInput | Element::SdfShape
+            ) =>
+        {
             // An empty table is an empty map, so it moves to and from one.
             if matches!(&value, Value::List(list) if list.is_empty()) || value == Value::Nil {
                 return Ok(Value::Map(Default::default()));

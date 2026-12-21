@@ -164,6 +164,7 @@ pub struct TextSystem {
     fields: SharedFieldCache,
     terminal: terminal::TerminalCache,
     variations: variations::Variations,
+    run_outlines: FastMap<u64, Option<Arc<RunOutline>>>,
 }
 
 /// Pixel format of one rasterized glyph image.
@@ -309,6 +310,7 @@ impl TextSystem {
             fields,
             terminal: terminal::TerminalCache::default(),
             variations: variations::Variations::default(),
+            run_outlines: FastMap::default(),
         }
     }
 
@@ -410,6 +412,7 @@ pub use glyph_morph::CONTOUR_POINTS as GLYPH_CONTOUR_POINTS;
 /// are not letters.
 pub use morf_vector::Contour;
 mod glyph_runs;
+pub use glyph_runs::run_outline::RunOutline;
 mod measure;
 #[cfg(test)]
 pub(crate) use elide::elided_text;

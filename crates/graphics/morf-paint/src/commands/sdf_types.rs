@@ -106,4 +106,20 @@ pub struct SdfLayer {
     /// `W` exactly as it walks to its own `W`, and changing the face mid-morph
     /// is a morph rather than a swap.
     pub font_family_morph_to: Option<Box<str>>,
+    /// The run of text this layer is, for `Polygon`: shaped with its
+    /// ligatures and fitted to a polygon at the size it is drawn.
+    pub run: Option<Box<GlyphRun>>,
+    /// Whether a fitted outline places its canvas (an SVG's viewport, a run's
+    /// line box) in the layer's rectangle rather than its own bounds.
+    pub fit_canvas: bool,
+}
+
+/// A run of text a layer is the outline of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlyphRun {
+    pub text: Box<str>,
+    /// The face, with a weight after a NUL.
+    pub family: Box<str>,
+    /// A variable face's axes.
+    pub axes: Vec<morf_layout::FontAxis>,
 }

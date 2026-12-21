@@ -529,6 +529,84 @@ fn sd_polygon_merged(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f
     return select(sqrt(nearest), -sqrt(nearest), winding != 0);
 }
 
+/// One loop of a fitted outline: its signed distance, negative where it
+/// winds round the point, walking only the runs of edges that could answer.
+fn sd_fitted_loop(point: vec2<f32>, start: u32, count: u32, boxes: u32) -> f32 {
+    var nearest = 1.0e18;
+    var winding = 0;
+    let spans = (count + OUTLINE_SPAN - 1u) / OUTLINE_SPAN;
+    for (var span = 0u; span < spans; span = span + 1u) {
+        let low = outline[boxes + span * 2u];
+        let high = outline[boxes + span * 2u + 1u];
+        let may_cross = point.y >= low.y && point.y < high.y && point.x < high.x;
+        let away = max(max(low - point, point - high), vec2<f32>(0.0, 0.0));
+        if !may_cross && dot(away, away) >= nearest {
+            continue;
+        }
+        for (var step = 0u; step < OUTLINE_SPAN; step = step + 1u) {
+            let index = span * OUTLINE_SPAN + step;
+            if index >= count {
+                break;
+            }
+            let a = outline[start + index];
+            let b = outline[start + (index + 1u) % count];
+            let edge = b - a;
+            let to_point = point - a;
+            let along = clamp(dot(to_point, edge) / max(dot(edge, edge), 1e-9), 0.0, 1.0);
+            let offset = to_point - edge * along;
+            nearest = min(nearest, dot(offset, offset));
+            if (a.y <= point.y) != (b.y <= point.y) {
+                let t = (point.y - a.y) / (b.y - a.y);
+                if a.x + t * edge.x > point.x {
+                    winding = winding + select(-1, 1, b.y > a.y);
+                }
+            }
+        }
+    }
+    return select(sqrt(nearest), -sqrt(nearest), winding != 0);
+}
+
+/// Distance to a fitted outline (`field/fitted.rs` packs it): each body less
+/// the holes that follow it, and the bodies joined. A body whose box is no
+/// nearer than the answer so far is passed over with its holes, and a hole
+/// whose box is further than the body's depth there is passed over: neither
+/// could change the answer.
+fn sd_fitted(point: vec2<f32>, first: u32, loops: u32) -> f32 {
+    var result = 1.0e9;
+    var index = 0u;
+    loop {
+        if index >= loops {
+            break;
+        }
+        let head = outline[first + index * 4u];
+        let role = outline[first + index * 4u + 1u];
+        let holes = u32(max(role.y - 1.0, 0.0));
+        let low = outline[first + index * 4u + 2u];
+        let high = outline[first + index * 4u + 3u];
+        let away = length(max(max(low - point, point - high), vec2<f32>(0.0, 0.0)));
+        if away > 0.0 && away >= result {
+            index = index + 1u + holes;
+            continue;
+        }
+        let body = sd_fitted_loop(point, first + u32(head.x), u32(head.y), first + u32(role.x));
+        var hollow = 1.0e9;
+        for (var hole = index + 1u; hole <= index + holes && hole < loops; hole = hole + 1u) {
+            let hole_head = outline[first + hole * 4u];
+            let hole_role = outline[first + hole * 4u + 1u];
+            let hole_low = outline[first + hole * 4u + 2u];
+            let hole_high = outline[first + hole * 4u + 3u];
+            let hole_away = length(max(max(hole_low - point, point - hole_high), vec2<f32>(0.0, 0.0)));
+            if hole_away > 0.0 && body >= -hole_away {
+                continue;
+            }
+            hollow = min(hollow, sd_fitted_loop(point, first + u32(hole_head.x), u32(hole_head.y), first + u32(hole_role.x)));
+        }
+        result = min(result, max(body, -hollow));
+        index = index + 1u + holes;
+    }
+    return result;
+}
+
 // Specialised pipelines keep outline walks and subset composition out of
 // ordinary rectangles/analytic fields. Uniform branches alone still make
 // mobile GPUs reserve registers for the most expensive path.
@@ -572,6 +650,12 @@ fn shape_distance(kind: u32, point: vec2<f32>, half: vec2<f32>, layer: Layer) ->
             // grown by that much, a bold that needs no bold face.
             if !MORF_ANALYTIC {
                 return sd_polygon(point, u32(layer.params.x), 96u, u32(layer.extra.w)) - layer.params.w;
+            }
+            return 1e20;
+        }
+        case 11u: {
+            if !MORF_ANALYTIC {
+                return sd_fitted(point, u32(layer.params.x), u32(layer.extra.w)) - layer.params.w;
             }
             return 1e20;
         }

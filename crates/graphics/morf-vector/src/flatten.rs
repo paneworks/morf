@@ -59,6 +59,13 @@ impl Segment {
 /// too, but a move without a close before it is legal in both and has to be
 /// treated as one.
 pub fn flatten(steps: &[Step]) -> Vec<Segment> {
+    flatten_within(steps, FLATTEN_TOLERANCE)
+}
+
+/// Breaks the outline into straight pieces no further than about
+/// `tolerance` from its curves, closing every subpath.
+pub fn flatten_within(steps: &[Step], tolerance: f32) -> Vec<Segment> {
+    let tolerance = tolerance.max(1e-4);
     let mut segments = Vec::new();
     let mut start = (0.0_f32, 0.0_f32);
     let mut at = start;
@@ -88,14 +95,14 @@ pub fn flatten(steps: &[Step]) -> Vec<Segment> {
             }
             Step::Quad(cx, cy, x, y) => {
                 let to = (x, y);
-                for (from, next) in quadratic_steps(at, (cx, cy), to) {
+                for (from, next) in quadratic_steps(at, (cx, cy), to, tolerance) {
                     line(from, next, &mut segments);
                 }
                 at = to;
             }
             Step::Cubic(ax, ay, bx, by, x, y) => {
                 let to = (x, y);
-                for (from, next) in cubic_steps(at, (ax, ay), (bx, by), to) {
+                for (from, next) in cubic_steps(at, (ax, ay), (bx, by), to, tolerance) {
                     line(from, next, &mut segments);
                 }
                 at = to;
@@ -114,18 +121,19 @@ pub fn flatten(steps: &[Step]) -> Vec<Segment> {
 ///
 /// The control polygon is never shorter than the curve, so a step count taken
 /// from its length is never too few — which is the direction to be wrong in.
-fn steps_for(deviation: f32) -> usize {
-    ((deviation / FLATTEN_TOLERANCE).sqrt().ceil() as usize).clamp(1, 64)
+fn steps_for(deviation: f32, tolerance: f32) -> usize {
+    ((deviation / tolerance).sqrt().ceil() as usize).clamp(1, 64)
 }
 
 fn quadratic_steps(
     from: (f32, f32),
     control: (f32, f32),
     to: (f32, f32),
+    tolerance: f32,
 ) -> Vec<((f32, f32), (f32, f32))> {
     let deviation =
         (control.0 - (from.0 + to.0) * 0.5).abs() + (control.1 - (from.1 + to.1) * 0.5).abs();
-    let steps = steps_for(deviation);
+    let steps = steps_for(deviation, tolerance);
     let mut pieces = Vec::with_capacity(steps);
     let mut previous = from;
     for step in 1..=steps {
@@ -146,12 +154,13 @@ fn cubic_steps(
     first: (f32, f32),
     second: (f32, f32),
     to: (f32, f32),
+    tolerance: f32,
 ) -> Vec<((f32, f32), (f32, f32))> {
     let deviation = (first.0 - from.0).abs()
         + (first.1 - from.1).abs()
         + (second.0 - to.0).abs()
         + (second.1 - to.1).abs();
-    let steps = steps_for(deviation);
+    let steps = steps_for(deviation, tolerance);
     let mut pieces = Vec::with_capacity(steps);
     let mut previous = from;
     for step in 1..=steps {

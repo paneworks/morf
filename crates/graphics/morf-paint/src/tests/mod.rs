@@ -122,6 +122,7 @@ mod drawers;
 mod field_look;
 mod field_packing;
 mod fields;
+mod fitted_outlines;
 mod hard_looks;
 mod masks;
 mod outline_boxes;

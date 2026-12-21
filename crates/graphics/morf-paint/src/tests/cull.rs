@@ -12,6 +12,8 @@ fn layer(x: f64, y: f64, width: f64, height: f64, operation: Operation) -> SdfLa
         svg_source_morph_to: None,
         font_family: None,
         font_family_morph_to: None,
+        run: None,
+        fit_canvas: false,
         bounds: Geometry {
             x,
             y,

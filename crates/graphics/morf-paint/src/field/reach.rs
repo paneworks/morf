@@ -125,9 +125,21 @@ pub struct ShadowReach {
 ///
 /// A layer's matrix bends it further, inside the rotation: the box becomes a
 /// parallelogram, and what it reaches is that parallelogram's own box. Noise
-/// pushes the edge out by up to its amplitude before either.
+/// pushes the edge out by up to its amplitude before either, and a drawn
+/// outline's thickness by that much.
 pub(crate) fn rotated_half_extents(layer: &SdfLayer) -> (f64, f64) {
-    let noise = f64::from(layer.modifiers.noise_amplitude.abs());
+    let outline = layer.shape == Shape::Polygon || layer.morph_to == Shape::Polygon;
+    let drawn = layer.glyph.is_some()
+        || layer.glyph_morph_to.is_some()
+        || layer.svg_source.is_some()
+        || layer.svg_source_morph_to.is_some()
+        || layer.run.is_some();
+    let grown = if outline && drawn {
+        layer.thickness.max(0.0)
+    } else {
+        0.0
+    };
+    let noise = f64::from(layer.modifiers.noise_amplitude.abs() + grown);
     let half_width = layer.bounds.width / 2.0 + noise;
     let half_height = layer.bounds.height / 2.0 + noise;
     if layer.rotation == 0.0 && layer.matrix == [1.0, 0.0, 0.0, 1.0] {

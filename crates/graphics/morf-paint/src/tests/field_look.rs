@@ -13,6 +13,8 @@ fn layer(x: f64, y: f64, size: f64, shape: Shape) -> SdfLayer {
         svg_source_morph_to: None,
         font_family: None,
         font_family_morph_to: None,
+        run: None,
+        fit_canvas: false,
         bounds: Geometry {
             x,
             y,

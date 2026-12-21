@@ -252,7 +252,16 @@ impl SdfFieldInstance {
         let (absent, fading) = opacity_masks(sources);
         let (fade_combinations, fade_count) = fade_combinations(sources, absent, fading);
         for layer in sources.iter().take(MAX_FIELD_LAYERS) {
-            let outline = polygon_params(layer, scale, outlines, text, drawings);
+            let fits = fitted::is_fitted(layer);
+            let outline = if fits {
+                fitted::fitted_params(layer, scale, outlines, text, drawings)
+            } else {
+                polygon_params(layer, scale, outlines, text, drawings)
+            };
+            let code = |shape: Shape| match shape {
+                Shape::Polygon if fits => fitted::FITTED_CODE as f32,
+                shape => shape.code() as f32,
+            };
             let (frame, distance_scale) = layer_frame(layer.matrix);
             layers.push(SdfFieldLayer {
                 frame,
@@ -265,8 +274,8 @@ impl SdfFieldInstance {
                     1.0 - layer.opacity.clamp(0.0, 1.0),
                 ],
                 kinds: [
-                    layer.shape.code() as f32,
-                    layer.morph_to.code() as f32,
+                    code(layer.shape),
+                    code(layer.morph_to),
                     layer.morph.clamp(0.0, 1.0),
                     layer.operation.code() as f32,
                 ],
@@ -442,6 +451,7 @@ impl SdfFieldInstance {
 }
 
 mod cull;
+pub(crate) mod fitted;
 pub(crate) mod glyph_layer;
 mod look;
 mod material;
@@ -451,5 +461,6 @@ mod trace;
 
 pub use cull::{FIELD_TILE, FieldTile, composable, composed_distance};
 pub use cull::{Spill, field_tiles};
+pub use fitted::{FIT_TOLERANCE, FittedOutline, fitted_twin, is_fitted};
 pub use material::*;
 pub use reach::*;

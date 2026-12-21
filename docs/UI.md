@@ -1868,6 +1868,52 @@ Tuck a closed drawer further out than the seam (`size + THICK + SEAM`),
 or the fillet of its far edge still dimples the frame. `examples/demos/motion/drawers.lua`
 puts one on every edge, opened over IPC.
 
+#### Letters, runs of text and drawings
+
+An `SdfShape` can be an outline rather than a family of shapes: `glyph`
+names one letter, `text` a run of text and `source` an SVG drawing (a
+path, or the document inline). Naming one is enough while `shape` is left
+at its default; naming a `shape` as well morphs that shape into the
+outline.
+
+```lua
+ui.Sdf {
+  width = 96, height = 32, fill_color = "#e6e1f0", stroke_width = 1, stroke_color = "#7c6cf0",
+  ui.SdfShape { anchors = { fill = true }, text = "morf", font_family = "Inter", font_weight = 700,
+    corner = "chamfer", radius = 2 },
+}
+```
+
+- `glyph` (with `glyph_morph_to`) and `source` (with `source_morph_to`)
+  walk from one outline onto another at `morph_progress`: each loop is
+  resampled to 96 points so the points have partners.
+- `text` is shaped with its ligatures in `font_family` at `font_weight`
+  and `axes` (`{ FILL = 1, wght = 500 }`, as a `ui.Text` takes them), so
+  an icon face's name is its icon. A run, and a drawing with nothing to
+  morph into, is fitted to a polygon instead: flattened and simplified to
+  within an eighth of a physical pixel at the size it is drawn, and kept per
+  drawing, size and corner cut, so it is fitted again only when one of those
+  changes.
+- `fit`: `"outline"` (the default) scales the outline's own bounds to fit
+  the layer's rectangle; `"canvas"` fits its canvas instead, an SVG's
+  viewport or the run's line box, so an icon keeps its place in its em.
+- A fitted outline takes the first corner's `corner` and `radius` at
+  every corner of its own, the sharp turns where its curves meet: a
+  chamfer, a round, a notch or steps one radius along each edge, or half
+  the way to the next corner where that is nearer. `corner_mix` does not
+  apply to it.
+- `thickness` grows any outline by that many logical pixels, a bold that
+  needs no bold face.
+- Every outline is a layer like any other: it unions, subtracts and blends,
+  and takes the field's `edge` (a `"grid"` edge draws it in whole cells),
+  outline, effects and modifiers. A fitted outline also has a twin on the
+  CPU, so a large field holding one is drawn in culled tiles, and its
+  outline can be dashed and trimmed (`stroke_dash`, `stroke_trim_end`); a
+  walked one has none.
+- A loop is filled as SVG's `nonzero` rule fills it: loops wound the same
+  way overlap without a seam, and a loop wound against the one round it is
+  a hole.
+
 #### Shapes written in WGSL
 
 `ui.sdf_shape(name, { wgsl, params, cpu })` registers a shape that a layer

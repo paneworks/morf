@@ -459,4 +459,6 @@ fn same_layer_shifted(
         && prev.svg_source_morph_to == next.svg_source_morph_to
         && prev.font_family == next.font_family
         && prev.font_family_morph_to == next.font_family_morph_to
+        && prev.run == next.run
+        && prev.fit_canvas == next.fit_canvas
 }

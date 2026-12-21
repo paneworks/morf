@@ -14,9 +14,12 @@
 //! (a circular seam's worst case; every other operator is 1), and the band a
 //! blend group switches operators in is added on top.
 
+use std::sync::Arc;
+
 use morf_layout::Geometry;
 use morf_value::region::{Operation, Shape, ShapeParams, combine_profiled, distance};
 
+use super::fitted::{FittedOutline, fitted_twin, is_fitted};
 use super::{MAX_FIELD_LAYERS, ShadowReach, layer_frame};
 use crate::commands::SdfLayer;
 
@@ -30,17 +33,19 @@ const BLOCK: usize = 4;
 /// would cost more instances than the pixels they save.
 const TILED_AREA: f32 = 384.0 * 384.0;
 
-/// Whether every layer has a twin on the CPU. A letter or a drawing is an
-/// outline in a GPU buffer, and a registered shape a function in the
-/// shader: neither has one.
+/// Whether every layer has a twin on the CPU. A walked letter or drawing is
+/// an outline in a GPU buffer, and a registered shape a function in the
+/// shader: neither has one. A fitted outline has one once it has been fitted.
 pub fn composable(layers: &[SdfLayer]) -> bool {
     layers.iter().all(|layer| {
-        layer.shape != Shape::Polygon
-            && layer.morph_to != Shape::Polygon
-            && !layer.shape.is_custom()
+        let outline = layer.shape == Shape::Polygon
+            || layer.morph_to == Shape::Polygon
+            || layer.glyph.is_some()
+            || layer.svg_source.is_some()
+            || layer.run.is_some();
+        !layer.shape.is_custom()
             && !layer.morph_to.is_custom()
-            && layer.glyph.is_none()
-            && layer.svg_source.is_none()
+            && (!outline || (is_fitted(layer) && fitted_twin(layer).is_some()))
     })
 }
 
@@ -54,6 +59,7 @@ struct Prepared<'a> {
     scale: f32,
     half: [f32; 2],
     params: ShapeParams,
+    outline: Option<Arc<FittedOutline>>,
 }
 
 fn prepare(layers: &[SdfLayer]) -> Vec<Prepared<'_>> {
@@ -84,6 +90,7 @@ fn prepare(layers: &[SdfLayer]) -> Vec<Prepared<'_>> {
                     corners: layer.corners,
                     modifiers: layer.modifiers,
                 },
+                outline: is_fitted(layer).then(|| fitted_twin(layer)).flatten(),
             }
         })
         .collect()
@@ -150,10 +157,9 @@ fn compose(layers: &[Prepared<'_>], point: [f32; 2], take: Take) -> f32 {
             frame[0] * turned[0] + frame[2] * turned[1],
             frame[1] * turned[0] + frame[3] * turned[1],
         ];
-        let start = distance(layer.shape, &prepared.params, prepared.half, local) * prepared.scale;
+        let start = shape_distance(prepared, layer.shape, local) * prepared.scale;
         let value = if layer.morph > 0.0 && layer.morph_to != layer.shape {
-            let end =
-                distance(layer.morph_to, &prepared.params, prepared.half, local) * prepared.scale;
+            let end = shape_distance(prepared, layer.morph_to, local) * prepared.scale;
             start + (end - start) * layer.morph
         } else {
             start
@@ -185,6 +191,18 @@ fn compose(layers: &[Prepared<'_>], point: [f32; 2], take: Take) -> f32 {
         }
     }
     accumulated
+}
+
+/// One shape's distance at a layer's local point: a fitted outline's from
+/// its twin, in the physical pixels it was fitted in.
+fn shape_distance(prepared: &Prepared<'_>, shape: Shape, local: [f32; 2]) -> f32 {
+    match (&prepared.outline, shape) {
+        (Some(outline), Shape::Polygon) => {
+            let at = (local[0] * outline.scale, local[1] * outline.scale);
+            outline.fitted.distance(at) / outline.scale - prepared.layer.thickness
+        }
+        _ => distance(shape, &prepared.params, prepared.half, local),
+    }
 }
 
 /// What a field reaches beyond its composed surface.

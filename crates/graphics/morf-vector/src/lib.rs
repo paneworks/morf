@@ -12,6 +12,8 @@
 
 mod contours;
 mod corners;
+/// Outlines fitted to polygons at the size they are drawn.
+pub mod fit;
 mod flatten;
 pub mod geometry;
 pub mod geometry_named;
@@ -27,7 +29,7 @@ pub mod svg;
 
 pub use contours::{CONTOUR_POINTS, Contour, contour_of, contours, resample};
 pub use corners::{Corner, corner_points, corners};
-pub use flatten::{Segment, flatten};
+pub use flatten::{Segment, flatten, flatten_within};
 pub use morph::{Paired, between, contour_points, pair_up, walk};
 pub use step::Step;
 

@@ -99,7 +99,7 @@ fn signed(nearest: f32, winding: i32) -> f32 {
     }
 }
 
-fn glyph_layer_for(glyph: char) -> SdfLayer {
+pub(super) fn glyph_layer_for(glyph: char) -> SdfLayer {
     SdfLayer {
         glyph: Some(glyph),
         glyph_morph_to: None,
@@ -107,6 +107,8 @@ fn glyph_layer_for(glyph: char) -> SdfLayer {
         svg_source_morph_to: None,
         font_family: None,
         font_family_morph_to: None,
+        run: None,
+        fit_canvas: false,
         bounds: Geometry {
             x: 0.0,
             y: 0.0,

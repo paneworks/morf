@@ -117,6 +117,15 @@ pub(super) fn sdf_shape() -> Vec<PropertySpec> {
         // The weight the letter is cut at (100-900): the face's own
         // bold, or a variable face's `wght` there, for both ends.
         number("font_weight", 400.0),
+        // A run of text, shaped with its ligatures in `font_family` at
+        // `font_weight` and `axes`, fitted to a polygon at the size it
+        // is drawn.
+        string("text", ""),
+        any("axes", Value::Map(BTreeMap::new())),
+        // How a run or a drawing that is not morphing is placed: its
+        // outline's bounds (`outline`) or its canvas (`canvas`, an SVG's
+        // viewport or a run's line box) fitted to the rectangle.
+        string("fit", "outline"),
         // The layer's own fill. Fully transparent means "take the
         // field's", which is what keeps a single-colour composition
         // from having to repeat itself on every layer.

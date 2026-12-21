@@ -130,6 +130,8 @@ mod field_damage_tests;
 #[cfg(test)]
 mod field_effect_tests;
 #[cfg(test)]
+mod field_fitted_tests;
+#[cfg(test)]
 mod field_hard_tests;
 #[cfg(test)]
 mod field_modifier_tests;
