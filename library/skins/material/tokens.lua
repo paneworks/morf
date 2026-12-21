@@ -41,7 +41,7 @@ M.ease = {
   spatial = { x1 = 0.38, y1 = 1.21, x2 = 0.22, y2 = 1 },
 }
 
--- halo's switches for the shared drawings (skins.halo).
+-- halo's switches for the shared drawings (lib.kit.draw).
 M.extra = {
   halo = { motion = "ripple", header = "wave", round = true, weight = 600, bloom = true },
   group = { inset = 3, trough = "soft", plate = "accent_fill", ink = "accent_ink", round = true, weight = 600 },
