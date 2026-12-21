@@ -20,6 +20,8 @@ pub(crate) const FITTED_CODE: u32 = 11;
 pub const FIT_TOLERANCE: f32 = 0.125;
 /// Fitted outlines kept at most before the cache starts over.
 const KEPT: usize = 512;
+/// The steps `corner_mix` moves a fitted outline's corners in.
+const MIX_STEPS: f32 = 32.0;
 
 /// An outline fitted in a layer's own physical space, centred on the layer,
 /// and the physical pixels a logical one was at.
@@ -169,8 +171,15 @@ fn identity(layer: &SdfLayer) -> u64 {
     layer.bounds.height.to_bits().hash(&mut hasher);
     layer.corners.kinds[0].hash(&mut hasher);
     layer.corners.steps.to_bits().hash(&mut hasher);
+    mix_of(layer).to_bits().hash(&mut hasher);
     layer.radii[0].to_bits().hash(&mut hasher);
     hasher.finish()
+}
+
+/// How far a layer's corners are from round to their kind, in the
+/// thirty-seconds an outline is fitted at.
+fn mix_of(layer: &SdfLayer) -> f32 {
+    (layer.corners.mix.clamp(0.0, 1.0) * MIX_STEPS).round() / MIX_STEPS
 }
 
 fn fit_layer(
@@ -214,15 +223,18 @@ fn fit_layer(
     })
 }
 
-/// The cut a layer's first corner names, in physical pixels.
+/// The cut a layer's first corner names, in physical pixels, mixed from
+/// round as its `corner_mix` says.
 fn cut_of(layer: &SdfLayer, scale: f64) -> Option<Cut> {
     let radius = (f64::from(layer.radii[0]) * scale) as f32;
+    let mix = mix_of(layer);
     let kind = match layer.corners.kinds[0] {
         Corner::Round => CutKind::Round,
         Corner::Chamfer => CutKind::Chamfer,
         Corner::Notch => CutKind::Notch,
         Corner::Steps => CutKind::Steps(layer.corners.steps.round().clamp(1.0, 64.0) as u32),
-        Corner::Square => return None,
+        Corner::Square if mix >= 1.0 => return None,
+        Corner::Square => CutKind::Square,
     };
-    (radius > 0.0).then_some(Cut { kind, radius })
+    (radius > 0.0).then_some(Cut { kind, radius, mix })
 }

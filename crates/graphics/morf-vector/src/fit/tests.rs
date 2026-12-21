@@ -88,10 +88,7 @@ fn a_frame_places_the_canvas_rather_than_the_outline() {
 
 #[test]
 fn a_chamfer_meets_each_edge_one_radius_from_the_corner() {
-    let cut = Cut {
-        kind: CutKind::Chamfer,
-        radius: 2.0,
-    };
+    let cut = Cut::new(CutKind::Chamfer, 2.0);
     let fitted = fit(&square(0.0, 0.0, 10.0, false), placed(5.0), 0.1, Some(cut));
     let points = &fitted.loops[0].points;
     assert_eq!(points.len(), 8);
@@ -105,10 +102,7 @@ fn a_chamfer_meets_each_edge_one_radius_from_the_corner() {
 
 #[test]
 fn a_round_cut_is_an_arc_of_the_radius_and_steps_climb_the_chamfer() {
-    let round = Cut {
-        kind: CutKind::Round,
-        radius: 3.0,
-    };
+    let round = Cut::new(CutKind::Round, 3.0);
     let fitted = fit(
         &square(0.0, 0.0, 10.0, false),
         placed(5.0),
@@ -125,10 +119,7 @@ fn a_round_cut_is_an_arc_of_the_radius_and_steps_climb_the_chamfer() {
             );
         }
     }
-    let steps = Cut {
-        kind: CutKind::Steps(3),
-        radius: 3.0,
-    };
+    let steps = Cut::new(CutKind::Steps(3), 3.0);
     let fitted = fit(
         &square(0.0, 0.0, 10.0, false),
         placed(5.0),
@@ -144,10 +135,7 @@ fn a_round_cut_is_an_arc_of_the_radius_and_steps_climb_the_chamfer() {
 
 #[test]
 fn a_notch_scoops_the_corner_out() {
-    let notch = Cut {
-        kind: CutKind::Notch,
-        radius: 3.0,
-    };
+    let notch = Cut::new(CutKind::Notch, 3.0);
     let fitted = fit(
         &square(0.0, 0.0, 10.0, false),
         placed(5.0),
@@ -157,6 +145,25 @@ fn a_notch_scoops_the_corner_out() {
     assert!(fitted.distance((4.0, 4.0)) > 0.0);
     assert!(fitted.distance((1.0, 1.0)) < 0.0);
     assert!((fitted.distance((5.0, 5.0)) - 3.0).abs() < 0.06);
+}
+
+#[test]
+fn a_mixed_cut_lies_between_the_round_one_and_its_kind() {
+    let cut = |kind, mix| {
+        let cut = Cut {
+            mix,
+            ..Cut::new(kind, 3.0)
+        };
+        fit(&square(0.0, 0.0, 10.0, false), placed(5.0), 0.05, Some(cut))
+    };
+    assert_eq!(cut(CutKind::Chamfer, 0.0), cut(CutKind::Round, 1.0));
+    assert_eq!(cut(CutKind::Chamfer, 1.0), cut(CutKind::Chamfer, 2.0));
+    // Halfway along the diagonal from the arc (4.12) to the chamfer (3.5).
+    let halfway = cut(CutKind::Chamfer, 0.5).distance((3.81, 3.81));
+    assert!(halfway.abs() < 0.1, "{halfway}");
+    // And from the arc to the sharp corner (5.0).
+    let halfway = cut(CutKind::Square, 0.5).distance((4.56, 4.56));
+    assert!(halfway.abs() < 0.1, "{halfway}");
 }
 
 #[test]

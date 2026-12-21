@@ -15,13 +15,28 @@ pub enum CutKind {
     Notch,
     /// A staircase of this many steps whose outer corners sit on the chamfer.
     Steps(u32),
+    /// The corner left sharp.
+    Square,
 }
 
-/// A cut and its radius, in the units the outline is fitted in.
+/// A cut and its radius, in the units the outline is fitted in, and how far
+/// it is from the round cut to its own kind: 0 is round, 1 its kind.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cut {
     pub kind: CutKind,
     pub radius: f32,
+    pub mix: f32,
+}
+
+impl Cut {
+    /// A cut wholly of its kind.
+    pub fn new(kind: CutKind, radius: f32) -> Self {
+        Self {
+            kind,
+            radius,
+            mix: 1.0,
+        }
+    }
 }
 
 /// The loop with every point marked in `corners` cut.
@@ -84,6 +99,16 @@ fn point_at(points: &[(f32, f32)], along: &[f32], total: f32, distance: f32) -> 
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
+/// One corner about to be cut: where the cut leaves the edge arriving and
+/// meets the one leaving, both a reach from the corner.
+struct Corner {
+    corner: (f32, f32),
+    start: (f32, f32),
+    arriving: (f32, f32),
+    leaving: (f32, f32),
+    reach: f32,
+}
+
 /// Appends the cut of `corner` reached from `from` and left towards `to`.
 fn corner_cut(
     into: &mut Vec<(f32, f32)>,
@@ -103,43 +128,109 @@ fn corner_cut(
     if length(from, start) > 1e-5 {
         into.push(from);
     }
-    let cross = arriving.0 * leaving.1 - arriving.1 * leaving.0;
-    let turn = cross.atan2(arriving.0 * leaving.0 + arriving.1 * leaving.1);
-    match cut.kind {
-        CutKind::Chamfer => into.extend([start, end]),
-        CutKind::Round if turn.abs() < 1e-3 => into.push(corner),
-        CutKind::Round => {
-            let radius = reach * ((PI - turn.abs()) * 0.5).tan();
-            let normal = if cross > 0.0 {
-                (-arriving.1, arriving.0)
-            } else {
-                (arriving.1, -arriving.0)
-            };
-            let centre = (start.0 + normal.0 * radius, start.1 + normal.1 * radius);
-            arc(into, centre, start, turn, radius, tolerance);
-        }
-        CutKind::Notch => {
-            let first = (-arriving.1).atan2(-arriving.0);
-            let last = leaving.1.atan2(leaving.0);
-            let sweep = (last - first + PI).rem_euclid(2.0 * PI) - PI;
-            arc(into, corner, start, sweep, reach, tolerance);
-        }
-        CutKind::Steps(count) => {
-            let count = count.max(1);
-            let step = reach / count as f32;
-            let mut at = start;
-            into.push(at);
-            for _ in 0..count {
-                at = (at.0 + leaving.0 * step, at.1 + leaving.1 * step);
-                into.push(at);
-                at = (at.0 + arriving.0 * step, at.1 + arriving.1 * step);
-                into.push(at);
-            }
-        }
+    let at = Corner {
+        corner,
+        start,
+        arriving,
+        leaving,
+        reach,
+    };
+    let mix = cut.mix.clamp(0.0, 1.0);
+    if mix >= 1.0 || cut.kind == CutKind::Round {
+        at.cut(into, cut.kind, tolerance);
+    } else if mix <= 0.0 {
+        at.cut(into, CutKind::Round, tolerance);
+    } else {
+        let (mut round, mut kind) = (Vec::new(), Vec::new());
+        at.cut(&mut round, CutKind::Round, tolerance);
+        at.cut(&mut kind, cut.kind, tolerance);
+        blend(into, &round, &kind, mix);
     }
     if length(to, end) > 1e-5 {
         into.push(to);
     }
+}
+
+impl Corner {
+    /// Appends the corner cut as `kind` cuts it, from its start to its end.
+    fn cut(&self, into: &mut Vec<(f32, f32)>, kind: CutKind, tolerance: f32) {
+        let (corner, start, reach) = (self.corner, self.start, self.reach);
+        let (arriving, leaving) = (self.arriving, self.leaving);
+        let end = (corner.0 + leaving.0 * reach, corner.1 + leaving.1 * reach);
+        let cross = arriving.0 * leaving.1 - arriving.1 * leaving.0;
+        let turn = cross.atan2(arriving.0 * leaving.0 + arriving.1 * leaving.1);
+        match kind {
+            CutKind::Chamfer => into.extend([start, end]),
+            CutKind::Square => into.extend([start, corner, end]),
+            CutKind::Round if turn.abs() < 1e-3 => into.push(corner),
+            CutKind::Round => {
+                let radius = reach * ((PI - turn.abs()) * 0.5).tan();
+                let normal = if cross > 0.0 {
+                    (-arriving.1, arriving.0)
+                } else {
+                    (arriving.1, -arriving.0)
+                };
+                let centre = (start.0 + normal.0 * radius, start.1 + normal.1 * radius);
+                arc(into, centre, start, turn, radius, tolerance);
+            }
+            CutKind::Notch => {
+                let first = (-arriving.1).atan2(-arriving.0);
+                let last = leaving.1.atan2(leaving.0);
+                let sweep = (last - first + PI).rem_euclid(2.0 * PI) - PI;
+                arc(into, corner, start, sweep, reach, tolerance);
+            }
+            CutKind::Steps(count) => {
+                let count = count.max(1);
+                let step = reach / count as f32;
+                let mut at = start;
+                into.push(at);
+                for _ in 0..count {
+                    at = (at.0 + leaving.0 * step, at.1 + leaving.1 * step);
+                    into.push(at);
+                    at = (at.0 + arriving.0 * step, at.1 + arriving.1 * step);
+                    into.push(at);
+                }
+            }
+        }
+    }
+}
+
+/// Appends the path `mix` of the way from `round` to `kind`: both walked
+/// at the same fractions of their lengths, every point of either kept.
+fn blend(into: &mut Vec<(f32, f32)>, round: &[(f32, f32)], kind: &[(f32, f32)], mix: f32) {
+    if round.len() < 2 || kind.len() < 2 {
+        into.extend_from_slice(kind);
+        return;
+    }
+    let (round_at, kind_at) = (fractions(round), fractions(kind));
+    let mut stops: Vec<f32> = round_at.iter().chain(&kind_at).copied().collect();
+    stops.sort_by(f32::total_cmp);
+    stops.dedup_by(|next, kept| (*next - *kept).abs() < 1e-5);
+    for stop in stops {
+        let (a, b) = (walk(round, &round_at, stop), walk(kind, &kind_at, stop));
+        into.push((a.0 + (b.0 - a.0) * mix, a.1 + (b.1 - a.1) * mix));
+    }
+}
+
+/// How far along an open path each of its points is, from 0 to 1.
+fn fractions(points: &[(f32, f32)]) -> Vec<f32> {
+    let mut along = vec![0.0];
+    for pair in points.windows(2) {
+        along.push(along.last().copied().unwrap_or(0.0) + length(pair[0], pair[1]));
+    }
+    let total = along.last().copied().unwrap_or(0.0).max(f32::EPSILON);
+    along.iter().map(|distance| distance / total).collect()
+}
+
+/// The point `fraction` of the way along an open path.
+fn walk(points: &[(f32, f32)], along: &[f32], fraction: f32) -> (f32, f32) {
+    let index = along
+        .partition_point(|start| *start <= fraction)
+        .clamp(1, points.len() - 1);
+    let (a, b) = (points[index - 1], points[index]);
+    let span = (along[index] - along[index - 1]).max(f32::EPSILON);
+    let t = ((fraction - along[index - 1]) / span).clamp(0.0, 1.0);
+    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
 /// `start` turned `sweep` radians about `centre`, in pieces no further than

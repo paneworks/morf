@@ -1906,8 +1906,9 @@ ui.Sdf {
 - A fitted outline takes the first corner's `corner` and `radius` at
   every corner of its own, the sharp turns where its curves meet: a
   chamfer, a round, a notch or steps one radius along each edge, or half
-  the way to the next corner where that is nearer. `corner_mix` does not
-  apply to it.
+  the way to the next corner where that is nearer. `corner_mix` moves
+  each cut from the round one towards its kind as it does a box's, in
+  steps of a thirty-second, a fit for each.
 - `thickness` grows any outline by that many logical pixels, a bold that
   needs no bold face.
 - Every outline is a layer like any other: it unions, subtracts and blends,

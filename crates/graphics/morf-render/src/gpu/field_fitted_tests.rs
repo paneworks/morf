@@ -81,6 +81,16 @@ pub(crate) fn every_corner_cut_of_a_drawing_paints_where_its_twin_says() {
             &format!("{corner:?}"),
         );
     }
+    for corner in [Corner::Chamfer, Corner::Square, Corner::Steps] {
+        let mut layer = drawing_layer(corner, 2.5);
+        layer.corners.mix = 0.5;
+        fitted_agrees(
+            &mut backend,
+            vec![layer],
+            EdgeMode::Hard,
+            &format!("{corner:?} halfway from round"),
+        );
+    }
     let mut cut = drawing_layer(Corner::Chamfer, 2.0);
     cut.operation = crate::Operation::Subtract;
     let plate = field_layer(0.0, 0.0, 64.0, Shape::Box);
