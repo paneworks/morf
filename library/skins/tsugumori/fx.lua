@@ -113,28 +113,32 @@ local function bracket(i, l, w)
   return drawings[key]
 end
 
---- Four corner brackets as one field: legs `o.leg` px, `o.weight` thick
---- (1.5), in `o.ink`, resting `o.gap` px outside the box they fill, each
---- a layer tracking a corner of its own, the four joined by the tokens'
---- chamfer seam (`o.seam` px) where they meet; `o.reach` px of room round
---- the box for them to travel in, `o.glow` a glow round them. Returns
---- `{ node, field, corners }`: move a corner (its `translate_x`,
---- `translate_y`) and its bracket follows.
+--- Corner brackets as one field: legs `o.leg` px, `o.weight` thick
+--- (1.5), in `o.ink`, resting `o.gap` px outside the box they fill
+--- (inside it when negative), each a layer tracking a corner of its own,
+--- joined by the tokens' chamfer seam (`o.seam` px) where they meet;
+--- `o.reach` px of room round the box for them to travel in, `o.glow` a
+--- glow round them. `o.at` lists the corners drawn (1 top left, 2 top
+--- right, 3 bottom left, 4 bottom right; all four unless given): `{ 1, 4 }`
+--- are registration marks on the box's diagonal. `o.id` and `o.opacity`
+--- go to the node. Returns `{ node, field, corners, at }`: move a corner
+--- (its `translate_x`, `translate_y`) and its bracket follows.
 function M.brackets(o)
   local l, w, gap = math.floor(o.leg + 0.5), o.weight or 1.5, o.gap or 0
-  local room = (o.reach or 0) + gap + (o.glow and 6 or 0)
+  local room = math.max(0, (o.reach or 0) + gap + (o.glow and 6 or 0))
   local field = ui.Sdf(M.seamed({ anchors = { fill = true, margins = -room }, fill_color = o.ink,
     glow_color = o.glow, glow_radius = o.glow and 4 or nil, glow_falloff = o.glow and 2 or nil }, o.seam))
-  local node = ui.Item { anchors = { fill = true }, z = o.z, visible = o.visible, field }
-  local corners = {}
-  for i, side in ipairs(SIDES) do
+  local node = ui.Item { id = o.id, anchors = { fill = true }, z = o.z, visible = o.visible, opacity = o.opacity, field }
+  local at, corners = o.at or { 1, 2, 3, 4 }, {}
+  for k, i in ipairs(at) do
+    local side = SIDES[i]
     corners[i] = ui.Item { width = l, height = l, anchors = { [side[1]] = true, [side[2]] = true,
       [side[1] .. "_margin"] = -gap, [side[2] .. "_margin"] = -gap } }
     ui.reparent(corners[i], node)
     ui.reparent(ui.SdfShape { source = bracket(i, l, w), fit = "canvas", track = corners[i],
-      operation = i > 1 and "smooth_union" or nil }, field)
+      operation = k > 1 and "smooth_union" or nil }, field)
   end
-  return { node = node, field = field, corners = corners }
+  return { node = node, field = field, corners = corners, at = at }
 end
 
 --- Where each corner of brackets `b` (`l` px legs, `gap` out) stands
@@ -148,7 +152,8 @@ M.middle = middle
 --- in held steps over `ms`, `delay` ms on.
 function M.travel(b, from, ms, steps, delay)
   local tracks = {}
-  for i, corner in ipairs(b.corners) do
+  for _, i in ipairs(b.at or { 1, 2, 3, 4 }) do
+    local corner = b.corners[i]
     local x, y = from(i)
     corner.translate_x, corner.translate_y = x, y
     tracks[#tracks + 1] = { node = corner, property = "translate_x", to = 0, duration = ms, delay = delay,

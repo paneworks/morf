@@ -157,6 +157,23 @@ local HOST = [==[
     kit.motion.notify(card, { progress = 1, release = {} })
   end
   morf.ipc.card = function() return card.translate_x, card.opacity, marks ~= nil and marks.node.visible end
+
+  -- Registration marks: brackets on a box's diagonal, inside its edge.
+  local box, regs
+  morf.ipc.registration = function()
+    box = ui.Item { x = 40, y = 300, width = 100, height = 60 }
+    ui.reparent(box, root)
+    regs = fx.brackets { id = "regs", leg = 10, weight = 1, ink = "#336699", gap = -2, at = { 1, 4 }, opacity = 0.5 }
+    ui.reparent(regs.node, box)
+    morf.animation.play { { parallel = fx.travel(regs, function(i)
+      return fx.OUTWARD[i][1] * 6, fx.OUTWARD[i][2] * 6 end, 100, 2) } }
+    return #regs.at, regs.corners[2] == nil and regs.corners[3] == nil
+  end
+  morf.ipc.mark_at = function(i)
+    local c = regs.corners[i]
+    return c.layout_x - box.layout_x, c.layout_y - box.layout_y, c.translate_x, c.translate_y
+  end
+
 ]==]
 
 local function load(reduced)
@@ -220,6 +237,20 @@ test.it("steps a notification in from its side as brackets lock on, then puts th
   test.eq(opacity, 1)
   test.falsy(marked, "the brackets are put away once it rests")
   test.truthy(#seen <= 5, "a stepped arrival holds between few places: " .. table.concat(seen, ","))
+end)
+
+test.it("draws registration marks on a box's diagonal, inside its edge, that travel in", function()
+  load()
+  local count, diagonal = test.ipc("registration")
+  test.eq(count, 2)
+  test.truthy(diagonal, "only the diagonal's corners are drawn")
+  test.advance(16)
+  local _, _, dx, dy = test.ipc("mark_at", 1)
+  test.truthy(dx < 0 and dy < 0, "the top left mark starts out from its corner")
+  test.settle(300)
+  test.eq({ test.ipc("mark_at", 1) }, { 2, 2, 0, 0 })
+  test.eq({ test.ipc("mark_at", 4) }, { 88, 48, 0, 0 })
+  test.eq(test.get("regs").opacity, 0.5)
 end)
 
 test.it("carries a node in held steps", function()

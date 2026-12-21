@@ -3864,7 +3864,10 @@ effects in `skins/<id>/fx.lua`):
   something held; the page in front wears a lit edge while the one behind
   dims under scanlines; a notification steps in as brackets lock onto it;
   a lock is cut away by three bands of the primary; a workspace's mark
-  reads in as short brackets meet on it. A card's corner ticks engage as it is drawn. Icons are
+  reads in as short brackets meet on it. A card's corner ticks engage as it is drawn. Any app takes
+  its corner brackets from `skins.tsugumori.fx`: `fx.brackets { leg, weight, ink, gap, at }` is
+  one field of them, `at` the corners drawn (1 to 4 from the top left, row by row), so `at = { 1, 4 }`
+  with a negative `gap` is a pair of registration marks inside a box's diagonal corners. Icons are
   chamfered fields (`icon_mode = "field"`). Its own files draw Press,
   popups, window chrome, the shell and every shell archetype on surfaces
   and fields; Range, Selection, TextField, Scroll, Collection,
