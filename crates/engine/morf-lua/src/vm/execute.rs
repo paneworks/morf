@@ -73,8 +73,10 @@ pub(crate) fn drive_counted<'gc>(
         }
         let allowance = remaining.min(limits.slice_fuel.max(1) as u64) as i32;
         let mut fuel = Fuel::with(allowance);
+        crate::vm::fuel_meter::begin_slice(allowance);
         let stepped = executor.step(ctx, &mut fuel);
         let consumed = allowance.saturating_sub(fuel.remaining()).max(0) as u64;
+        crate::vm::fuel_meter::end_slice(consumed);
         remaining = remaining.saturating_sub(consumed.max(1));
         match stepped {
             Ok(true) => return (Ok(()), budget - remaining),

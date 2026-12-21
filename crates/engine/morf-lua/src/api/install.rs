@@ -89,6 +89,7 @@ pub(crate) fn install_reactive_api(
         crate::api::io::encoding::install_encoding_api(ctx, morf);
         crate::api::geometry::text::install_text_api(ctx, morf);
         crate::api::system::log::install_log_api(ctx, Rc::clone(&state), morf);
+        crate::api::system::fuel::install_fuel_api(ctx, morf);
         crate::api::io::broadcast::install_broadcast_api(ctx, morf);
         crate::api::media::audio::install_audio_api(ctx, Rc::clone(&state), morf);
         crate::api::desktop::toplevels::install_toplevels_api(ctx, Rc::clone(&state), morf);

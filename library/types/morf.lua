@@ -24,6 +24,7 @@
 ---@field executable string
 ---@field focus Morf.Focus
 ---@field fs Morf.Fs
+---@field fuel fun(...): any
 ---@field geometry Morf.Geometry
 ---@field greetd Morf.Greetd
 ---@field http Morf.Http
@@ -96,6 +97,7 @@
 ---@field reverse fun(...): any
 ---@field seek fun(...): any
 ---@field set_enabled fun(...): any
+---@field speed fun(...): any
 ---@field stop fun(...): any
 ---@field ticker fun(...): any
 

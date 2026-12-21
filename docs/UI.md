@@ -634,6 +634,12 @@ rather than a jump part of the way.
 calls `fn(ms)` on every frame the motion clock runs, with the
 milliseconds it moved (none while motion is off), and keeps frames coming
 while it runs; its handle has `:stop()` and `:active()`.
+`morf.animation.speed(factor)` sets how fast the motion clock runs for
+this process -- 2 covers every behavior, spring, sequence and ticker in
+half its time, 0 lands each where it goes at once -- and with no
+argument gives it (1 by default). It is over the system's reduced
+motion, which stops the clock whatever the speed; lib.kit.motion sets it
+from the appearance (section 7, "Motion verbs").
 
 When several states want the same property -- a panel open, peeked at,
 or at rest -- `ui.claims(node, { ... })` says who owns it instead of
@@ -2734,6 +2740,18 @@ answers something and must be quick. A handler that runs out stops with
 "Lua handler fuel exhausted after N instructions"; do heavy work in
 pieces (`morf.time.timer(1, ...)`) or off the loop. `MORF_LIMITS` takes
 comma-separated `key=N` (`MORF_LIMITS=module=40000000,handler=2000000`).
+`morf.fuel()` gives the instructions this process has run so far, so
+the difference across a piece of work is what it costs against these
+budgets:
+
+```lua
+local morf = require("morf")
+local ui = require("morf.ui")
+local before = morf.fuel()
+local node = ui.Item { width = 10, height = 10 }
+morf.log("info", "an item costs", morf.fuel() - before, "instructions")
+ui.destroy(node, true)
+```
 
 ### What things cost
 

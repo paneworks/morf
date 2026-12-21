@@ -1,5 +1,6 @@
 //! `api/system`.
 
+pub(crate) mod fuel;
 pub(crate) mod host;
 pub(crate) mod log;
 pub(crate) mod menu;

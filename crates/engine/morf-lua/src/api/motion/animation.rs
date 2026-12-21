@@ -131,6 +131,24 @@ pub(crate) fn install_animation_api<'gc>(
     });
     animation.set_field(ctx, "set_enabled", set_enabled);
 
+    // How fast this process's motion runs, over the reduced-motion scale.
+    let speed = Callback::from_fn(&ctx, {
+        let state = Rc::clone(&state);
+        move |ctx, _, mut stack| {
+            let asked: Option<f64> = stack.consume(ctx)?;
+            let mut state = state.borrow_mut();
+            if let Some(speed) = asked {
+                if !speed.is_finite() || speed < 0.0 {
+                    return Err(HostError("animation speed must be 0 or more".into()).into());
+                }
+                state.scene_mut().set_motion_speed(speed);
+            }
+            stack.replace(ctx, state.scene().motion_speed());
+            Ok(CallbackReturn::Return)
+        }
+    });
+    animation.set_field(ctx, "speed", speed);
+
     morf.set_field(ctx, "animation", animation);
 }
 

@@ -95,13 +95,15 @@ impl Runtime {
 
             let allowance = remaining.min(slice_fuel as u64) as i32;
             let mut fuel = Fuel::with(allowance);
-            let finished = self
+            crate::vm::fuel_meter::begin_slice(allowance);
+            let stepped = self
                 .lua
-                .enter(|ctx| ctx.fetch(&executor).step(ctx, &mut fuel))
-                .map_err(|error| Error::Runtime(error.to_string()))?;
+                .enter(|ctx| ctx.fetch(&executor).step(ctx, &mut fuel));
+            let consumed = allowance.saturating_sub(fuel.remaining()).max(0) as u64;
+            crate::vm::fuel_meter::end_slice(consumed);
+            let finished = stepped.map_err(|error| Error::Runtime(error.to_string()))?;
             // Between slices, outside the arena: compile what turned hot.
             self.service_jit();
-            let consumed = allowance.saturating_sub(fuel.remaining()).max(0) as u64;
             remaining = remaining.saturating_sub(consumed.max(1));
 
             if finished {
