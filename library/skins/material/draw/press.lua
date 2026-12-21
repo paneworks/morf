@@ -1,314 +1,296 @@
--- The material skin's buttons, halo's Material You: pills with a tonal
--- ground the ink is laid over under the pointer (the state layer), the
--- pressed tone rippling out from the press, and the shape giving as it is
--- pressed: its corners closing to 6 px and the whole scaling to .97 on the
--- spatial spring. Every other press is the parent's, rippling (feedback).
+-- The material skin's Press drawings, Material 3 Expressive: buttons are
+-- pills -- filled in the primary for a suggested action, tonal in the
+-- primary container otherwise, ink alone when flat, lifted on a shade
+-- when raised, outlined, an error container for a destructive one -- that
+-- give as they are pressed (their corners squared toward a squircle on
+-- the snappy spring) and take the press as a blob (draw.motion.press); a
+-- toggle button turns from a pill to a rounded square when it is checked.
+-- The switch's handle grows from a dot to a disc as it is switched on and
+-- to its widest while held; a check blooms as it is checked; a radio's
+-- dot springs in; menu rows take the press as a blob too.
 local morf = require("morf")
 local ui = require("morf.ui")
 
-local SPATIAL = { 0.38, 1.21, 0.22, 1 }
-local STANDARD = { 0.2, 0, 0, 1 }
-local WHITE = morf.color("#ffffff")
-local BLACK = morf.color("#000000")
-
-local function sheen(base, amount)
-  local c = type(base) == "string" and morf.color(base) or base
-  if not c or (c.a or 1) < 0.05 then return {} end
-  local top = amount and amount > 0 and c:mix(WHITE, amount) or c
-  return { angle = 180, stops = { { top, 0 }, { c, 1 } } }
-end
-
 return function(S, theme, draw)
-  local parent = S.Press
-  local P, fade, get, ring = theme.P, draw.fade, draw.get, draw.ring
+  local P, fade, get = theme.P, draw.fade, draw.get
   local R = theme.radius
-  local H = (theme.extra or {}).halo or {}
   local press = require("lib.kit.archetypes.press")
   local has, caption = press.has, press.caption
+  local motion = theme.motion
+  local morph = require("skins.material.draw.parts")(theme, draw).morph
+  local snappy, spatial = motion.spring_snappy, motion.spring
+  local effects = motion.effects or motion.spring
 
-  local function height(t, spec)
-    if t.height and t.height > 0 then return t.height end
-    local sh = spec and get(spec.height)
-    if type(sh) == "number" and sh > 0 then return sh end
-    return theme.control_height
-  end
-  local function spring(ms) return { duration = ms, easing = SPATIAL } end
-  local function standard(ms) return { duration = ms, easing = STANDARD } end
+  local function height(t) return (t.height and t.height > 0) and t.height or theme.control_height end
+  local function white(a) return morf.color("#ffffff"):alpha(a or 1) end
 
-  local KEYS = { "tl", "tr", "br", "bl" }
-  local function inset_lr(v)
-    if type(v) == "table" then return v.left or v[1] or 0, v.right or v[3] or 0 end
-    if type(v) == "number" then return v, v end
-    return 0, 0
-  end
-  local function plain_of(runs)
-    local out = {}
-    for _, run in ipairs(runs) do out[#out + 1] = type(run) == "table" and run.text or run end
-    return table.concat(out)
-  end
-  local function corner_at(corners, fallback, idx)
-    return function()
-      local c = get(corners)
-      if type(c) ~= "table" then return fallback() end
-      local v = c[KEYS[idx]]
-      if v == nil then v = c[idx] end
-      if v == nil then return fallback() end
-      return get(v)
+  -- A button's colours by its classes: its plate, its ink, and the plate
+  -- it wears checked.
+  local function tones(spec)
+    local suggested, destructive, opaque = has(spec, "suggested"), has(spec, "destructive"), has(spec, "opaque")
+    local flat, raised, osd, outlined = has(spec, "flat"), has(spec, "raised"), has(spec, "osd"), has(spec, "outlined")
+    local on_toast = has(spec, "toast")
+    local tone = { flat = flat or on_toast, raised = raised, outlined = outlined, osd = osd }
+    function tone.plate()
+      local p = P()
+      if osd then return morf.color("#000000"):alpha(flat and 0 or 0.65) end
+      if destructive then return (suggested or opaque) and p.bad or fade(p.bad, 0.16) end
+      if opaque then return get(spec.color) or p.accent_fill end
+      if suggested then return p.accent_fill end
+      if flat or on_toast or outlined then return fade(p.ink, 0) end
+      if raised then return p.surface_raised end
+      return p.accent_soft
     end
-  end
-  local function focus_ring(t, full, corners)
-    if not corners then return ring(t, full) end
-    return function()
-      return ui.Rect { anchors = { fill = true }, z = 50, color = "transparent",
-        top_left_radius = corners[1], top_right_radius = corners[2],
-        bottom_right_radius = corners[3], bottom_left_radius = corners[4],
-        border_width = 2, border_color = function() local p = P() return p.strong and p.focus or fade(p.focus, 0.6) end,
-        visible = function() return t.visual_focus end }
+    function tone.ink()
+      local p = P()
+      if osd then return white() end
+      if destructive then return (suggested or opaque) and (p.bad_ink or white()) or (p.bad_text or p.bad) end
+      if opaque then return get(spec.ink) or p.accent_ink end
+      if suggested then return p.accent_ink end
+      if on_toast then return p.inverse_primary or p.accent_soft end
+      if flat or raised or outlined then return get(spec.ink) or p.accent_text end
+      return get(spec.ink) or p.accent_soft_ink
     end
+    return tone
   end
 
-  -- What a button wears at rest: its ground, its edge and its ink.
-  local function rest(p, spec, on)
-    if has(spec, "toast") then
-      local ink = (has(spec, "flat") or p.strong) and p.ink_inverse or (p.inverse_primary or p.accent_text)
-      return fade(ink, 0), fade(ink, 0), ink
+  --- GtkButton and GtkToggleButton by their classes; `child` (a node,
+  --- button_content's) is drawn in place of the icon and label.
+  local function button(t, spec, node)
+    local tone = tones(spec)
+    local toggle = spec.widget == "toggle_button"
+    local titlebutton = has(spec, "titlebutton")
+    local icon_only = spec.icon and not spec.label
+    local function ink()
+      if toggle and t.checked then return P().accent_ink end
+      return tone.ink()
     end
-    if has(spec, "opaque") then return get(spec.color) or p.accent_fill, on and p.ink or fade(p.ink, 0), p.accent_ink end
-    if has(spec, "suggested") or (on and not has(spec, "flat")) then return p.accent_fill, p.accent_fill, p.accent_ink end
-    if has(spec, "destructive") then return fade(p.bad, 0.12), fade(p.bad, 0), p.bad_text end
-    if on then return p.accent_soft, p.line_strong, p.accent_soft_ink end
-    if has(spec, "flat") then return fade(p.ink, 0), fade(p.ink, 0), p.accent_text end
-    if has(spec, "raised") then return p.field or p.surface_side, fade(p.ink, 0), p.ink end
-    return p.accent_soft, fade(p.ink, 0), p.accent_soft_ink
-  end
-
-  -- The same with the state layer: the ink over the ground, 8 % under the
-  -- pointer and 18 % pressed.
-  local function look(t, spec, pressed)
-    local p = P()
-    local hot, down = t.hovered or t.visual_focus, t.down
-    if pressed ~= nil then down = pressed end
-    local g, e, i = rest(p, spec, t.checked == true)
-    if not (hot or down) then return g, e, i end
-    return g:mix(i, down and 0.18 or 0.08), e, i
-  end
-
-  local function button(t, spec)
-    local function full()
-      local h = height(t, spec)
-      if has(spec, "circular") then return h / 2 end
-      if h > 64 then return R.large end
-      return h / 2
+    local corners = spec.corners
+    local function shape()
+      local h = height(t)
+      if t.down then return math.min(h / 2, R.small), 0.35, "down" end
+      if toggle and t.checked then return math.min(h / 2, h * 0.3), 0, "checked" end
+      return h / 2, 0, "rest"
     end
-    local function down_now() return t.down and t.enabled ~= false and not theme.reduced end
-    local function radius() return down_now() and 6 or full() end
-    local rest_corners, live_corners
-    if spec.corners ~= nil then
-      rest_corners, live_corners = {}, {}
-      for i = 1, 4 do
-        local r = corner_at(spec.corners, full, i)
-        rest_corners[i] = r
-        live_corners[i] = function() local v = r() return down_now() and math.min(v, 6) or v end
-      end
-    end
-    local function ground() local g = look(t, spec, false) return g end
-    local function edge() local _, e = look(t, spec) return e end
-    local function ink() local _, _, i = look(t, spec) return i end
-    local function give() return down_now() and 0.97 or 1 end
-    local weight = H.weight or 600
-    local il, ir = inset_lr(spec.insets)
+    local weight = 500
     local content
+    local shown = spec.label
+    if spec.use_underline and type(spec.label) == "string" then
+      local out = {}
+      for _, run in ipairs(press.mnemonic(spec.label)) do out[#out + 1] = type(run) == "table" and run.text or run end
+      shown = table.concat(out)
+    end
+    local ins = type(spec.insets) == "table" and spec.insets or {}
+    local ins_l, ins_r = ins.left or ins[1] or 0, ins.right or ins[3] or 0
     if spec.child then
       local child = spec.child
       if draw.set_content_ink then draw.set_content_ink(child, ink) end
-      content = ui.Item {
-        width = spec.width or function() return (child.layout_width or 0) + 20 + il + ir end,
-        height = function() return height(t, spec) end,
-        (il ~= 0 or ir ~= 0) and ui.Item { anchors = { fill = true, left_margin = il, right_margin = ir }, child } or child,
-      }
-    elseif spec.icon and not spec.label then
-      local glyph = draw.icon(spec.icon, 16, ink, { anchors = { center_in = true } })
-      content = ui.Item {
-        width = spec.width or function() return math.max(height(t, spec), 34) end,
-        height = function() return height(t, spec) end,
-        glyph,
-      }
+      content = ui.Item { width = spec.width or function() return (child.layout_width or 0) + 24 + ins_l + ins_r end,
+        height = function() return height(t) end,
+        ui.Item { anchors = { fill = true, left_margin = ins_l, right_margin = ins_r }, child } }
+    elseif icon_only then
+      local glyph = titlebutton and 16 or math.max(18, math.min(24, math.floor(height(t) * 0.55)))
+      content = ui.Item { width = spec.width or function() return titlebutton and 24 or height(t) end,
+        height = function() return titlebutton and 24 or height(t) end,
+        draw.icon(spec.icon, glyph, ink, { anchors = { center_in = true },
+          fill = toggle and function() return t.checked == true end or nil }) }
     else
-      local shown, runs = spec.label, nil
-      if spec.use_underline then
-        if type(spec.label) == "function" or type(spec.use_underline) == "function" then
-          runs = function()
-            local s = tostring(get(spec.label) or "")
-            return get(spec.use_underline) and press.mnemonic(s) or { s }
-          end
-          shown = function()
-            local s = tostring(get(spec.label) or "")
-            return get(spec.use_underline) and plain_of(press.mnemonic(s)) or s
-          end
-        elseif type(spec.label) == "string" then
-          runs = press.mnemonic(spec.label)
-          shown = plain_of(runs)
-        end
-      end
-      local pad = has(spec, "toast") and 12 or 16
-      content = caption { width = spec.width, height = function() return height(t, spec) end, gap = 6,
-        left = pad + il, right = pad + ir,
-        before = spec.icon and { draw.icon(spec.icon, 14, ink) } or {},
+      local side = has(spec, "pill") and 32 or 18
+      content = caption { width = spec.width, height = function() return height(t) end, gap = 8, left = side + ins_l,
+        right = side + ins_r,
+        before = spec.icon and { draw.icon(spec.icon, 18, ink) } or {},
         measure = draw.text { text = shown or "", font_weight = weight, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
         label = function(w)
-          if runs then return draw.text { spans = runs, width = w, font_weight = weight, color = ink, elide = "right" } end
-          return draw.text { text = spec.label or "", width = w, font_weight = weight, color = ink, elide = "right" }
+          return draw.text { text = shown or "", width = w, font_weight = weight, color = ink, elide = "right" }
         end }
     end
     if spec.loading then
       local inner = content
       inner.opacity = function() return get(spec.loading) and 0 or 1 end
-      content = ui.Item {
-        width = spec.width or function() return inner.layout_width or 0 end,
-        height = function() return height(t, spec) end,
-        inner,
-        draw.motion.busy(16, ink, { anchors = { center_in = true },
+      if inner.anchors == nil then inner.anchors = { center_in = true } end
+      content = ui.Item { width = spec.width or function() return inner.layout_width or 0 end,
+        height = function() return height(t) end, inner,
+        draw.motion.busy(18, ink, { anchors = { center_in = true },
           active = function() return get(spec.loading) == true end,
-          visible = function() return get(spec.loading) == true end }),
-      }
+          visible = function() return get(spec.loading) == true end }) }
     end
-    content.transform_origin_x, content.transform_origin_y = 0.5, 0.5
-    local scaling, was_down
-    morf.effect("material.button.give." .. tostring(content), function()
-      local down = down_now()
-      if was_down == nil then
-        was_down = down
-        content.scale = down and 0.97 or 1
-        return
+    local function layer(a) return function() return fade(ink(), a) end end
+    local plate = draw.surface { anchors = titlebutton and { center_in = true } or { fill = true },
+      width = titlebutton and 24 or nil, height = titlebutton and 24 or nil, t = t, control = node, size = "full",
+      radius = corners == nil and height(t) / 2 or nil,
+      fill = tone.plate, fill_motion = effects, focus = true, motion = effects,
+      states = { hover = layer(0.08), checked = toggle and function() return P().accent_fill end or nil },
+      border = { width = function() return (tone.outlined or P().strong) and 1 or 0 end,
+        color = function() local p = P() return p.strong and p.ink or p.line_strong end },
+      depth = tone.raised and "shadow" or nil }
+    if corners ~= nil then
+      for _, l in pairs(draw.surface_of(plate).layers) do
+        for i, key in ipairs { "top_left_radius", "top_right_radius", "bottom_right_radius", "bottom_left_radius" } do
+          l[key] = function() local c = get(corners) return type(c) == "table" and (c[i] or 0) or height(t) / 2 end
+        end
       end
-      if down == was_down then return end
-      was_down = down
-      if scaling then scaling:stop() scaling = nil end
-      if theme.reduced then content.scale = down and 0.97 or 1 return end
-      scaling = morf.animation.play { { node = content, property = "scale", to = down and 0.97 or 1,
-        duration = 240, easing = SPATIAL }, on_finished = function() scaling = nil end }
-    end, { owner = content })
-    local filled = not has(spec, "flat") and not has(spec, "toast")
-    local function is_primary()
-      return has(spec, "suggested") or has(spec, "opaque") or (t.checked == true and not has(spec, "flat"))
-    end
-    local function plate_border_width()
-      if P().strong and filled then return 2 end
-      if has(spec, "opaque") and t.checked == true then return 1 end
-      return 0
-    end
-    local function plate_border_color()
-      if has(spec, "opaque") then return edge() end
-      local p = P()
-      return (p.strong and filled) and p.border or morf.color("#00000000")
-    end
-    local function plate_gradient()
-      if P().strong or not filled then return {} end
-      return sheen(ground(), is_primary() and 0.02 or 0)
-    end
-    local function plate_shadow_color()
-      local p = P()
-      if p.strong or not filled then return morf.color("#00000000") end
-      if is_primary() then return BLACK:alpha(p.dark and 0.16 or 0.08) end
-      return BLACK:alpha(p.dark and 0.08 or 0.04)
-    end
-    local function plate_shadow_blur() return is_primary() and 6 or 3 end
-    local function plate_shadow_y() return is_primary() and 2 or 1 end
-    local pour = draw.motion.press(t, live_corners and function() return 0 end or radius,
-      function() local g = look(t, spec, true) return g end, ground)
-    local plate, background
-    if live_corners then
-      plate = ui.Rect { anchors = { fill = true }, clip = true,
-        top_left_radius = live_corners[1], top_right_radius = live_corners[2],
-        bottom_right_radius = live_corners[3], bottom_left_radius = live_corners[4],
-        color = ground, gradient = plate_gradient,
-        border_width = plate_border_width, border_color = plate_border_color,
-        shadow_color = plate_shadow_color, shadow_blur = plate_shadow_blur, shadow_offset_y = plate_shadow_y,
-        behavior = { top_left_radius = spring(320), top_right_radius = spring(320),
-          bottom_right_radius = spring(320), bottom_left_radius = spring(320),
-          color = standard(200), gradient = standard(200), border_color = standard(200) },
-        pour }
-      background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
-        scale = give, behavior = { scale = spring(240) }, plate }
     else
-      plate = ui.Rect { anchors = { fill = true }, radius = radius, color = ground, gradient = plate_gradient,
-        border_width = plate_border_width, border_color = plate_border_color,
-        shadow_color = plate_shadow_color, shadow_blur = plate_shadow_blur, shadow_offset_y = plate_shadow_y,
-        behavior = { radius = spring(320), color = standard(200), gradient = standard(200), border_color = standard(200) } }
-      background = ui.Item { anchors = { fill = true }, transform_origin_x = 0.5, transform_origin_y = 0.5,
-        scale = give, behavior = { scale = spring(240) }, plate, pour }
+      morph(plate, shape)
     end
-    return { background = background, content = content, indicator = focus_ring(t, full, rest_corners) }
+    local blob = draw.motion.press(t, function() return (shape()) end, layer(0.12), function() return fade(ink(), 0) end)
+    return {
+      background = ui.Item { anchors = { fill = true }, plate, not titlebutton and blob or nil },
+      content = content,
+    }
   end
 
-  --- Material 3 switch: 52 x 32 pill track, outlined off with a 16 px thumb,
-  --- accent-filled on with a 24 px thumb.
+  --- GtkSwitch, M3's: a pill track, outlined in the surface's top tone off
+  --- and the primary on, and a handle that rides it on the spatial spring,
+  --- a 16 px dot off, 24 px on and 28 px while held, squashing as it goes.
   local function switch(t)
     local TW, TH = 52, 32
-    local function oy() return math.floor(((t.height and t.height > 0 and t.height or 32) - TH) / 2) end
+    local function oy() return math.floor((height(t) - TH) / 2) end
     local function ox() return math.floor(((t.width and t.width > 0 and t.width or 52) - TW) / 2) end
-    local move = theme.reduced and { duration = 0 } or spring(280)
-    local tone = theme.reduced and { duration = 0 } or standard(200)
-    local function on() return t.checked == true end
-    local function right() return on() ~= (t.mirrored == true) end
-    local function size() return on() and 24 or 16 end
-    local function thumb_color()
-      local p = P()
-      if on() then return p.accent_ink end
-      return t.hovered and p.ink or p.ink_dim
+    local function on() return t.checked ~= (t.mirrored == true) end
+    local function K() if t.down then return 28 end return t.checked and 24 or 16 end
+    local track = draw.surface { x = ox, y = oy, width = TW, height = TH, size = "full", t = t,
+      fill = function() local p = P() return t.checked and p.accent_fill or p.highest end, fill_motion = effects,
+      states = { hover = function() local p = P() return fade(t.checked and p.accent_ink or p.ink, 0.08) end },
+      motion = effects,
+      border = { width = function() return t.checked and 0 or 2 end, color = function() return P().ink_dim end } }
+    local handle = draw.surface { size = "full", z = 1,
+      x = function() local k = K() return ox() + (on() and TW - TH / 2 or TH / 2) - k / 2 end,
+      y = function() return oy() + (TH - K()) / 2 end, width = K, height = K,
+      behavior = { x = spatial, y = spatial, width = spatial, height = spatial },
+      stretch = draw.motion.stretch("knob"),
+      fill = function()
+        local p = P()
+        if t.checked then return p.accent_ink end
+        return t.hovered and p.ink or p.ink_dim
+      end, fill_motion = effects }
+    return { background = track, indicator = handle, badge = draw.ring(t, TH / 2, "full") }
+  end
+
+  --- GtkCheckButton, M3's: an 18 px box with a 2 px edge off, the primary
+  --- with a tick (a dash when partial) on, that blooms from two thirds past
+  --- its size as it is checked and shrinks a little while held, over a
+  --- 40 px disc of the state layer; in a `group`, a radio's ring and dot.
+  local function check_button(t, spec)
+    local radio = spec.group ~= nil
+    local B = radio and 20 or 18
+    local function on() return t.checked or (not radio and t.partial) end
+    local function top() return math.floor((height(t) - 40) / 2) end
+    local function tint() local p = P() return on() and p.accent_fill or p.ink end
+    local halo = draw.surface { width = 40, height = 40, size = "full", t = t,
+      states = { hover = function() return fade(tint(), 0.08) end, press = function() return fade(tint(), 0.12) end },
+      motion = effects }
+    local box = draw.surface { anchors = { center_in = true }, width = B, height = B, size = radio and "full" or "small",
+      radius = radio and B / 2 or 3,
+      fill = function() local p = P() return (on() and not radio) and p.accent_fill or fade(p.ink, 0) end,
+      fill_motion = effects,
+      border = { width = function() return (on() and not radio) and 0 or 2 end,
+        color = function() local p = P() return on() and p.accent_fill or p.ink_dim end },
+      scale = function() return t.down and 0.85 or 1 end, behavior = { scale = snappy } }
+    local mark
+    if radio then
+      mark = draw.surface { anchors = { center_in = true }, width = 10, height = 10, size = "full",
+        fill = function() return P().accent_fill end,
+        scale = function() return t.checked and 1 or 0 end, behavior = { scale = spatial } }
+    else
+      mark = draw.icon(function() return t.partial and "remove" or "check" end, 16, function() return P().accent_ink end,
+        { anchors = { center_in = true }, font_weight = 700,
+          opacity = function() return on() and 1 or 0 end, behavior = { opacity = effects } })
     end
-    local thumb = ui.Rect {
-      x = function()
-        local s = size()
-        local inset = (TH - s) / 2
-        return ox() + (right() and (TW - s - inset) or inset)
-      end,
-      y = function() return oy() + (TH - size()) / 2 end,
-      width = size, height = size, radius = function() return size() / 2 end,
-      color = thumb_color,
-      gradient = function()
-        if P().strong then return {} end
-        return sheen(thumb_color(), 0.03)
-      end,
-      border_width = function() return P().strong and 1 or 0 end,
-      border_color = function() return P().strong and P().border or morf.color("#00000000") end,
-      shadow_color = function()
-        local p = P()
-        if p.strong then return morf.color("#00000000") end
-        return BLACK:alpha(p.dark and 0.28 or 0.16)
-      end,
-      shadow_blur = 4,
-      shadow_offset_y = 1.5,
-      behavior = { x = move, y = move, width = move, height = move, radius = move, color = tone, gradient = tone },
-    }
-    local trough = ui.Rect { x = ox, y = oy, width = TW, height = TH, radius = TH / 2,
-      color = function()
-        local p = P()
-        if on() then return t.hovered and p.accent_fill:mix(p.accent_ink, 0.08) or p.accent_fill end
-        local base = p.highest or p.surface_side
-        return t.hovered and base:mix(p.ink, 0.08) or base
-      end,
-      border_width = function() return on() and (P().strong and 2 or 0) or 2 end,
-      border_color = function()
-        local p = P()
-        if on() then return p.strong and p.accent_fill or morf.color("#00000000") end
-        return p.strong and p.ink or p.ink_dim
-      end,
-      behavior = { color = tone, border_width = tone, border_color = tone },
-    }
+    local holder = ui.Item { x = -8, y = top, width = 40, height = 40, halo,
+      ui.Item { anchors = { fill = true }, box, mark } }
+    local was = on() == true
+    morf.effect("material.check.bloom." .. tostring(holder), function()
+      local now = on() == true
+      if now and not was and not theme.reduced then
+        local d = theme.duration.normal + theme.duration.small
+        morf.animation.play { { node = box, property = "scale", duration = d, keyframes = {
+          { at = 0, value = 0.65 }, { at = 0.55, value = 1.16, easing = theme.ease.decelerate },
+          { at = 1, value = 1, easing = theme.ease.spatial } } } }
+      end
+      was = now
+    end, { owner = holder })
+    local slots = { background = holder, badge = draw.ring(t, radio and 12 or 6, radio and "full" or "small") }
+    if spec.label then
+      slots.content = ui.Row { gap = 6, align = "center",
+        ui.Item { width = 26, height = 26 },
+        draw.text { text = spec.label, elide = "right" } }
+    end
+    return slots
+  end
+
+  --- GtkLinkButton: the primary's words, underlined under the pointer.
+  local function link_button(t, spec)
     return {
-      background = trough,
-      indicator = ui.Item { anchors = { fill = true }, thumb },
-      badge = ring(t, TH / 2),
+      content = draw.text { anchors = { center_in = true }, text = spec.label or spec.uri or "", font_weight = 500,
+        color = function() return P().accent_text end,
+        decoration = function() return t.hovered and { line = "under" } or {} end },
+      indicator = draw.ring(t, R.small, "small"),
     }
   end
 
-  function S.Press(t, spec)
-    if spec.widget == "switch" then return switch(t) end
-    if spec.widget == nil or spec.widget == "button" or spec.widget == "toggle_button" then
-      if not has(spec, "osd") and not has(spec, "titlebutton") then return button(t, spec) end
+  --- A menu row, M3's: its icon and label over the state layer, the press
+  --- a blob; `kind` "check" a tick at the end while on, "radio" a radio.
+  local function menu_item(t, spec)
+    local left = spec.icon and 44 or 16
+    local marked = spec.kind == "check" or spec.kind == "radio"
+    local right = marked and 40 or 16
+    local liquid = spec.liquid
+    local function ink() return P().ink end
+    local slots = {
+      background = ui.Item { anchors = { fill = true },
+        draw.surface { anchors = { fill = true }, size = "small", t = t, motion = effects,
+          states = { hover = function() return fade(ink(), 0.08) end },
+          on = { hover = function() return not liquid and (t.hovered or t.visual_focus) == true end } },
+        draw.motion.press(t, function() return R.small end, function() return fade(ink(), 0.12) end,
+          function() return fade(ink(), 0) end) },
+      icon = spec.icon and draw.icon(spec.icon, 20, function() return P().ink_dim end,
+        { x = 14, anchors = { vertical_center = true } }) or nil,
+      label = draw.text { x = left, anchors = { vertical_center = true }, text = spec.label,
+        width = function() return math.max(1e-3, t.width - left - right) end, elide = "right", color = ink },
+    }
+    if liquid then
+      morf.effect("material.menu_item.hover." .. tostring(slots.background), function()
+        liquid.hover((t.hovered or t.visual_focus) == true)
+      end, { owner = slots.background })
     end
-    return require("lib.kit.feedback").badge(t, parent(t, spec), draw.motion)
+    if marked then
+      slots.indicator = draw.icon(function()
+        if spec.kind == "radio" then return t.checked and "radio_button_checked" or "radio_button_unchecked" end
+        return "check"
+      end, 20, function() return P().accent_text end,
+        { anchors = { right = true, right_margin = 14, vertical_center = true },
+          fill = function() return t.checked == true end,
+          visible = function() return spec.kind == "radio" or t.checked end })
+    end
+    return slots
+  end
+
+  --- AdwTabButton: the count of open tabs in a rounded square.
+  local function tab_button(t, spec)
+    local slots = button(t, { widget = "button", variant = "flat", width = spec.width })
+    slots.content = ui.Item { anchors = { center_in = true }, width = 18, height = 18,
+      draw.surface { anchors = { fill = true }, size = "small", radius = 5,
+        border = { width = 2, color = function() return P().accent_text end } },
+      draw.text { anchors = { center_in = true }, font_size = 10, font_weight = 700,
+        color = function() return P().accent_text end,
+        text = function() local n = tonumber(get(spec.count)) or 0 return n > 99 and ":)" or tostring(n) end },
+      draw.surface { x = 13, y = -3, width = 8, height = 8, size = "full",
+        fill = function() return P().bad or P().accent_fill end,
+        visible = function() return get(spec.needs_attention) == true end } }
+    return slots
+  end
+
+  local DRAW = { switch = switch, check_button = check_button, link_button = link_button, menu_item = menu_item,
+    tab_button = tab_button }
+
+  function S.Press(t, spec, node)
+    return (DRAW[spec.widget] or button)(t, spec, node)
+  end
+
+  -- A boxed list's row takes the press as a blob, as a button does.
+  local row = S.action_row
+  function S.action_row(t, spec, ...)
+    return require("lib.kit.feedback").badge(t, row(t, spec, ...), draw.motion)
   end
 end
