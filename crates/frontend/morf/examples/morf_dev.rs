@@ -1,13 +1,16 @@
 //! Dev helper example replacing legacy `morf-cli` for `tools/docs_check.py`:
-//! supports `types <dir>`, `check <file>`, `test [--no-dbus] <spec...>` (TAP on
-//! stdout, ending in a `# P passed, F failed, S skipped` summary), and
-//! `lua <file>` (prints the string the file returns, run with the kit).
+//! supports `types <dir>`, `check <file> [--size WxH] [--after MS] [--ipc "VERB
+//! ARGS"]...` (each surface and its node count on stdout), `test [--no-dbus]
+//! <spec...>` (TAP on stdout, ending in a `# P passed, F failed, S skipped`
+//! summary), and `lua <file>` (prints the string the file returns, run with
+//! the kit).
 
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use morf::Value;
 use morf::testing::{
     SpecOptions, SpecReport, TestOptions, check_file, run_kit_lua_file, run_lua_spec,
     write_type_defs,
@@ -39,21 +42,7 @@ fn run(args: &[String]) -> Result<bool, String> {
             write_type_defs(dir)?;
             Ok(true)
         }
-        "check" => {
-            let file = args
-                .iter()
-                .skip(1)
-                .find(|a| !a.starts_with('-'))
-                .ok_or("check wants a Lua file")?;
-            let report = check_file(file, TestOptions::default());
-            for err in &report.errors {
-                eprintln!("error: {err}");
-            }
-            for warn in &report.warnings {
-                eprintln!("warn: {warn}");
-            }
-            Ok(report.is_ok())
-        }
+        "check" => check(&args[1..]),
         "test" => {
             let files: Vec<PathBuf> = args
                 .iter()
@@ -74,6 +63,63 @@ fn run(args: &[String]) -> Result<bool, String> {
         }
         other => Err(format!("unknown subcommand `{other}`")),
     }
+}
+
+/// `check FILE [-- OPERANDS]`: the configuration at `--size WxH`, each
+/// `--ipc "VERB ARGS"` made in turn, then `--after MS` let pass. Prints each
+/// surface with its node count, then the errors and warnings. True when
+/// nothing failed.
+fn check(args: &[String]) -> Result<bool, String> {
+    let (file, options) = check_options(args)?;
+    let report = check_file(file, options);
+    for (label, nodes) in report.surfaces.iter().zip(&report.nodes) {
+        println!("surface {label} {nodes} nodes");
+    }
+    for err in &report.errors {
+        eprintln!("error: {err}");
+    }
+    for warn in &report.warnings {
+        eprintln!("warn: {warn}");
+    }
+    Ok(report.is_ok())
+}
+
+/// The file and the options `check` was given; other flags are ignored.
+fn check_options(args: &[String]) -> Result<(&str, TestOptions), String> {
+    let mut options = TestOptions::default();
+    let mut file = None;
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        let mut value = || words.next().ok_or_else(|| format!("{word} wants a value"));
+        match word.as_str() {
+            "--" => {
+                options = options.args(words.by_ref());
+                break;
+            }
+            "--size" => {
+                let size = value()?;
+                let (w, h) = size
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+                    .ok_or_else(|| format!("--size {size} is not WxH"))?;
+                options = options.size(w, h);
+            }
+            "--after" => {
+                let after = value()?;
+                options.settle_ms = after
+                    .parse()
+                    .map_err(|_| format!("--after {after} is not milliseconds"))?;
+            }
+            "--ipc" => {
+                let mut call = value()?.split_whitespace().map(str::to_owned);
+                let verb = call.next().ok_or("--ipc wants a verb")?;
+                options = options.call(verb, call.map(Value::String).collect());
+            }
+            flag if flag.starts_with('-') => {}
+            path => file = file.or(Some(path)),
+        }
+    }
+    Ok((file.ok_or("check wants a Lua file")?, options))
 }
 
 /// Runs every spec file and writes TAP to `out`: a `# path` line before
@@ -176,6 +222,42 @@ test.skip("waits", "not yet")
         assert!(
             summary.starts_with("# 1 passed, 2 failed, 1 skipped in "),
             "summary {summary:?}:\n{tap}"
+        );
+    }
+
+    #[test]
+    fn check_reads_its_flags_and_hands_on_the_operands() {
+        let args = [
+            "x.lua",
+            "--isolate",
+            "--size",
+            "800x600",
+            "--ipc",
+            "panel open",
+            "--after",
+            "0",
+            "--",
+            "window",
+            "preview",
+        ]
+        .map(String::from);
+        let (file, options) = check_options(&args).expect("options");
+        assert_eq!(file, "x.lua");
+        assert_eq!(options.size, (800, 600));
+        assert_eq!(options.settle_ms, 0);
+        assert_eq!(
+            options.calls,
+            vec![("panel".to_owned(), vec![Value::String("open".to_owned())])]
+        );
+        assert_eq!(options.args, ["window", "preview"]);
+    }
+
+    #[test]
+    fn check_refuses_a_size_that_is_not_wxh() {
+        let args = ["x.lua", "--size", "wide"].map(String::from);
+        assert_eq!(
+            check_options(&args).err(),
+            Some("--size wide is not WxH".to_owned())
         );
     }
 }

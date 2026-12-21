@@ -35,6 +35,8 @@ pub struct CheckReport {
     pub notes: Vec<String>,
     /// Labels of all surfaces declared by the configuration.
     pub surfaces: Vec<String>,
+    /// How many nodes each of `surfaces` holds, in the same order.
+    pub nodes: Vec<usize>,
 }
 
 impl CheckReport {
@@ -64,6 +66,10 @@ pub struct TestOptions {
     pub settle_ms: u64,
     /// Initial shared signals to seed before loading Lua.
     pub signals: Vec<(String, IpcValue)>,
+    /// IPC calls (a verb and its arguments) made in order once the
+    /// configuration has loaded, each followed by a settle of up to five
+    /// seconds, before `settle_ms` passes.
+    pub calls: Vec<(String, Vec<IpcValue>)>,
     native_hooks: Vec<Box<dyn FnOnce(TargetBuilder) -> TargetBuilder>>,
 }
 
@@ -84,6 +90,7 @@ impl Default for TestOptions {
             no_dbus: true,
             settle_ms: 250,
             signals: Vec::new(),
+            calls: Vec::new(),
             native_hooks: Vec::new(),
         }
     }
@@ -130,6 +137,12 @@ impl TestOptions {
         self
     }
 
+    /// Makes an IPC call once the configuration has loaded (see `calls`).
+    pub fn call(mut self, verb: impl Into<String>, args: Vec<IpcValue>) -> Self {
+        self.calls.push((verb.into(), args));
+        self
+    }
+
     /// Seeds a shared reactive signal before loading Lua.
     pub fn signal(mut self, name: impl Into<String>, value: impl IntoValue) -> Self {
         self.signals.push((name.into(), value.into_value()));
@@ -151,15 +164,10 @@ impl TestOptions {
 }
 
 /// Checks a Lua file on disk headlessly and returns all errors, warnings, and surfaces.
-pub fn check_file(path: impl AsRef<Path>, options: TestOptions) -> CheckReport {
-    let settle_ms = options.settle_ms;
+pub fn check_file(path: impl AsRef<Path>, mut options: TestOptions) -> CheckReport {
+    let (settle_ms, calls) = (options.settle_ms, std::mem::take(&mut options.calls));
     match load_headless(Some(path.as_ref()), None, options) {
-        Ok(mut app) => {
-            if settle_ms > 0 {
-                app.settle(settle_ms);
-            }
-            collect_report(&mut app)
-        }
+        Ok(mut app) => checked(&mut app, &calls, settle_ms),
         Err(error) => CheckReport {
             errors: vec![error],
             ..CheckReport::default()
@@ -168,16 +176,11 @@ pub fn check_file(path: impl AsRef<Path>, options: TestOptions) -> CheckReport {
 }
 
 /// Checks an in-memory Lua UI script headlessly and returns all errors, warnings, and surfaces.
-pub fn check_source(source: impl Into<Vec<u8>>, options: TestOptions) -> CheckReport {
-    let settle_ms = options.settle_ms;
+pub fn check_source(source: impl Into<Vec<u8>>, mut options: TestOptions) -> CheckReport {
+    let (settle_ms, calls) = (options.settle_ms, std::mem::take(&mut options.calls));
     let bytes = source.into();
     match load_headless(None, Some(bytes), options) {
-        Ok(mut app) => {
-            if settle_ms > 0 {
-                app.settle(settle_ms);
-            }
-            collect_report(&mut app)
-        }
+        Ok(mut app) => checked(&mut app, &calls, settle_ms),
         Err(error) => CheckReport {
             errors: vec![error],
             ..CheckReport::default()
@@ -190,15 +193,44 @@ pub fn render_file_png(
     path: impl AsRef<Path>,
     surface: Option<&str>,
     out_png: impl AsRef<Path>,
-    options: TestOptions,
+    mut options: TestOptions,
 ) -> Result<CheckReport, String> {
-    let settle_ms = options.settle_ms;
+    let (settle_ms, calls) = (options.settle_ms, std::mem::take(&mut options.calls));
     let mut app = load_headless(Some(path.as_ref()), None, options)?;
+    let failed = drive(&mut app, &calls, settle_ms);
+    app.render_png(surface, out_png)?;
+    let mut report = collect_report(&mut app);
+    report.errors.extend(failed);
+    Ok(report)
+}
+
+/// Makes `calls` in order, each followed by a settle of up to five seconds,
+/// then lets `settle_ms` pass. Returns the calls that failed.
+fn drive(app: &mut HeadlessApp, calls: &[(String, Vec<IpcValue>)], settle_ms: u64) -> Vec<String> {
+    let mut failed = Vec::new();
+    for (verb, args) in calls {
+        let headless = app.inner();
+        if let Err(error) = headless.runtime.call_ipc(verb, args) {
+            failed.push(format!("ipc {verb}: {error}"));
+        }
+        headless.settle(std::time::Duration::from_secs(5));
+    }
     if settle_ms > 0 {
         app.settle(settle_ms);
     }
-    app.render_png(surface, out_png)?;
-    Ok(collect_report(&mut app))
+    failed
+}
+
+/// What a check of `app` found once `calls` were made and `settle_ms` passed.
+fn checked(
+    app: &mut HeadlessApp,
+    calls: &[(String, Vec<IpcValue>)],
+    settle_ms: u64,
+) -> CheckReport {
+    let failed = drive(app, calls, settle_ms);
+    let mut report = collect_report(app);
+    report.errors.extend(failed);
+    report
 }
 
 /// Writes LuaLS type stub files (`morf.lua`, `morf/ui.lua`, and with the
@@ -340,6 +372,21 @@ fn collect_report(app: &mut HeadlessApp) -> CheckReport {
                 surface.label()
             ));
         }
+        report.nodes.push(node_count(headless, surface.root));
     }
     report
+}
+
+/// Counts the nodes under `root`, itself included.
+fn node_count(headless: &morf_host::headless::Headless, root: morf_scene::NodeHandle) -> usize {
+    let scene = headless.runtime.scene();
+    let mut count = 0;
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        count += 1;
+        if let Ok(children) = scene.children(node) {
+            pending.extend(children.iter().copied());
+        }
+    }
+    count
 }

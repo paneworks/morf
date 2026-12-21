@@ -28,7 +28,7 @@ workspace's own Lua suites use, and what an application or shell built on
 
 | function | what it does |
 |----------|--------------|
-| `check_file(path, options)`, `check_source(lua, options)` | loads a configuration, settles it (`settle_ms`, default 250) and returns a `CheckReport`: `errors` (a load that failed, a Lua error in a callback, binding or handler, a line logged at `error`), `warnings`, and the `surfaces` it declared |
+| `check_file(path, options)`, `check_source(lua, options)` | loads a configuration, makes its IPC `calls` in turn (each followed by a settle of up to five seconds), settles it (`settle_ms`, default 250) and returns a `CheckReport`: `errors` (a load that failed, a call that failed, a Lua error in a callback, binding or handler, a line logged at `error`), `warnings`, the `surfaces` it declared and the `nodes` each holds |
 | `render_file_png(path, surface, out, options)` | the same, then draws a surface (`"screen"` for all of them) to a PNG with the GPU renderer |
 | `run_lua_spec(path, &SpecOptions)` | runs a `*_spec.lua` file (below) and returns a `SpecReport`: `passed`, `failed`, `skipped`, each failure with the spec, the test's name, the message and the last warnings the configuration logged, and `cases`: every test with whether it passed, why it was skipped and its diagnostics |
 | `check_skin(id or dir)` | holds a skin package to `lib.kit.check.skin`: its manifest and chain, the widget contract in each variant, its colours' contrast, its motion verbs |
@@ -38,8 +38,9 @@ workspace's own Lua suites use, and what an application or shell built on
 | `run_kit_lua(name, lua)`, `run_kit_lua_file(path)` | runs Lua as a function body in a headless host with the kit and the library, and returns the string it returns |
 
 `TestOptions` is a builder: `size`, `skin`, `variant`, `lua_dir`, `args`,
-`app_mode` (a windowed application rather than a shell), `signal` and
-`module` (a native Rust module, as `App::module` registers it).
+`app_mode` (a windowed application rather than a shell), `signal`, `call`
+(an IPC verb and its arguments) and `module` (a native Rust module, as
+`App::module` registers it).
 `SpecOptions` holds `size`, `scale`, `filter` (test names), `snapshots`,
 `lua_dirs`, `no_dbus` and `isolate`.
 
@@ -88,7 +89,11 @@ cargo run -p morf --example morf_dev -- test library/tests/kit_adwaita_spec.lua
 cargo run -p morf --example morf_dev -- lua tools/widgets_guide.lua
 ```
 
-`test` prints TAP (`ok N - name`, `not ok N - name` with `#` diagnostics,
+`check` takes `--size WxH`, `--after MS` (the settle, default 250),
+`--ipc "VERB ARGS"` (repeatable, its arguments split on spaces) and the
+configuration's operands after `--`, prints
+`surface LABEL N nodes` for each surface and then each error and warning,
+and exits non-zero on an error. `test` prints TAP (`ok N - name`, `not ok N - name` with `#` diagnostics,
 `# SKIP` for a skipped test, a `# path` line before each file's tests and
 a file that does not load as one failed test), ends with
 `# P passed, F failed, S skipped in T s`, and takes `--no-dbus`; `lua`

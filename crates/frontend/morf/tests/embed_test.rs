@@ -366,3 +366,37 @@ fn testing_check_source_and_ipc_client_namespace() {
     assert!(client.list(false).unwrap_or_default().is_empty());
     assert!(client.verbs().is_err());
 }
+
+#[test]
+fn testing_check_makes_its_calls_and_counts_each_surface() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let source = r#"
+        local morf = require("morf")
+        local ui = require("morf.ui")
+        local root = ui.Item { width = 100, height = 50 }
+        morf.ipc.grow = function(count)
+            for _ = 1, tonumber(count) do ui.reparent(ui.Rect { width = 4, height = 4 }, root) end
+            return true
+        end
+        return root
+    "#;
+    let options = morf::testing::TestOptions::default;
+    let still = morf::testing::check_source(source, options());
+    let grown = morf::testing::check_source(
+        source,
+        options().call("grow", vec![Value::String("3".to_owned())]),
+    );
+    assert!(grown.is_ok(), "unexpected errors: {:?}", grown.errors);
+    assert_eq!(grown.nodes.len(), grown.surfaces.len());
+    assert_eq!(grown.nodes[0], still.nodes[0] + 3);
+
+    let refused = morf::testing::check_source(source, options().call("missing", Vec::new()));
+    assert!(
+        refused
+            .errors
+            .iter()
+            .any(|error| error.starts_with("ipc missing:")),
+        "{:?}",
+        refused.errors
+    );
+}
