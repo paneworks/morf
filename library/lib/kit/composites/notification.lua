@@ -1,7 +1,8 @@
 -- A desktop shell's notifications (the shell group's `notification`):
 -- cards that come in at the top, newest first, stay for a while and go --
 -- by a swipe, their close button or their timeout -- in a non-modal
--- overlay at a corner of the surface (Popup + Collection + Drag, swipe).
+-- overlay at a corner of the surface (Popup + Collection + Drag, swipe;
+-- each card a notification card, lib.kit.archetypes.notification).
 -- With `mode = "toast"` it is a toast overlay
 -- (lib.kit.composites.toast_overlay) instead.
 --
@@ -16,8 +17,9 @@
 --
 -- A note is `{ title, body, icon, app, time, urgency ("critical" stays),
 -- timeout, actions, key }`. Its card shows the icon, the app and the time,
--- the title and the body's first line; the chevron expands it to the
--- whole body and its actions. A press on the card is `on_activated`. A
+-- the title, the body's first line and its actions; the chevron expands
+-- it to the whole body. Its timeout is held while the pointer is on it.
+-- A press on the card is `on_activated`. A
 -- drag sideways past `swipe_distance` (80 px) or a fling dismisses it; let
 -- go short and it springs back. The overlay opens with the first note and closes
 -- with the last; it never takes focus or a press outside it. `inline =
@@ -29,11 +31,9 @@
 -- `<id>-close-<key>`, `<id>-expand-<key>`, `<id>-action-<key>-<n>`.
 local ui = require("morf.ui")
 local popup = require("lib.kit.archetypes.popup")
-local press = require("lib.kit.archetypes.press")
 local collection = require("lib.kit.archetypes.collection")
 local drag = require("lib.kit.archetypes.drag")
-local widgets = require("lib.kit.widgets")
-local tokens = require("lib.kit.tokens")
+local card = require("lib.kit.archetypes.notification")
 
 local serial = 0
 
@@ -53,6 +53,7 @@ local function make(spec)
   local model = morf.list_model({})
   local version = morf.signal(skey .. ".version", 0)
   local notes = {}          -- key -> the note as given
+  local cards = {}          -- key -> its card's handle
   local next_key = 0
   local overlay, content, list_node, list_handle
 
@@ -77,6 +78,11 @@ local function make(spec)
     return CARD_H + (lines - 1) * 18 + ((note.actions and #note.actions > 0) and 44 or 0) + GAP
   end
 
+  -- A card at rest: its title, the body's first line and its actions.
+  local function collapsed(note)
+    return CARD_H + GAP + ((note and note.actions and #note.actions > 0) and 40 or 0)
+  end
+
   local function sync_overlay()
     if spec.inline or not overlay then return end
     if model:len() > 0 and not overlay.is_open() then overlay.open(spec.anchor or overlay.corner)
@@ -90,6 +96,7 @@ local function make(spec)
     bump()
     local note = notes[key]
     notes[key] = nil
+    cards[key] = nil
     if note and note.on_dismissed then note.on_dismissed(note, reason or "dismissed") end
     if spec.on_dismissed then spec.on_dismissed(note, reason or "dismissed") end
     sync_overlay()
@@ -101,19 +108,25 @@ local function make(spec)
     local row = model:get(i)
     local note = notes[key]
     if on == nil then on = not row.expanded end
+    if row.expanded == on then return end
     local next_row = {}
     for k, v in pairs(row) do next_row[k] = v end
     next_row.expanded = on
-    next_row.height = on and expanded_height(note) or (CARD_H + GAP)
+    next_row.height = on and expanded_height(note) or collapsed(note)
     model:set(i, next_row)
     bump()
   end
 
   -- ------------------------------------------------------------ a card --
-  local function icon_button(name, icon, key, on_clicked)
-    return press.make("button", { id = id and ("%s-%s-%s"):format(id, name, key) or nil, icon = icon,
-      variant = "flat circular", width = 28, height = 28, accessible_name = name,
-      on_clicked = on_clicked })
+  -- Each card is a notification card (the Notification archetype): its
+  -- timeout, held while the pointer is on it, its close button, chevron
+  -- and actions; the row round it is what a press and a swipe reach.
+  local function part_id(key, part)
+    if not id then return nil end
+    local n = part:match("^action%-(%d+)$")
+    if n then return ("%s-action-%s-%s"):format(id, key, n) end
+    if part == "close" or part == "expand" then return ("%s-%s-%s"):format(id, part, key) end
+    return ("%s-card-%s-%s"):format(id, key, part)
   end
 
   local delegates = 0
@@ -125,10 +138,6 @@ local function make(spec)
     local cur, seen = row, morf.signal(skey .. ".bound." .. delegates, 0)
     local function now() seen:get() return cur end
     local function rebind(next_row) cur = next_row seen:set(seen:get() + 1) end
-    local function index_now()
-      for i = 1, model:len() do if model:get(i).key == cur.key then return i end end
-      return 0
-    end
     local function key() return now().key end
     local area
     area = ui.MouseArea { id = id and ("%s-note-%s"):format(id, row.key) or nil, width = W,
@@ -144,69 +153,36 @@ local function make(spec)
       on_swiped = function() dismiss(key(), "swiped") end })
     -- It fades as it is dragged away.
     area.opacity = function() return math.max(0.15, 1 - math.abs(swipe.t.delta_x or 0) / (W * 0.9)) end
-    local card
-    local close_button, expand_button
-    local actions_row = ui.Row { gap = 6, x = 56, visible = function() return now().expanded == true end }
-    local built = {}
+    local face, drawn
     local function draw(r)
-      for _, n in ipairs(built) do ui.destroy(n, true) end
-      built = {}
       local note = notes[r.key]
-      for n, action in ipairs(note and note.actions or {}) do
-        built[n] = widgets.button { variant = "flat",
-          id = id and ("%s-action-%s-%d"):format(id, r.key, n) or nil, label = action.label,
-          width = math.max(64, 28 + math.ceil(utf8.len(tostring(action.label or "")) * 9)), height = 32,
-          on_clicked = function()
-            if action.on_clicked then action.on_clicked(note) end
-            if action.keep ~= true then dismiss(r.key, "action") end
-          end }
-        ui.reparent(built[n], actions_row)
-      end
-      if id then
-        close_button.id = ("%s-close-%s"):format(id, r.key)
-        expand_button.id = ("%s-expand-%s"):format(id, r.key)
-      end
+      if note == drawn then return end
+      if face then ui.destroy(face, true) end
+      drawn = note or {}
+      local actions = {}
+      for n, action in ipairs(drawn.actions or {}) do actions[n] = { key = tostring(n), label = action.label } end
+      local timeout = drawn.timeout
+      if timeout == nil then timeout = TIMEOUT end
+      local ctl
+      face, _, ctl = card.make("notification_card", {
+        names = function(part) return part_id(r.key, part) end, width = W,
+        height = function() return now().height - GAP end, padding = 10, lines = 1,
+        app = r.app, time = r.time, icon = r.icon or "notifications", summary = r.title, body = r.body,
+        urgency = r.urgency or "normal", timeout = (timeout and timeout > 0) and timeout or 0,
+        actions = actions, resident = true, expanded = r.expanded == true, focus_policy = "none",
+        on_toggled = function(on) expand(r.key, on) end,
+        on_dismissed = function(reason) dismiss(r.key, reason) end,
+        on_action_invoked = function(k)
+          local action = (drawn.actions or {})[tonumber(k)]
+          if not action then return end
+          if action.on_clicked then action.on_clicked(drawn) end
+          if action.keep ~= true then dismiss(r.key, "action") end
+        end })
+      -- A press on the card is the row's, which a swipe drags.
+      face.accepted_buttons = {}
+      cards[r.key] = ctl
+      ui.reparent(face, area)
     end
-    local lo = tokens.color("card_fg", 0.55)
-    close_button = icon_button("close", "close", row.key, function() dismiss(key(), "closed") end)
-    expand_button = icon_button("expand", "expand_more", row.key, function() expand(key()) end)
-    local urgent = function() return now().urgency == "critical" end
-    local tone = function() return urgent() and tokens.color("error_bg")() or tokens.color("accent_bg")() end
-    card = ui.Item { x = 0, y = 0, width = W, height = function() return now().height - GAP end,
-      widgets.box { variant = "card", anchors = { fill = true } },
-      ui.Item { x = 14, y = 14, width = 32, height = 32,
-        ui.Rect { anchors = { fill = true },
-          radius = function() local r = tokens.shape("button_radius") or 0 return r == 0 and 0 or (r >= 9 and 16 or r) end,
-          color = function() return tone():alpha(0.18) end },
-        widgets.image { icon = function() return now().icon or "notifications" end, pixel_size = 18, color = tone,
-          anchors = { center_in = true } } },
-      widgets.label { x = 56, y = 10, width = W - 56 - 76, elide = "right", variant = "caption dim",
-        text = function()
-          local r = now()
-          local parts = {}
-          if r.app and r.app ~= "" then parts[#parts + 1] = r.app end
-          if r.time and r.time ~= "" then parts[#parts + 1] = r.time end
-          return table.concat(parts, " · ")
-        end },
-      widgets.label { x = 56, y = 28, width = W - 56 - 14, elide = "right", variant = "heading",
-        text = function() return now().title or "" end },
-      widgets.label { x = 56, y = 48, width = W - 56 - 14, color = lo,
-        wrap = function() return now().expanded == true end,
-        elide = function() return now().expanded and "none" or "right" end,
-        height = function() local r = now() return r.expanded and math.max(18, r.height - GAP - 48 - 12 - ((r.has_actions and 44) or 0)) or 18 end,
-        clip = true,
-        text = function() return now().body or "" end },
-      ui.Row { anchors = { right = true, top = true, right_margin = 8, top_margin = 8 }, gap = 2,
-        ui.Item { width = 28, height = 28,
-          rotation = function() return now().expanded and 180 or 0 end,
-          behavior = { rotation = ui.spring { stiffness = 420, damping = 24 } },
-          visible = function() local r = now() return (r.body or "") ~= "" or r.has_actions == true end,
-          expand_button },
-        close_button },
-    }
-    actions_row.y = function() return now().height - GAP - 44 end
-    ui.reparent(actions_row, card)
-    ui.reparent(card, area)
     draw(row)
     return area, function(next_row)
       rebind(next_row)
@@ -268,21 +244,24 @@ local function make(spec)
     -- Newest first, at the top of the stack.
     local row = { key = key, title = tostring(note.title or ""), body = tostring(note.body or ""), icon = note.icon,
       app = note.app, time = note.time, urgency = note.urgency, expanded = false, has_actions = has_actions,
-      height = CARD_H + GAP }
+      height = collapsed(note) }
     model:insert(1, row)
     bump()
     -- Past what the stack shows, the oldest go.
     while model:len() > MAX * 3 do dismiss(model:get(model:len()).key, "overflow") end
     sync_overlay()
-    local timeout = note.timeout
-    if timeout == nil then timeout = TIMEOUT end
-    if timeout and timeout > 0 and note.urgency ~= "critical" then
-      morf.time.timer(timeout, function() dismiss(key, "timeout") end, false)
-    end
     return key
   end
   handle.dismiss = dismiss
-  handle.expand = expand
+  function handle.expand(key, on)
+    if cards[key] then
+      local i = index_of(key)
+      if on == nil then on = not (i and model:get(i).expanded) end
+      cards[key].expand(on)
+    else
+      expand(key, on)
+    end
+  end
   function handle.clear() while model:len() > 0 do dismiss(model:get(1).key, "cleared") end end
   function handle.count() version:get() return model:len() end
   function handle.keys()

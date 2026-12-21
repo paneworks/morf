@@ -1,19 +1,20 @@
 -- A desktop shell's tray item (the shell group's `tray_item`): a
--- StatusNotifier item in a bar -- its icon on a flat button; a press is
--- `on_activated`, a right press opens the item's own menu (read over the
--- bus by lib.services.tray_menu) in a popover menu (Press + Popup).
+-- StatusNotifier item in a bar -- a tray icon (the TrayItem archetype,
+-- lib.kit.archetypes.tray_item); a press is `on_activated`, a middle press
+-- `on_secondary_activated`, a right press opens the item's own menu (read
+-- over the bus by lib.services.tray_menu) in a popover menu.
 --
 --     local node = composites.tray_item { address = ":1.42/StatusNotifierItem",
 --       icon = function() return "volume_up" end, title = "Volume", on_activated = activate }
 --
--- `size` (28) is the button's. Ids: `<id>`, `<id>-menu`.
-local press = require("lib.kit.archetypes.press")
+-- `size` (28) is the icon's square; `on_scrolled(delta, orientation)`
+-- hears the wheel. Ids: `<id>`, `<id>-menu`.
 local popup = require("lib.kit.archetypes.popup")
+local widgets = require("lib.kit.widgets")
 
 return function(spec)
   spec = spec or {}
-  local S = spec.size or 28
-  local node
+  local node, ctl
   local function open_menu()
     if not spec.address then return end
     local menu = require("lib.services.tray_menu").for_item(spec.address)
@@ -26,12 +27,16 @@ return function(spec)
       end
     end
     if #items == 0 then return end
+    ctl.menu(true)
     popup.make("popover_menu", { id = spec.id and (spec.id .. "-menu") or nil, items = items, width = 220,
-      padding = 4, root = spec.root }).open(node)
+      padding = 4, root = spec.root, on_closed = function() ctl.menu(false) end }).open(node)
   end
-  node = press.make("button", { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = S, height = S,
-    variant = "flat circular", icon = spec.icon or "apps", accessible_name = spec.title or "Tray item",
-    on_clicked = function() if spec.on_activated then spec.on_activated() end end,
-    on_pressed = function(_, _, _, _, button) if button == "right" then open_menu() end end })
-  return node, { node = node, open_menu = open_menu }
+  local t
+  node, t, ctl = widgets.tray_icon { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors,
+    size = spec.size or 28, icon = spec.icon or "apps", title = spec.title or "Tray item",
+    has_menu = spec.address ~= nil,
+    on_activated = function() if spec.on_activated then spec.on_activated() end end,
+    on_secondary_activated = spec.on_secondary_activated, on_scrolled = spec.on_scrolled,
+    on_menu_requested = open_menu }
+  return node, { node = node, open_menu = open_menu, t = t, ctl = ctl }
 end
