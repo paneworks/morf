@@ -13,12 +13,12 @@ local HOST = [==[
   local default = require("lib.kit.skins.default")
   local kit = default.kit
   local calls = { travel = 0, press = 0 }
-  skin.define("probe", { motion = {
+  skin.define("probe", { skins = kit.skins, motion = {
     travel = function(base, ...) calls.travel = calls.travel + 1 return base(...) end,
-  } }, { extends = "default" })
-  skin.define("presses", { motion = {
+  } })
+  skin.define("presses", { skins = kit.skins, motion = {
     press = function(base, ...) calls.press = calls.press + 1 return base(...) end,
-  } }, { extends = "default" })
+  } })
   local current = morf.signal("test.current", 1)
   local moved = ui.Item { width = 10, height = 10 }
   ui.Item { width = 400, height = 200,

@@ -3008,7 +3008,10 @@ or a table of one such function per slot; a slot given as a function is
 built lazily, the first time the control is hovered, pressed or focused.
 A control with an `id` names each slot's root `<id>-<slot>` (`volume-track`,
 `volume-handle`) unless the drawing named it.
-`skin.define` makes one in a configuration, without a package:
+`skin.define` makes a theme in a configuration, without a package. A theme
+is whole: it draws what its `skins` name and nothing more, and inherits
+nothing (a skin that keeps another's drawings is a package that `extends`
+it):
 
 ```lua
 local ui = require("morf.ui")
@@ -3022,7 +3025,7 @@ skin.define("plain", { skins = {
     }
   end,
   label = function(spec) return ui.Text { text = spec.text or "" } end,   -- a display widget: its node
-} }, { extends = "default" })
+} })
 skin.use("plain")      -- every control rebuilds its slots in it
 ```
 
@@ -3046,13 +3049,15 @@ those groups.
 A kit's drawings move through verbs (`lib/kit/motion.lua`), never on their
 own: the base skin's (`library/skins/base/motion`) are the SDF motion.
 A skin replaces any of them in its definition and keeps the rest; its
-verb is given the one it replaces first:
+verb is given the one it replaces first. A package names a module of them
+(`motion` in its manifest); a theme defined in a configuration takes them
+beside its skins:
 
 ```lua
 local skin = require("lib.kit.skin")
-skin.define("calm", { motion = {
+skin.define("calm", { skins = require("kit").skins, motion = {
   travel = function(base, node, from, to, duration) return base(node, from, to, duration * 2) end,
-} }, { extends = "default" })
+} })
 ```
 
 | verb | what moves |

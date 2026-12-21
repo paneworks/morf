@@ -1,29 +1,22 @@
 -- Skins: how a theme draws the archetypes and display widgets. A theme's
 -- `skins` are keyed by widget (`button`) or archetype (`Press`): a function
 -- of the live state giving its slots, or one function per slot; a display
--- widget's is a function of its spec. A slot comes from the first theme
--- along `extends` that fills it for the widget, then for the archetype,
--- then from the chain's `defaults`; one given as a function is built when
--- first needed. `motion` replaces verbs (lib.kit.motion); see docs/UI.md.
+-- widget's is a function of its spec. A slot comes from the widget's entry,
+-- then the archetype's; one given as a function is built when first
+-- needed. `motion` replaces verbs (lib.kit.motion). A theme is whole:
+-- packages inherit (lib.kit.skin_package); see docs/UI.md.
 local M = {}
 
 local themes = {}
-local chains = {}
 local current = morf.signal("kit.skin.theme", "")
 -- Every live control, so a theme switch can reach it.
 local live = setmetatable({}, { __mode = "k" })
 local switch_listeners = {}
 
---- Defines (or replaces) a theme's skins.
-function M.define(name, theme, options)
+--- Defines (or replaces) a theme: its `skins` and `motion` verbs.
+function M.define(name, theme)
   theme = theme or {}
-  chains = {}
-  themes[name] = {
-    skins = theme.skins or {},
-    defaults = theme.defaults or {},
-    motion = theme.motion or {},
-    extends = options and options.extends or theme.extends,
-  }
+  themes[name] = { skins = theme.skins or {}, motion = theme.motion or {} }
 end
 
 local vocabularies, vocabulary_order = {}, {}
@@ -70,28 +63,16 @@ function M.current() return current:get() end
 --- Whether a theme is defined.
 function M.has(name) return themes[name] ~= nil end
 
---- The theme and those it extends, nearest first (kept until a define).
-local function chain(name)
-  local kept = chains[name]
-  if kept then return kept end
-  local out, seen, from = {}, {}, name
-  while name and themes[name] and not seen[name] do
-    seen[name] = true
-    out[#out + 1] = themes[name]
-    name = themes[name].extends
-  end
-  chains[from] = out
-  return out
+-- A theme's skins, none for one not defined.
+local function skins_of(name)
+  local theme = themes[name]
+  return theme and theme.skins or {}
 end
-
--- The keys a build keeps a skin's result under, by depth along the chain.
-local WIDGET_KEY, ARCHETYPE_KEY = {}, {}
-for depth = 1, 16 do WIDGET_KEY[depth], ARCHETYPE_KEY[depth] = "w" .. depth, "a" .. depth end
 
 --- A control's slots, `{ [slot] = node }`: `t` its live state, `spec` its
 --- settings, `node` the control, `send` an event to its archetype.
 function M.build(widget, archetype, slots, t, spec, theme, node, send)
-  local themes_chain = chain(theme or current:get())
+  local skins = skins_of(theme or current:get())
   local built, made = {}, {}
   local function from(skin, slot, key)
     if type(skin) == "table" then
@@ -103,19 +84,8 @@ function M.build(widget, archetype, slots, t, spec, theme, node, send)
     end
   end
   for _, slot in ipairs(slots) do
-    local filled
-    for depth, theme_entry in ipairs(themes_chain) do
-      filled = from(theme_entry.skins[widget], slot, WIDGET_KEY[depth] or "w" .. depth)
-        or (widget ~= archetype and from(theme_entry.skins[archetype], slot, ARCHETYPE_KEY[depth] or "a" .. depth)) or nil
-      if filled then break end
-    end
-    if not filled then
-      for _, theme_entry in ipairs(themes_chain) do
-        local defaults = theme_entry.defaults[archetype]
-        if defaults and defaults[slot] then filled = defaults[slot](t, spec, node, send) break end
-      end
-    end
-    built[slot] = filled
+    built[slot] = from(skins[widget], slot, "widget")
+      or (widget ~= archetype and from(skins[archetype], slot, "archetype")) or nil
   end
   local kept = {}
   for _, node in pairs(built) do kept[node] = true end
@@ -132,23 +102,19 @@ end
 -- The default kit's skins, for an entry a theme leaves out.
 local fallback
 
---- The first skin entry `name` along the current chain, else the default kit's.
+--- The current theme's skin entry `name`, else the default kit's.
 function M.find(name)
   if current:get() == "" then local _ = require("lib.kit.skins.default").kit end
-  for _, theme_entry in ipairs(chain(current:get())) do
-    local found = theme_entry.skins[name]
-    if found ~= nil then return found end
-  end
+  local found = skins_of(current:get())[name]
+  if found ~= nil then return found end
   fallback = fallback or require("lib.kit.skins.default").make { use = false }.skins
   return fallback[name]
 end
 
---- The first motion verb `name` along the current chain, or nil.
+--- The current theme's motion verb `name`, or nil.
 function M.verb(name)
-  for _, theme_entry in ipairs(chain(current:get())) do
-    local found = theme_entry.motion[name]
-    if found ~= nil then return found end
-  end
+  local theme = themes[current:get()]
+  return theme and theme.motion[name]
 end
 
 --- Draws display widget `widget` with the current theme's skin of that name.
