@@ -2,7 +2,7 @@
 -- the surface's top tone, round at the top, with a hairline along its
 -- foot and a state layer under the pointer; focused, a 2 px bar of the
 -- primary (the error tone while what is typed would not be accepted)
--- grows out of the caret along the foot on the spatial spring. Its title
+-- grows out of the caret along the foot, an error mark at its end. Its title
 -- is a placeholder that fades once there is text. A search entry is a pill
 -- that rings on focus, a text view an outlined page with its title at the
 -- top, an editable label only its words until it is reached, an entry
@@ -133,25 +133,38 @@ return function(S, theme, draw)
       behavior = { opacity = effects } }
   end
 
-  --- The supporting line under the well and the count against `max_length`.
+  local function tone(t) local p = P() return bad(t) and (p.bad_text or p.bad) or p.ink_dim end
+
+  --- The count against `max_length`, under the well at its end (in it
+  --- when there is no supporting line).
+  local function count(t, spec)
+    if not spec.max_length then return nil end
+    return draw.text { anchors = { right = true, bottom = true, right_margin = spec.supporting and 6 or 22,
+      bottom_margin = spec.supporting and 0 or 2 }, height = 18, font_size = theme.size.small,
+      color = function() return tone(t) end,
+      text = function() return ("%d / %d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
+  end
+
+  --- The supporting line under the well, short of the count.
   local function supporting(t, spec)
-    if not spec.supporting and not spec.max_length then return nil end
+    if not spec.supporting then return nil end
     local l = sides(spec.inset)
-    local function tone() local p = P() return bad(t) and (p.bad_text or p.bad) or p.ink_dim end
-    local node = ui.Item { anchors = { left = true, right = true, bottom = true }, height = FOOT }
-    local count
-    if spec.max_length then
-      count = draw.text { anchors = { right = true, bottom = true, right_margin = spec.supporting and 6 or 22,
-        bottom_margin = spec.supporting and 0 or 2 }, height = 18, font_size = theme.size.small, color = tone,
-        text = function() return ("%d / %d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
-      ui.reparent(count, node)
-    end
-    if spec.supporting then
-      ui.reparent(draw.text { text = spec.supporting, x = l, anchors = { bottom = true }, height = 18,
-        width = function() return math.max(1e-3, (t.width or 0) - l - 6 - (count and (count.layout_width or 0) + 8 or 0)) end,
-        elide = "right", font_size = theme.size.small, color = tone }, node)
-    end
-    return node
+    local room = spec.max_length and 64 or 0
+    return draw.text { text = spec.supporting, x = l, anchors = { bottom = true }, height = 18,
+      width = function() return math.max(1e-3, (t.width or 0) - l - 6 - room) end,
+      elide = "right", font_size = theme.size.small, color = function() return tone(t) end }
+  end
+
+  --- M3's error mark at the well's end while what is typed would not be
+  --- accepted, short of a clear or reveal button.
+  local function error_mark(t, spec)
+    local k = kind(spec)
+    if k == "editable_label" or k == "entry_row" then return nil end
+    local right = (spec.clear or spec.reveal) and 36 or 12
+    return draw.icon("error", 20, function() local p = P() return p.bad_text or p.bad end,
+      { z = 5, x = function() return (t.width or 0) - right - 20 end,
+        y = function() return k == "text_view" and 8 or math.floor((well_h(t, spec)() - 20) / 2) end,
+        opacity = function() return bad(t) and 1 or 0 end, behavior = { opacity = effects } })
   end
 
   -- ------------------------------------------------------------ slots --
@@ -160,7 +173,9 @@ return function(S, theme, draw)
     if spec.widget == nil and not spec.well then return nil end
     return (WELL[kind(spec)] or filled)(t, spec)
   end
-  function T.error(t, spec) return (FOCUS[kind(spec)] or bar)(t, spec) end
+  function T.field(t, spec) return (FOCUS[kind(spec)] or bar)(t, spec) end
+  function T.error(t, spec) return error_mark(t, spec) end
+  function T.content(t, spec) return supporting(t, spec) end
   function T.placeholder(t, spec)
     if kind(spec) == "editable_label" then return ui.Item {} end
     return title(t, spec)
@@ -170,7 +185,7 @@ return function(S, theme, draw)
     return draw.icon(spec.icon, 20, function() return t.focused and lit(t) or P().ink_dim end,
       { x = 14, y = function() return math.floor((well_h(t, spec)() - 20) / 2) end })
   end
-  function T.counter(t, spec) return supporting(t, spec) end
+  function T.counter(t, spec) return count(t, spec) end
   function T.trailing(t, spec, node, send)
     local k = kind(spec)
     if k == "editable_label" then

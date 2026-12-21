@@ -55,6 +55,10 @@ return function(S, theme, draw)
           radius = { function() return t.mirrored and 0 or round() end, function() return t.mirrored and round() or 0 end, 0, 0 },
           fill = function() return P().surface_content end }
       end or nil,
+      banner = function()
+        return draw.surface { anchors = { fill = true }, size = "none", fill = function() return P().surface_raised end,
+          border = { width = function() return strong() and 1 or 0 end, color = line() } }
+      end,
       header_bar = bar("bottom", "top", "header"),
       toolbar_top = bar("bottom", "top", "header"),
       toolbar_bottom = bar("top", "bottom", "surface_side"),

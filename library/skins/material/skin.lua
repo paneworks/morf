@@ -8,6 +8,7 @@ return {
   -- halo mixes translucent colours as a browser does.
   blend = "srgb",
   draw = { "skins.material.draw.press", "skins.material.draw.range", "skins.material.draw.text_field",
-    "skins.material.draw.popup", "skins.material.draw.window", "skins.material.draw.shell", "skins.material.draw.controls",
-    "skins.material.draw.desktop", "skins.material.draw.marks" },
+    "skins.material.draw.collection", "skins.material.draw.popup", "skins.material.draw.window",
+    "skins.material.draw.shell", "skins.material.draw.controls", "skins.material.draw.desktop",
+    "skins.material.draw.marks" },
 }
