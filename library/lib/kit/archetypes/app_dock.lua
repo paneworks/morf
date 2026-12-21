@@ -17,16 +17,20 @@
 -- `item_size` (48) square at rest -- `item_width` wide when given (a value
 -- or a binding: a taskbar's button with its title) -- `spacing` (6) apart,
 -- `padding` (8) inside the ground; `item_id(i, entry)` names each (else
--- `<id>-item-<i>`). A primary press activates an app, a middle one opens
--- another window (`on_launched`), a secondary one or a long press asks for
--- its menu (`on_context`); `ctl.hold(on)` keeps a hiding dock shown
--- meanwhile.
+-- `<id>-item-<i>`), and `item_tooltip(i, entry)` gives each its tooltip
+-- (a text, a binding or a spec as `popup.tooltip` takes; nil for none),
+-- opening away from the edge after `tooltip_delay` ms (600). A primary
+-- press activates an app, a middle one opens another window
+-- (`on_launched`), a secondary one or a long press asks for its menu
+-- (`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
 local ui = require("morf.ui")
 local control = require("lib.kit.control")
 local desktop = require("lib.kit.archetypes.desktop")
 
 local M = {}
 local value = desktop.value
+-- The side a tooltip opens on, away from the dock's edge.
+local AWAY = { top = "bottom", bottom = "top", left = "right", right = "left" }
 
 function M.make(widget, spec)
   spec = spec or {}
@@ -91,6 +95,12 @@ function M.make(widget, spec)
       for _, name in ipairs { "item", "indicator" } do
         local node = builders_now[name] and builders_now[name](i, entry, s)
         if node then ui.reparent(node, face) end
+      end
+      local tip = spec.item_tooltip and spec.item_tooltip(i, entry)
+      if tip ~= nil then
+        local own = { placement = function() return AWAY[t.edge] or "top" end }
+        for k, v in pairs(type(tip) == "table" and tip or { text = tip }) do own[k] = v end
+        require("lib.kit.archetypes.popup").tooltip(s.area, own, spec.tooltip_delay)
       end
       return face
     end,

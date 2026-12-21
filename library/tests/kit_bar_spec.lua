@@ -1,7 +1,7 @@
 -- A bar's parts on the shell archetypes: a panel whose sections the
 -- configuration places itself (`placed = true`) in every shipped skin, and
 -- a taskbar whose buttons are wider than square, named by the
--- configuration, with a long press asking for a button's menu.
+-- configuration, each with its tooltip, a long press asking for its menu.
 --
 --     morf test --no-dbus library/tests/kit_bar_spec.lua
 
@@ -32,6 +32,8 @@ local HOST = [[
         padding = 0, item_width = function() return wide:get() end,
         items = { { name = "One", address = "a" }, { name = "Two", address = "b" } },
         item_id = function(_, entry) return "task-" .. entry.address end,
+        item_tooltip = function(_, entry) if entry.address == "b" then return "Second window" end end,
+        tooltip_delay = 200,
         on_activated = function(i) log[#log + 1] = "activated:" .. i end,
         on_context = function(i) log[#log + 1] = "context:" .. i end }),
     }
@@ -81,4 +83,17 @@ test.it("activates a button on a press, and asks for its menu on a secondary or 
   local x, y = one.x + one.width / 2, one.y + one.height / 2
   test.touch("down", 0, x, y) test.advance(800) test.touch("up", 0, x, y) test.settle(50)
   test.truthy(test.ipc("log"):find("context:1", 1, true), "a long press asks for the menu")
+end)
+
+test.it("shows a button's tooltip away from the taskbar's edge, and none where it gives none", function()
+  load("base")
+  local one, two = test.get("task-a"), test.get("task-b")
+  test.move(two.x + two.width / 2, two.y + two.height / 2) test.advance(250) test.settle(100)
+  local tip = test.find { text = "Second window", visible = true }
+  test.truthy(tip, "the tooltip did not open")
+  local at = tip
+  for _, s in ipairs(test.surfaces()) do if s.kind == "popup" and s.label == tip.surface then at = s end end
+  test.truthy(at.y + at.height / 2 > two.y + two.height / 2, "the tooltip is not below a top taskbar")
+  test.move(one.x + one.width / 2, one.y + one.height / 2) test.advance(250) test.settle(400)
+  test.falsy(test.find { text = "Second window", visible = true }, "the tooltip stayed")
 end)

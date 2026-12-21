@@ -4976,10 +4976,12 @@ are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
 `item_size` (48) square at rest -- `item_width` wide when given (a value
 or a binding: a taskbar's button with its title) -- `spacing` (6) apart,
 `padding` (8) inside the ground; `item_id(i, entry)` names each (else
-`<id>-item-<i>`). A primary press activates an app, a middle one opens
-another window (`on_launched`), a secondary one or a long press asks for
-its menu (`on_context`); `ctl.hold(on)` keeps a hiding dock shown
-meanwhile.
+`<id>-item-<i>`), and `item_tooltip(i, entry)` gives each its tooltip
+(a text, a binding or a spec as `popup.tooltip` takes; nil for none),
+opening away from the edge after `tooltip_delay` ms (600). A primary
+press activates an app, a middle one opens another window
+(`on_launched`), a secondary one or a long press asks for its menu
+(`on_context`); `ctl.hold(on)` keeps a hiding dock shown meanwhile.
 
 #### Launcher
 
