@@ -84,9 +84,10 @@ file, so CI and `nix develop` build with one compiler.
 
 - **verify**: `tools/layers.py --strict`, no Rust source over 500 lines
   (`oslo make rust-loc-check`), `cargo fmt --check`, `cargo check`,
-  `cargo clippy -- -Dwarnings`, `cargo test --workspace --all-targets
-  --all-features` (which includes `lua_specs`, `example_specs`,
-  `skin_checks` and `example_programs`), then the docs check
+  `cargo clippy --all-features -- -Dwarnings`, `cargo test --workspace
+  --all-targets` with the default features (which includes `lua_specs`,
+  `example_specs`, `skin_checks` and `example_programs`), `cargo test
+  -p morf-lua --features jit` for the JIT tier, then the docs check
   (`oslo make docs-check`).
 - **gpu**: the tests that draw, on lavapipe, mesa's software Vulkan driver
   (`mesa-vulkan-drivers`, chosen with `VK_DRIVER_FILES`): every
