@@ -1,7 +1,9 @@
 # chillpill
 
 [ChillPill-Shell](https://github.com/LUCKYS1NGHH/ChillPill-Shell), the pill
-bar for Hyprland, on morf instead of Quickshell.
+bar for Hyprland, on morf instead of Quickshell. Every part of it is one of
+morf's shell archetypes or kit widgets, drawn by a skin: its own,
+`chillpill`, unless the appearance names another.
 
 Run it, as a Rust program on `morf::Shell`
 ([`crates/frontend/morf/examples/chillpill.rs`](../../../crates/frontend/morf/examples/chillpill.rs)):
@@ -10,29 +12,49 @@ Run it, as a Rust program on `morf::Shell`
 cargo run --release -p morf --example chillpill
 ```
 
+Its specs load it headless:
+
+```sh
+MORF_SPEC_FILTER=chillpill cargo test -p morf --test example_specs
+```
+
 ## What is here
 
-| Original | Here | What it does |
+| Original | Here | Built from |
 |---|---|---|
-| `PillBarModules.qml`, `Battery`, `Volume`, `Workspaces`, `Network`, `Clock`, `Bluetooth`, `Weather`, `Vpn` | `bar.lua` | the pill, with the modules `pillModules` lists |
-| `MediaPlayer`, `CcButtons`, `CcSliders`, `NotificationModule`, `WifiPanel`, `BluetoothPanel`, `CountdownModule` | `control.lua` | the control center and its two side panels |
-| `NotificationPopup`, `NotificationStack` | `notify.lua` | the `org.freedesktop.Notifications` server and the popups |
-| `OsdBar`, `FullscreenOsd` | `osd.lua` | volume, brightness, battery and timer |
-| `MediaPopup`, `MprisModule` | `mediapopup.lua`, `media.lua` | the track that just started |
-| `CalendarBox`, `Datetime`, `IpStatus`, `DataUsage`, `WeatherModule`, `WeatherPopup` | `dashboard.lua`, `weather.lua` | the mini dashboard, its calendar and the weather |
-| `AppLauncher` | `launcher.lua` | every desktop entry, filtered as you type |
-| `Cliphist` | `cliphist.lua` | the clipboard history, over `cliphist` |
-| `WallpaperSwitcher` | `wallpapers.lua` | a grid of `wallpapersDir`, set through hyprpaper |
-| `Theme.qml` | `theme.lua` | colours, the two faces, one scale |
+| `PillBarModules.qml`, `Battery`, `Volume`, `Workspaces`, `Network`, `Clock`, `Bluetooth`, `Weather`, `Vpn` | `bar.lua` | `panel`, `workspace_indicator`, `tray_icon` with a label for each module `pillModules` lists, a flat button for the clock |
+| `MediaPlayer`, `CcButtons`, `CcSliders`, `NotificationModule`, `WifiPanel`, `BluetoothPanel`, `CountdownModule` | `control.lua` | `quick_tile` for Wi-Fi, silent, the timer and Bluetooth, a `list_view` behind each tile's arrow, `scale` sliders, `media_controls`, the notification history |
+| `NotificationPopup`, `NotificationStack` | `notify.lua` | the `org.freedesktop.Notifications` server, the `notification` stack under the pill and the `notification_center` |
+| `OsdBar`, `FullscreenOsd` | `osd.lua` | `level_osd` for volume, brightness, battery and the timer |
+| `MediaPopup`, `MprisModule` | `mediapopup.lua` | `image` and `media_controls` for the track that just started |
+| `CalendarBox`, `Datetime`, `IpStatus`, `DataUsage`, `WeatherModule`, `WeatherPopup` | `dashboard.lua`, `weather.lua` | `avatar`, buttons, the `calendar` with public holidays marked, the weather |
+| `AppLauncher` | `launcher.lua` | `launcher` over every desktop entry |
+| `Cliphist` | `cliphist.lua` | `launcher` over `cliphist list` |
+| `WallpaperSwitcher` | `wallpapers.lua` | `launcher` over `wallpapersDir` beside a `wallpaper` preview |
+| `Theme.qml` | `skins/chillpill` | a skin package that extends `pixel` |
 | `config.jsonc` | `config.lua` | the same keys, read from `~/.config/chillpill/config.json` |
 
-`system.lua` is where the machine is read from: battery and backlight from
-sysfs, sound from `wpctl` with `pactl subscribe` for the pushes, the network
-from `nmcli`, Bluetooth from bluez over D-Bus, uptime and traffic from
-`/proc`. `hypr.lua` reads workspaces from Hyprland's own sockets, and
-`proc.lua` runs the child processes all of this needs. `field.lua` is a
-line of text being typed, shared by the launcher, the clipboard search and
-the Wi-Fi password.
+`services.lua` reads the machine through morf's library services: battery
+from UPower, the track from MPRIS, Wi-Fi from NetworkManager and Bluetooth
+from BlueZ over D-Bus, sound from `morf.audio`, the backlight, uptime and
+traffic from `lib.services.sysinfo`. Each one that cannot be reached
+reads as absent: no bus and no Hyprland still give a working pill.
+`hypr.lua` reads workspaces from Hyprland's own sockets. `keyboard.lua` is
+the layer surface with the keyboard that the launcher, the clipboard, the
+wallpapers and the Wi-Fi password each open.
+
+## The skin
+
+`shell/skins/chillpill` is a skin package: `pixel` in ChillPill's greys
+(dark, light and high contrast) and its Monocraft face, shipped in
+`skins/chillpill/fonts` (OFL-1.1). It sits beside `init.lua` because a
+package is found as `skins/<id>/skin.lua` on the configuration's module
+path, and its fonts are registered from there.
+
+The shell starts in it, dark. An appearance file
+(`~/.config/morf/appearance.json`, or `MORF_SKIN`) chooses another and
+its scheme; the shell rebuilds itself in the new skin as the file changes.
+`chillpill skin` answers which one draws it now.
 
 ## Keys
 
@@ -40,36 +62,40 @@ The original toggles its panels with `qs ipc call <module> toggle`; here
 the same program, given a verb, calls it on the running shell
 (`target/release/examples/chillpill <verb>`):
 
-| verb | opens |
+| verb | does |
 |---|---|
-| `launcher` | the app launcher |
-| `cliphist` | the clipboard history |
-| `wallpapers` | the wallpaper switcher |
-| `control` | the control center |
-| `wifi`, `bluetooth` | the control center with that panel out |
-| `dashboard` | the mini dashboard |
-| `osd volume` | the OSD, for a look at it |
-| `close` | everything |
+| `launcher` | opens the app launcher |
+| `cliphist` | opens the clipboard history |
+| `wallpapers` | opens the wallpaper switcher |
+| `control` | opens the control center |
+| `wifi`, `bluetooth` | opens the control center with that list out |
+| `dashboard` | opens the mini dashboard |
+| `osd <kind> [level]` | shows the OSD: `volume`, `brightness`, `battery` or `timer`, at a level from 0 to 100 or the one read now |
+| `notify <summary> [body]` | posts a notification of its own |
+| `close` | closes everything |
+| `skin` | answers the skin in use |
 
 `toggle <name>` takes the original's names too: `appLauncher`,
 `controlCenter`, `miniDashboard`, `wallpaperSwitcher`, `cliphist`.
 
 In the launcher, clipboard and wallpaper surfaces: type to filter, arrows
-to move, Enter to choose, Escape to leave. The wheel over the volume module
-changes the volume; over the workspaces it switches them; over the timer
-button it cycles the presets. The timer button starts and stops. Reboot and
-power off ask for a second click within three seconds.
+to move, Enter to choose, Escape to clear and then leave. The wheel over the
+volume module changes the volume and a right click mutes it; a click on a
+workspace switches to it. The timer tile starts and stops; its arrow lists
+the presets. Reboot and power off ask for a second click within three
+seconds.
 
 ## Settings
 
 `~/.config/chillpill/config.json`, with the original's keys; comments and
-trailing commas are fine. The defaults are in `config.lua`. Two are new:
-`dpiScale = "auto"` picks a scale from the output's height so the pill is
-the same size on a laptop panel and a 4K monitor, and `country` is the two
-letters the calendar's public holidays are fetched for.
+trailing commas are fine. The defaults are in `config.lua`. `country` is
+new: the two letters the calendar's public holidays are fetched for.
+`pillScale`, `dpiScale`, `fontFamily` and `iconFont` are gone: the
+skin sets the faces, and the appearance's `text_scale` the size.
 
-The text face is Monocraft, shipped in `assets/fonts` (OFL-1.1). Icons come
-from the first Nerd Font installed, or the one `iconFont` names.
+Gone from the original too: removing a clipboard entry with Delete,
+forgetting a Bluetooth device, and album art fetched over HTTP (a local
+`file://` cover still shows).
 
 ## Shape
 
@@ -77,7 +103,7 @@ One fullscreen layer surface holds the pill, the panels, the popups and
 the OSD; its input region is exactly the parts that can be clicked, so the
 desktop underneath keeps working. The launcher, the clipboard history, the
 wallpaper switcher and the Wi-Fi password prompt each get a layer surface of
-their own with exclusive keyboard focus, opened and closed from `init.lua`.
+their own with exclusive keyboard focus.
 
 Every output runs the configuration once. A verb from the terminal reaches
 all of them and the instance on the focused monitor acts; the pill on each
@@ -85,6 +111,7 @@ output follows the focused monitor's workspaces, or `MORF_MONITOR`'s. The
 notification server can be owned by only one instance, so popups appear on
 one output.
 
-Needs: `wpctl`, `pactl`, `nmcli`, `hyprpaper`; optionally `cliphist` and
-`wl-copy` for the clipboard, `brightnessctl` when the backlight file is not
-writable, `curl` for the weather, album art and holidays.
+Needs: PipeWire or PulseAudio, NetworkManager, BlueZ, UPower, `hyprctl`
+and hyprpaper; optionally `cliphist` and `wl-copy` for the clipboard,
+`brightnessctl` when the backlight cannot be written, `curl` for the
+weather and holidays.

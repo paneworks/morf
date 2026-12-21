@@ -46,7 +46,8 @@ Lua they and the tests run, in [`examples`](examples):
   for page, with a header switch that restyles its window in another skin live;
 - `apps/editor`, `apps/settings`, `apps/skins`: applications on the kit's dock
   and canvases, its preference rows and dialogs, and the shipped skins side by side;
-- `shells/chillpill`: a port of ChillPill-Shell, the pill bar for Hyprland;
+- `shells/chillpill`: ChillPill-Shell, the pill bar for Hyprland, built only from the
+  kit's shell archetypes and drawn by its own skin package, `pixel` in its greys and font;
 - `skins/probe`: a skin package written outside the library.
 
 Their specs (`examples/**/tests/*_spec.lua`) run headless with
