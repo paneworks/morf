@@ -25,6 +25,10 @@
 
 ---@class Kit.Stroke
 ---@field width number
+---@field dash? number[]
+---@field dash_offset? number
+---@field trim_start? number
+---@field trim_end? number
 
 ---@class Kit.DepthLayer
 ---@field offset_y number
