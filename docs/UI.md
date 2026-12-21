@@ -5288,8 +5288,10 @@ kb.mode:set("numbers")
 ```
 
 The rest of `spec` is lib.shell.osk's options (`metrics`, `look`,
-`active`, `on_pattern`, `touch`, `action`); `kb` is its handle.
-`touch` hears every contact on the board, between its keys too.
+`active`, `on_pattern`, `touch`, `action`, `order`, `names`); `kb` is
+its handle. `touch` hears every contact on the board, between its keys
+too. `mode = "pin"` is a PIN pad: its keys `<id>.key.pin.letters.<place>`,
+in `order()`'s places when given (lib.shell.osk's `PIN` names them).
 
 #### WindowSwitcher
 

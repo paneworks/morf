@@ -13,8 +13,10 @@
 --     kb.mode:set("numbers")
 --
 -- The rest of `spec` is lib.shell.osk's options (`metrics`, `look`,
--- `active`, `on_pattern`, `touch`, `action`); `kb` is its handle.
--- `touch` hears every contact on the board, between its keys too.
+-- `active`, `on_pattern`, `touch`, `action`, `order`, `names`); `kb` is
+-- its handle. `touch` hears every contact on the board, between its keys
+-- too. `mode = "pin"` is a PIN pad: its keys `<id>.key.pin.letters.<place>`,
+-- in `order()`'s places when given (lib.shell.osk's `PIN` names them).
 local ui = require("morf.ui")
 local desktop = require("lib.kit.archetypes.desktop")
 
@@ -42,7 +44,7 @@ function M.make(widget, spec)
   if look.panel == nil then look.panel = "transparent" end
   kb = osk.new { width = spec.width or 900, mode = spec.mode, numbers = spec.numbers, prefix = spec.id,
     send = spec.send, metrics = spec.metrics, look = look, active = spec.active, on_pattern = spec.on_pattern,
-    touch = spec.touch, action = spec.action,
+    touch = spec.touch, action = spec.action, order = spec.order, names = spec.names,
     keyboard = { t = t, send = ctl.send, configure = ctl.configure },
     key_face = function(key) return faces.key and faces.key(key) end,
     preview_face = function() return faces.preview and faces.preview() end,

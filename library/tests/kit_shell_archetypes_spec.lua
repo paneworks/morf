@@ -92,6 +92,10 @@ local HOST = [[
       table.sort(mods)
       note("typed", e.text or e.key, table.concat(mods, "+"))
     end })
+    local order = morf.signal("spec.pin.order", require("lib.shell.osk").PIN)
+    morf.ipc.scramble = function(keys) order:set(keys) end
+    add("pin", w.osk { id = "pin", mode = "pin", x = 1100, y = 800, width = 300, names = { enter = "Unlock" },
+      order = function() return order:get() end, send = function(e) note("pin", e.text or e.key) end })
     add("switcher", w.window_switcher { id = "switcher", x = 700, y = 300,
       windows = { { title = "One" }, { title = "Two" }, { title = "Three" } },
       on_activated = function(i) note("switched", i) end, on_canceled = function() note("canceled") end })
@@ -417,6 +421,21 @@ test.it("an on-screen keyboard with touch hears contacts between its keys", func
   test.touch("down", 3, x, y) test.touch("move", 3, x, y + 40) test.touch("up", 3, x, y + 40)
   test.settle(30)
   test.eq(test.ipc("heard"), "down:3 move:3 up:3")
+end)
+
+test.it("a PIN pad types the key at each place, and the keys move where its order puts them", function()
+  load()
+  local spoken = {}
+  for _, row in ipairs(test.accessible()) do spoken[row.id or ""] = row.name end
+  test.eq({ spoken["pin.key.pin.letters.5"], spoken["pin.key.pin.letters.10"], spoken["pin.key.pin.letters.12"] },
+    { "5", "Backspace", "Unlock" })
+  for _, place in ipairs { 1, 11, 10, 12 } do test.click("pin.key.pin.letters." .. place) test.settle(30) end
+  test.eq(test.ipc("log"), "pin:1 pin:0 pin:backspace pin:enter")
+  test.ipc("scramble", { "9", "8", "7", "6", "5", "4", "3", "2", "1", "enter", "0", "backspace" }) test.settle(30)
+  for _, place in ipairs { 1, 10 } do test.click("pin.key.pin.letters." .. place) test.settle(30) end
+  test.eq(test.ipc("log"), "pin:9 pin:enter")
+  local one, three = test.get("pin.key.pin.letters.1"), test.get("pin.key.pin.letters.3")
+  test.truthy(three.x + three.width - one.x > 280, "the keys do not span the pad")
 end)
 
 test.it("a window switcher opens on the window before, steps, and commits", function()
