@@ -3605,6 +3605,25 @@ down in 15 steps behind a dither of blocks, and tsugumori sweeps a band of
 the primary across.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
 
+The `adwaita` skin is libadwaita's look as GNOME 47 and 48 ship it: the
+stylesheet's colours, radii (buttons and entries 9, cards 12, popovers
+and windows 15, alert dialogs 18), paddings and focus ring (2 px of the
+accent at half strength), in Adwaita Sans (bundled under
+`skins/adwaita/fonts`, SIL OFL 1.1; Cantarell, Inter after it) with the
+Adwaita symbolic icons. A hover, a press and a selection are a colour
+fading on one field over the stylesheet's 200 ms `{ .25, .46, .45, .94 }`,
+with nothing moving; focus draws its ring in from outside. Its motion
+tokens are libadwaita's: AdwNavigationView's spring (damping ratio 1,
+stiffness 1000), the floating sheet's (0.62, 500) and the bottom sheet's
+(0.8, 400), AdwToast's 300 ms, GtkRevealer's 250 ms, AdwViewStack's
+200 ms crossfade, GtkSwitch's 100 ms and AdwSpinner's 1.2 s arc; a
+popover opens at once. Its window chrome is libadwaita's client-side
+decoration (a soft shadow, a hairline edge, square corners on a tiled
+side, the window-minimize, -maximize, -restore and -close glyphs) and its
+shell drawings are GNOME Shell's: a black top bar, workspace dots, the
+dash, an overview-like launcher, notification banners, the OSD pill,
+quick-settings toggles and the lock and login prompts.
+
 ### Switching skins live
 
 `lib.kit.live` installs the appearance's skin as `require("kit")` and
