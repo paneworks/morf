@@ -38,3 +38,7 @@ pollster.workspace = true
 
 [build-dependencies]
 flate2.workspace = true
+
+[[example]]
+name = "morf_dev"
+test = true

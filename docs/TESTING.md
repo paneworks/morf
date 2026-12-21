@@ -80,8 +80,10 @@ cargo run -p morf --example morf_dev -- lua tools/widgets_guide.lua
 ```
 
 `test` prints TAP (`ok N - name`, `not ok N - name` with `#` diagnostics,
-`# SKIP` for a skipped test) and takes `--no-dbus`; `lua` prints what a
-file run by `run_kit_lua_file` returns.
+`# SKIP` for a skipped test, a `# path` line before each file's tests and
+a file that does not load as one failed test), ends with
+`# P passed, F failed, S skipped in T s`, and takes `--no-dbus`; `lua`
+prints what a file run by `run_kit_lua_file` returns.
 
 ## CI
 
