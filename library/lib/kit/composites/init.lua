@@ -23,9 +23,11 @@ setmetatable(M, { __index = function(t, name)
     if tostring(made):find("`" .. module .. "` is not available", 1, true) then return nil end
     error(made, 2)
   end
-  local make = type(made) == "table" and made.make or made
-  rawset(t, name, make)
-  return make
+  if type(made) ~= "table" or type(made.make) ~= "function" then
+    error(("%s is no composite: it has no make(spec)"):format(module), 2)
+  end
+  rawset(t, name, made.make)
+  return made.make
 end })
 
 --- Whether a composite named `name` exists.

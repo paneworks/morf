@@ -187,3 +187,23 @@ test.it("presses a floating button by Return", function()
   key("Tab") key("Return")
   test.eq(test.ipc("log"), "fab")
 end)
+
+test.it("takes only a module with make(spec) as a composite", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    package.loaded["lib.kit.composites.shaped_as_function"] = function() return ui.Item {} end
+    local c = require("lib.kit.composites")
+    morf.ipc.check = function()
+      local ok, err = pcall(function() return c.shaped_as_function end)
+      return c.has("shaped_as_function"), ok, tostring(err), c.has("rating"), c.has("charts")
+    end
+    return ui.Item { width = 10, height = 10 }
+  ]==], size = { 10, 10 } }
+  local has, ok, err, rating, charts = test.ipc("check")
+  test.falsy(has, "a function is no composite")
+  test.falsy(ok)
+  test.truthy(err:find("no make", 1, true), err)
+  test.truthy(rating)
+  test.falsy(charts, "a helper module is no composite")
+end)
