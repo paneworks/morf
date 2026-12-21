@@ -241,3 +241,35 @@ pub(crate) fn a_hard_edged_stripe_is_two_stops_at_one_position() {
         assert!(blue > 240 && red < 15, "x={x} is blue: {red},{blue}");
     }
 }
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+pub(crate) fn a_layer_exactly_over_another_paints_it() {
+    require_gpu!();
+    // Two boxes on the same rectangle: the later one's colour shows.
+    let mut scene = morf_scene::Scene::new();
+    let node = scene.create(morf_scene::Element::Sdf);
+    let mut plate = field_layer(8.0, 8.0, 48.0, Shape::Box);
+    plate.color = Color::rgba8(255, 0, 0, 255);
+    let mut over = field_layer(8.0, 8.0, 48.0, Shape::Box);
+    over.color = Color::rgba8(0, 0, 255, 255);
+    let pixels = render_readback(
+        &DrawList {
+            commands: vec![field_command(node, vec![plate, over])],
+            layers: Vec::new(),
+        },
+        64,
+    );
+    let at = |x: u32, y: u32| {
+        let i = ((y * 64 + x) * 4) as usize;
+        (pixels[i], pixels[i + 2], pixels[i + 3])
+    };
+    for (x, y) in [(32, 32), (9, 32), (32, 54)] {
+        let (r, b, a) = at(x, y);
+        assert_eq!(a, 255, "filled at {x},{y}");
+        assert!(
+            b > 200 && r < 60,
+            "the later layer paints at {x},{y}: r={r} b={b}"
+        );
+    }
+}
