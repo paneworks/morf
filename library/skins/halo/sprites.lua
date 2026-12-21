@@ -319,7 +319,7 @@ return function(_, theme, draw)
       draw.reink_with(node, function(c)
         path12.fill_color = c
         if path16 then path16.fill_color = c end
-        face.color = c
+        draw.ink_icon(face, c)
       end)
     end
     return node

@@ -42,6 +42,8 @@ M.extra = {
     weight = 500 },
   scale = { track = 6, radius = 0, thumb = { 4, 22 } },
   meter = { block = 6, gap = 2 },
+  icon_mode = "field",
+  icon_field = { edge = "grid", edge_grid = 1 },
 }
 
 return M

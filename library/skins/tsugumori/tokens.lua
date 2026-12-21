@@ -50,6 +50,8 @@ M.extra = {
   scale = { track = 8, radius = 0, thumb = { 3, 22 }, thumb_radius = 0, hatch = 5 },
   meter = { block = 4, gap = 2 },
   label = { title_4 = { caps = true, role = "accent_text" }, caption_heading = { caps = true, role = "accent_text" } },
+  icon_mode = "field",
+  icon_shape = { corner = "chamfer", radius = 1 },
 }
 
 return M

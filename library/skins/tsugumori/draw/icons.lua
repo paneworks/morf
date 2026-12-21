@@ -366,8 +366,85 @@ local function place_path(target, props, size, px)
   return target
 end
 
+local STROKE = "fill='none' stroke='#000' stroke-width='1' stroke-linecap='square' stroke-linejoin='miter'"
+
+-- An icon's ink (its strokes and fills) or its dim strokes as an SVG document.
+local function document(spec, part)
+  if not spec then return nil end
+  local paths = {}
+  if part == "ink" and spec.stroke then paths[#paths + 1] = "<path " .. STROKE .. " d='" .. spec.stroke .. "'/>" end
+  if part == "ink" and spec.fill then paths[#paths + 1] = "<path d='" .. spec.fill .. "'/>" end
+  if part == "dim" and spec.dim then paths[#paths + 1] = "<path " .. STROKE .. " d='" .. spec.dim .. "'/>" end
+  if #paths == 0 then return nil end
+  return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>" .. table.concat(paths) .. "</svg>"
+end
+
+-- Renders a CAD icon as a `ui.Sdf` of its outline: `field.shape` adds to
+-- each layer, `field.field` to the field, and `props.trace` strokes its
+-- outline that far round.
+local function render_field(name, size, ink, props, fallback, reink_with, field)
+  if fallback and type(name) ~= "function" and not M.lookup(name) then
+    return fallback(name, size, ink, props)
+  end
+  local px = snap_size(size)
+  local function part(which)
+    if type(name) ~= "function" then return document(M.lookup(name), which) end
+    return function()
+      local spec = M.lookup(name)
+      return spec and document(spec, which) or ""
+    end
+  end
+  local function layer(which, color)
+    local source = part(which)
+    local shape = { source = source or "", fit = "canvas", width = px, height = px, anchors = { center_in = true },
+      fill_color = color }
+    if type(source) == "function" then shape.visible = function() return source() ~= "" end
+    elseif source == nil then shape.visible = false end
+    for key, value in pairs(field.shape or {}) do shape[key] = value end
+    return ui.SdfShape(shape)
+  end
+  local dim = layer("dim", dim_of(ink))
+  local box = { fill_color = ink, layer("ink"), dim }
+  for key, value in pairs(field.field or {}) do box[key] = value end
+  if props.trace ~= nil then
+    box.stroke_color, box.stroke_width, box.stroke_trim_end = ink, box.stroke_width or 1, props.trace
+  end
+  local face
+  if fallback and type(name) == "function" then
+    local face_props = { anchors = { center_in = true }, fill = props.fill, trace = props.trace,
+      visible = function() return M.lookup(name) == nil end }
+    if props.behavior and props.behavior.color then face_props.behavior = { color = props.behavior.color } end
+    face = fallback(name, size, ink, face_props)
+  end
+  local sdf, node
+  if face then
+    box.anchors = { fill = true }
+    sdf = ui.Sdf(box)
+    node = ui.Item(copy_box_props({ sdf, face }, props, size))
+  else
+    copy_box_props(box, props, size)
+    if props.behavior and props.behavior.color then
+      box.behavior = box.behavior or {}
+      box.behavior.fill_color = props.behavior.color
+    end
+    sdf = ui.Sdf(box)
+    node = sdf
+  end
+  if reink_with then
+    reink_with(node, function(c)
+      sdf.fill_color = c
+      dim.fill_color = dim_of(c)
+      if face and field.ink_icon then field.ink_icon(face, c) end
+    end)
+  end
+  return node
+end
+
 -- Renders a Tsugumori 16x16 CAD icon, falling back to `fallback` for unmapped glyphs.
-function M.render(name, size, color, props, fallback, reink_with)
+function M.render(name, size, color, props, fallback, reink_with, field)
+  if field then
+    return render_field(name, size or 16, color or morf.color("#ffffff"), props or {}, fallback, reink_with, field)
+  end
   local dyn = type(name) == "function"
   local spec = not dyn and M.lookup(name) or nil
   if not dyn and not spec then
@@ -466,10 +543,11 @@ end
 
 setmetatable(M, {
   __call = function(_, _, theme, draw)
-    local P, base_icon = theme.P, draw.icon
+    local P, base_icon, X = theme.P, draw.icon, theme.extra or {}
+    local field = X.icon_mode == "field" and { shape = X.icon_shape, field = X.icon_field, ink_icon = draw.ink_icon } or nil
     function draw.icon(name, size, color, props)
       local ink = color or function() return P().window_fg end
-      return M.render(name, size or 16, ink, props, base_icon, draw.reink_with)
+      return M.render(name, size or 16, ink, props, base_icon, draw.reink_with, field)
     end
   end,
 })

@@ -3640,6 +3640,12 @@ either, both as bindings; `tokens.space(name)` is a spacing step (`xxs` to
 `destructive_tint` (a destructive button tinted, not filled), `icon_weight`,
 `icon_scale` (an icon's glyph drawn that much larger in its box; the
 adwaita skin's 1.2 matches GTK's symbolic icons), `spinner_ink` and `dot_ink` (a spinner's, a carousel's current dot),
+`icon_mode` (`"field"` draws `draw.icon` as a field of the icon's
+outline, the icon face's glyph run or a skin's own drawing, rather than as
+text or a picture; its `trace` prop, 0 to 1, then strokes the outline that
+far round, and `draw.ink_icon(node, color)` inks either kind),
+`icon_field` (properties for that `ui.Sdf`: pixel's `edge = "grid"`) and
+`icon_shape` (for its layers: tsugumori's `corner = "chamfer"`),
 `dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
 the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
 entry row's) and `undershoot_line`; the adwaita skin turns each on.

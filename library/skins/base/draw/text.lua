@@ -38,12 +38,61 @@ return function(S, theme, draw)
     return ui.Text(props)
   end
 
+  local field_icons = setmetatable({}, { __mode = "k" })
+  local TEXT_ONLY = { fill = true, trace = true, color = true, font_family = true, font_size = true, font_weight = true,
+    line_height = true, horizontal_alignment = true, vertical_alignment = true, axes = true, text = true }
+
+  --- Gives an icon `color`: its fill when it is drawn as a field, its
+  --- colour when it is drawn as text.
+  function draw.ink_icon(node, color)
+    if field_icons[node] then node.fill_color = color else node.color = color end
+  end
+
+  -- An icon as a `ui.Sdf` of the glyph run's outline, for a skin whose
+  -- `icon_mode` is "field": `icon_field` adds to the field, `icon_shape`
+  -- to its layer, and `props.trace` strokes its outline that far round.
+  local function field_icon(name, size, color, props)
+    local box, scale = size or 16, X.icon_scale or 1
+    local fill, ink = props.fill, color or function() return P().window_fg end
+    local wght, opsz = X.icon_weight or 500, math.max(20, math.min(48, box * scale))
+    local axes = { FILL = fill and 1 or 0, wght = wght, GRAD = 0, opsz = opsz }
+    if type(fill) == "function" then
+      axes = function() return { FILL = fill() and 1 or 0, wght = wght, GRAD = 0, opsz = opsz } end
+    end
+    local shape = { text = name, font_family = theme.icon_font, axes = axes, fit = "canvas",
+      width = box * scale, height = box * scale, anchors = { center_in = true } }
+    for key, value in pairs(X.icon_shape or {}) do shape[key] = value end
+    local field = { fill_color = ink, ui.SdfShape(shape) }
+    for key, value in pairs(props) do
+      if not TEXT_ONLY[key] then field[key] = value end
+    end
+    if props.behavior then
+      field.behavior = {}
+      for key, value in pairs(props.behavior) do
+        if key ~= "axes" then field.behavior[key == "color" and "fill_color" or key] = value end
+      end
+    end
+    if not (props.anchors and props.anchors.fill) then
+      field.width, field.height = props.width or box, props.height or box
+    end
+    if field.accessible_name == nil and field.accessible_hidden == nil then field.accessible_hidden = true end
+    for key, value in pairs(X.icon_field or {}) do field[key] = value end
+    if props.trace ~= nil then
+      field.stroke_color, field.stroke_width, field.stroke_trim_end = ink, field.stroke_width or 1, props.trace
+    end
+    local node = ui.Sdf(field)
+    field_icons[node] = true
+    return draw.reink_with(node, function(c) node.fill_color = c end)
+  end
+
   --- A symbolic icon by name (`"wifi_off"`), in the icon face; `props.fill`
   --- (a boolean or a binding) fills it in. The skin's `icon_scale` draws the
   --- glyph that much larger in a `size` box, for an icon face whose glyphs
-  --- sit inset in their em.
+  --- sit inset in their em. A skin whose `icon_mode` is "field" draws it as
+  --- a distance field of the glyph's outline instead.
   function draw.icon(name, size, color, props)
     props = props or {}
+    if X.icon_mode == "field" then return field_icon(name, size, color, props) end
     props.text = name
     if props.accessible_name == nil and props.accessible_hidden == nil then props.accessible_hidden = true end
     props.font_family = theme.icon_font
