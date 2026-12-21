@@ -1,6 +1,6 @@
 -- The pixel skin's tokens (halo's Pixel): Goku, a pixel face, at 14, 13
--- and 12 px; small radii (3, 5, 7); controls 34 px on an 8 px step; motion
--- in steps, never eased.
+-- and 12 px; corners cut in grid steps; controls 34 px on an 8 px step;
+-- every motion held in steps, never eased.
 local base = require("skins.base.tokens")
 
 local M = setmetatable({}, { __index = base })
@@ -18,27 +18,70 @@ M.type = {
   monospace = face(14, 400), numeric = { size = 14, weight = 400, family = M.font, features = { "tnum" } },
 }
 
-M.radius = { small = 5, medium = 5, large = 7, window = 7, popover = 5, tooltip = 3, group = 5, toggle = 3, alert = 7 }
+M.radius = { small = 4, medium = 4, large = 6, window = 6, popover = 4, tooltip = 2, group = 4, toggle = 2, alert = 6 }
 M.PAD = 12
 M.GAP = 8
 M.control_height = 34
 M.heights = { control = 34, row = 44, header_bar = 51, toolbar = 42 }
 M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 44, header_height = 51 }
--- Corners cut in one, two and three steps of 2 px blocks on a 2 px grid,
--- joined by stairs, a 1 px outline, a hard shadow 2 px down and a bevel.
-M.shape = {
-  window_radius = 7, dialog_radius = 7, card_radius = 7, button_radius = 5, popover_radius = 5,
-  border_opacity = 0.21, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
-  corner = base.corners("steps", { small = 2, medium = 4, large = 6 }), edge = "grid", edge_grid = 2,
-  seam = { profile = "stairs", blend = 4 }, stroke = { width = 1 },
-  depth = { shadow = base.depth(2, 0, 0, 0.5), glow = base.depth(0, 0, 0, 0), inner = base.depth(2, 0, 0, 0.2) },
-}
-M.ease = { standard = "linear", decelerate = "linear", accelerate = "linear" }
 
--- halo's switches for the shared drawings (skins.halo).
+-- The grid every field snaps to, in px.
+M.GRID = 2
+-- Corners cut in one to three steps of the grid, a pill's and a disc's in
+-- three, hard grid edges joined by stairs, a 1 px outline, a hard shadow a
+-- grid step down and right, and a bevel shade along the foot.
+local corner = base.corners("steps", { small = 2, medium = 4, large = 6 })
+corner.full = corner.large
+M.shape = {
+  window_radius = 6, dialog_radius = 6, card_radius = 6, button_radius = 4, popover_radius = 4,
+  border_opacity = 0.21, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
+  corner = corner, edge = "grid", edge_grid = M.GRID,
+  seam = { profile = "stairs", blend = 4 }, stroke = { width = 1 },
+  depth = {
+    shadow = { offset_x = 2, offset_y = 2, blur = 0, spread = 0, opacity = 1 },
+    glow = base.depth(0, 0, 0, 0),
+    inner = { offset_y = -2, blur = 0, spread = 0, opacity = 0.9 },
+  },
+}
+
+-- Every curve a held count of steps.
+M.ease = { standard = "steps(3)", decelerate = "steps(4)", accelerate = "steps(2)" }
+
+local DURATION = { small = 140, normal = 240, large = 360, page = 300 }
+
+--- The durations, every one 0 when motion is reduced.
+function M.duration(reduced)
+  local out = {}
+  for k, v in pairs(DURATION) do out[k] = reduced and 0 or v end
+  return out
+end
+
+-- Each motion's held steps and its length in ms.
+local HELD = { tone = { 3, 140 }, press = { 12, 240 }, release = { 4, 100 }, hover = { 8, 160 },
+  shimmer = { 4, 1800 }, travel = { 4, 180 }, sink = { 2, 100 }, tap = { 3, 280 }, form = { 15, 300 },
+  leave = { 12, 230 }, reveal = { 6, 240 }, wipe = { 15, 480 }, flip = { 5, 200 }, spin = { 8, 800 },
+  march = { 24, 1600 }, drop = { 7, 350 }, gesture = { 4, 160 }, arrive = { 5, 200 } }
+
+--- The springs as held tweens, the durations and `held`: each motion's
+--- `{ steps, duration, easing }`; every length 0 when motion is reduced.
+function M.motion(reduced)
+  local d = M.duration(reduced)
+  local held = {}
+  for name, h in pairs(HELD) do
+    held[name] = { steps = h[1], duration = reduced and 0 or h[2], easing = ("steps(%d)"):format(h[1]) }
+  end
+  return {
+    spring = held.travel, spring_snappy = held.tone, spring_gentle = held.gesture,
+    duration_short = d.small, duration_normal = d.normal, duration_long = d.large,
+    easing = M.ease.standard, held = held,
+  }
+end
+
+-- The base drawings' switches: line-drawn marks, a flat preferences group,
+-- a scale's track and thumb, block meters and field icons on the grid.
 M.extra = {
-  halo = { motion = "tap", blocks = true, header = "rule", lines = true, weight = 500, section = "grip", sprites = true },
-  group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 3, hairlines = "always",
+  halo = { lines = true },
+  group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 2, hairlines = "always",
     weight = 500 },
   scale = { track = 6, radius = 0, thumb = { 4, 22 } },
   meter = { block = 6, gap = 2 },
