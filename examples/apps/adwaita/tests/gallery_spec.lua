@@ -43,6 +43,21 @@ for _, scheme in ipairs(SCHEMES) do
   end)
 end
 
+test.it("lays out every page in each skin with nothing to warn of", function()
+  for _, skin in ipairs { "base", "adwaita", "pixel", "tsugumori", "material" } do
+    test.load("../app.lua", { size = { 1280, 900 }, env = { MORF_SKIN = skin } })
+    test.settle(1200)
+    for _, key in ipairs(pages()) do
+      test.ipc("gallery-page", key)
+      test.settle(500)
+    end
+    local found = {}
+    for _, line in ipairs(test.logs("warn")) do found[#found + 1] = skin .. ": " .. tostring(line.message or line) end
+    for _, problem in ipairs(test.problems()) do found[#found + 1] = skin .. ": " .. problem end
+    test.eq(table.concat(found, "\n"), "")
+  end
+end)
+
 test.it("switches this window between the halo skins from the header", function()
   load()
   for _, id in ipairs { "tsugumori", "material", "pixel" } do

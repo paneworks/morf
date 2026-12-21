@@ -490,7 +490,7 @@ return function(S, theme, draw)
   --- across the weeks; the blanks before the first draw nothing.
   function S.day_grid(t, spec)
     local sq = R.small == 0
-    local function size() return math.max(0, math.min(t.current_width, t.current_height) - 4) end
+    local function size() return math.max(0, math.min(get(spec.item_width) or 40, get(spec.item_height) or 36) - 4) end
     local track = glide(t, function(x, y, w, h) local d = math.max(0, math.min(w, h) - 4) return x + (w - d) / 2, y + (h - d) / 2, d, d end)
     return delegated(spec, {
       background = nothing(),
