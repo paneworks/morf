@@ -139,45 +139,47 @@ return function(S, theme, draw)
       stroke_color = color, stroke_width = function() return (get(width) or 2) / math.max(0.0001, s.zoom()) end }
   end
 
-  --- A canvas: a view ground, a hairline grid that pans as a drawing (its
-  --- lines made again only as the zoom changes the step), card items, and
-  --- the accent for what is chosen, drawn and banded.
-  function S.Canvas(t, spec)
-    local W, H = function() return t.width or 0 end, function() return t.height or 0 end
-    local show_grid = spec.show_grid
-    if show_grid == nil then show_grid = spec.widget ~= "image_viewer" and spec.widget ~= "map_view" end
-    local crosshair = spec.crosshair
-    if crosshair == nil then crosshair = spec.widget == "chart_inspector" or spec.widget == "timeline_track" end
-    local readout = spec.zoom_readout
-    if readout == nil then
-      readout = spec.widget == "zoomable_canvas" or spec.widget == "node_graph" or spec.widget == "drawing_board"
-    end
-    local function grid_ink(a)
-      return function() local p = P() return fade(p.window_fg, p.strong and a * 3.5 or (p.dark and a * 0.5 or a)) end
-    end
-    return {
-      background = ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end },
-      grid = show_grid and ui.Item { anchors = { fill = true },
+  --- A canvas, slot by slot: a view ground, a hairline grid that pans as a
+  --- drawing (its lines made again only as the zoom changes the step), card
+  --- items, and the accent for what is chosen, drawn and banded.
+  local function asked(spec, key, otherwise)
+    if spec[key] == nil then return otherwise end
+    return spec[key]
+  end
+  local function grid_ink(a)
+    return function() local p = P() return fade(p.window_fg, p.strong and a * 3.5 or (p.dark and a * 0.5 or a)) end
+  end
+  S.Canvas = {
+    background = function() return ui.Rect { anchors = { fill = true }, color = function() return P().view_bg end } end,
+    grid = function(t, spec)
+      if not asked(spec, "show_grid", spec.widget ~= "image_viewer" and spec.widget ~= "map_view") then return nil end
+      return ui.Item { anchors = { fill = true },
         canvas.grid(t, { stroke_width = 1, stroke_color = grid_ink(0.05) }),
-        canvas.grid(t, { every = 4, stroke_width = 1, stroke_color = grid_ink(0.06) }) } or nil,
-      item = function(item, s) return draw.canvas_item(item, s) end,
-      wires = function(points, s)
+        canvas.grid(t, { every = 4, stroke_width = 1, stroke_color = grid_ink(0.06) }) }
+    end,
+    item = function() return function(item, s) return draw.canvas_item(item, s) end end,
+    wires = function()
+      return function(points, s)
         return draw.canvas_wire(points, s, function()
           return (s.wire().color and get(s.wire().color)) or P().dim_fg
         end)
-      end,
-      -- A handle of the one chosen box that resizes: a white knob with
-      -- the accent's ring, swelling under the pointer.
-      grip = function(s)
+      end
+    end,
+    -- A handle of the one chosen box that resizes: a white knob with
+    -- the accent's ring, swelling under the pointer.
+    grip = function()
+      return function(s)
         return ui.Rect { x = -5, y = -5, width = 10, height = 10, radius = 5,
           color = function() return P().knob end, border_width = 2,
           border_color = function() return P().accent_bg end,
           shadow_color = "#00000033", shadow_blur = 3, shadow_offset_y = 1,
           scale = function() return (s.hovered() or s.held()) and 1.35 or 1 end,
           behavior = { scale = draw.spring(520, 24) } }
-      end,
-      -- The outline round what is chosen springs in from a touch wider.
-      selection = function(s)
+      end
+    end,
+    -- The outline round what is chosen springs in from a touch wider.
+    selection = function()
+      return function(s)
         local shape = s.item().shape or "rect"
         local round = shape == "ellipse" or shape == "circle"
         local m = shape == "point" and -12 or -4
@@ -191,8 +193,10 @@ return function(S, theme, draw)
           border_width = 2, border_color = function() return P().accent_bg end,
           scale = 1, opacity = 1, enter = { scale = 1.06, opacity = 0 },
           behavior = { scale = draw.spring(420, 22), opacity = quick() } }
-      end,
-      draft = ui.Item { anchors = { fill = true },
+      end
+    end,
+    draft = function(t, spec)
+      return ui.Item { anchors = { fill = true },
         ui.Path { anchors = { fill = true }, d = function() return canvas.draft_path(t) end,
           fill_color = function() local p = P() return t.gesture == "draw" and fade(p.accent_bg, 0.08) or fade(p.accent_bg, 0) end,
           stroke_width = 2, stroke_join = "round", stroke_cap = "round", stroke_color = function() return P().accent_bg end,
@@ -200,28 +204,40 @@ return function(S, theme, draw)
         ui.Path { anchors = { fill = true }, d = function() return canvas.pull_path(t, spec) end,
           fill_color = "transparent", stroke_width = 2, stroke_cap = "round", dash = { 6, 4 },
           stroke_color = function() local p = P() return t.connect_to ~= "" and p.accent_bg or p.dim_fg end,
-          visible = function() return t.gesture == "connect" end } },
-      band = ui.Rect { x = function() return (select(1, canvas.band_box(t))) end,
+          visible = function() return t.gesture == "connect" end } }
+    end,
+    band = function(t)
+      return ui.Rect { x = function() return (select(1, canvas.band_box(t))) end,
         y = function() return (select(2, canvas.band_box(t))) end,
         width = function() return (select(3, canvas.band_box(t))) end,
         height = function() return (select(4, canvas.band_box(t))) end,
         visible = function() return t.band ~= nil and t.band ~= "" and t.gesture ~= "none" end,
         color = function() local p = P() return fade(p.accent_bg, p.dark and 0.18 or 0.12) end,
-        border_width = 1, border_color = function() return P().accent_bg end, radius = math.min(2, R.small) },
-      crosshair = crosshair and ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside end,
+        border_width = 1, border_color = function() return P().accent_bg end, radius = math.min(2, R.small) }
+    end,
+    crosshair = function(t, spec)
+      if not asked(spec, "crosshair", spec.widget == "chart_inspector" or spec.widget == "timeline_track") then
+        return nil
+      end
+      local W, H = function() return t.width or 0 end, function() return t.height or 0 end
+      return ui.Item { anchors = { fill = true }, visible = function() return t.pointer_inside end,
         ui.Rect { width = 1, height = H, color = function() return fade(P().window_fg, 0.4) end,
           x = function() return (t.pointer_x - t.view_x) * t.zoom_x end },
         ui.Rect { height = 1, width = W, color = function() return fade(P().window_fg, 0.4) end,
           y = function() return (t.pointer_y - t.view_y) * t.zoom_y end,
-          visible = function() return spec.axes ~= "x" end } } or nil,
-      overlay = readout and ui.Rect { anchors = { right = true, bottom = true, margins = 10 }, width = 64, height = 28,
+          visible = function() return spec.axes ~= "x" end } }
+    end,
+    overlay = function(t, spec)
+      local zoomed = spec.widget == "zoomable_canvas" or spec.widget == "node_graph" or spec.widget == "drawing_board"
+      if not asked(spec, "zoom_readout", zoomed) then return nil end
+      return ui.Rect { anchors = { right = true, bottom = true, margins = 10 }, width = 64, height = 28,
         radius = math.min(14, R.large), color = function() return P().popover_bg end, border_width = 1,
         border_color = function() return P().border end,
         draw.text { anchors = { fill = true }, text = function() return ("%d%%"):format(math.floor((t.zoom or 1) * 100 + 0.5)) end,
           color = function() return P().dim_fg end, font_size = theme.size.small,
-          horizontal_alignment = "center", vertical_alignment = "center" } } or nil,
-    }
-  end
+          horizontal_alignment = "center", vertical_alignment = "center" } }
+    end,
+  }
 
   local R = theme.radius
   local canvas = require("lib.kit.archetypes.canvas")

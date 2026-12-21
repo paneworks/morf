@@ -26,37 +26,45 @@ return function(S, theme, draw)
         visible = function() return not at_right() end } }
   end
 
-  --- The window's grounds; `o.content` a page ground of its own (the
-  --- window's tone, over what the shell lays under it).
+  -- A bar's ground by its edge's style: none when flat, the header tone
+  -- over a shade line when raised, a darker line with raised_border.
+  local function bar(edge, side)
+    return function(t)
+      local function style() return t[side .. "_bar_style"] or "raised" end
+      return ui.Item { anchors = { fill = true },
+        ui.Rect { anchors = { fill = true },
+          color = function() return style() == "flat" and "transparent" or P().headerbar_bg end },
+        rule(t, edge, function()
+          local p, s = P(), style()
+          if s == "flat" then return "transparent" end
+          if s == "raised_border" then return p.headerbar_darker_shade or p.headerbar_shade end
+          return p.headerbar_shade
+        end) }
+    end
+  end
+
+  --- The window's grounds, slot by slot; `o.window` its edge, `o.content`
+  --- a page ground of its own (the window's tone, over what the shell lays
+  --- under it).
   local function frame(o)
     o = o or {}
-    return function(t)
-      -- A bar's ground by its edge's style: none when flat, the header tone
-      -- over a shade line when raised, a darker line with raised_border.
-      local function bar(edge, side)
-        local function style() return t[side .. "_bar_style"] or "raised" end
+    return {
+      background = function() return ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end } end,
+      -- The window's edge, over its regions (in the toasts' layer, the
+      -- topmost): a hairline, solid in high contrast.
+      toasts = o.window and function()
+        return ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
+          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end }
+      end or nil,
+      content = o.content and function()
+        return ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end }
+      end or nil,
+      header_bar = bar("bottom", "top"),
+      toolbar_top = bar("bottom", "top"),
+      toolbar_bottom = bar("top", "bottom"),
+      bottom_bar = bar("top", "bottom"),
+      sidebar = function(t)
         return ui.Item { anchors = { fill = true },
-          ui.Rect { anchors = { fill = true },
-            color = function() return style() == "flat" and "transparent" or P().headerbar_bg end },
-          rule(t, edge, function()
-            local p, s = P(), style()
-            if s == "flat" then return "transparent" end
-            if s == "raised_border" then return p.headerbar_darker_shade or p.headerbar_shade end
-            return p.headerbar_shade
-          end) }
-      end
-      return {
-        background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
-        -- The window's edge, over its regions (in the toasts' layer, the
-        -- topmost): a hairline, solid in high contrast.
-        toasts = o.window and ui.Rect { anchors = { fill = true }, z = 60, color = "transparent", border_width = 1,
-          border_color = function() local p = P() return p.strong and p.border or fade(p.border, 0.9) end } or nil,
-        content = o.content and ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end } or nil,
-        header_bar = bar("bottom", "top"),
-        toolbar_top = bar("bottom", "top"),
-        toolbar_bottom = bar("top", "bottom"),
-        bottom_bar = bar("top", "bottom"),
-        sidebar = ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end,
             shadow_color = function()
               local p = P()
@@ -70,12 +78,14 @@ return function(S, theme, draw)
           rule(t, "end", function()
             local p = P()
             return t.collapsed and p.sidebar_shade or p.sidebar_border
-          end, 5) },
-        inspector = ui.Item { anchors = { fill = true },
+          end, 5) }
+      end,
+      inspector = function(t)
+        return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().secondary_sidebar_bg end },
-          rule(t, "start", function() return P().secondary_sidebar_border end, 5) },
-      }
-    end
+          rule(t, "start", function() return P().secondary_sidebar_border end, 5) }
+      end,
+    }
   end
 
   S.Shell = frame { window = true }

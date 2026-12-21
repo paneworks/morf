@@ -3031,11 +3031,16 @@ skin.use("plain")      -- every control rebuilds its slots in it
 
 Every archetype has `background` (beneath the control's own children) and
 `content`; each adds its own (a range's `track`, `fill`, `handle`; a
-selection's `item` builder; a navigation's `transition`). A drawing named
-after a widget (`switch`, `scale`) is asked before its archetype's, slot
-by slot, so it fills what it draws differently and the archetype's the
-rest; a display widget's is a function of its spec returning its node.
-`skin.use(name)` switches every live control at once, keeping its state.
+selection's `item` builder; a navigation's `transition`). A control asks
+its archetype's drawing only. One named after a widget (`switch`,
+`scale`) is an alias the archetype's routes to for that widget alone, and
+the archetype's is then not made: a function draws the widget whole.
+Only when the archetype's drawing is a slot table do the slots the
+widget's leaves come from it, one at a time, so nothing is drawn twice.
+A drawing that wants a function's slots asks its parent for them, as the
+drawing module above does. A display widget's drawing is a function of its spec returning
+its node. `skin.use(name)` switches every live control at once, keeping
+its state.
 
 The base skin (`library/skins/base/`) keeps a file per concern under
 `draw/` -- `text.lua`, `containers.lua`, `display.lua`, and one per
@@ -3270,10 +3275,11 @@ not meet, whose `id` is not its folder's, whose chain loops or reaches a
 missing parent, or whose kit fails `lib.kit.check`: it logs why, keeps the
 reason for `refused(id)`, and makes `base` instead.
 
-A drawing is found in this order: the package's chain, nearest first, for
-the widget, then for its archetype; the widget's vocabulary default; base.
-A widget base alone drew yields to its archetype's skin when the chain
-redraws that archetype.
+A drawing is found in this order: the package's chain, nearest first; the
+widget's vocabulary default; base. Each may replace an archetype's
+drawing or a widget's alias of it, and a control is drawn by the alias if
+any, else the archetype's ("Slots" above). An alias base alone drew
+yields to its archetype's drawing when the chain redraws that archetype.
 
 **Vocabularies.** `skin.vocabulary(name, { widgets, names, draw })`
 registers a set of widgets: `names` maps its colour names onto roles

@@ -255,29 +255,31 @@ return function(S, theme, draw)
   --- Any text field: the grey well when `well` is asked, a 2 px accent ring
   --- on focus (the error tone while what is typed would not be accepted), a
   --- clear or reveal button, and a counter.
-  function S.TextField(t, spec, _, send)
-    local slots = {
-      error = ui.Rect { anchors = { fill = true }, radius = R.small, color = "transparent", border_width = 2,
+  S.TextField = {
+    error = function(t)
+      return ui.Rect { anchors = { fill = true }, radius = R.small, color = "transparent", border_width = 2,
         border_color = function()
           local p = P()
           if bad(t) then return p.error_bg end
           return p.strong and p.accent_bg or p.focus
         end,
         opacity = function() return (t.focused or bad(t)) and 1 or 0 end,
-        behavior = { opacity = quick() } },
-    }
-    if spec.well then
-      slots.background = ui.Rect { anchors = { fill = true }, radius = R.small,
+        behavior = { opacity = quick() } }
+    end,
+    background = function(t, spec)
+      if not spec.well then return nil end
+      return ui.Rect { anchors = { fill = true }, radius = R.small,
         color = function()
           local p = P()
           return bad(t) and fade(p.error_bg, 0.12) or fade(p.window_fg, p.dark and 0.08 or 0.07)
         end,
         border_width = function() return P().strong and 1 or 0 end,
         border_color = function() return P().border end }
-    end
-    if spec.clear or spec.reveal then
+    end,
+    trailing = function(t, spec, _, send)
+      if not (spec.clear or spec.reveal) then return nil end
       local reveal = spec.reveal and spec.echo == "password"
-      slots.trailing = require("lib.kit.archetypes.press").make("button", { width = 26, height = 26,
+      return require("lib.kit.archetypes.press").make("button", { width = 26, height = 26,
         variant = "flat circular", anchors = { right = true, right_margin = 5, vertical_center = true },
         icon = function()
           if not reveal then return "close" end
@@ -286,13 +288,13 @@ return function(S, theme, draw)
         accessible_name = reveal and "Show the password" or "Clear",
         visible = function() return reveal or not t.empty end,
         on_clicked = function() send(reveal and "reveal" or "clear") end })
-    end
-    if spec.max_length then
-      slots.counter = draw.text { anchors = { right = true, bottom = true, right_margin = 6, bottom_margin = 3 },
+    end,
+    counter = function(t, spec)
+      if not spec.max_length then return nil end
+      return draw.text { anchors = { right = true, bottom = true, right_margin = 6, bottom_margin = 3 },
         font_size = theme.size.small - 2,
         color = function() local p = P() return bad(t) and p.error or p.dim_fg end,
         text = function() return ("%d/%d"):format(t.length or 0, tonumber(get(spec.max_length)) or 0) end }
-    end
-    return slots
-  end
+    end,
+  }
 end

@@ -18,12 +18,10 @@ return function(S, theme, draw)
 
   -- A pane's divider: a hairline, the grip a short pill that shows under
   -- the pointer and takes the accent while held.
-  local function divider(t, spec, extra)
+  local function grip(t, spec)
     local across = (spec.axis or "x") == "x"
     local function shown() return t.active or t.hovered or t.visual_focus end
-    local slots = {
-      background = ring(t, 3),
-      handle = ui.Item { anchors = { fill = true },
+    return ui.Item { anchors = { fill = true },
         ui.Rect {
           x = function() return across and math.floor(W(t) / 2) or 0 end,
           y = function() return across and 0 or math.floor(H(t) / 2) end,
@@ -38,13 +36,10 @@ return function(S, theme, draw)
           scale = function() return t.active and 1.25 or 1 end,
           opacity = function() return shown() and 1 or 0 end,
           color = function() local p = P() return t.active and p.accent_bg or fade(p.window_fg, 0.45) end,
-          behavior = { opacity = quick(), color = quick(), scale = draw.spring(420, 30) } } },
-    }
-    for k, v in pairs(extra or {}) do slots[k] = v end
-    return slots
+          behavior = { opacity = quick(), color = quick(), scale = draw.spring(420, 30) } } }
   end
 
-  S.paned = function(t, spec) return divider(t, spec) end
+  S.paned = function(t, spec) return { background = ring(t, 3), handle = grip(t, spec) } end
 
   --- GtkWindowHandle: a wash under the pointer and while the window moves.
   S.window_handle = function(t)
@@ -117,6 +112,6 @@ return function(S, theme, draw)
     }
   end
 
-  --- Any other drag: a pane's divider.
-  S.Drag = function(t, spec) return divider(t, spec) end
+  --- Any other drag: a pane's divider, slot by slot.
+  S.Drag = { background = function(t) return ring(t, 3) end, handle = grip }
 end

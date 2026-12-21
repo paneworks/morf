@@ -1,6 +1,6 @@
 -- The probe's switch and button: a square trough whose block jumps
 -- across it (draw.motion.travel), and a box with a hard edge that flashes
--- when pressed (draw.motion.press).
+-- when pressed (draw.motion.press), its label and ring its parent's.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -30,20 +30,22 @@ return function(S, theme, draw)
     }
   end
 
+  local parent = S.Press
   function S.button(t, spec)
     local has = require("lib.kit.archetypes.press").has
-    if has(spec, "titlebutton") or has(spec, "osd") then return {} end
+    local slots = parent(t, spec)
+    if has(spec, "titlebutton") or has(spec, "osd") then return slots end
     local function ground()
       local p = P()
       if has(spec, "suggested") then return p.accent_bg end
       if has(spec, "destructive") then return p.destructive_bg end
       return t.hovered and p.view_bg:mix(p.window_fg, 0.08) or p.view_bg
     end
-    return {
-      background = ui.Item { anchors = { fill = true },
-        ui.Rect { id = "probe-button", anchors = { fill = true }, color = ground, border_width = 1,
-          border_color = function() return P().window_fg end },
-        draw.motion.press(t, function() return 0 end, function() return P().accent_bg:mix(P().view_bg, 0.4) end, ground) },
-    }
+    ui.destroy(slots.background, true)
+    slots.background = ui.Item { anchors = { fill = true },
+      ui.Rect { id = "probe-button", anchors = { fill = true }, color = ground, border_width = 1,
+        border_color = function() return P().window_fg end },
+      draw.motion.press(t, function() return 0 end, function() return P().accent_bg:mix(P().view_bg, 0.4) end, ground) }
+    return slots
   end
 end

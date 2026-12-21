@@ -43,7 +43,11 @@ local LAZY_FILES = {
   shell_controls = { "shell_card", "shell_tile", "shell_state_ink", "shell_tabs", "shell_button", "shell_switch",
     "shell_slider", "shell_icon" },
 }
-local TABLE_FILES = { collection = true }
+-- The entries drawn by a table of slot functions rather than one function.
+local TABLES = { Canvas = true, Dock = true, Drag = true, TextField = true }
+for _, file in ipairs { "collection", "shell" } do
+  for _, key in ipairs(LAZY_FILES[file]) do TABLES[key] = true end
+end
 local palette_seq = 0
 
 --- `(variant, accent)` to a tokens table's palette in morf colours, with an
@@ -168,9 +172,10 @@ function M.make(options)
     end
   end
   for file, keys in pairs(LAZY_FILES) do
-    if TABLE_FILES[file] then
-      for _, key in ipairs(keys) do
-        local stub = setmetatable({}, {
+    for _, key in ipairs(keys) do
+      local stub
+      if TABLES[key] then
+        stub = setmetatable({}, {
           __index = function(self, slot)
             load_file(file)
             local target = real[key]
@@ -180,20 +185,18 @@ function M.make(options)
             end
           end,
         })
-        stubs[key], S[key] = stub, stub
-      end
-    else
-      for _, key in ipairs(keys) do
-        local stub = function(...)
+      else
+        stub = function(...)
           load_file(file)
           return real[key](...)
         end
-        stubs[key], S[key] = stub, stub
       end
+      stubs[key], S[key] = stub, stub
     end
   end
   for _, extend in ipairs(options.extend or {}) do extend(S, theme, draw) end
-  local press = {}
+  -- Every press drawing fades when disabled, a boxed list's row too.
+  local press = { "action_row" }
   for _, entry in ipairs(contract.widgets.archetypes.Press.widgets) do press[#press + 1] = entry.name end
   require("lib.kit.archetypes.press").fade(S, press, 0.5)
   for _, after in ipairs(options.after or {}) do after(S, theme, draw) end

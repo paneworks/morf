@@ -83,19 +83,21 @@ return function(S, theme, draw)
   --- hairline dividers that turn blue and thicken under the pointer,
   --- floating panels as raised cards, a tinted plate where a dragged tab
   --- would land.
-  function S.Dock(t, spec)
-    local TAB = spec.tab_height or 34
-    return {
-      background = ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end },
-      tab = function(s) return draw.dock_tab(s) end,
-      stack = function(s)
+  S.Dock = {
+    background = function() return ui.Rect { anchors = { fill = true }, color = function() return P().window_bg end } end,
+    tab = function() return function(s) return draw.dock_tab(s) end end,
+    stack = function(_, spec)
+      local TAB = spec.tab_height or 34
+      return function()
         return ui.Item { anchors = { fill = true },
           ui.Rect { anchors = { fill = true }, color = function() return P().sidebar_bg end },
           ui.Rect { anchors = { left = true, right = true, bottom = true, top = true, top_margin = TAB },
             color = function() return P().view_bg end },
           ui.Rect { y = TAB - 1, height = 1, anchors = { left = true, right = true }, color = function() return P().border end } }
-      end,
-      divider = function(s)
+      end
+    end,
+    divider = function()
+      return function(s)
         local vertical = s.orientation == "vertical"
         local function on() return s.hovered() or s.dragging() end
         return ui.Rect { anchors = vertical and { left = true, right = true, vertical_center = true }
@@ -104,19 +106,24 @@ return function(S, theme, draw)
           height = function() return (on() and 3 or 1) end,
           color = function() local p = P() return on() and p.accent_bg or p.border end,
           behavior = { color = quick() } }
-      end,
-      floating = function(s)
+      end
+    end,
+    floating = function(_, spec)
+      local TAB = spec.tab_height or 34
+      return function(s)
         return ui.Rect { anchors = { fill = true }, radius = R.large, color = function() return P().popover_bg end,
           border_width = 1, border_color = function() return P().border end, clip = true,
           ui.Rect { anchors = { left = true, right = true }, height = TAB, color = function() return P().headerbar_bg end },
           draw.text { x = 12, height = TAB, text = s.title, font_size = theme.size.small, font_weight = 700,
             color = function() return P().window_fg end, vertical_alignment = "center" } }
-      end,
-      drop_indicator = draw.dock_drop(spec, { radius = R.medium,
+      end
+    end,
+    drop_indicator = function(_, spec)
+      return draw.dock_drop(spec, { radius = R.medium,
         color = function() return fade(P().accent_bg, 0.18) end,
-        border_width = 2, border_color = function() return P().accent_bg end }),
-    }
-  end
+        border_width = 2, border_color = function() return P().accent_bg end })
+    end,
+  }
   --- Documents: the strip in the header's tone, each tab a pill, the
   --- chosen one raised to the view with a hairline and a shadow; no
   --- underline -- the raised card says it.

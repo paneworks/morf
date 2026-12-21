@@ -4,7 +4,8 @@
 -- Japanese caption); `numbered`, view switchers that count their views;
 -- `decode`, headings that flicker in from the left as they are drawn and
 -- as their words change; `bloom`, a check that swells past its size as
--- it is checked.
+-- it is checked. A boxed list's row wears the skin's feedback as a press
+-- does.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -128,5 +129,10 @@ return function(S, theme, draw)
       end
       return slots
     end
+  end
+
+  local row = S.action_row
+  function S.action_row(t, spec, ...)
+    return require("lib.kit.feedback").badge(t, row(t, spec, ...), draw.motion)
   end
 end

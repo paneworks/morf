@@ -1,10 +1,11 @@
 -- Skins: how a theme draws the archetypes and display widgets. A theme's
 -- `skins` are keyed by widget (`button`) or archetype (`Press`): a function
 -- of the live state giving its slots, or one function per slot; a display
--- widget's is a function of its spec. A slot comes from the widget's entry,
--- then the archetype's; one given as a function is built when first
--- needed. `motion` replaces verbs (lib.kit.motion). A theme is whole:
--- packages inherit (lib.kit.skin_package); see docs/UI.md.
+-- widget's is a function of its spec. A control asks its archetype's entry,
+-- through which the widget's own routes as an alias; a slot given as a
+-- function is built when first needed. `motion` replaces verbs
+-- (lib.kit.motion). A theme is whole: packages inherit
+-- (lib.kit.skin_package); see docs/UI.md.
 local M = {}
 
 local themes = {}
@@ -69,32 +70,35 @@ local function skins_of(name)
   return theme and theme.skins or {}
 end
 
+-- What draws `widget`: the archetype's entry, a widget's own standing in
+-- for it as an alias for that widget only. The second is the archetype's
+-- slot table, when it has one, for the slots the alias leaves.
+local function drawing(skins, widget, archetype)
+  local alias, shared = widget ~= archetype and skins[widget] or nil, skins[archetype]
+  if alias == nil then return shared end
+  return alias, type(shared) == "table" and shared or nil
+end
+
 --- A control's slots, `{ [slot] = node }`: `t` its live state, `spec` its
---- settings, `node` the control, `send` an event to its archetype.
+--- settings, `node` the control, `send` an event to its archetype. Each
+--- drawing is made once: a function whole, a slot table slot by slot.
 function M.build(widget, archetype, slots, t, spec, theme, node, send)
-  local skins = skins_of(theme or current:get())
-  local built, made = {}, {}
-  local function from(skin, slot, key)
-    if type(skin) == "table" then
-      local fill = skin[slot]
-      return fill and fill(t, spec, node, send) or nil
-    elseif type(skin) == "function" then
-      if made[key] == nil then made[key] = skin(t, spec, node, send) or false end
-      return made[key] and made[key][slot] or nil
-    end
-  end
+  local own, rest = drawing(skins_of(theme or current:get()), widget, archetype)
+  local whole = type(own) == "function" and own(t, spec, node, send) or nil
+  local built = {}
   for _, slot in ipairs(slots) do
-    built[slot] = from(skins[widget], slot, "widget")
-      or (widget ~= archetype and from(skins[archetype], slot, "archetype")) or nil
-  end
-  local kept = {}
-  for _, node in pairs(built) do kept[node] = true end
-  for _, result in pairs(made) do
-    if result then
-      for _, node in pairs(result) do
-        if not kept[node] and type(node) ~= "function" then require("morf.ui").destroy(node, true) end
-      end
+    local filled
+    if whole then
+      filled = whole[slot]
+    elseif type(own) == "table" and own[slot] then
+      filled = own[slot](t, spec, node, send)
     end
+    if not filled and rest and rest[slot] then filled = rest[slot](t, spec, node, send) end
+    built[slot] = filled or nil
+  end
+  -- What a whole drawing made for a slot the archetype lacks.
+  for slot, made in pairs(whole or {}) do
+    if built[slot] ~= made and type(made) ~= "function" then require("morf.ui").destroy(made, true) end
   end
   return built
 end
