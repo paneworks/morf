@@ -92,7 +92,7 @@ return function(S, theme, draw)
     local at = caret_x(spec)
     ui.reparent(draw.surface { anchors = { bottom = true }, height = 2, size = "full",
       x = function() if on() then return 0 end at = caret_x(spec) return at end,
-      width = function() return on() and (t.width or 0) or 0 end,
+      width = function() return on() and (t.width or 0) or 1 end,
       opacity = function() return on() and 1 or 0 end,
       behavior = { x = spatial, width = spatial, opacity = effects },
       fill = function() return lit(t) end }, holder)

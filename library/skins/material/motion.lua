@@ -129,7 +129,7 @@ function M.hover(_, o)
     if type(o.radius) == "function" then return o.radius(lead.height or 0) end
     return o.radius or 0
   end
-  local field = ui.Sdf { anchors = { fill = true }, fill_color = o.color, blend = seam(),
+  local field = ui.Sdf { anchors = { fill = true }, fill_color = o.color, blend = 0,
     ui.SdfShape { shape = "box", track = lead, radius = r },
     ui.SdfShape { shape = "box", track = tail, operation = "smooth_union",
       radius = function() return math.min(tail.width or 0, tail.height or 0) / 2 end } }
@@ -142,11 +142,14 @@ function M.hover(_, o)
     local i = inner(box)
     lead.x, lead.y, lead.width, lead.height = box[1], box[2], box[3], box[4]
     tail.x, tail.y, tail.width, tail.height = i[1], i[2], i[3], i[4]
+    field.blend = 0
   end
   local function go(box)
     if still() then return place(box) end
     if running then running:stop() end
-    local i, steps = inner(box), {}
+    local i, d = inner(box), ms("duration_long")
+    local steps = { { node = field, property = "blend", duration = d, keyframes = {
+      { at = 0, value = 0 }, { at = 0.2, value = seam() }, { at = 0.7, value = seam() }, { at = 1, value = 0 } } } }
     for k, property in ipairs { "x", "y", "width", "height" } do
       steps[#steps + 1] = step(lead, property, box[k], "spring")
       steps[#steps + 1] = step(tail, property, i[k], "spring_gentle")
