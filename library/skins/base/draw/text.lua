@@ -42,16 +42,24 @@ return function(S, theme, draw)
 
   --- A column of labels, each a `draw.text`'s props (or false for none),
   --- that end in an ellipsis at its width, which `props.anchors` give it.
-  function draw.lines(props, labels)
-    local column = ui.Column(props)
-    local function width() return math.max(1, column.layout_width or 0) end
+  --- `aside` (`{ width, visible }`) keeps that much of it free at the end
+  --- while `visible()`.
+  function draw.lines(props, labels, aside)
+    local gap = props.gap or 0
+    if aside then props.gap = nil end
+    local column = ui.Column(aside and { gap = gap, layout = { grow = 1, minimum_width = 0 } } or props)
+    column.align = "stretch"
     for _, label in ipairs(labels) do
       if label then
-        label.width, label.elide = width, label.elide or "right"
+        label.elide = label.elide or "right"
         ui.reparent(draw.text(label), column)
       end
     end
-    return column
+    if not aside then return column end
+    local row = ui.Flex(props)
+    ui.reparent(column, row)
+    ui.reparent(ui.Item { width = aside.width, height = 1, visible = aside.visible }, row)
+    return row
   end
 
   local field_icons = setmetatable({}, { __mode = "k" })

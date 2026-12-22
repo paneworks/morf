@@ -269,12 +269,12 @@ return function(S, theme, draw)
       left_margin = 16 }, fill = function() return t.active == true end })
   end
   S.QuickTile.label = function(t, spec)
-    return draw.lines({ gap = 0, width = function()
-        return t.width - 62 - (t.has_detail and (spec.detail_width or 40) or 0)
-    end, anchors = { left = true, vertical_center = true, left_margin = 50 } }, {
+    return draw.lines({ gap = 0,
+        anchors = { left = true, right = true, vertical_center = true, left_margin = 50, right_margin = 12 } }, {
       { text = spec.title or "", font_weight = 500, font_size = theme.size.normal, color = tile_ink(t) },
       spec.subtitle and { text = spec.subtitle, font_size = theme.size.small,
-        color = function() return fade(tile_ink(t)(), 0.78) end } or false })
+        color = function() return fade(tile_ink(t)(), 0.78) end } or false },
+      { width = spec.detail_width or 40, visible = function() return t.has_detail end })
   end
   S.QuickTile.detail = function(t, spec)
     local w = spec.detail_width or 40

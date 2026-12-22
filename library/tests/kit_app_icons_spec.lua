@@ -1,7 +1,7 @@
 -- An app's own picture and its words, in every skin's launcher, dock,
 -- window switcher and quick tile: a picture that is found is drawn as one,
 -- a name no icon has never as letters, and a line too long for its row
--- ends within it.
+-- ends within it, from its first frame.
 --
 --     MORF_SPEC_FILTER=kit_app_icons_spec cargo test -p morf --test lua_specs
 
@@ -36,6 +36,15 @@ for _, id in ipairs { "base", "adwaita", "material", "tsugumori", "pixel" } do
   test.it("draws apps by their pictures and keeps their words in the row, in " .. id, function()
     assert(morf.fs.write(PATH, SVG))
     test.load { size = { 700, 700 }, source = HOST:format(id, PATH) }
+    test.advance(16)
+    local first = test.get(function(n)
+      return n.element == "Text" and n.visible and tostring(n.text):upper() == "DRAWN" and n.x < 360 and n.y < 400
+    end)
+    test.truthy(first.width > 200, id .. ": the first frame gives a name " .. first.width .. " px")
+    local words = test.get(function(n)
+      return n.element == "Text" and n.visible and tostring(n.text):upper() == "MESH"
+    end)
+    test.truthy(words.width > 60, id .. ": the first frame gives a tile's title " .. words.width .. " px")
     test.ipc("open")
     test.settle(500)
     local pictures = test.find_all { element = "Image", visible = true }
