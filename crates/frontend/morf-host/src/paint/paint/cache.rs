@@ -100,6 +100,27 @@ impl std::ops::Deref for CachedLayout {
     }
 }
 
+/// Lays a surface out for its first frame, until the bindings that read the
+/// layout agree with it: a later frame that finds them moved is drawn over
+/// one already on screen, but nothing has been shown yet here.
+fn first_layout(
+    runtime: &mut Runtime,
+    root: NodeHandle,
+    available: Size,
+    text: &mut impl morf_layout::TextMeasurer,
+) -> Result<Layout, String> {
+    let mut layout = runtime.compute_layout(root, available, text)?;
+    for _ in 1..crate::headless::SETTLE_PASSES {
+        let revision = runtime.scene().layout_revision_of(root);
+        runtime.observe_layout(&layout);
+        if runtime.scene().layout_revision_of(root) == revision {
+            break;
+        }
+        runtime.update_layout(&mut layout, root, available, text)?;
+    }
+    Ok(layout)
+}
+
 /// The layout a paint draws, and whether it is a new one.
 ///
 /// Taken out of the cache rather than copied, since the paint hands back a
@@ -121,7 +142,7 @@ pub fn layout_for(
         height: size.1 as f64,
     };
     let Some(cached) = cache else {
-        return Ok((runtime.compute_layout(root, available, text)?, true));
+        return Ok((first_layout(runtime, root, available, text)?, true));
     };
     if cached.still_valid(revision, size, scale_120) {
         return Ok((std::mem::take(&mut cached.layout), false));

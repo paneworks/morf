@@ -164,3 +164,32 @@ fn the_input_region_is_kept_until_where_input_lands_moves() {
     assert_eq!(input[0].x, 50);
     assert_eq!(at_now, moved);
 }
+
+/// A bar half as wide as its neighbour is laid out reads that neighbour's
+/// width, which only a layout says: the first frame already has it.
+#[test]
+fn the_first_layout_agrees_with_the_bindings_that_read_it() {
+    let mut runtime = Runtime::default();
+    runtime
+        .execute(
+            "reads-layout.lua",
+            br##"
+                local ui = require("morf.ui")
+                local wide = ui.Rect { height = 10, anchors = { left = true, right = true, top = true } }
+                ui.Item { width = 400, height = 300,
+                  wide,
+                  ui.Rect { height = 10, y = 20, width = function() return (wide.layout_width or 0) / 2 end },
+                }
+            "##,
+        )
+        .unwrap();
+    let root = morf_host::host::surfaces::primary_surface_root(&runtime).unwrap();
+    let revision = runtime.scene().layout_revision_of(root);
+    let size = (400, 300);
+    let (layout, fresh) =
+        morf_host::paint::layout_for(&mut runtime, None, root, (revision, size, 120), &mut NoText)
+            .unwrap();
+    assert!(fresh);
+    let half = runtime.scene().children(root).unwrap()[1];
+    assert_eq!(layout.geometry(half).unwrap().width, 200.0);
+}
