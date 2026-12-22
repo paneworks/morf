@@ -5,9 +5,12 @@ use morf_app::Output;
 use morf_lua::Screen;
 use std::collections::BTreeMap;
 
+/// The outputs that can be drawn to, by name. One the compositor has given no
+/// size yet is left out until it has: there is nothing to lay a shell out on.
 pub fn named_screens(screens: &[Output]) -> Result<BTreeMap<String, Output>, String> {
     screens
         .iter()
+        .filter(|screen| screen.size.is_some())
         .map(|screen| {
             screen
                 .name

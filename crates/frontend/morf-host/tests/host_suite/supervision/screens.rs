@@ -38,6 +38,33 @@ fn named_screen_set_tracks_hotplug_identity() {
 }
 
 #[test]
+fn an_output_without_a_size_waits_for_one() {
+    let lit = Output {
+        id: 1,
+        name: Some("eDP-1".to_owned()),
+        size: Some((1920, 1080)),
+        ..Output::default()
+    };
+    let dark = Output {
+        id: 2,
+        name: Some("DP-2".to_owned()),
+        ..Output::default()
+    };
+    let names = named_screens(&[lit, dark.clone()]).unwrap();
+    assert_eq!(names.keys().collect::<Vec<_>>(), ["eDP-1"]);
+    assert!(
+        named_screens(std::slice::from_ref(&dark))
+            .unwrap()
+            .is_empty()
+    );
+    let sized = Output {
+        size: Some((2560, 1440)),
+        ..dark
+    };
+    assert_eq!(named_screens(&[sized]).unwrap().len(), 1);
+}
+
+#[test]
 fn a_hotplug_reaches_every_worker_runtime() {
     let screens = [
         Output {
