@@ -75,29 +75,7 @@ pub(crate) fn field_area(
     let Some(reach) = field_reach(stroke_width, softness, layers) else {
         return [0.0; 4];
     };
-    // A shadow is the same surface moved and dilated, so it reaches as far as
-    // the surface does plus the offset, the spread and the blurred edge. Left
-    // out, the quad clips a field's own shadow off — which is the bug the
-    // rectangle path had already solved with `effect_bounds` and the field path
-    // had never needed until it could cast one.
-    let reach = match shadow {
-        None => reach,
-        Some(shadow) => {
-            let grown = shadow.blur + shadow.spread;
-            let left = (reach.x).min(reach.x + shadow.offset_x - grown);
-            let top = (reach.y).min(reach.y + shadow.offset_y - grown);
-            let right =
-                (reach.x + reach.width).max(reach.x + reach.width + shadow.offset_x + grown);
-            let bottom =
-                (reach.y + reach.height).max(reach.y + reach.height + shadow.offset_y + grown);
-            Geometry {
-                x: left,
-                y: top,
-                width: right - left,
-                height: bottom - top,
-            }
-        }
-    };
+    let reach = shadow.map_or(reach, |shadow| shadow.around(reach));
     // The quad is expressed relative to the node it belongs to.
     [
         ((reach.x - bounds.x) * scale) as f32,
@@ -114,6 +92,25 @@ pub struct ShadowReach {
     pub offset_y: f64,
     pub blur: f64,
     pub spread: f64,
+}
+
+impl ShadowReach {
+    /// `surface` and the shadow it casts. A shadow is the same surface moved
+    /// and dilated, so it reaches as far as the surface does plus the offset,
+    /// the spread and the blurred edge.
+    pub fn around(&self, surface: Geometry) -> Geometry {
+        let grown = self.blur + self.spread;
+        let left = (self.offset_x - grown).min(0.0);
+        let top = (self.offset_y - grown).min(0.0);
+        let right = (self.offset_x + grown).max(0.0);
+        let bottom = (self.offset_y + grown).max(0.0);
+        Geometry {
+            x: surface.x + left,
+            y: surface.y + top,
+            width: surface.width + right - left,
+            height: surface.height + bottom - top,
+        }
+    }
 }
 
 /// How far a layer reaches from its own centre, once it has been rotated.

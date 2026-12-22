@@ -117,7 +117,10 @@ impl DrawCommand {
                 let Some(reach) = field_reach(stroke, softness, sources) else {
                     return Geometry::default();
                 };
-                transform.bounds(reach)
+                transform.bounds(
+                    self.field_shadow()
+                        .map_or(reach, |shadow| shadow.around(reach)),
+                )
             }
         };
         self.clip()

@@ -437,13 +437,7 @@ impl SdfFieldInstance {
                     reach_softness,
                     sources,
                     scale,
-                    // An inner shadow falls inside the surface, so it needs no room.
-                    (shadow_color.alpha > 0.0 && !*shadow_inner).then_some(ShadowReach {
-                        offset_x: *shadow_offset_x,
-                        offset_y: *shadow_offset_y,
-                        blur: *shadow_blur,
-                        spread: *shadow_spread,
-                    }),
+                    command.field_shadow(),
                 )
             },
         })

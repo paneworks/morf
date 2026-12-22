@@ -4,6 +4,7 @@
 use morf_scene::{Color, Gradient};
 
 use super::{BorderAlignment, DrawCommand};
+use crate::field::ShadowReach;
 
 /// The outline's gradient, dashes and trim, and the effects the field's
 /// distance gives. A field that uses none of them carries no look at all.
@@ -160,5 +161,28 @@ impl DrawCommand {
             .filter(|look| look.glows())
             .map_or(0.0, |look| look.glow.radius);
         Some((stroke, softness + f64::from(edge.grid()) + glow))
+    }
+
+    /// The shadow a field casts outside itself, if it casts one: an inner
+    /// shadow falls inside the surface and needs no room.
+    pub fn field_shadow(&self) -> Option<ShadowReach> {
+        let Self::Field {
+            shadow_color,
+            shadow_blur,
+            shadow_spread,
+            shadow_offset_x,
+            shadow_offset_y,
+            shadow_inner,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        (shadow_color.alpha > 0.0 && !shadow_inner).then_some(ShadowReach {
+            offset_x: *shadow_offset_x,
+            offset_y: *shadow_offset_y,
+            blur: *shadow_blur,
+            spread: *shadow_spread,
+        })
     }
 }
