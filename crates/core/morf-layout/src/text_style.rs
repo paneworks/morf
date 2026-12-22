@@ -142,6 +142,8 @@ pub struct TextStyle {
     pub axes: Vec<FontAxis>,
     /// Whether `opsz` follows the size when `axes` does not name it.
     pub optical_sizing: OpticalSizing,
+    /// Drawn without antialiasing, every glyph on a whole pixel.
+    pub hard: bool,
 }
 
 /// One variation axis of a variable font set to a value, in the font's own
@@ -257,6 +259,7 @@ impl TextStyle {
             } else {
                 OpticalSizing::Auto
             },
+            hard: scene.has_property(node, "edge")? && scene.string_value(node, "edge")? == "hard",
         })
     }
 
@@ -312,6 +315,7 @@ impl TextStyle {
                 .map(|axis| (axis.tag, axis.value.to_bits()))
                 .collect(),
             optical_sizing: self.optical_sizing,
+            hard: self.hard,
         }
     }
 
@@ -329,6 +333,7 @@ impl TextStyle {
             && self.font_stretch == key.font_stretch
             && self.rich.as_ref().map_or(0, |rich| rich.key) == key.rich
             && self.optical_sizing == key.optical_sizing
+            && self.hard == key.hard
             && self
                 .link_color
                 .map(|color| [color.red, color.green, color.blue, color.alpha].map(f32::to_bits))
@@ -356,4 +361,5 @@ pub struct TextStyleKey {
     /// Every axis moves glyphs, so every axis is part of the layout.
     axes: Vec<([u8; 4], u32)>,
     optical_sizing: OpticalSizing,
+    hard: bool,
 }

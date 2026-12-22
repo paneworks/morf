@@ -345,7 +345,10 @@ impl SdfFieldInstance {
                 } else {
                     0.0
                 },
-                (f64::from(edge.grid()) * scale) as f32,
+                // Below nothing, the grid is the field's own.
+                (f64::from(edge.grid())
+                    * scale
+                    * if edge.own_grid().is_some() { -1.0 } else { 1.0 }) as f32,
             ],
             border_color: color_array(*stroke_color),
             shadow: [
@@ -388,7 +391,7 @@ impl SdfFieldInstance {
                 .then(|| field_reach(0.0, 0.0, sources))
                 .flatten()
                 .and_then(|reach| trace::trace_outline(sources, *bounds, reach, scale, outlines));
-            let grid = material.border[3];
+            let grid = material.border[3].abs();
             look::pack_look(material, look, scale, grid, trace);
         }
         Some(Self {
@@ -450,6 +453,7 @@ pub(crate) mod glyph_layer;
 mod hit;
 mod look;
 mod material;
+mod pixel;
 mod quad;
 mod reach;
 mod trace;
@@ -460,4 +464,5 @@ pub use cull::{Spill, field_tiles};
 pub use fitted::{FIT_TOLERANCE, FittedOutline, fitted_twin, is_fitted};
 pub use hit::{CustomCall, HitTwin};
 pub use material::*;
+pub(crate) use pixel::snap_layers;
 pub use reach::*;

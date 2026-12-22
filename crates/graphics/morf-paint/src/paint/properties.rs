@@ -101,6 +101,7 @@ pub(super) fn text_field_style(
         softness: scene.number(node, "softness")?.max(0.0) as f32,
         outline_width: scene.number(node, "outline_width")?.max(0.0) as f32,
         outline_color: scene.color_value(node, "outline_color")?,
+        hard: false,
     })
 }
 

@@ -147,7 +147,7 @@ pub(crate) fn a_grid_edge_steps_a_noisy_layer_cell_by_cell() {
         }
     }
     agrees(&pixels, 0.05, "grid noise", |point| {
-        morf_paint::field::composed_distance(&layers, edge.snap(point))
+        morf_paint::field::composed_distance(&layers, edge.snap(point, [0.0, 0.0]))
     });
 }
 

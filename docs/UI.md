@@ -1192,6 +1192,18 @@ ui.Text {
 
 See `examples/demos/text/font_axes.lua`.
 
+A pixel font is drawn as its bitmap with `edge = "hard"`, on `Text` and
+`TextInput`: a pixel is ink or not by the letter at its centre, with no
+smoothing in grey or subpixels, and every glyph and baseline stands on a
+whole pixel, so a word is the same picture wherever it lands. Set the face
+at its own size (or a whole multiple), where one of its pixels is one of
+the screen's; at any other, its stems come out uneven. `"smooth"` is the
+default.
+
+```lua
+ui.Text { text = "Ready", font_family = "Goku", font_size = 14, edge = "hard" }
+```
+
 Text is smoothed in subpixels (LCD, "ClearType") where that is safe, and
 in greyscale everywhere else. `morf.surface.subpixel_text` is `"auto"` by
 default: the stripe order comes from fontconfig's `rgba` (else the
@@ -1711,7 +1723,12 @@ another and a seam between two can be smooth. Each `SdfShape` says
   centres of an `edge_grid`-pixel grid (2 by default, logical pixels,
   aligned with the surface) before anything is evaluated, so the edge,
   seams, stroke, shadow and gradient are drawn in whole cells: pixel art
-  from the same shapes. `ui.Sdf { edge = "grid", edge_grid = 3, … }`.
+  from the same shapes. `ui.Sdf { edge = "grid", edge_grid = 3, … }`;
+  `"pixel"` is the same on a grid of the field's own, which starts at its
+  corner (moved to the nearest whole pixel): its boxes' sides and radii are
+  rounded to whole cells (a side with any length keeps one), so a box is
+  the same picture wherever it lands and its outline as thick on every
+  side. Letters, drawings and turned layers stay as they are placed.
 - `fill_color` on an `SdfShape` colours the field where that layer is
   the nearest, the one a pixel lies deepest in; a later layer exactly as
   near as an earlier one (a box laid over another the same size) paints

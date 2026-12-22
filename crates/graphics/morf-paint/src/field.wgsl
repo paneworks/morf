@@ -1281,8 +1281,13 @@ fn gradient_fill(material: u32, which: u32, local: vec2<f32>, flat_color: vec4<f
 /// itself when there is no grid. The CPU twin is
 /// `morf_value::region::snap_to_grid`.
 fn snap_to_grid(local: vec2<f32>, origin: vec2<f32>, grid: f32) -> vec2<f32> {
-    if grid <= 0.0 {
+    if grid == 0.0 {
         return local;
+    }
+    if grid < 0.0 {
+        // The field's own grid, from its corner moved to a whole pixel.
+        let at = local + origin - floor(origin + vec2<f32>(0.5));
+        return (floor(at / -grid) + vec2<f32>(0.5)) * -grid;
     }
     let at = local + origin;
     return (floor(at / grid) + vec2<f32>(0.5)) * grid - origin;

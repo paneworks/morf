@@ -51,6 +51,8 @@ pub struct DistanceFieldStyle {
     pub outline_width: f32,
     /// Outline colour, composited beneath the fill.
     pub outline_color: Color,
+    /// A pixel is in or out by the field at its centre, without antialiasing.
+    pub hard: bool,
 }
 
 impl Default for DistanceFieldStyle {
@@ -60,6 +62,7 @@ impl Default for DistanceFieldStyle {
             softness: 0.0,
             outline_width: 0.0,
             outline_color: Color::rgba8(0, 0, 0, 0),
+            hard: false,
         }
     }
 }

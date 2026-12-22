@@ -183,6 +183,7 @@ fn glyph_instance(
         && crate::gpu::lcd_spans::only_moves(prepared.transform)
         && prepared.morph.is_none()
         && prepared.morph_progress == 0.0
+        && prepared.field[1] >= 0.0
         && (prepared.field[2] <= 0.0 || prepared.outline_color[3] <= 0.0);
     let instance = GlyphInstance {
         origin,

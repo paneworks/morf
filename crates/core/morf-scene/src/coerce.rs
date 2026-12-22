@@ -188,7 +188,16 @@ pub(crate) fn coerce(
             if let Value::String(name) = &value
                 && EdgeMode::parse(name, 1.0).is_none()
             {
-                return Err(invalid(format!("`{name}` is not smooth, hard or grid")));
+                return Err(invalid(format!(
+                    "`{name}` is not smooth, hard, grid or pixel"
+                )));
+            }
+        }
+        "edge" if matches!(element, Element::Text | Element::TextInput) => {
+            if let Value::String(name) = &value
+                && !matches!(name.as_str(), "smooth" | "hard")
+            {
+                return Err(invalid(format!("`{name}` is not smooth or hard")));
             }
         }
         "corner"

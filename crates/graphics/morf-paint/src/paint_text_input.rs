@@ -101,7 +101,10 @@ pub(crate) fn text_input_command(
         } else {
             vertical_alignment(scene.string_value(node, "vertical_alignment")?)?
         },
-        field_style: DistanceFieldStyle::default(),
+        field_style: DistanceFieldStyle {
+            hard: style.hard,
+            ..DistanceFieldStyle::default()
+        },
         morph_to: String::new(),
         morph_progress: 0.0,
         style,

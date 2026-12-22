@@ -99,6 +99,15 @@ pub(crate) fn glyph_field_uniform(style: DistanceFieldStyle, size: f64) -> [f32;
     // fixed fraction of the reference and a second copy of the arithmetic would
     // disagree with the first.
     let per_pixel = morf_text::field_units_per_logical_px(size.max(1.0) as f32);
+    // A softness below nothing is the shader's word for a hard edge.
+    if style.hard {
+        return [
+            0.5 + style.thickness * per_pixel,
+            -1.0,
+            style.outline_width * per_pixel,
+            0.0,
+        ];
+    }
     [
         // Positive thickness moves the edge outwards, which is the direction
         // that adds ink — the field counts upwards away from the glyph.

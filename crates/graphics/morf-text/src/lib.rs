@@ -20,6 +20,7 @@ pub(crate) struct CachedBuffer {
     pub(crate) rich: Option<std::sync::Arc<morf_scene::RichText>>,
     pub(crate) axes: Vec<morf_layout::FontAxis>,
     pub(crate) optical: bool,
+    pub(crate) hard: bool,
 }
 
 #[derive(Default)]

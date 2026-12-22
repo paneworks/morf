@@ -242,5 +242,11 @@ fn a_grid_edge_evaluates_every_pixel_at_its_cell_centre() {
     assert_eq!(EdgeMode::parse("grid", 0.0), Some(EdgeMode::Hard));
     assert_eq!(EdgeMode::parse("jagged", 3.0), None);
     assert!(EdgeMode::Smooth.antialiased() && !EdgeMode::Grid(2.0).antialiased());
-    assert_eq!(EdgeMode::Grid(2.0).snap([0.2, 3.9]), [1.0, 3.0]);
+    assert_eq!(EdgeMode::Grid(2.0).snap([0.2, 3.9], [9.0, 9.0]), [1.0, 3.0]);
+    // A grid of the field's own starts at its corner.
+    assert_eq!(
+        EdgeMode::Pixel(2.0).snap([5.2, 8.9], [5.0, 7.0]),
+        [6.0, 8.0]
+    );
+    assert_eq!(EdgeMode::parse("pixel", 2.0), Some(EdgeMode::Pixel(2.0)));
 }

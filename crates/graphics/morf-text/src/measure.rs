@@ -100,7 +100,9 @@ impl TextSystem {
                 rich: None,
                 axes: Vec::new(),
                 optical: false,
+                hard: false,
             });
+        cached.hard = options.style.hard;
         cached.axes = options.style.variation_axes(size);
         cached.optical = options.style.optical_sizing == morf_layout::OpticalSizing::Auto
             && options.style.axis(b"opsz").is_none();

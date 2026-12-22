@@ -44,6 +44,8 @@ pub struct HitTwin {
     bands: Vec<Option<(f32, f32)>>,
     transform: Transform2D,
     edge: EdgeMode,
+    /// The field's corner on the surface, where a grid of its own starts.
+    origin: [f32; 2],
 }
 
 impl HitTwin {
@@ -65,7 +67,10 @@ impl HitTwin {
                 None => return Ok(None),
             },
         };
-        if !shown(scene, field)? || layout.geometry(field).is_none() {
+        let Some(bounds) = layout.geometry(field) else {
+            return Ok(None);
+        };
+        if !shown(scene, field)? {
             return Ok(None);
         }
         let Ok(transform) = layout.chain_transform(scene, field) else {
@@ -94,6 +99,7 @@ impl HitTwin {
             bands: Vec::new(),
             transform,
             edge,
+            origin: [bounds.x as f32, bounds.y as f32],
         };
         for (at, (node, layer)) in found.into_iter().enumerate() {
             let stroke = match scene.string_value(node, "hit").unwrap_or("auto") {
@@ -108,6 +114,7 @@ impl HitTwin {
             twin.bands.push(stroke.then(|| outline.band(&layer)));
             twin.layers.push(layer);
         }
+        super::snap_layers(&mut twin.layers, edge, [bounds.x, bounds.y]);
         Ok(Some(twin))
     }
 
@@ -181,7 +188,7 @@ impl HitTwin {
         // A plain move keeps distances, so a sample far from the edge
         // vouches for its neighbours that near.
         let leaps = (a, b, c, d) == (1.0, 0.0, 0.0, 1.0)
-            && !matches!(self.edge, EdgeMode::Grid(_))
+            && self.edge.grid() <= 0.0
             && self.layers.iter().all(|layer| layer.modifiers.is_empty());
         let step = 1.0 / samples as f64;
         for row in 0..height * samples {
@@ -215,7 +222,7 @@ impl HitTwin {
         point: [f32; 2],
         custom: &mut dyn FnMut(CustomCall) -> Option<f32>,
     ) -> f32 {
-        let point = self.edge.snap(point);
+        let point = self.edge.snap(point, self.origin);
         compose_by(prepared, point, Take::All, &mut |index, prepared, local| {
             let value = layer_value(prepared, local, &mut |prepared, shape, local| match shape {
                 Shape::Custom(id) => custom(CustomCall {

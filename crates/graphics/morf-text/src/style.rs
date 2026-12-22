@@ -6,7 +6,10 @@
 //! before it on its line, and a centred or right-aligned line moves back by
 //! what the whole line gained.
 
-use cosmic_text::{Attrs, Buffer, LayoutRun, Metrics, PhysicalGlyph, Stretch, Style, Weight};
+use cosmic_text::{
+    Attrs, Buffer, LayoutGlyph, LayoutRun, Metrics, PhysicalGlyph, Stretch, Style, SubpixelBin,
+    Weight,
+};
 use morf_layout::{FontStretch, FontStyle, TextAlignment, TextStyle};
 use morf_scene::NodeHandle;
 
@@ -116,20 +119,48 @@ pub(crate) fn physical_glyphs(
     origin: (f32, f32),
     scale: f32,
 ) -> Vec<PhysicalGlyph> {
+    let origin = starting(origin, cached.hard);
     let mut glyphs = Vec::new();
     for run in cached.buffer.layout_runs() {
         let (shifts, back) = word_shifts(&run, cached.word_spacing, cached.alignment);
         for (glyph, shift) in run.glyphs.iter().zip(shifts) {
-            glyphs.push(glyph.physical(
+            glyphs.push(placed(
+                glyph,
                 (
                     origin.0 + (shift - back) * scale,
                     origin.1 + run.line_y * scale,
                 ),
                 scale,
+                cached.hard,
             ));
         }
     }
     glyphs
+}
+
+/// Where a buffer is drawn from: `origin`, or for hard-edged text the nearest
+/// whole pixel, so the text is the same picture wherever it lands.
+fn starting(origin: (f32, f32), hard: bool) -> (f32, f32) {
+    if hard {
+        (origin.0.round(), origin.1.round())
+    } else {
+        origin
+    }
+}
+
+/// Where `glyph` is drawn from `offset`: there, or for hard-edged text moved
+/// to the nearest whole pixel.
+fn placed(glyph: &LayoutGlyph, offset: (f32, f32), scale: f32, hard: bool) -> PhysicalGlyph {
+    if !hard {
+        return glyph.physical(offset, scale);
+    }
+    let mut whole = glyph.physical(offset, scale);
+    let x = (glyph.x + glyph.font_size * glyph.x_offset) * scale + offset.0;
+    let y = (glyph.y - glyph.font_size * glyph.y_offset) * scale + offset.1;
+    (whole.x, whole.y) = (x.round() as i32, y.round() as i32);
+    whole.cache_key.x_bin = SubpixelBin::Zero;
+    whole.cache_key.y_bin = SubpixelBin::Zero;
+    whole
 }
 
 /// Every glyph of a shaped buffer at its physical place, with its run's
@@ -139,17 +170,20 @@ pub(crate) fn physical_glyphs_styled(
     origin: (f32, f32),
     scale: f32,
 ) -> Vec<(PhysicalGlyph, Option<[u8; 4]>, f32)> {
+    let origin = starting(origin, cached.hard);
     let styled = cached.rich.is_some();
     let mut glyphs = Vec::new();
     for run in cached.buffer.layout_runs() {
         let (shifts, back) = word_shifts(&run, cached.word_spacing, cached.alignment);
         for (glyph, shift) in run.glyphs.iter().zip(shifts) {
-            let physical = glyph.physical(
+            let physical = placed(
+                glyph,
                 (
                     origin.0 + (shift - back) * scale,
                     origin.1 + run.line_y * scale,
                 ),
                 scale,
+                cached.hard,
             );
             let tint = glyph
                 .color_opt
@@ -170,6 +204,7 @@ pub(crate) fn physical_glyphs_at(
     origin: (f32, f32),
     scale: f32,
 ) -> Vec<(PhysicalGlyph, usize, Option<[u8; 4]>)> {
+    let origin = starting(origin, cached.hard);
     let styled = cached.rich.is_some();
     let mut bases = Vec::with_capacity(cached.buffer.lines.len());
     let mut base = 0;
@@ -183,12 +218,14 @@ pub(crate) fn physical_glyphs_at(
         let (shifts, back) = word_shifts(&run, cached.word_spacing, cached.alignment);
         for (glyph, shift) in run.glyphs.iter().zip(shifts) {
             glyphs.push((
-                glyph.physical(
+                placed(
+                    glyph,
                     (
                         origin.0 + (shift - back) * scale,
                         origin.1 + run.line_y * scale,
                     ),
                     scale,
+                    cached.hard,
                 ),
                 base + glyph.start,
                 glyph

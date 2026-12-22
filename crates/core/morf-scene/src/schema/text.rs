@@ -48,6 +48,9 @@ pub(super) fn text() -> Vec<PropertySpec> {
         // second one further out as an outline. All ordinary numbers,
         // so all animatable, which is the reason for storing letters
         // this way at all.
+        // `hard` draws a bitmap face as its bitmap: no antialiasing, every
+        // glyph on a whole pixel.
+        string("edge", "smooth"),
         number("thickness", 0.0),
         number("softness", 0.0),
         number("outline_width", 0.0),
@@ -88,6 +91,7 @@ pub(super) fn text_input() -> Vec<PropertySpec> {
         string("font_stretch", "normal"),
         any("axes", Value::Map(BTreeMap::new())),
         string("optical_sizing", "auto"),
+        string("edge", "smooth"),
         string("horizontal_alignment", "left"),
         // Where a single line sits in a box taller than it. Several
         // lines always start at the top and scroll.

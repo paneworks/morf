@@ -342,3 +342,41 @@ pub(crate) fn a_wdth_axis_is_drawn_as_wide_as_it_measures() {
         );
     }
 }
+
+/// Hard-edged text is all or nothing, wherever the layout put it: no pixel of
+/// a bitmap face is part ink, and moving by part of a pixel changes none.
+#[test]
+#[ignore = "requires a GPU adapter"]
+pub(crate) fn hard_text_has_no_part_covered_pixels() {
+    require_gpu!();
+    let mut scene = morf_scene::Scene::new();
+    let node = scene.create(morf_scene::Element::Text);
+    let drawn = |x: f64, y: f64| {
+        let style = DistanceFieldStyle {
+            hard: true,
+            ..DistanceFieldStyle::default()
+        };
+        let mut command = text_command(node, "Rag 8", 19.0, style);
+        if let DrawCommand::Text { bounds, style, .. } = &mut command {
+            (bounds.x, bounds.y) = (x, y);
+            style.hard = true;
+        }
+        render_readback(
+            &DrawList {
+                commands: vec![command],
+                layers: Vec::new(),
+            },
+            96,
+        )
+    };
+    let still = drawn(4.0, 6.0);
+    let part = (0..96 * 96)
+        .filter(|index| !matches!(still[index * 4 + 3], 0 | 255))
+        .count();
+    assert_eq!(part, 0, "part covered pixels");
+    assert!(ink(&still, 96) > 0.02, "the text is drawn");
+    assert!(
+        still == drawn(4.3, 5.8),
+        "a fraction of a pixel moves nothing"
+    );
+}

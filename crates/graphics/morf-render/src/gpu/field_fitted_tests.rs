@@ -44,7 +44,7 @@ fn fitted_agrees(backend: &mut WgpuBackend, layers: Vec<SdfLayer>, edge: EdgeMod
         "{what}: no twin was fitted"
     );
     agrees(&pixels, 0.01, what, |point| {
-        morf_paint::field::composed_distance(&layers, edge.snap(point))
+        morf_paint::field::composed_distance(&layers, edge.snap(point, [0.0, 0.0]))
     });
 }
 

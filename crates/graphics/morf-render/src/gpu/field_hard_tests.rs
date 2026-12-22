@@ -246,7 +246,7 @@ pub(crate) fn a_grid_edge_paints_whole_cells_where_they_are_clickable() {
         }
         if variant != FieldVariant::BoxesUniform {
             agrees(&pixels, 0.01, &format!("{variant:?}"), |point| {
-                morf_paint::field::composed_distance(&layers, edge.snap(point))
+                morf_paint::field::composed_distance(&layers, edge.snap(point, [0.0, 0.0]))
             });
         }
     }
@@ -278,4 +278,72 @@ fn hard_looks_route_away_from_the_pipelines_that_cannot_draw_them() {
     );
     seam.profile = BlendProfile::Groove;
     assert_eq!(variant(vec![round, seam]), FieldVariant::Boxes);
+}
+
+/// On a grid of its own, a box is the same picture wherever its node lands:
+/// whole cells of outline on every side, at any fraction of a pixel.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_field_on_its_own_grid_has_even_sides_wherever_it_lands() {
+    require_gpu!();
+    let drawn = |x: f64, y: f64| {
+        let mut scene = morf_scene::Scene::new();
+        let root = scene.create(morf_scene::Element::Item);
+        let field = scene.create(morf_scene::Element::Sdf);
+        let shape = scene.create(morf_scene::Element::SdfShape);
+        for (node, width, height) in [(root, 64.0, 64.0), (field, 31.0, 17.0), (shape, 31.0, 17.0)]
+        {
+            scene.assign(node, "width", width).unwrap();
+            scene.assign(node, "height", height).unwrap();
+        }
+        scene.assign(field, "x", x).unwrap();
+        scene.assign(field, "y", y).unwrap();
+        scene.assign(field, "edge", "pixel").unwrap();
+        scene.assign(field, "edge_grid", 2.0).unwrap();
+        scene.assign(field, "fill_color", "#0000ff").unwrap();
+        scene.assign(field, "stroke_color", "#ff0000").unwrap();
+        scene.assign(field, "stroke_width", 2.0).unwrap();
+        scene.assign(field, "stroke_alignment", "inside").unwrap();
+        scene.assign(shape, "shape", "box").unwrap();
+        scene.reparent(shape, Some(field)).unwrap();
+        scene.reparent(field, Some(root)).unwrap();
+        let size = morf_layout::Size {
+            width: 64.0,
+            height: 64.0,
+        };
+        let layout =
+            morf_layout::Layout::compute(&scene, root, size, &mut crate::tests::NoText).unwrap();
+        let list = DrawList::from_scene(&scene, &layout).unwrap();
+        super::field_tests::render_readback(&list, SIZE)
+    };
+    let pixel = |pixels: &[u8], x: u32, y: u32| {
+        let at = ((y * SIZE + x) * 4) as usize;
+        [pixels[at], pixels[at + 2], pixels[at + 3]]
+    };
+    let picture = |pixels: &[u8], left: u32, top: u32| -> Vec<[u8; 3]> {
+        (0..20)
+            .flat_map(|y| (0..34).map(move |x| (x, y)))
+            .map(|(x, y)| pixel(pixels, left + x, top + y))
+            .collect()
+    };
+    let still = drawn(4.0, 6.0);
+    // 31 by 17 is 16 by 9 cells: 32 by 18 pixels, two of them outline.
+    for (x, y) in [(4, 14), (5, 14), (34, 14), (35, 14), (20, 6), (20, 23)] {
+        assert_eq!(pixel(&still, x, y), [255, 0, 255], "outline at {x},{y}");
+    }
+    for (x, y) in [(6, 14), (33, 14), (20, 8), (20, 21)] {
+        assert_eq!(pixel(&still, x, y), [0, 255, 255], "fill at {x},{y}");
+    }
+    for (x, y) in [(3, 14), (36, 14), (20, 5), (20, 24)] {
+        assert_eq!(pixel(&still, x, y), [0, 0, 0], "nothing at {x},{y}");
+    }
+    for (x, y) in [(5.0, 6.0), (4.0, 7.0), (5.4, 7.3), (4.6, 6.7)] {
+        let moved = drawn(x, y);
+        let (left, top) = (x.round() as u32, y.round() as u32);
+        assert_eq!(
+            picture(&still, 4, 6),
+            picture(&moved, left, top),
+            "at {x},{y}"
+        );
+    }
 }

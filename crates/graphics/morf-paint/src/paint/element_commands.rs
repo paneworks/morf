@@ -89,7 +89,10 @@ pub(super) fn text_command(
     let size = scene.number(node, "font_size")?;
     let style = morf_layout::TextStyle::from_scene(scene, node)
         .map_err(|error| RenderError::Scene(error.to_string()))?;
-    let field_style = text_field_style(scene, node)?;
+    let field_style = DistanceFieldStyle {
+        hard: style.hard,
+        ..text_field_style(scene, node)?
+    };
     Ok(DrawCommand::Text {
         node,
         bounds,
@@ -194,6 +197,12 @@ pub(super) fn field_command(
     if layers.is_empty() {
         return Ok(None);
     }
+    let edge = EdgeMode::parse(
+        scene.string_value(node, "edge")?,
+        scene.number(node, "edge_grid")? as f32,
+    )
+    .unwrap_or_default();
+    crate::field::snap_layers(&mut layers, edge, [bounds.x, bounds.y]);
     Ok(Some(DrawCommand::Field {
         node,
         bounds,
@@ -204,11 +213,7 @@ pub(super) fn field_command(
         stroke_width: scene.number(node, "stroke_width")?.max(0.0),
         stroke_alignment: stroke_alignment(scene.string_value(node, "stroke_alignment")?)?,
         softness: scene.number(node, "softness")?.max(0.0),
-        edge: EdgeMode::parse(
-            scene.string_value(node, "edge")?,
-            scene.number(node, "edge_grid")? as f32,
-        )
-        .unwrap_or_default(),
+        edge,
         gradient: scene_gradient(scene, node)?,
         color_overlay,
         shadow_color: scene.color_value(node, "shadow_color")?,

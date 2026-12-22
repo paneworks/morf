@@ -200,6 +200,11 @@ pub(crate) fn lay_out_text(
             height: bounds.height,
         };
         let origin = (content.x as f32 * scale, content.y as f32 * scale);
+        let transform = &if field_style.hard {
+            whole_pixels(*transform, f64::from(scale))
+        } else {
+            *transform
+        };
         // How much the field changes across one device pixel, from the size the
         // glyph is drawn at, so the edge can fade over exactly one pixel
         // without measuring anything.
@@ -367,4 +372,12 @@ pub(crate) fn lay_out_text(
             ));
         }
     }
+}
+
+/// `transform` moved by whole device pixels, for hard-edged text.
+fn whole_pixels(mut transform: morf_layout::Transform2D, scale: f64) -> morf_layout::Transform2D {
+    for along in &mut transform.matrix[4..6] {
+        *along = (*along * scale).round() / scale;
+    }
+    transform
 }

@@ -240,7 +240,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         // like. Floored at the field's own precision, because a byte cannot
         // resolve an edge finer than one step in two hundred and fifty-five.
         const FIELD_STEP: f32 = 1.0 / 255.0;
-        let feather = max(input.ramp * 0.5, FIELD_STEP) + input.field.y;
+        // A hard edge is one reading at the pixel's centre, in or out.
+        let hard = input.field.y < 0.0;
+        let feather = max(input.ramp * 0.5, FIELD_STEP) + max(input.field.y, 0.0);
 
         // Four readings inside the pixel rather than one at its centre.
         //
@@ -271,7 +273,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         var fill = 0.0;
         var outer = 0.0;
         for (var index = 0; index < 4; index = index + 1) {
-            let tap = taps[index];
+            let tap = select(taps[index], vec2<f32>(0.0), hard);
             let shift = across * tap.x + down * tap.y;
             var here = textureSample(atlas, atlas_sampler, input.uv + shift).r;
             if morphing {
@@ -282,12 +284,16 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 ).r;
                 here = mix(here, partner, input.field.w);
             }
-            fill = fill + (1.0 - smoothstep(edge - feather, edge + feather, here));
-            outer = outer + (1.0 - smoothstep(
-                edge + input.field.z - feather,
-                edge + input.field.z + feather,
-                here,
-            ));
+            fill = fill + select(
+                1.0 - smoothstep(edge - feather, edge + feather, here),
+                1.0 - step(edge, here),
+                hard,
+            );
+            outer = outer + select(
+                1.0 - smoothstep(edge + input.field.z - feather, edge + input.field.z + feather, here),
+                1.0 - step(edge + input.field.z, here),
+                hard,
+            );
         }
         fill = fill * 0.25;
         outer = outer * 0.25;
