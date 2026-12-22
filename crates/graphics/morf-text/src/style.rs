@@ -7,8 +7,8 @@
 //! what the whole line gained.
 
 use cosmic_text::{
-    Attrs, Buffer, LayoutGlyph, LayoutRun, Metrics, PhysicalGlyph, Stretch, Style, SubpixelBin,
-    Weight,
+    Attrs, Buffer, CacheKeyFlags, LayoutGlyph, LayoutRun, Metrics, PhysicalGlyph, Stretch, Style,
+    SubpixelBin, Weight,
 };
 use morf_layout::{FontStretch, FontStyle, TextAlignment, TextStyle};
 use morf_scene::NodeHandle;
@@ -160,6 +160,7 @@ fn placed(glyph: &LayoutGlyph, offset: (f32, f32), scale: f32, hard: bool) -> Ph
     (whole.x, whole.y) = (x.round() as i32, y.round() as i32);
     whole.cache_key.x_bin = SubpixelBin::Zero;
     whole.cache_key.y_bin = SubpixelBin::Zero;
+    whole.cache_key.flags |= CacheKeyFlags::PIXEL_FONT | CacheKeyFlags::DISABLE_HINTING;
     whole
 }
 

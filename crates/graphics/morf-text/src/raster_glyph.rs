@@ -3,7 +3,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use cosmic_text::{PhysicalGlyph, SubpixelBin, SwashContent};
+use cosmic_text::{CacheKeyFlags, PhysicalGlyph, SubpixelBin, SwashContent};
 
 use crate::MORPH_FRAMES;
 use crate::glyph_fields::{
@@ -99,8 +99,7 @@ impl TextSystem {
 
     fn field_key(&self, glyph: &PhysicalGlyph) -> (cosmic_text::CacheKey, u64) {
         let mut reference = glyph.cache_key;
-        let drawn = f32::from_bits(glyph.cache_key.font_size_bits);
-        reference.font_size_bits = field_reference_for(drawn).to_bits();
+        reference.font_size_bits = reference_of(&glyph.cache_key).to_bits();
         reference.x_bin = SubpixelBin::Zero;
         reference.y_bin = SubpixelBin::Zero;
         let mut hasher = DefaultHasher::new();
@@ -390,6 +389,18 @@ impl TextSystem {
     }
 }
 
+/// The size a glyph's field is measured at: its reference size, or for
+/// hard-edged text the size it is drawn at, a texel to a pixel, so that no
+/// detail a pixel wide falls between two of them.
+fn reference_of(key: &cosmic_text::CacheKey) -> f32 {
+    let drawn = f32::from_bits(key.font_size_bits);
+    if key.flags.contains(CacheKeyFlags::PIXEL_FONT) {
+        drawn
+    } else {
+        field_reference_for(drawn)
+    }
+}
+
 /// One measured field, placed against a pen position and a drawn size.
 pub(crate) fn field_raster(
     glyph: &PhysicalGlyph,
@@ -397,7 +408,7 @@ pub(crate) fn field_raster(
     field: &Arc<FieldImage>,
 ) -> RasterGlyph {
     let drawn = f32::from_bits(glyph.cache_key.font_size_bits);
-    let scale = drawn / field_reference_for(drawn);
+    let scale = drawn / reference_of(&glyph.cache_key);
     let pen_x = glyph.x as f32 + glyph.cache_key.x_bin.as_float();
     let pen_y = glyph.y as f32 + glyph.cache_key.y_bin.as_float();
     RasterGlyph {
