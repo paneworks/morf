@@ -82,6 +82,7 @@ fn daemon_log(message: String) -> String {
 }
 
 pub fn supervise(path: PathBuf, source: Vec<u8>, policy: LoadPolicy) -> Result<(), String> {
+    let _prewarm = crate::host::run::PrewarmGuard;
     let probe = LayerClient::probe().map_err(|error| error.to_string())?;
     let desktop_canvas = !probe.supports_layer_shell()
         && path

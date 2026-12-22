@@ -15,6 +15,28 @@ use crate::{
 use crate::host::turn::{Host, Links, StartOptions, Turn};
 use std::os::fd::AsFd;
 
+/// The thread opening the GPU device ahead of the first surface.
+fn gpu_prewarm() -> std::sync::MutexGuard<'static, Option<std::thread::JoinHandle<()>>> {
+    static THREAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+        std::sync::Mutex::new(None);
+    THREAD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Waits, when dropped, for the GPU device still being opened: a driver
+/// unloaded by the process exiting under that thread aborts it.
+pub struct PrewarmGuard;
+
+impl Drop for PrewarmGuard {
+    fn drop(&mut self) {
+        let thread = gpu_prewarm().take();
+        if let Some(thread) = thread {
+            let _ = thread.join();
+        }
+    }
+}
+
 pub fn run_surface(start: WorkerStart, screen: Output) -> Result<(), String> {
     let name = screen
         .name
@@ -76,11 +98,12 @@ fn drive_surface(
     if desktop_canvas {
         runtime.set_capabilities(&[("desktop_canvas".to_owned(), "true".to_owned())]);
     }
-    static GPU_PREWARM: AtomicBool = AtomicBool::new(false);
-    if !GPU_PREWARM.swap(true, Ordering::AcqRel) {
-        let _ = std::thread::Builder::new()
+    static WARMED: AtomicBool = AtomicBool::new(false);
+    if !WARMED.swap(true, Ordering::AcqRel) {
+        *gpu_prewarm() = std::thread::Builder::new()
             .name("morf-gpu-prewarm".to_owned())
-            .spawn(morf_render::prewarm_device);
+            .spawn(morf_render::prewarm_device)
+            .ok();
         let _ = std::thread::Builder::new()
             .name("morf-font-prewarm".to_owned())
             .spawn(morf_text::warm_fonts);
