@@ -9,12 +9,15 @@ local packages = require("lib.kit.skin_package")
 
 local M = {}
 
-local LOOK = { scheme = true, contrast = true, seed = true, palette_variant = true, accent = true }
+local LOOK = { scheme = true, contrast = true, palette_variant = true }
+-- What a slider drags: changes nearer together than DRAG are one, covered once.
+local TINT, DRAG = { seed = true, accent = true }, 600
 -- Controls per batch, and the longest the old look is held.
 local BATCH, HOLD = 16, 3000
 
 local active, held, following, refused
 local surfaces, before_listeners, listeners, serial, switch_gen = {}, {}, {}, 0, 0
+local dragging = 0
 
 local function copy(t, more)
   local out = {}
@@ -155,10 +158,15 @@ end
 
 --- An appearance change: a new skin switched to, another look change covered.
 function M.changed(changed)
-  local look = false
+  local look, tint = false, false
   for _, name in ipairs(changed) do
     if name == "skin" then return M.switch(appearance.get("skin")) end
-    if LOOK[name] then look = true end
+    look, tint = look or LOOK[name] == true, tint or TINT[name] == true
+  end
+  if tint then
+    look = look or dragging == 0
+    dragging = dragging + 1
+    morf.time.timer(DRAG, function() dragging = dragging - 1 end, false)
   end
   if look then M.cover() end
 end

@@ -135,6 +135,23 @@ test.it("covers the surface while it changes, and takes the cover away", functio
   test.eq(has("kit-change-skin"), false)
 end)
 
+test.it("covers a colour being dragged once, not at each step", function()
+  load { MORF_SKIN = "pixel" }
+  local covers = 0
+  for step = 1, 8 do
+    test.ipc("look", "seed", ("hsl(%d 65%% 50%%)"):format(step * 20))
+    test.advance(40)
+    local now = 0
+    for _, node in ipairs(test.nodes()) do if node.id == "kit-change-skin" then now = now + 1 end end
+    covers = math.max(covers, now)
+  end
+  test.eq(covers, 1)
+  test.advance(1500)
+  test.ipc("look", "seed", "#c0392b")
+  test.advance(100)
+  test.eq(has("kit-change-skin"), true)
+end)
+
 test.it("grows the base palette again from a new seed", function()
   load { MORF_SKIN = "base" }
   local before = test.ipc("ground")
