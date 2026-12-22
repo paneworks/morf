@@ -54,6 +54,15 @@ pub fn signals_of(archetype: &str) -> Option<Vec<&'static str>> {
     Some(BASE_SIGNALS.iter().chain(own).copied().collect())
 }
 
+/// Every signal some archetype raises, each once.
+pub fn raised_signals() -> Vec<&'static str> {
+    let own = table::all().flat_map(|contract| contract.signals);
+    let mut signals: Vec<&'static str> = BASE_SIGNALS.iter().chain(own).copied().collect();
+    signals.sort_unstable();
+    signals.dedup();
+    signals
+}
+
 /// The keys `archetype` uses.
 pub fn keys_of(archetype: &str) -> Option<&'static [&'static str]> {
     Some(contract_of(archetype)?.keys)
@@ -118,7 +127,7 @@ fn archetype_of(arguments: &[IpcValue], what: &str) -> Result<String, String> {
 /// `morf.kit.native`'s `settings`, `signals`, `keys`, `slots`, `role`
 /// and `roles`: what an archetype answers to, by name (`slots` also the
 /// window chrome's, `Window`, which the contract's windows section reads);
-/// and `base`: the
+/// `raised`, every signal some archetype raises; and `base`: the
 /// settings and signals every archetype has, and whether this build audits
 /// what an archetype raises and uses.
 pub(crate) fn functions() -> Vec<(&'static str, NativeFunction)> {
@@ -178,6 +187,7 @@ pub(crate) fn functions() -> Vec<(&'static str, NativeFunction)> {
                 Ok(vec![names(crate::access::roles_of(&archetype))])
             }),
         ),
+        ("raised", Rc::new(|_| Ok(vec![names(raised_signals())]))),
         (
             "base",
             Rc::new(|_| {

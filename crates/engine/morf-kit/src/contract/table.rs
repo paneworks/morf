@@ -399,6 +399,11 @@ pub(super) const ALL: &[(&str, &Contract)] = &[
     ("Backdrop", &BACKDROP),
 ];
 
+/// Every archetype's contract.
+pub(super) fn all() -> impl Iterator<Item = &'static Contract> {
+    ALL.iter().map(|(_, contract)| *contract)
+}
+
 pub(super) fn of(archetype: &str) -> Option<&'static Contract> {
     ALL.iter()
         .find(|(name, _)| *name == archetype)

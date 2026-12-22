@@ -45,11 +45,9 @@ local POLICY = { Control = "none", Press = "tab", Range = "strong", Plane = "str
   Workspaces = "tab", TrayItem = "tab", Notification = "tab", NotificationList = "strong", Osd = "none",
   QuickTile = "tab", AuthForm = "none", Greeter = "tab", Keyboard = "none", WindowSwitcher = "strong",
   Backdrop = "none" }
--- Which take keys and the wheel.
-local KEYS = { Press = true, Range = true, Plane = true, Selection = true, Scroll = true, Collection = true,
-  Disclosure = true, Drag = true, Navigation = true, Canvas = true, Dock = true, AppDock = true, Workspaces = true,
-  TrayItem = true, Notification = true, NotificationList = true, QuickTile = true, Greeter = true,
-  WindowSwitcher = true }
+-- Those whose keys their own widgets send, from the node inside that holds
+-- the focus.
+local KEYED_INSIDE = { Popup = true, TextField = true, Shell = true, Launcher = true, AuthForm = true }
 -- Which take the pointer in surface coordinates: a handle that moves under
 -- the pointer would see its own local ones drift.
 local SURFACE_POINTER = { Drag = true }
@@ -57,31 +55,28 @@ local DRAG = { Range = true, Plane = true, Drag = true, Canvas = true }
 local WHEEL = { Range = true, Plane = true, Workspaces = true, TrayItem = true }
 -- The clock typeahead measures pauses on.
 local clock = morf.time.elapsed()
--- Handlers that are an archetype's signals, raised through `apply`, not
--- given to the node.
-local SIGNALS = { on_clicked = true, on_toggled = true, on_moved = true, on_value_changed = true,
-  on_long_pressed = true, on_double_clicked = true, on_current_changed = true, on_selection_changed = true,
-  on_activated = true, on_undo = true, on_load_more = true, on_section_action = true, on_section_toggled = true,
-  on_group_action = true, on_opened = true, on_closed = true, on_about_to_close = true, on_edited = true,
-  on_invalid = true, on_wrapped = true, on_scrolled = true, on_reached_start = true, on_reached_end = true, on_set_text = true,
-  on_scroll_to = true, on_sort_changed = true, on_column_resized = true, on_expanded_changed = true,
-  on_end_reached = true, on_expanded = true, on_collapsed = true, on_drag_started = true, on_dropped = true,
-  on_reorder = true, on_pushed = true, on_popped = true, on_region = true, on_breakpoint = true, on_collapsed = true,
-  on_sidebar_toggled = true, on_view_changed = true, on_hovered = true, on_moving = true, on_drawn = true,
-  on_connected = true, on_connect_dropped = true, on_context = true, on_brushed = true, on_deleted = true,
-  on_layout_changed = true, on_maximized = true, on_focus_changed = true, on_transferred = true,
-  on_changed = true, on_committed = true, on_minimized = true, on_edit_started = true, on_edit_canceled = true,
-  on_cleared = true, on_copy = true, on_cut = true, on_paste = true, on_open = true, on_close = true,
-  on_submitted = true, on_invalid = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true,
-  on_show_error = true, on_hide_error = true, on_hold_canceled = true, on_confirmed = true, on_captured = true,
-  on_resized = true, on_replaced = true, on_get_next_page = true, on_show_content = true,
-  on_close_attempt = true, on_apply = true, on_item_dragged = true, on_activate = true, on_revealed = true,
-  on_zone_changed = true, on_launched = true, on_query_changed = true, on_dismissed = true, on_menu_requested = true,
-  on_secondary_activated = true, on_action_invoked = true, on_group_toggled = true, on_shown = true, on_hidden = true,
-  on_detail_toggled = true, on_accepted = true, on_rejected = true, on_locked = true, on_ready = true,
-  on_user_changed = true, on_user_activated = true, on_session_changed = true, on_struck = true, on_canceled = true,
-  on_reactivated = true, on_secondary_pressed = true, on_rename_requested = true, on_reorder_requested = true,
-  on_step_requested = true }
+-- Handlers of the kit's own widgets over an archetype, which they call.
+local WIDGET_HANDLERS = { on_about_to_close = true, on_transferred = true, on_committed = true, on_minimized = true,
+  on_edit_started = true, on_edit_canceled = true, on_copy = true, on_cut = true, on_paste = true, on_open = true,
+  on_close = true, on_reset = true, on_validity_changed = true, on_dirty_changed = true, on_show_error = true,
+  on_hide_error = true, on_item_dragged = true, on_activate = true }
+-- Handlers not given to the node: the widgets' own, and those of the
+-- signals archetypes raise through `apply` (morf-kit's list, read once).
+local kept
+local function is_kept(name)
+  if not kept then
+    kept = {}
+    for handler in pairs(WIDGET_HANDLERS) do kept[handler] = true end
+    for _, signal in ipairs(native.raised()) do kept["on_" .. signal] = true end
+  end
+  return kept[name] == true
+end
+-- Whether each archetype uses keys sent to its own node, by name.
+local keyed = {}
+local function takes_keys(archetype)
+  if keyed[archetype] == nil then keyed[archetype] = not KEYED_INSIDE[archetype] and #native.keys(archetype) > 0 end
+  return keyed[archetype]
+end
 -- Every live control's way to take effects another control's event caused
 -- (an exclusive group), by id.
 local appliers = {}
@@ -388,7 +383,7 @@ function M.make(archetype, widget, spec, extra)
     -- click likewise).
     on_long_pressed = spec.on_long_pressed and function() send("long_pressed") end or nil,
     -- A drag's fling, as the engine measured it at the release.
-    on_swiped = archetype == "Drag" and function(_, vx, vy) send("fling", vx, vy) end or nil,
+    on_swiped = archetype == "Drag" and function(_, vx, vy) send("fling", vx, vy) end or spec.on_swiped,
     on_double_clicked = spec.on_double_clicked and function() send("double_clicked") end or nil,
     on_focus_changed = function(on) send("focus", on, root and root.visual_focus or false) end,
     on_destroyed = function()
@@ -401,7 +396,7 @@ function M.make(archetype, widget, spec, extra)
   -- (A control that cannot take focus takes no keys either: it would
   -- otherwise be where a surface with no focus sends them.)
   local focusable = (extra.props and extra.props.focus_policy or spec.focus_policy or props.focus_policy) ~= "none"
-  if (KEYS[archetype] or (lua and lua.keys)) and focusable then
+  if focusable and (takes_keys(archetype) or (lua and lua.keys)) then
     -- A key the archetype does not use goes on to what is around it.
     props.on_key_pressed = function(keysym, text, modifiers, repeat_, name)
       local effects = native.send(id, "key", name or "", modifiers or "", text or "", clock:elapsed_ms())
@@ -419,7 +414,7 @@ function M.make(archetype, widget, spec, extra)
   -- The configuration's other handlers go to the node as they are.
   for name, handler in pairs(spec) do
     if type(name) == "string" and name:match("^on_") and props[name] == nil and type(handler) == "function"
-      and not SIGNALS[name] then
+      and not is_kept(name) then
       props[name] = handler
     end
   end
