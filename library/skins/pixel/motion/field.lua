@@ -67,33 +67,31 @@ end
 
 --- A paged view between `pages.from` and `pages.to`, `o.progress` 0 to
 --- 1, `o.direction` 1 bringing `to` in front and -1 taking `from` away in
---- front: the page in front wears a line at its leading edge while it
---- travels, and the one behind is shaded a step at a time as it is covered;
---- both are put away once they settle.
+--- front: while a hand moves them, the page in front wears a line at its
+--- leading edge and the one behind is shaded a step at a time as it is
+--- covered; both are put away once they settle. A change nobody holds is
+--- the swap's alone.
 function M.page(_, pages, o)
   local p = clamp(o.progress)
   local front, back, lift = pages.to, pages.from, 1 - p
   if (o.direction or 1) < 0 then front, back, lift = pages.from, pages.to, p end
+  local whole = p == 0 or p == 1
   local parts, worn = {}, {}
-  if front then
-    local d = dressing(front)
-    parts[#parts + 1] = { d.band, { opacity = math.ceil(lift) } }
-    worn[#worn + 1] = d.band
+  for node, make in pairs { [front or false] = "band", [back ~= front and back or false] = "veil" } do
+    if node and (not whole or (dressed[node] and dressed[node][make].visible)) then
+      local part = dressing(node)[make]
+      parts[#parts + 1] = { part, { opacity = make == "band" and math.ceil(lift) or stepped(1 - lift, "page") } }
+      worn[#worn + 1], part.visible = part, true
+    end
   end
-  if back and back ~= front then
-    local d = dressing(back)
-    parts[#parts + 1] = { d.veil, { opacity = stepped(1 - lift, "page") } }
-    worn[#worn + 1] = d.veil
-  end
-  for _, node in ipairs(worn) do node.visible = true end
+  if #parts == 0 then return end
   local function put_away() for _, node in ipairs(worn) do node.visible = false end end
   if not o.release then
     pose.all(parts)
     if lift == 0 then put_away() end
     return
   end
-  local settled = p == 0 or p == 1
-  return pose.all(parts, pose.after(o.release, function() if settled then put_away() end end), held("page"))
+  return pose.all(parts, pose.after(o.release, function() if whole then put_away() end end), held("page"))
 end
 
 -- Where each side brings a notification in from, in px.

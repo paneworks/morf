@@ -39,43 +39,56 @@ local function clear_mask(node, mask)
   end
 end
 
--- `{ play(open, done), stop() }` over `node`, waiting until it is laid out:
--- `begin(W, H, open)` gives the mask it wears, the tracks that move it and
--- anything drawn over it, destroyed at the end.
+-- `{ play(open, done), stop() }` over `node`, waiting until it is laid
+-- out: `begin(W, H, open)` gives the mask it wears, the tracks that move it
+-- and anything drawn over it, destroyed at the end. Coming in, it begins
+-- again when the node's size changes under it, as what it holds wraps. An
+-- inverted mask is kept until `stop`.
 local function played(node, invert, begin)
-  local h, running, over, mask, waiting, token = {}, nil, nil, nil, nil, 0
-  local function clear()
-    token = token + 1
-    if waiting then waiting:dispose() waiting = nil end
+  local h, running, over, mask, watch, token = {}, nil, nil, nil, nil, 0
+  local function halt()
+    if watch then watch:dispose() watch = nil end
     if running then local r = running running = nil r:stop() end
     if over then ui.destroy(over, true) over = nil end
+  end
+  local function clear()
+    token = token + 1
+    halt()
     clear_mask(node, mask)
     mask = nil
   end
+  -- Runs `changed` once the node's size is no longer `w` by `h`.
+  local function watched(w, h_, mine, changed)
+    watch = morf.effect("pixel.fx.size." .. tostring(node) .. "." .. mine, function()
+      local now_w, now_h = node.layout_width or 0, node.layout_height or 0
+      if mine ~= token or now_w <= 0 or now_h <= 0 or (now_w == w and now_h == h_) then return end
+      require("lib.kit.props").untracked(changed)
+    end, { owner = node })
+  end
   local function run(open, done, mine)
     if mine ~= token then return end
+    halt()
+    local function again() run(open, done, mine) end
     local W, H = node.layout_width or 0, node.layout_height or 0
     if W <= 0 or H <= 0 then
       if open then mask = ui.Item {} set_mask(node, mask, invert) end
-      waiting = morf.effect("pixel.fx.wait." .. tostring(node) .. "." .. mine, function()
-        if (node.layout_width or 0) > 0 and (node.layout_height or 0) > 0 and mine == token then
-          if waiting then waiting:dispose() waiting = nil end
-          require("lib.kit.props").untracked(function() run(open, done, mine) end)
-        end
-      end, { owner = node })
-      return
+      return watched(W, H, mine, again)
     end
     local tracks
     mask, tracks, over = begin(W, H, open)
     set_mask(node, mask, invert)
     if over then ui.reparent(over, node) end
-    running = morf.animation.play { { parallel = tracks }, on_finished = function(reason)
-      if mine ~= token then return end
+    local own
+    own = morf.animation.play { { parallel = tracks }, on_finished = function(reason)
+      if mine ~= token or running ~= own then return end
       running = nil
-      if over then ui.destroy(over, true) over = nil end
-      if open then clear_mask(node, mask) mask = nil end
+      -- Folded away, its line stays with it until it is gone.
+      if open then halt() end
+      if open and not invert then clear_mask(node, mask) mask = nil end
       if done then done(reason) end
     end }
+    running = own
+    if open then watched(W, H, mine, again) end
   end
   function h.play(open, done)
     clear()
@@ -99,14 +112,12 @@ function M.unfold(node, o)
     local shut, whole = { at, 0 }, { 0, H }
     local a, b = open and shut or whole, open and whole or shut
     local name = open and "form" or "leave"
-    -- The mask's own box runs past the node where the edge is at rest.
-    local function room(v) return { v[1] - (v[1] <= 0 and ROOM or 0),
-      v[2] + (v[1] <= 0 and ROOM or 0) + (v[1] + v[2] >= H and ROOM or 0) } end
-    local ra, rb = room(a), room(b)
-    local hole = ui.SdfShape { shape = "box", x = 0, y = ra[1] + ROOM, width = W + 2 * ROOM, height = ra[2] }
-    local mask = ui.Sdf { x = -ROOM, y = -ROOM, width = W + 2 * ROOM, height = H + 2 * ROOM, fill_color = "#ffffff",
-      edge = "pixel", edge_grid = GRID, hole }
-    local tracks = { M.track(hole, "y", rb[1] + ROOM, name), M.track(hole, "height", rb[2], name) }
+    -- Wide enough for the shadow beside it; what falls below comes with the
+    -- last step, as the mask goes.
+    local hole = ui.SdfShape { shape = "box", x = 0, y = a[1], width = W + 2 * ROOM, height = a[2] }
+    local mask = ui.Sdf { x = -ROOM, width = W + 2 * ROOM, height = H, fill_color = "#ffffff", edge = "pixel",
+      edge_grid = GRID, hole }
+    local tracks = { M.track(hole, "y", b[1], name), M.track(hole, "height", b[2], name) }
     if not o.line then return mask, tracks end
     local lead = { z = 1000, anchors = { fill = true }, fill_color = o.line, edge = "pixel", edge_grid = GRID }
     for _, edge in ipairs { "top", "bottom" } do
