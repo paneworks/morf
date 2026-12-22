@@ -665,8 +665,8 @@ fn smooth_intersect(a: f32, b: f32, k: f32) -> f32 {
 /// across a smooth seam the two fills cross-fade exactly where the two shapes
 /// are bulging into one another. Only the operators that *add* surface bring a
 /// colour with them — subtracting or intersecting removes area, it does not
-/// paint. Where a union's layer is exactly as near as what is there, it paints
-/// over it.
+/// paint. Where a union's layer is as near as what is there, it paints over
+/// it: a line along the edge of the box it lies on.
 fn combine_color_weight(
     accumulated: f32,
     layer_distance: f32,
@@ -676,7 +676,8 @@ fn combine_color_weight(
     let k = max(blend, 0.0001);
     switch operation {
         // Union and xor both add surface, so both bring a colour with them.
-        case 0u, 6u: { return select(0.0, 1.0, layer_distance <= accumulated); }
+        // As near within a hundredth of a pixel, which rounding stays under.
+        case 0u, 6u: { return select(0.0, 1.0, layer_distance <= accumulated + 0.01); }
         case 3u: {
             let h = clamp(0.5 + 0.5 * (layer_distance - accumulated) / k, 0.0, 1.0);
             return 1.0 - h;

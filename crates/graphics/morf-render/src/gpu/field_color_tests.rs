@@ -273,3 +273,43 @@ pub(crate) fn a_layer_exactly_over_another_paints_it() {
         );
     }
 }
+
+/// A line along the bottom of a bar is exactly as near as the bar there, in
+/// arithmetic without rounding. Rounded, it lost its first pixels or its last
+/// ones, by where the bar was and how wide.
+#[test]
+#[ignore = "requires a GPU adapter"]
+pub(crate) fn a_line_along_an_edge_keeps_every_pixel() {
+    require_gpu!();
+    const WIDTH: u32 = 1920;
+    let mut scene = morf_scene::Scene::new();
+    let node = scene.create(morf_scene::Element::Sdf);
+    for (y, height) in [(0.0, 51.0), (0.0, 47.0), (13.0, 47.0), (301.0, 33.0)] {
+        let area = |y: f64, height: f64| Geometry {
+            x: 0.0,
+            y,
+            width: f64::from(WIDTH),
+            height,
+        };
+        let mut bar = field_layer(0.0, 0.0, 1.0, Shape::Box);
+        bar.bounds = area(y, height);
+        bar.color = Color::rgba8(255, 0, 0, 255);
+        let mut line = field_layer(0.0, 0.0, 1.0, Shape::Box);
+        line.bounds = area(y + height - 1.0, 1.0);
+        line.color = Color::rgba8(0, 0, 255, 255);
+        let mut command = field_command(node, vec![bar, line]);
+        if let DrawCommand::Field { bounds, .. } = &mut command {
+            *bounds = area(y, height);
+        }
+        let list = DrawList {
+            commands: vec![command],
+            layers: Vec::new(),
+        };
+        let pixels = render_readback(&list, WIDTH);
+        let row = (y + height - 1.0) as u32;
+        let lost = (0..WIDTH)
+            .filter(|x| pixels[((row * WIDTH + x) * 4 + 2) as usize] < 250)
+            .count();
+        assert_eq!(lost, 0, "pixels of the line at {row} painted as the bar");
+    }
+}
