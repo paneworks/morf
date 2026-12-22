@@ -1,54 +1,62 @@
--- The pixel skin's tokens (halo's Pixel): Goku, a pixel face, at 14, 13
--- and 12 px; corners cut in grid steps; controls 34 px on an 8 px step;
--- every motion held in steps, never eased.
+-- The pixel skin's tokens. One rule: everything is drawn in 2 px cells.
+-- Outlines, separators, icons' strokes and letters' stems are one cell
+-- thick, corners are cut in cells, a raised thing has a foot one cell deep,
+-- and every motion is a few held steps.
 local base = require("skins.base.tokens")
+local type_ = require("skins.pixel.type")
 
 local M = setmetatable({}, { __index = base })
 
-M.font = "Goku, Victor Mono, IBM Plex Mono, monospace"
-M.mono = M.font
+M.font = type_.ui
+M.mono = type_.mono
 M.icon_font = "Material Symbols Sharp"
 
-local function face(size, weight, family) return { size = size, weight = weight, family = family or M.font } end
+local FACES = type_.faces
+local function face(f, weight, features)
+  return { size = f.size, weight = weight or 400, family = f.family, features = features }
+end
 
-M.size = { small = 12, smaller = 13, normal = 14, larger = 16, large = 20, extra = 28 }
+M.size = { small = FACES.caption.size, smaller = FACES.caption.size, normal = FACES.body.size,
+  larger = FACES.body.size, large = FACES.title.size, extra = FACES.display.size }
 M.type = {
-  title_1 = face(28, 700), title_2 = face(20, 700), title_3 = face(17, 700), title_4 = face(16, 700),
-  heading = face(14, 700), body = face(14, 400), caption_heading = face(12, 700), caption = face(12, 400),
-  monospace = face(14, 400), numeric = { size = 14, weight = 400, family = M.font, features = { "tnum" } },
+  title_1 = face(FACES.display), title_2 = face(FACES.title), title_3 = face(FACES.title), title_4 = face(FACES.body),
+  heading = face(FACES.body), body = face(FACES.body),
+  caption_heading = face(FACES.caption, 700), caption = face(FACES.caption),
+  monospace = { size = 16, weight = 400, family = M.mono }, numeric = face(FACES.caption, 700),
 }
 
-M.radius = { small = 4, medium = 4, large = 6, window = 6, popover = 4, tooltip = 2, group = 4, toggle = 2, alert = 6 }
+-- The cell everything is drawn in, in px.
+M.GRID = 2
+local G = M.GRID
+
+M.radius = { small = G, medium = 2 * G, large = 2 * G, window = 2 * G, popover = 2 * G, tooltip = G, group = G,
+  toggle = 0, alert = 2 * G }
 M.PAD = 12
 M.GAP = 8
-M.control_height = 34
-M.heights = { control = 34, row = 44, header_bar = 51, toolbar = 42 }
-M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34, row_height = 44, header_height = 51 }
+M.control_height = 36
+M.heights = { control = 36, row = 48, header_bar = 52, toolbar = 44 }
+M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 36, row_height = 48, header_height = 52 }
 
--- The grid every field snaps to, in px.
-M.GRID = 2
--- Corners cut in one to three steps of the grid, a pill's and a disc's in
--- three, hard grid edges joined by stairs, a 1 px outline, a hard shadow a
--- grid step down and right, a bevel shade along the foot, pills cut as
--- their size class is and cards outlined rather than shaded.
-local corner = base.corners("steps", { small = 2, medium = 4, large = 6 })
-corner.full = corner.large
+-- A control's corners lose one cell, a card's, popup's and window's a step
+-- of two, what others draw round three.
+local corner = base.corners("steps", { small = G, medium = 2 * G, large = 2 * G })
+corner.full = { kind = "steps", radius = 3 * G }
 M.shape = {
-  window_radius = 6, dialog_radius = 6, card_radius = 6, button_radius = 4, popover_radius = 4,
-  border_opacity = 0.21, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
-  corner = corner, edge = "grid", edge_grid = M.GRID, pill = "cut", lift = "outline",
-  seam = { profile = "stairs", blend = 4 }, stroke = { width = 1 },
+  window_radius = 2 * G, dialog_radius = 2 * G, card_radius = 2 * G, button_radius = G, popover_radius = 2 * G,
+  border_opacity = 0.3, dim_opacity = 0.7, disabled_opacity = 0.45, focus_ring_width = G,
+  corner = corner, edge = "pixel", edge_grid = G, pill = "cut", lift = "outline",
+  seam = { profile = "stairs", blend = 2 * G }, stroke = { width = G },
   depth = {
-    shadow = { offset_x = 2, offset_y = 2, blur = 0, spread = 0, opacity = 1 },
+    shadow = { offset_x = 2 * G, offset_y = 2 * G, blur = 0, spread = 0, opacity = 1 },
     glow = base.depth(0, 0, 0, 0),
-    inner = { offset_y = -2, blur = 0, spread = 0, opacity = 0.9 },
+    inner = { offset_y = -2 * G, blur = 0, spread = 0, opacity = 1 },
   },
 }
 
 -- Every curve a held count of steps.
-M.ease = { standard = "steps(3)", decelerate = "steps(4)", accelerate = "steps(2)" }
+M.ease = { standard = "steps(3)", decelerate = "steps(3)", accelerate = "steps(2)" }
 
-local DURATION = { small = 140, normal = 240, large = 360, page = 300 }
+local DURATION = { small = 100, normal = 160, large = 240, page = 200 }
 
 --- The durations, every one 0 when motion is reduced.
 function M.duration(reduced)
@@ -58,11 +66,11 @@ function M.duration(reduced)
 end
 
 -- Each motion's held steps and its length in ms.
-local HELD = { tone = { 3, 140 }, press = { 12, 240 }, release = { 4, 100 }, hover = { 8, 160 },
-  shimmer = { 4, 1800 }, travel = { 4, 180 }, sink = { 2, 100 }, tap = { 3, 280 }, form = { 15, 300 },
-  leave = { 12, 230 }, reveal = { 6, 240 }, wipe = { 15, 480 }, flip = { 5, 200 }, spin = { 8, 800 },
-  march = { 24, 1600 }, drop = { 7, 350 }, gesture = { 4, 160 }, arrive = { 5, 200 }, drag = { 2, 120 },
-  page = { 6, 240 }, notify = { 4, 200 }, unlock = { 8, 320 }, workspace = { 2, 150 } }
+local HELD = { tone = { 2, 80 }, press = { 2, 60 }, release = { 2, 80 }, hover = { 2, 80 }, travel = { 4, 140 },
+  sink = { 1, 40 }, tap = { 5, 250 }, form = { 5, 160 }, leave = { 3, 100 }, dissolve = { 4, 180 },
+  reveal = { 4, 140 }, wipe = { 12, 400 }, flip = { 3, 120 }, spin = { 8, 800 }, march = { 24, 1600 },
+  gesture = { 4, 140 }, arrive = { 4, 160 }, drag = { 2, 80 }, page = { 5, 180 }, notify = { 4, 160 },
+  unlock = { 6, 260 }, workspace = { 2, 100 } }
 
 --- The springs as held tweens, the durations and `held`: each motion's
 --- `{ steps, duration, easing }`; every length 0 when motion is reduced.
@@ -80,16 +88,19 @@ function M.motion(reduced)
   }
 end
 
--- The base drawings' switches: line-drawn marks, a flat preferences group,
--- a scale's track and thumb, block meters and field icons on the grid.
+-- The base drawings' switches: a chosen toggle filled in the accent, a
+-- scale's track and thumb, meters in blocks, type set in the skin's faces.
 M.extra = {
   halo = { lines = true },
-  group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 2, hairlines = "always",
-    weight = 500 },
-  scale = { track = 6, radius = 0, thumb = { 4, 22 } },
-  meter = { block = 6, gap = 2 },
+  group = { inset = G, trough = "lines", plate = "accent_fill", ink = "accent_ink", radius = 0, size = "normal",
+    weight = 400, solid = true },
+  scale = { track = 4 * G, radius = 0, thumb = { 12, 24 }, key = true },
+  undershoot_line = "only",
+  progress = { height = 5 * G, line = true },
+  meter = { block = 3 * G, gap = G },
   icon_mode = "field",
-  icon_field = { edge = "grid", edge_grid = 1 },
+  icon_field = { edge = "pixel", edge_grid = 1 },
+  fit_text = type_.fit,
 }
 
 return M

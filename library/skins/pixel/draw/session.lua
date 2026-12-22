@@ -1,11 +1,10 @@
--- The pixel skin's desktop shell, part two: an on-screen display on a card
--- with its icon in the ink, its level in lit blocks and a three-digit reading,
--- quick-settings tiles that sink into their hard shadow, the password
--- form's sunk field that shakes in grid steps when refused, avatars cut to
--- a disc in grid steps with their colours in held bands, the greeter's
--- users framed in stepped squares, a backdrop whose scrim steps in, and an
--- on-screen keyboard of keys that sink into their shadow as they are hit.
--- Every ground and mark is a field.
+-- The pixel skin's desktop shell, part two: an on-screen display on a
+-- floating ground with its level in lit blocks and a three-digit reading,
+-- quick-settings tiles that are keys, the password form's sunk field that
+-- shakes a cell at a time when refused, avatars cut in steps with their
+-- colours in held bands, the greeter's users framed in stepped squares, a
+-- backdrop whose scrim steps in, and an on-screen keyboard of keys that
+-- sink as they are hit. Every ground and mark is a field.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -14,7 +13,7 @@ return function(S, theme, draw)
   local px = require("skins.pixel.parts")(theme, draw)
   local X = theme.extra or {}
   local MT = X.meter or {}
-  local tone, sink, GRID = px.held("tone"), px.held("sink"), px.GRID
+  local tone, GRID = px.held("tone"), px.GRID
 
   local function ink() return P().ink end
   local function dim() local p = P() return p.ink_dim or fade(p.ink, 0.65) end
@@ -48,7 +47,7 @@ return function(S, theme, draw)
   local function span(w) local n = math.floor((w + gap) / (block + gap)) return n > 0 and n * (block + gap) - gap or 0 end
 
   S.Osd = {
-    background = function() return px.ground("card", { z = 0 }) end,
+    background = function() return px.ground("float", { z = 0 }) end,
     icon = function(t, spec)
       local function name()
         if type(spec.icon) == "function" then return spec.icon(t.kind, t.muted) end
@@ -80,7 +79,7 @@ return function(S, theme, draw)
     content = empty,
   }
 
-  local function tile_ink(t) return function() local p = P() return t.active and p.accent_text or p.ink end end
+  local function tile_ink(t) return function() local p = P() return t.active and p.accent_ink or p.ink end end
   S.QuickTile = {
     background = function(t)
       local area = setmetatable({}, { __index = function(_, k)
@@ -91,7 +90,7 @@ return function(S, theme, draw)
     end,
     indicator = function(t, spec)
       return draw.surface { anchors = { right = true, top = true, bottom = true, right_margin = spec.detail_width or 40,
-        top_margin = 14, bottom_margin = 14 }, width = 1, size = "none", visible = function() return t.has_detail end,
+        top_margin = 14, bottom_margin = 14 }, width = GRID, size = "none", visible = function() return t.has_detail end,
         fill = function() return fade(tile_ink(t)(), 0.3) end }
     end,
     icon = function(t, spec)
@@ -113,7 +112,7 @@ return function(S, theme, draw)
         visible = function() return t.has_detail end,
         draw.surface { anchors = { fill = true, margins = 6 }, size = "small", fill_motion = tone,
           fill = function() return fade(tile_ink(t)(), t.detail_hovered and 0.12 or 0) end },
-        draw.icon(function() return t.detail_open and "expand_more" or "chevron_right" end, 12, tile_ink(t),
+        draw.icon(function() return t.detail_open and "expand_more" or "chevron_right" end, 16, tile_ink(t),
           { anchors = { center_in = true } }) }
     end,
     content = empty,
@@ -132,10 +131,8 @@ return function(S, theme, draw)
       local pad = spec.padding or 12
       return shake(px.ground("sunk", { anchors = { left = true, right = true, top = true, left_margin = pad,
           right_margin = pad, top_margin = pad }, height = spec.field_height or 40,
-        border = { width = function() return t.phase == "failed" and GRID or 1 end, color = function()
-          local p = P()
-          return t.phase == "failed" and p.bad or p.line_strong
-        end } }), function() return t.shake end)
+        border = { color = function() return t.phase == "failed" and P().bad or px.line() end } }),
+        function() return t.shake end)
     end,
     dot = function()
       return function()
@@ -196,7 +193,6 @@ return function(S, theme, draw)
         return ui.Column { anchors = { horizontal_center = true }, gap = 6, align = "center",
           draw.surface { width = face + 8, height = face + 8, size = "medium", fill_motion = tone,
             border = { width = GRID, color = function() return s.current() and accent() or fade(P().ink, 0) end },
-            depth = px.shadow(s.current),
             (draw.skins or S).avatar { text = name, size = face, custom_image = entry.avatar,
               anchors = { center_in = true } } },
           draw.text { text = name, font_weight = function() return s.current() and 700 or 400 end, elide = "right" } }
@@ -236,19 +232,15 @@ return function(S, theme, draw)
           or draw.text { anchors = { center_in = true }, text = key.label, color = face_ink,
             font_size = math.floor(key.height * (key.kind == "char" and 0.4 or 0.28)) }
         return ui.Item { anchors = { fill = true, bottom_margin = GRID, right_margin = GRID },
-          translate_x = function() return key.down() and GRID or 0 end,
-          translate_y = function() return key.down() and GRID or 0 end,
-          behavior = { translate_x = sink, translate_y = sink },
-          draw.surface(px.light { anchors = { fill = true }, size = "small", fill_motion = tone,
+          draw.surface { anchors = { fill = true }, size = "small", fill_motion = tone,
             fill = function()
               local p = P()
               if on() then return accent() end
-              return p.surface_side:mix(p.ink, key.dim and 0 or 0.06)
+              return key.dim and p.surface_side or p.surface_raised
             end,
-            border = { color = function() return P().line_strong end },
-            depth = { px.shadow(function() return not key.down() end), px.foot() },
-            behavior = { shadow_color = sink } }),
-          label,
+            border = { color = px.line }, depth = px.foot(key.down) },
+          ui.Item { anchors = { fill = true }, translate_y = function() return key.down() and GRID / 2 or -GRID / 2 end,
+            label },
           key.hint and draw.text { anchors = { top = true, right = true, top_margin = 3, right_margin = 4 },
             text = key.hint, color = dim, font_size = math.floor(key.height * 0.24) } or ui.Item {} }
       end

@@ -1,15 +1,15 @@
--- The pixel skin's motion verbs (lib.kit.motion), halo's Pixel: nothing
--- eases and nothing is liquid. Every motion is held in the steps the
--- tokens give it (skins.pixel.fx): a press dithers blocks in on a grid that
--- coarsens, specks light round the pointer, plates jump, popups and pages
--- form through a rain of blocks, a spinner lights blocks in turn, a busy
--- bar marches them, digits flip in and a skin change wipes down through a
--- dither. The field verbs are skins.pixel.motion.field's.
+-- The pixel skin's motion verbs (lib.kit.motion): short, crisp and held in
+-- the steps the tokens give each (skins.pixel.fx). A press sinks what is
+-- pressed one cell, plates jump, popups unfold from a line, pages dissolve
+-- through growing blocks, a spinner lights blocks in turn, a busy bar
+-- marches them, digits drop in a cell at a time and a skin change wipes down
+-- through blocks. The field verbs are skins.pixel.motion.field's.
 local morf = require("morf")
 local ui = require("morf.ui")
+local face = require("skins.pixel.type")
 local fx = require("skins.pixel.fx")
 
-local M = { needs_pointer = true, has_feedback = true }
+local M = { needs_pointer = false, has_feedback = false }
 
 local GRID = require("skins.pixel.tokens").GRID
 local held, track = fx.held, fx.track
@@ -18,7 +18,6 @@ local function role(name, alpha) return require("lib.kit.tokens").role(name, alp
 local function get(v) if type(v) == "function" then return v() end return v end
 local function snap(v) return math.floor(v / GRID + 0.5) * GRID end
 local function play(tracks, done) return morf.animation.play { { parallel = tracks }, on_finished = done } end
-local function shade() return morf.color("#000000"):alpha(0.25) end
 -- A steps corner as many grid cells deep as radius `r` (a value or binding).
 local function stepped(r)
   return function() return math.max(1, math.floor((get(r) or 0) / GRID + 0.5)) end
@@ -35,27 +34,30 @@ function M.travel(_, node, a, b)
 end
 
 --- A plate of `o.color` cut in steps of `o.radius` (or a function of the
---- track's height), riding `o.track` (made when not given), edged with
---- `o.stroke`, on a hard shadow `o.depth` grid steps deep; `o.rail`
---- wears halo's segmented ink bar at its start; `o.extra` rides the
---- track. Returns `{ node, track, go(box), place(box) }`.
+--- track's height), riding `o.track` (made when not given), lined with
+--- `o.stroke` and, given `o.depth`, standing on a foot; `o.rail` wears a
+--- bar of the accent at its start; `o.extra` rides the track. Returns
+--- `{ node, track, go(box), place(box) }`.
 function M.body(_, o)
   local carrier = o.track or ui.Item { visible = o.visible }
   local radius = o.radius or 0
-  local r = type(radius) == "function" and function() return radius(carrier.layout_height or 0) end or radius
-  local plate = { anchors = { fill = true }, z = -1, fill_color = o.color, edge = "grid", edge_grid = GRID,
+  -- No deeper than a quarter of its shorter side, so a small plate stays one.
+  local function r()
+    local side = math.min(carrier.layout_width or 0, carrier.layout_height or 0)
+    local asked = type(radius) == "function" and radius(carrier.layout_height or 0) or radius
+    return math.min(asked, math.floor(side / 4 / GRID) * GRID)
+  end
+  local plate = { anchors = { fill = true }, z = -1, fill_color = o.color, edge = "pixel", edge_grid = GRID,
     ui.SdfShape { shape = "box", anchors = { fill = true }, radius = r, corner = "steps", corner_steps = stepped(r) } }
-  if o.stroke then plate.stroke_color, plate.stroke_width, plate.stroke_alignment = o.stroke, 1, "inside" end
-  if o.depth then
-    plate.shadow_color, plate.shadow_offset_x, plate.shadow_offset_y = shade, GRID * o.depth, GRID * o.depth
+  if o.stroke then plate.stroke_color, plate.stroke_width, plate.stroke_alignment = o.stroke, GRID, "inside" end
+  if o.depth and o.depth ~= 0 then
+    plate.inner_shadow_color, plate.inner_shadow_offset_y = morf.color("#000000"):alpha(0.16), -2 * GRID
   end
   ui.reparent(ui.Sdf(plate), carrier)
   if o.rail then
-    ui.reparent(ui.Sdf { anchors = { left = true, left_margin = 2, vertical_center = true }, width = 3, height = 22,
-      visible = type(o.rail) == "function" and o.rail or true, fill_color = role("accent_fill"), edge = "hard",
-      ui.SdfShape { shape = "box", width = 3, height = 3, opacity = 0.35 },
-      ui.SdfShape { shape = "box", y = 4, width = 3, height = 14 },
-      ui.SdfShape { shape = "box", y = 19, width = 3, height = 3, opacity = 0.35 } }, carrier)
+    ui.reparent(ui.Sdf { anchors = { left = true, vertical_center = true }, width = 2 * GRID, height = 8 * GRID,
+      visible = type(o.rail) == "function" and o.rail or true, fill_color = role("accent_fill"), edge = "pixel",
+      edge_grid = GRID, ui.SdfShape { shape = "box", anchors = { fill = true } } }, carrier)
   end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, carrier) end
   local h = { track = carrier, node = ui.Item { anchors = { fill = true }, carrier } }
@@ -105,120 +107,32 @@ function M.hover(_, o)
   return node
 end
 
---- A press dithering in from where it went down (`t.press_x`, `t.press_y`;
---- the middle for a key's): one field of the pressed tone `down()` over
---- `up()`, cut as the control is by `radius()`, whose blocks grow from a
---- speck to the whole cell inside a square reaching out from the press
---- while its edge grid coarsens from 1 to 3 px, all in the press motion's
---- twelve held steps; let go, it steps out in the release's. Made at the
---- first press, hidden at rest.
+--- A press: the pressed tone `down()` over `up()`, cut as the control is by
+--- `radius()`, there while `t.down`, in and out in the press motion's held
+--- steps. Made at the first press.
 function M.press(_, t, radius, down, up)
   local holder = ui.Item { anchors = { fill = true } }
-  local field, frame, blocks, reach, running, was
-  local PITCH = 2 * GRID
-  local function make()
-    frame = ui.SdfShape { shape = "box", corner = "steps", corner_steps = stepped(radius) }
-    blocks = ui.SdfShape { shape = "box", operation = "intersect", repeat_cell = 1, repeat_gap = PITCH - 1 }
-    reach = ui.SdfShape { shape = "box", operation = "intersect" }
-    field = ui.Sdf { anchors = { fill = true }, visible = false, edge = "grid", edge_grid = 1, frame, blocks, reach,
+  local tone = held("press")
+  local made = false
+  morf.effect("pixel.press." .. tostring(holder), function()
+    if made or t.down ~= true then return end
+    made = true
+    ui.reparent(ui.Sdf { anchors = { fill = true }, edge = "pixel", edge_grid = GRID,
+      opacity = function() return t.down and 1 or 0 end,
+      behavior = { opacity = { duration = tone.duration, easing = tone.easing } },
       fill_color = function()
         local top, under = down(), up()
         if top.a >= 0.999 or under.a >= 0.999 then return top end
         return top:alpha(math.max(0, math.min(1, (top.a - under.a) / (1 - under.a))))
-      end }
-    ui.reparent(field, holder)
-  end
-  morf.effect("pixel.press." .. tostring(holder), function()
-    local on = t.down == true
-    if on == was then return end
-    was = on
-    if running then running:stop() running = nil end
-    if not field then make() end
-    local W, H = t.width or 0, t.height or 0
-    if not on then
-      running = play({ track(field, "opacity", 0, "release") }, function(reason)
-        if reason == "completed" and not was then field.visible = false end
-      end)
-      return
-    end
-    local x, y = t.press_x or -1, t.press_y or -1
-    if x < 0 or y < 0 then x, y = W / 2, H / 2 end
-    x, y = snap(x), snap(y)
-    local side = 2 * math.max(x, W - x, y, H - y) + PITCH
-    frame.x, frame.y, frame.width, frame.height, frame.radius = 0, 0, W, H, get(radius) or 0
-    blocks.x, blocks.y, blocks.width, blocks.height = 0, 0, W, H
-    reach.x, reach.y, reach.width, reach.height = x - GRID, y - GRID, 2 * GRID, 2 * GRID
-    blocks.repeat_cell, blocks.repeat_gap, field.edge_grid = 1, PITCH - 1, 1
-    field.opacity, field.visible = 1, true
-    running = play {
-      track(field, "edge_grid", 3, "press"),
-      track(blocks, "repeat_cell", PITCH, "press"), track(blocks, "repeat_gap", 0, "press"),
-      track(reach, "x", x - side / 2, "press"), track(reach, "y", y - side / 2, "press"),
-      track(reach, "width", side, "press"), track(reach, "height", side, "press") }
+      end,
+      ui.SdfShape { shape = "box", anchors = { fill = true }, radius = radius, corner = "steps",
+        corner_steps = stepped(radius) } }, holder)
   end, { owner = holder })
   return holder
 end
 
---- Specks of `ink` lit round the pointer (`t.pointer_x`, `t.pointer_y`):
---- a grid of grid-sized specks, seen through a lens that follows the
---- pointer, dithering in from sparse to dense in the hover motion's held
---- steps, a spark at the lens's corner, the whole shimmering in the
---- shimmer's steps while hovered or focused from the keyboard. Made when
---- first reached.
-local function specks(t, ink)
-  local R, SPARSE, DENSE = 6 * GRID, 7 * GRID, 3 * GRID
-  local function at()
-    local x, y = t.pointer_x or -1, t.pointer_y or -1
-    if x < 0 or y < 0 then x, y = (t.width or 0) / 2, (t.height or 0) / 2 end
-    return snap(x), snap(y)
-  end
-  local grid = ui.SdfShape { shape = "box", anchors = { fill = true }, repeat_cell = GRID, repeat_gap = DENSE }
-  local field = ui.Sdf { anchors = { fill = true }, z = 29, visible = false, fill_color = ink, edge = "grid",
-    edge_grid = GRID, grid,
-    ui.SdfShape { shape = "box", operation = "intersect", width = 2 * R, height = 2 * R,
-      x = function() local x = at() return x - R end, y = function() local _, y = at() return y - R end },
-    ui.SdfShape { shape = "cross", width = 3 * GRID, height = 3 * GRID, thickness = GRID,
-      x = function() local x = at() return x + R / 2 end, y = function() local _, y = at() return y - R end } }
-  local running, shimmer, was
-  morf.effect("pixel.specks." .. tostring(field), function()
-    local on = (t.hovered == true or t.visual_focus == true) and t.enabled ~= false and t.down ~= true
-    if on == was then return end
-    was = on
-    if running then running:stop() running = nil end
-    if shimmer then shimmer:stop() shimmer = nil end
-    field.visible = on
-    if not on then return end
-    grid.repeat_gap = SPARSE
-    running = play { track(grid, "repeat_gap", DENSE, "hover") }
-    local h = held("shimmer")
-    if h.duration > 0 then
-      local keys, n = {}, h.steps
-      for i = 0, n do
-        local v = i % 2 == 0 and 0.84 or 0.46
-        keys[#keys + 1] = { at = i / n, value = v }
-        if i < n then keys[#keys + 1] = { at = (i + 1) / n - 1e-3, value = v } end
-      end
-      shimmer = morf.animation.play { loops = "forever", { node = field, property = "opacity", duration = h.duration,
-        keyframes = keys } }
-    end
-  end, { owner = field })
-  return field
-end
-
---- halo's pixel-feedback over a control or an entry (`t` its live state):
---- specks round the pointer, and the press's dither unless `o.press` is
---- false, in `o.ink` (the accent's by default).
-function M.feedback(_, t, o)
-  o = o or {}
-  local ink = o.ink or role("accent_fill")
-  local node = ui.Item { anchors = { fill = true }, specks(t, ink) }
-  if o.press ~= false then
-    local function down() return get(ink):alpha(0.24) end
-    local function none() return get(ink):alpha(0) end
-    ui.reparent(M.press(nil, t, function() return 0 end, down, none), node)
-  end
-  return node
-end
+--- Nothing is laid over what the pointer is on: its own tone says so.
+function M.feedback() return ui.Item { visible = false } end
 
 --- Focus: `disc` grows over the field from `o.x()` in the hover motion's
 --- steps while `o.on()`, and shrinks back in the release's.
@@ -241,7 +155,7 @@ function M.focus(_, node, disc, o)
 end
 
 --- A popup comes and goes in place, unscaled and opaque, lingering for the
---- leave motion while the rain (skins.pixel.draw.popup) forms and takes it.
+--- leave motion while it folds away (skins.pixel.draw.popup).
 function M.appear(base, widget, spec, state)
   local out = base(widget, spec, state)
   if reduced() then return out end
@@ -250,7 +164,7 @@ function M.appear(base, widget, spec, state)
   return out
 end
 
---- A dialog's ground as it rests: it forms with the popup, not poured.
+--- A dialog's ground as it rests: it unfolds with the popup, not poured.
 function M.pour(_, _, spec, o)
   o.plain.opacity = 1
   if o.frame then o.frame.opacity = 1 end
@@ -264,7 +178,7 @@ local function unmask(node, mask)
 end
 
 --- Content revealed: with `o.edge = "top"`, under a field mask whose edge
---- drops with the control in 8 px blocks; otherwise the part under the
+--- drops with the control in whole cells; otherwise the part under the
 --- `o.header` px header blinks in over the reveal's held steps (out in
 --- the release's).
 function M.reveal(_, t, node, o)
@@ -287,9 +201,8 @@ function M.reveal(_, t, node, o)
       if not armed or now == last or reduced() then last = now return end
       last = now
       if not mask then
-        edge = ui.SdfShape { shape = "box", x = -8, y = -4096, width = (node.layout_width or 0) + 16,
-          noise_amplitude = 4, noise_scale = 16 }
-        mask = ui.Sdf { anchors = { fill = true }, fill_color = "#ffffff", edge = "grid", edge_grid = 8, edge }
+        edge = ui.SdfShape { shape = "box", x = -8, y = -4096, width = (node.layout_width or 0) + 16 }
+        mask = ui.Sdf { anchors = { fill = true }, fill_color = "#ffffff", edge = "hard", edge }
         owned[node] = mask
         node.mask = mask
       end
@@ -373,8 +286,8 @@ function M.overscroll(_, view, o)
     held("gesture"))
 end
 
---- A page giving way: the new one forms over the old through the rain, an
---- ink band at its front, in the form motion's held steps.
+--- A page giving way: the new one dissolves in over the old through blocks
+--- that grow until they meet, the old one showing only between them.
 function M.swap(base, t, spec, o)
   if o.duration == 0 then return base(t, spec, o) end
   local latest
@@ -397,8 +310,8 @@ function M.swap(base, t, spec, o)
     bare(from)
     reset(from)
     to.z, from.z = 1, 0
-    local form = forms[to] or fx.form(to, { ink = role("accent_fill") })
-    local under = unders[from] or fx.form(from, { invert = true })
+    local form = forms[to] or fx.dissolve(to)
+    local under = unders[from] or fx.dissolve(from, { invert = true })
     forms[to], unders[from] = form, under
     under.play(true)
     form.play(true, function()
@@ -409,23 +322,22 @@ function M.swap(base, t, spec, o)
   end
 end
 
---- Digits that flip in as they change (halo's pixel-arrive): from a grid
---- step up at 40 %, in the flip motion's held steps. Returns the node and
---- `drawn()`.
+--- Digits that drop in as they change, a cell a step, in the flip motion's
+--- held steps. Returns the node and `drawn()`.
 function M.morph(_, o)
   local tokens = require("lib.kit.tokens").all()
   local fs = o.font_size or (tokens.size and tokens.size.normal) or 14
   local function value() return tostring(o.text() or "") end
   local function height() return get(o.height) or math.ceil(fs * 1.3) end
-  local text = ui.Text { text = value, font_family = tokens.font, font_size = fs, font_weight = o.font_weight or 400,
-    color = o.color or role("ink"), width = o.width, height = height, vertical_alignment = "center",
-    horizontal_alignment = o.align or "left" }
+  local text = ui.Text(face.fit { text = value, font_family = o.font_family or tokens.mono or face.mono,
+    font_size = fs, font_weight = o.font_weight or 700, color = o.color or role("ink"), width = o.width,
+    height = height, vertical_alignment = "center", horizontal_alignment = o.align or "left" })
   local node = ui.Item { width = o.width, height = height, text }
   local was
   morf.effect("pixel.digits." .. tostring(node), function()
     local now = value()
     if was ~= nil and now ~= was and not reduced() then
-      play { track(text, "translate_y", 0, "flip", -2 * GRID), track(text, "opacity", 1, "flip", 0.4) }
+      play { track(text, "translate_y", 0, "flip", -3 * GRID) }
     end
     was = now
   end, { owner = node })
@@ -441,12 +353,12 @@ function M.text_morph(_, props)
   if props.color == nil then props.color = role("ink") end
   local source = props.text
   props.text = function() return tostring(get(source) or "") end
-  local text = ui.Text(props)
+  local text = ui.Text(face.fit(props))
   local was
   morf.effect("pixel.text_morph." .. tostring(text), function()
     local now = props.text()
     if was ~= nil and now ~= was and not reduced() then
-      play { track(text, "translate_y", 0, "flip", -2 * GRID), track(text, "opacity", 1, "flip", 0.4) }
+      play { track(text, "translate_y", 0, "flip", -3 * GRID) }
     end
     was = now
   end, { owner = text })

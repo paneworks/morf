@@ -17,7 +17,7 @@ local FACES = {
   base = "Adwaita Mono, Adwaita Sans, Material Symbols Rounded",
   adwaita = "Adwaita Mono, Adwaita Sans, Material Symbols Rounded",
   material = "IBM Plex Mono, Material Symbols Rounded, Roboto",
-  pixel = "Goku, Material Symbols Sharp",
+  pixel = "Jersey 10, Jersey 15, Jersey 20, Material Symbols Sharp, Pixel Operator, Pixel Operator Mono",
   tsugumori = "Material Symbols Sharp, Victor Mono",
 }
 

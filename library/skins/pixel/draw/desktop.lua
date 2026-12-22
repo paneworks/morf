@@ -1,11 +1,11 @@
 -- The pixel skin's desktop shell, part one: a panel in the bar's tone ruled
--- in the strong line (as a frame, round a stepped opening on its hard
--- shadow), a dock floating on a hard shadow whose running apps
--- wear a block, workspace blocks with the ink's plate jumping between them,
--- tray icons on stepped plates, a launcher and a window switcher on
--- floating grounds with a plate that jumps to the current entry, and
--- notification cards with a critical bar, an icon on a stepped tile, and
--- their timeout running out in blocks. Every ground and mark is a field.
+-- in the strong line (as a frame, round a stepped opening), a dock floating
+-- on a hard shadow whose running apps wear a block, workspace blocks with
+-- the accent's plate jumping between them, tray icons on stepped plates, a
+-- launcher and a window switcher on floating grounds with a plate that
+-- jumps to the current entry, and notification cards with a critical bar,
+-- an icon, and their timeout running out in blocks. Every ground and mark is
+-- a field.
 local morf = require("morf")
 local ui = require("morf.ui")
 
@@ -18,7 +18,7 @@ return function(S, theme, draw)
   local function ink() return P().ink end
   local function dim() local p = P() return p.ink_dim or fade(p.ink, 0.65) end
   local function accent() return P().accent_fill end
-  local function line() local p = P() return p.strong and p.border or p.line_strong end
+  local line = px.line
   local function wash(a) return function() return fade(P().ink, a) end end
   local function empty() return ui.Item { anchors = { fill = true } } end
 
@@ -31,7 +31,7 @@ return function(S, theme, draw)
     separator = function(t, spec)
       local anchors = H.side(get(spec.edge) or "top", true)
       local across = anchors.left and anchors.right
-      return draw.surface { anchors = anchors, width = across and 0 or 1, height = across and 1 or 0, z = 1,
+      return draw.surface { anchors = anchors, width = across and 0 or GRID, height = across and GRID or 0, z = 1,
         size = "none", fill = line }
     end,
     handle = function(t, spec)
@@ -63,8 +63,8 @@ return function(S, theme, draw)
         return draw.surface { anchors = { fill = true }, size = "medium", motion = tone,
           states = { hover = function() return P().accent_soft end, press = wash(0.16) },
           on = { hover = s.hovered, press = s.pressed }, focus = s.cursor, focus_color = accent,
-          draw.icon(entry.icon or "apps", 32, ink, { anchors = { center_in = true },
-            scale = function() return math.floor(size() / 48 * 4 + 0.5) / 4 end }) }
+          draw.icon(entry.icon or "apps", 40, ink, { anchors = { center_in = true },
+            scale = function() return math.max(1, math.floor(size() / 48 + 0.25)) end }) }
       end
     end,
     indicator = function(t, spec)
@@ -73,7 +73,7 @@ return function(S, theme, draw)
         local across = edge == "top" or edge == "bottom"
         local long = function() return s.focused() and 3 * 2 * GRID or 2 * GRID end
         return draw.surface { anchors = { [edge] = true, [across and "horizontal_center" or "vertical_center"] = true,
-            [edge .. "_margin"] = -6 }, size = "none", visible = s.running,
+            [edge .. "_margin"] = -4 }, size = "none", visible = s.running,
           width = across and long or 2 * GRID, height = across and 2 * GRID or long,
           fill = function() return s.attention() and P().warn or (s.focused() and accent() or ink()) end,
           behavior = { width = tone, height = tone } }
@@ -126,7 +126,6 @@ return function(S, theme, draw)
   -- A plate that jumps to the current entry in held steps.
   local function plate(props)
     props.size, props.fill = props.size or "small", props.fill or function() return P().accent_soft end
-    props.border = props.border or { color = accent }
     return draw.surface(props)
   end
 
@@ -151,20 +150,21 @@ return function(S, theme, draw)
       local pad = spec.padding or 12
       return plate { anchors = { left = true, right = true, left_margin = pad, right_margin = pad },
         y = function() return t.current_y end, height = function() return t.current_height end,
-        visible = function() return t.current > 0 end, behavior = { y = travel } }
+        fill = accent, visible = function() return t.current > 0 end, behavior = { y = travel } }
     end,
     result = function()
       return function(_, entry, s)
+        local function own(plain) return function() return s.current() and P().accent_ink or plain() end end
         return ui.Item { anchors = { fill = true },
-          draw.surface { anchors = { fill = true }, size = "small", fill = wash(0.05),
-            visible = function() return s.hovered() end },
-          draw.icon(entry.icon or "apps", 24, ink, { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
+          draw.surface { anchors = { fill = true }, size = "small", fill = wash(0.08),
+            visible = function() return s.hovered() and not s.current() end },
+          draw.icon(entry.icon or "apps", 24, own(ink), { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
           ui.Column { x = 48, anchors = { vertical_center = true }, gap = 0,
             draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
-              font_weight = 700, elide = "right" },
+              color = own(ink), elide = "right" },
             draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
               visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
-              font_size = theme.size.small, color = dim, elide = "right" } } }
+              font_size = theme.size.small, color = own(dim), elide = "right" } } }
       end
     end,
     empty = function(t, spec)
@@ -179,8 +179,8 @@ return function(S, theme, draw)
     highlight = function(t, spec)
       return plate { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
         width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
-        size = "medium", visible = function() return t.current > 0 end, fill = function() return fade(accent(), 0.18) end,
-        border = { width = GRID, color = accent }, behavior = { x = travel, y = travel, width = travel, height = travel } }
+        size = "medium", visible = function() return t.current > 0 end, fill = function() return P().accent_soft end,
+        border = { color = accent }, behavior = { x = travel, y = travel, width = travel, height = travel } }
     end,
     item = function(t, spec)
       local w = spec.item_width or 120
@@ -206,7 +206,7 @@ return function(S, theme, draw)
   local function critical(t) return t.urgency == "critical" end
   S.Notification = {
     background = function(t)
-      return px.ground("card", { focus = function() return t.visual_focus == true end })
+      return px.ground("float", { focus = function() return t.visual_focus == true end })
     end,
     urgency = function(t)
       return draw.surface { anchors = { left = true, top = true, bottom = true, top_margin = 10, bottom_margin = 10,
@@ -216,16 +216,16 @@ return function(S, theme, draw)
     icon = function(t, spec)
       local size, pad = spec.icon_size or 32, spec.padding or 12
       local function tint() return critical(t) and P().bad or accent() end
-      return draw.surface { x = pad, y = pad, width = size, height = size, size = "small", z = 1,
-        fill = function() return fade(tint(), 0.18) end,
-        draw.icon(spec.icon or "notifications", 16, tint, { anchors = { center_in = true } }) }
+      return draw.surface { x = pad, y = pad, width = size, height = size, size = "small", z = 1, fill = tint,
+        draw.icon(spec.icon or "notifications", 16, function() return P().accent_ink end,
+          { anchors = { center_in = true } }) }
     end,
     close = function(t, spec)
       local size, pad = spec.close_size or 24, spec.padding or 12
       return draw.surface { anchors = { top = true, right = true, top_margin = pad - 4, right_margin = pad - 4 },
         width = size, height = size, size = "small", z = 1,
         fill = function() return fade(P().ink, t.close_hovered and 0.1 or 0) end,
-        draw.icon("close", 12, dim, { anchors = { center_in = true } }) }
+        draw.icon("close", 16, dim, { anchors = { center_in = true } }) }
     end,
     progress = function(t, spec, node)
       local inset, block, gap = theme.radius.large or 6, 4, 2

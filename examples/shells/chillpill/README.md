@@ -47,7 +47,8 @@ wallpapers and the Wi-Fi password each open.
 
 `shell/skins/chillpill` is a skin package: `pixel` in ChillPill's greys
 (dark, light and high contrast) and its Monocraft face, shipped in
-`skins/chillpill/fonts` (OFL-1.1). It sits beside `init.lua` because a
+`skins/chillpill/fonts` (OFL-1.1) and set at 18 px, where its pixels are
+pixel's 2 px cells. It sits beside `init.lua` because a
 package is found as `skins/<id>/skin.lua` on the configuration's module
 path, and its fonts are registered from there.
 

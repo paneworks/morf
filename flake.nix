@@ -118,7 +118,7 @@
           libxi
           libxrandr
         ];
-        # The faces the shipped skins name (pixel carries Goku in its package):
+        # The faces the shipped skins name (pixel carries its own in its package):
         # Adwaita Sans; IBM Plex Mono, Sans and Sans JP; Victor Mono; Roboto.
         skinFonts = pkgs.lib.makeSearchPath "share/fonts" [
           pkgs.adwaita-fonts

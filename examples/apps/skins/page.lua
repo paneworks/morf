@@ -8,6 +8,7 @@ local tokens = require("lib.kit.tokens")
 local appearance = require("lib.kit.appearance")
 local packages = require("lib.kit.skin_package")
 local skin = require("lib.kit.skin")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -22,8 +23,8 @@ local fixed = morf.signal("skins.fixed", true)
 -- halo's status pill: the tone's ink on its 13% tint, edged at 35%.
 local function pill(text, role)
   local width = 20 + 8 * #text
-  return ui.Rect { width = width, height = 22, radius = function() return tokens.shape("button_radius") or 0 end,
-    color = tokens.role(role, 0.13), border_width = 1, border_color = tokens.role(role, 0.35),
+  return draw.surface { width = width, height = 22, size = "small", fill = tokens.role(role, 0.13),
+    border = { color = tokens.role(role, 0.35) },
     widgets.label { width = width, height = 22, text = text, variant = "caption", horizontal_alignment = "center",
       vertical_alignment = "center", color = tokens.role(role .. "_text") } }
 end

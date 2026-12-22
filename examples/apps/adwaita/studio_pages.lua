@@ -8,6 +8,7 @@ local widgets = require("lib.kit.widgets")
 local composites = require("lib.kit.composites")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -70,9 +71,8 @@ function M.make(ctx)
       } },
     } }
 
-    local ctx_card = ui.Rect { anchors = { fill = true },
-      radius = function() return tokens.shape("card_radius") or 12 end,
-      color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+    local ctx_card = draw.surface { anchors = { fill = true }, size = "large", fill = tokens.color("card_bg"),
+      border = { color = tokens.color("border") },
       ui.Column { anchors = { center_in = true }, gap = 4, align = "center",
         widgets.image { icon = "mouse", pixel_size = 22, color = tokens.color("accent") },
         widgets.label { text = "Right-click anywhere inside this card", variant = "heading" },
@@ -288,9 +288,8 @@ function M.make(ctx)
 
     local skel_row = flow(w, {
       widgets.skeleton { id = "gallery-skeleton-card", kind = "card", width = 264, height = 116 },
-      ui.Rect { width = 264, height = 116,
-        radius = function() return tokens.shape("card_radius") or 12 end,
-        color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+      draw.surface { width = 264, height = 116, size = "large", fill = tokens.color("card_bg"),
+        border = { color = tokens.color("border") },
         ui.Column { x = 14, y = 14, gap = 10, width = 236,
           ui.Row { gap = 10, align = "center",
             widgets.skeleton { kind = "circle", size = 32 },
@@ -320,9 +319,8 @@ function M.make(ctx)
   local charts_page = page("charts", "bar_chart", "Charts & Metrics",
     "Bar charts, donut breakdowns, and inline KPI sparklines", function(w)
     local function kpi(title, value, delta, vals, tone)
-      return ui.Rect { width = 176, height = 94,
-        radius = function() return tokens.shape("card_radius") or 12 end,
-        color = tokens.color("card_bg"), border_width = 1, border_color = tokens.color("border"),
+      return draw.surface { width = 176, height = 94, size = "large", fill = tokens.color("card_bg"),
+        border = { color = tokens.color("border") },
         widgets.label { x = 12, y = 10, text = title, variant = "caption dim" },
         widgets.label { x = 12, y = 26, text = value, variant = "title_4" },
         widgets.label { anchors = { right = true, right_margin = 12 }, y = 10, text = delta,

@@ -1,10 +1,9 @@
--- The pixel skin's popups, halo's Pixel: grounds cut in grid steps,
--- edged in the strong line and raised on a hard shadow two grid steps
--- deep, no beak; tooltips and toasts on the inverse ground; a menu's hover
--- a plate that jumps from row to row. Each forms through a rain of blocks
--- from its top with an ink band at its front (skins.pixel.fx) and goes back
--- up the same way. Every popup is drawn here, by widget, through the
--- Popup archetype.
+-- The pixel skin's popups: a raised ground in the strong line on a hard
+-- shadow two cells deep, no beak; tooltips and toasts on the inverse ground;
+-- a menu's hover a plate that jumps from row to row. Each unfolds from its
+-- middle, or from the side it hangs from, its line riding the edge
+-- (skins.pixel.fx), and folds away the same way. Every popup is drawn here,
+-- by widget, through the Popup archetype.
 local morf = require("morf")
 local ui = require("morf.ui")
 local fx = require("skins.pixel.fx")
@@ -19,6 +18,7 @@ return function(S, theme, draw)
   function S.popup_motion(widget, spec, state) return draw.motion.appear(widget, spec, state) end
 
   local function inverse() local p = P() return p.tooltip_bg or p.surface_inverse end
+  local function soft() return P().accent_soft end
   local function float(props) return px.ground("float", props) end
   local function stack(...) return ui.Item { anchors = { fill = true }, ... } end
   local function none() return ui.Item {} end
@@ -28,29 +28,27 @@ return function(S, theme, draw)
   local function hover_plate(spec)
     local liquid = spec.liquid
     if not liquid then return nil end
-    return draw.motion.hover { radius = R.toggle or 2, color = function() return P().accent_soft end,
+    return draw.motion.hover { radius = px.GRID, color = soft,
       at = function()
         local i = liquid.hovered()
         if i ~= 0 then return liquid.box(i), i end
       end }
   end
 
-  -- How each forms: the rain's depth and its ink band.
-  local FORM = { tooltip = { 48 }, toast = { 48, true } }
-  local FULL = { 96, true }
+  -- The side each unfolds from; the others open from the middle.
+  local FROM = { popover_menu = "top", popover_menu_bar = "top", dropdown = "top", bottom_sheet = "bottom" }
   --- The slot that brings `node` (the popup) in and takes it out as
   --- `t.open` turns; built open, it is already there.
   local function entrance(t, widget, node)
-    local how = FORM[widget] or FULL
-    local form = fx.form(node, { wave = how[1], ink = how[2] and function() return P().accent_fill end or nil })
-    local holder = ui.Item { on_destroyed = function() form.stop() end }
+    local fold = fx.unfold(node, { from = FROM[widget], line = px.line })
+    local holder = ui.Item { on_destroyed = function() fold.stop() end }
     local was = t.open == true
-    morf.effect("pixel.popup.form." .. tostring(holder), function()
+    morf.effect("pixel.popup.fold." .. tostring(holder), function()
       local open = t.open == true
       if open == was then return end
       was = open
-      if theme.reduced then form.stop() return end
-      form.play(open)
+      if theme.reduced then fold.stop() return end
+      fold.play(open)
     end, { owner = holder })
     return holder
   end
@@ -64,7 +62,7 @@ return function(S, theme, draw)
   function LOOK.popover() return float() end
   function LOOK.tooltip() return px.ground("osd", { size = "small", fill = inverse }) end
   function LOOK.toast() return px.ground("osd", { size = "small", fill = inverse, depth = px.shadow() }) end
-  function LOOK.notification() return px.ground("card") end
+  function LOOK.notification() return float() end
   local function dialog(t, spec, radius)
     radius = radius or R.window
     local function foot() return t.presented == "bottom_sheet" and 0 or radius end
@@ -93,7 +91,7 @@ return function(S, theme, draw)
     local slots = { background = look(t, spec), dim = none() }
     if widget == "bottom_sheet" then
       slots.content = draw.surface { anchors = { top = true, horizontal_center = true, top_margin = 10 }, width = 32,
-        height = 4, z = 5, size = "none", fill = function() return P().line_strong end }
+        height = 4, z = 5, size = "none", fill = px.rule }
     end
     if node then slots.enter = entrance(t, widget, node) end
     return slots

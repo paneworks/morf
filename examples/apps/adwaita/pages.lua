@@ -10,6 +10,7 @@ local composites = require("lib.kit.composites")
 local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
 local style_manager = require("lib.kit.style")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -657,17 +658,15 @@ local function wrap_box(width, height)
         end }
       local label = widgets.label { text = item.word }
       local row = ui.Row { x = 12, gap = 4, align = "center", anchors = { vertical_center = true }, label, close }
-      return ui.Rect { height = 32,
-        radius = function() local br = tokens.shape("button_radius") or 0 return br >= 9 and 16 or br end,
-        color = function()
+      return draw.surface { height = 32, size = draw.pill(),
+        fill = function()
           if tokens.extra("halo") then return tokens.role("surface_side")() end
           return tokens.color("card_bg")()
         end,
-        border_width = 1,
-        border_color = function()
+        border = { color = function()
           if tokens.extra("halo") then return tokens.role("line_strong")() end
           return tokens.color("border")()
-        end,
+        end },
         width = function() return (row.layout_width or 0) + 16 end, row }
     end
     local plus = widgets.button { id = "gallery-wrap-add", icon = "add", variant = "circular", width = 32, height = 32,
@@ -715,7 +714,7 @@ local function style_content(w)
   local swatches = {}
   for _, name in ipairs { "accent_bg", "destructive_bg", "success_bg", "warning_bg", "error_bg" } do
     swatches[#swatches + 1] = ui.Column { gap = 4, align = "center",
-      ui.Rect { width = 72, height = 48, radius = tokens.shape("button_radius"), color = colors[name] },
+      draw.surface { width = 72, height = 48, size = "small", fill = colors[name] },
       widgets.label { text = name:gsub("_bg", ""), variant = "caption" } }
   end
   return {
@@ -878,8 +877,8 @@ local multi_layout_view = page("multi_layout_view", "dashboard", "Multi-Layout V
   local open = demo_dialog("gallery-mlv-demo", "Multi-Layout View", 640, 460, function(W, H)
     local which = morf.signal("gallery.mlv", "wide")
     local function pane(text, color)
-      return ui.Rect { radius = tokens.shape("card_radius"), color = tokens.color(color, 0.18), border_width = 1,
-        border_color = tokens.color(color, 0.5), widgets.label { text = text, variant = "heading", anchors = { center_in = true } } }
+      return draw.surface { size = "large", fill = tokens.color(color, 0.18),
+        border = { color = tokens.color(color, 0.5) }, widgets.label { text = text, variant = "heading", anchors = { center_in = true } } }
     end
     local IW, IH = W - 24, H - 24
     local view, mlv = adaptive.multi_layout_view { id = "gallery-mlv", width = IW, height = IH,

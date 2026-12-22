@@ -1,5 +1,5 @@
 -- Icons a skin draws as distance fields (`icon_mode = "field"`): pixel's
--- glyph runs on a pixel grid, tsugumori's drawings chamfered and traced on
+-- glyph runs, for the names it has no drawing of, on a pixel grid; tsugumori's drawings chamfered and traced on
 -- request, and adwaita's left as pictures.
 --
 --     MORF_SPEC_FILTER=kit_field_icons cargo test -p morf --test lua_specs
@@ -33,13 +33,13 @@ local function load()
   test.settle(10)
 end
 
-test.it("draws pixel's icons as the glyph's outline on a pixel grid", function()
+test.it("draws a name pixel has no icon for as the glyph's outline on a pixel grid", function()
   load()
-  test.ipc("icon", "pixel", "pixel-wifi", "wifi_off")
-  test.eq(test.get("pixel-wifi").element, "Sdf")
-  test.eq(test.ipc("prop", "pixel-wifi", "edge"), "grid")
-  test.eq(test.ipc("prop", "pixel-wifi", "edge_grid"), 1)
-  test.eq(test.get({ element = "SdfShape", text = "wifi_off" }).visible, true)
+  test.ipc("icon", "pixel", "pixel-flute", "piano")
+  test.eq(test.get("pixel-flute").element, "Sdf")
+  test.eq(test.ipc("prop", "pixel-flute", "edge"), "pixel")
+  test.eq(test.ipc("prop", "pixel-flute", "edge_grid"), 1)
+  test.eq(test.get({ element = "SdfShape", text = "piano" }).visible, true)
 end)
 
 test.it("draws tsugumori's drawings as fields, and traces them on request", function()
@@ -67,5 +67,5 @@ end)
 
 test.it("reinks a field icon's fill", function()
   load()
-  test.eq(test.ipc("reink", "pixel", "pixel-ink", "wifi_off"), true)
+  test.eq(test.ipc("reink", "pixel", "pixel-ink", "piano"), true)
 end)
