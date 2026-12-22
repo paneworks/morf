@@ -48,7 +48,9 @@ fn a_run_past_its_box_is_repainted_whole_when_it_moves() {
     scene.assign(icon, "y", 10.0).unwrap();
     let layout = laid(&scene);
     let damage = engine.render(&scene, &layout, 120, |_| {}).unwrap();
-    for (x, y) in [(139, 79), (100, 50), (49, 39), (10, 10)] {
+    // The last pixels of the run where it was and where it is, and the one its
+    // edges fade over beside it.
+    for (x, y) in [(139, 79), (99, 50), (49, 39), (9, 10)] {
         assert!(
             damage.iter().any(|rect| {
                 (rect.x..rect.x + rect.width).contains(&x)

@@ -40,24 +40,39 @@ pub(super) fn clip_border_command(
 /// The height of a face's tallest letters over its lowest, in ems.
 const FACE_EMS: f64 = 1.2;
 
-/// How far a run's glyphs may reach past its box: a run wider or taller than
-/// the box it was given, and letters taller than a tight line.
+/// How far a slanted letter leans out of its own advance, in ems.
+const LEAN_EMS: f64 = 0.15;
+
+/// How far a run's glyphs may reach past its box: the pixel their edges fade
+/// over and what a field style adds to it, a slant's lean, a run wider or
+/// taller than the box it was given, and letters taller than a tight line.
 fn text_reach(
     natural: Option<morf_layout::Size>,
     bounds: Geometry,
     size: f64,
     style: &morf_layout::TextStyle,
+    field: &DistanceFieldStyle,
 ) -> [f64; 4] {
-    let Some(natural) = natural else {
-        return [0.0; 4];
+    let edge = 1.0
+        + f64::from(field.thickness.max(0.0))
+        + f64::from(field.softness.max(0.0))
+        + f64::from(field.outline_width.max(0.0));
+    let lean = if style.font_style == morf_layout::FontStyle::Normal {
+        0.0
+    } else {
+        size * LEAN_EMS
     };
-    let wide = (natural.width - bounds.width).max(0.0);
+    let natural = natural.unwrap_or(morf_layout::Size {
+        width: 0.0,
+        height: 0.0,
+    });
+    let wide = (natural.width - bounds.width).max(0.0) + lean + edge;
     let tall = (natural.height - bounds.height).max(0.0);
     let line = match style.line_height {
         morf_layout::LineHeight::Multiple(times) => times * size,
         morf_layout::LineHeight::Pixels(pixels) => pixels,
     };
-    let hang = ((size * FACE_EMS - line) / 2.0).max(0.0);
+    let hang = ((size * FACE_EMS - line) / 2.0).max(0.0) + edge;
     [wide, hang, wide, tall + hang]
 }
 
@@ -74,10 +89,17 @@ pub(super) fn text_command(
     let size = scene.number(node, "font_size")?;
     let style = morf_layout::TextStyle::from_scene(scene, node)
         .map_err(|error| RenderError::Scene(error.to_string()))?;
+    let field_style = text_field_style(scene, node)?;
     Ok(DrawCommand::Text {
         node,
         bounds,
-        reach: text_reach(layout.implicit_size(node), bounds, size, &style),
+        reach: text_reach(
+            layout.implicit_size(node),
+            bounds,
+            size,
+            &style,
+            &field_style,
+        ),
         transform,
         clip,
         text: scene.string_value(node, "text")?.to_owned(),
@@ -92,7 +114,7 @@ pub(super) fn text_command(
         elide: render_text_elide(scene.string_value(node, "elide")?)?,
         horizontal_alignment: render_text_alignment(scene.directed_alignment(node)?)?,
         vertical_alignment: vertical_alignment(scene.string_value(node, "vertical_alignment")?)?,
-        field_style: text_field_style(scene, node)?,
+        field_style,
         morph_to: scene.string_value(node, "morph_to")?.to_owned(),
         morph_progress: scene.number(node, "morph_progress")?.clamp(0.0, 1.0) as f32,
         style,
