@@ -28,6 +28,13 @@ local HOST = [[
     over = draw.surface { width = 40, height = 20, depth = { "glow", blur = 10, falloff = 2 } },
     plain = plain.draw.surface { width = 40, height = 20, border = {} },
   }
+  ui.sdf_shape("spec_gem", { params = { inset = 0 }, lua = "function distance(p, half, inset) return abs(p.x) + abs(p.y) - half.x + inset end" })
+  made.shaped = draw.surface { width = 40, height = 20, fill = "#0000ff", shape = { "spec_gem", inset = 3 },
+    states = { hover = "#ffffff" }, on = { hover = function() return false end } }
+  morf.ipc.shape_of = function(layer)
+    local l = draw.surface_of(made.shaped).layers[layer]
+    return l.shape, l.inset
+  end
   local checked = morf.signal("spec.checked", false)
   local function never() return false end
   local function toned(fill, hover, press)
@@ -60,6 +67,15 @@ local HOST = [[
 ]]
 
 local function load() test.load { source = HOST, size = { 400, 100 } } test.settle(50) end
+
+test.it("cuts every layer to a registered shape by its name", function()
+  load()
+  for _, layer in ipairs { "plate", "hover" } do
+    local shape, inset = test.ipc("shape_of", layer)
+    test.eq(shape, "spec_gem", layer)
+    test.eq(inset, 3, layer .. "'s parameter")
+  end
+end)
 
 test.it("keeps the plate under a see-through state", function()
   load()

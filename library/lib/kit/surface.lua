@@ -45,10 +45,10 @@ local function own_of(spec)
   local o = { size = spec.size, radius = spec.radius, fill = spec.fill, border = spec.border, focus = spec.focus,
     focus_color = spec.focus_color, focus_width = spec.focus_width, states = spec.states, on = spec.on, t = spec.t,
     motion = spec.motion, shadow = spec.shadow, depth = spec.depth, track = spec.track, control = spec.control,
-    plate = spec.plate, fill_motion = spec.fill_motion }
+    plate = spec.plate, fill_motion = spec.fill_motion, shape = spec.shape }
   spec.size, spec.radius, spec.fill, spec.border, spec.focus, spec.focus_color = nil, nil, nil, nil, nil, nil
   spec.focus_width, spec.states, spec.on, spec.t, spec.motion, spec.shadow = nil, nil, nil, nil, nil, nil
-  spec.depth, spec.track, spec.control, spec.plate, spec.fill_motion = nil, nil, nil, nil, nil
+  spec.depth, spec.track, spec.control, spec.plate, spec.fill_motion, spec.shape = nil, nil, nil, nil, nil, nil
   return o
 end
 
@@ -226,8 +226,15 @@ function M.attach(theme, draw)
     local token = corner_of(o.size)
     local r = o.radius
     if r == nil then r = token.radius end
-    local steps = token.kind == "steps"
+    local form = o.shape
+    local steps = token.kind == "steps" and form == nil
     local function box(props)
+      if type(form) == "table" then
+        for k, v in pairs(form) do if k ~= 1 then props[k] = v end end
+        props.shape = form[1]
+      elseif form then
+        props.shape = form
+      end
       if track then props.track = track else props.anchors = { fill = true } end
       local node = ui.SdfShape(cut(props, token, r))
       if steps then stepped(node, r, track or node) end
@@ -269,7 +276,7 @@ function M.attach(theme, draw)
     return out
   end
 
-  --- One control's surface: `{ size, radius, fill, border, focus, states,
+  --- One control's surface: `{ size, radius, shape, fill, border, focus, states,
   --- on, t, motion, shadow, depth, track, control, plate }` and the field's
   --- own placement (`anchors`, `x`, `z`, `visible`, ...). Gives the field;
   --- with children, an Item placed so holding the field and them over it.
