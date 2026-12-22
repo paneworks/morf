@@ -409,15 +409,12 @@ const OUTLINE_SPAN: u32 = 6u;
 /// could be answered by, but it is still a walk per pixel: this is for the
 /// letters a configuration composes with, not for a page of text.
 /// How many loops one outline is measured loop by loop; one with more is
-/// measured as a single boundary (`sd_polygon_merged`).
+/// measured as a single boundary.
 const POLYGON_LOOPS: u32 = 8u;
 
 fn sd_polygon(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
     if stride < 3u || loops == 0u {
         return 1.0e9;
-    }
-    if loops > POLYGON_LOOPS {
-        return sd_polygon_merged(point, first, stride, loops);
     }
     // Loop by loop. A variable font draws a letter as overlapping contours
     // (a `4`'s bar laid across its stem), and the nearest edge of all of
@@ -426,16 +423,45 @@ fn sd_polygon(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
     // loop is its own signed distance instead; the loops wound as the
     // largest one is are the body and join as a union, which has no seam,
     // and the loops wound against it are the counters and are cut out.
+    //
+    // An outline of more loops than that is one boundary, its winding summed.
+    let merged = loops > POLYGON_LOOPS;
     var dist: array<f32, 8>;
     var area: array<f32, 8>;
     var biggest = 0u;
     var biggest_area = 0.0;
+    var nearest = 1.0e9;
+    var winding = 0;
+    let spans = (stride + OUTLINE_SPAN - 1u) / OUTLINE_SPAN;
+    let boxes = first + stride * loops;
     for (var contour = 0u; contour < loops; contour = contour + 1u) {
+        // Each loop closes on itself rather than on the next one along, which
+        // is what lets one layer hold a letter with holes in it: the counters
+        // of `8` are wound against its body and cancel it, so they come out
+        // hollow instead of being threaded onto it.
         let loop_start = first + contour * stride;
-        var nearest = 1.0e9;
-        var winding = 0;
         var twice_area = 0.0;
+        if !merged {
+            nearest = 1.0e9;
+            winding = 0;
+        }
         for (var index = 0u; index < stride; index = index + 1u) {
+            if merged && index % OUTLINE_SPAN == 0u {
+                let corner = boxes + (contour * spans + index / OUTLINE_SPAN) * 2u;
+                let low = outline[corner];
+                let high = outline[corner + 1u];
+                // A rightward ray can only meet a run that straddles the point's
+                // height and reaches past it — the same half-open band the edge
+                // test below uses, so a run on the boundary is dropped by both.
+                let may_cross = point.y >= low.y && point.y < high.y && point.x < high.x;
+                // And the box is a floor on how near the run's edges can come, so
+                // a run further off than the nearest edge so far cannot win.
+                let away = max(max(low - point, point - high), vec2<f32>(0.0, 0.0));
+                if !may_cross && dot(away, away) >= nearest {
+                    index = index + OUTLINE_SPAN - 1u;
+                    continue;
+                }
+            }
             let a = outline[loop_start + index];
             let b = outline[loop_start + (index + 1u) % stride];
             twice_area = twice_area + (a.x * b.y - b.x * a.y);
@@ -444,6 +470,10 @@ fn sd_polygon(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
             let along = clamp(dot(to_point, edge) / max(dot(edge, edge), 1e-9), 0.0, 1.0);
             let offset = to_point - edge * along;
             nearest = min(nearest, dot(offset, offset));
+            // A ray going right: an edge crossing the point's height flips
+            // the count, and the total says inside from outside. Wound the
+            // other way, a letter's counter cancels its body and comes out
+            // hollow.
             let crosses = (a.y <= point.y) != (b.y <= point.y);
             if crosses {
                 let t = (point.y - a.y) / (b.y - a.y);
@@ -452,12 +482,18 @@ fn sd_polygon(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
                 }
             }
         }
+        if merged {
+            continue;
+        }
         dist[contour] = select(sqrt(nearest), -sqrt(nearest), winding != 0);
         area[contour] = twice_area;
         if abs(twice_area) > biggest_area {
             biggest_area = abs(twice_area);
             biggest = contour;
         }
+    }
+    if merged {
+        return select(sqrt(nearest), -sqrt(nearest), winding != 0);
     }
     let body = sign(area[biggest]);
     var solid = 1.0e9;
@@ -470,63 +506,6 @@ fn sd_polygon(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
         }
     }
     return max(solid, -hollow);
-}
-
-fn sd_polygon_merged(point: vec2<f32>, first: u32, stride: u32, loops: u32) -> f32 {
-    if stride < 3u || loops == 0u {
-        return 1.0e9;
-    }
-    var nearest = 1.0e9;
-    var winding = 0;
-    let spans = (stride + OUTLINE_SPAN - 1u) / OUTLINE_SPAN;
-    let boxes = first + stride * loops;
-    for (var contour = 0u; contour < loops; contour = contour + 1u) {
-        // Each loop closes on itself rather than on the next one along, which
-        // is what lets one layer hold a letter with holes in it: the counters
-        // of `8` are wound against its body and cancel it, so they come out
-        // hollow instead of being threaded onto it.
-        let loop_start = first + contour * stride;
-        for (var span = 0u; span < spans; span = span + 1u) {
-            let corner = boxes + (contour * spans + span) * 2u;
-            let low = outline[corner];
-            let high = outline[corner + 1u];
-            // A rightward ray can only meet a run that straddles the point's
-            // height and reaches past it — the same half-open band the edge
-            // test below uses, so a run on the boundary is dropped by both.
-            let may_cross = point.y >= low.y && point.y < high.y && point.x < high.x;
-            // And the box is a floor on how near the run's edges can come, so
-            // a run further off than the nearest edge so far cannot win.
-            let away = max(max(low - point, point - high), vec2<f32>(0.0, 0.0));
-            if !may_cross && dot(away, away) >= nearest {
-                continue;
-            }
-            for (var step = 0u; step < OUTLINE_SPAN; step = step + 1u) {
-                let index = span * OUTLINE_SPAN + step;
-                if index >= stride {
-                    break;
-                }
-                let a = outline[loop_start + index];
-                let b = outline[loop_start + (index + 1u) % stride];
-                let edge = b - a;
-                let to_point = point - a;
-                let along = clamp(dot(to_point, edge) / max(dot(edge, edge), 1e-9), 0.0, 1.0);
-                let offset = to_point - edge * along;
-                nearest = min(nearest, dot(offset, offset));
-                // A ray going right: an edge crossing the point's height flips
-                // the count, and the total says inside from outside. Wound the
-                // other way, a letter's counter cancels its body and comes out
-                // hollow.
-                let crosses = (a.y <= point.y) != (b.y <= point.y);
-                if crosses {
-                    let t = (point.y - a.y) / (b.y - a.y);
-                    if a.x + t * edge.x > point.x {
-                        winding = winding + select(-1, 1, b.y > a.y);
-                    }
-                }
-            }
-        }
-    }
-    return select(sqrt(nearest), -sqrt(nearest), winding != 0);
 }
 
 /// One loop of a fitted outline: its signed distance, negative where it
@@ -573,6 +552,10 @@ fn sd_fitted_loop(point: vec2<f32>, start: u32, count: u32, boxes: u32) -> f32 {
 /// could change the answer.
 fn sd_fitted(point: vec2<f32>, first: u32, loops: u32) -> f32 {
     var result = 1.0e9;
+    var body = 1.0e9;
+    var hollow = 1.0e9;
+    // Where the holes of the body being measured end.
+    var until = 0u;
     var index = 0u;
     loop {
         if index >= loops {
@@ -580,31 +563,29 @@ fn sd_fitted(point: vec2<f32>, first: u32, loops: u32) -> f32 {
         }
         let head = outline[first + index * 4u];
         let role = outline[first + index * 4u + 1u];
-        let holes = u32(max(role.y - 1.0, 0.0));
         let low = outline[first + index * 4u + 2u];
         let high = outline[first + index * 4u + 3u];
         let away = length(max(max(low - point, point - high), vec2<f32>(0.0, 0.0)));
-        if away > 0.0 && away >= result {
-            index = index + 1u + holes;
+        let hole = index < until;
+        if !hole {
+            result = min(result, max(body, -hollow));
+            body = 1.0e9;
+            hollow = 1.0e9;
+            until = index + 1u + u32(max(role.y - 1.0, 0.0));
+        }
+        if away > 0.0 && select(away >= result, body >= -away, hole) {
+            index = select(until, index + 1u, hole);
             continue;
         }
-        let body = sd_fitted_loop(point, first + u32(head.x), u32(head.y), first + u32(role.x));
-        var hollow = 1.0e9;
-        for (var hole = index + 1u; hole <= index + holes && hole < loops; hole = hole + 1u) {
-            let hole_head = outline[first + hole * 4u];
-            let hole_role = outline[first + hole * 4u + 1u];
-            let hole_low = outline[first + hole * 4u + 2u];
-            let hole_high = outline[first + hole * 4u + 3u];
-            let hole_away = length(max(max(hole_low - point, point - hole_high), vec2<f32>(0.0, 0.0)));
-            if hole_away > 0.0 && body >= -hole_away {
-                continue;
-            }
-            hollow = min(hollow, sd_fitted_loop(point, first + u32(hole_head.x), u32(hole_head.y), first + u32(hole_role.x)));
+        let distance = sd_fitted_loop(point, first + u32(head.x), u32(head.y), first + u32(role.x));
+        if hole {
+            hollow = min(hollow, distance);
+        } else {
+            body = distance;
         }
-        result = min(result, max(body, -hollow));
-        index = index + 1u + holes;
+        index = index + 1u;
     }
-    return result;
+    return min(result, max(body, -hollow));
 }
 
 // Specialised pipelines keep outline walks and subset composition out of
@@ -901,21 +882,21 @@ fn layer_distance(local: vec2<f32>, layer: Layer) -> f32 {
         point = copy.xy;
         half = copy.zw;
     }
-    let start = shape_distance(u32(layer.kinds.x), point, half, layer) * scale;
     // The morph is a straight interpolation of the two distance fields.
     // Where the fields disagree about which side of the edge a point is on,
     // the crossing moves continuously between them, so the outline can
     // split or merge without any correspondence between the two shapes.
     //
     // A layer that is not morphing — the common case, and every layer of a
-    // composition that only moves — evaluates one shape rather than two.
-    var value = start;
-    if layer.kinds.z > 0.0 && u32(layer.kinds.y) != u32(layer.kinds.x) {
-        value = mix(
-            start,
-            shape_distance(u32(layer.kinds.y), point, half, layer) * scale,
-            layer.kinds.z,
-        );
+    // composition that only moves — evaluates one shape rather than two. One
+    // call in a loop, not two: a driver compiles every shape again per call.
+    let morphs = !MORF_BOX_ONLY && layer.kinds.z > 0.0 && u32(layer.kinds.y) != u32(layer.kinds.x);
+    let shapes = select(1u, 2u, morphs);
+    var value = 0.0;
+    for (var side = 0u; side < shapes; side = side + 1u) {
+        let kind = select(u32(layer.kinds.x), u32(layer.kinds.y), side == 1u);
+        let measured = shape_distance(kind, point, half, layer) * scale;
+        value = select(measured, mix(value, measured, layer.kinds.z), side == 1u);
     }
     // Noise moves the edge in the shape's own frame, so it travels with it.
     if !MORF_BOX_ONLY && layer.modifiers.x != 0.0 {
@@ -1314,21 +1295,54 @@ struct Lit {
     rim: f32,
 };
 
-/// The effects a field's distance gives at one point: `distance` and
-/// `coverage` are the composition's there, with the layers in `omit` left
-/// out, and `edge` is half its pixel's derivative.
-fn light(
+/// The composition's distance where the effects sample it, with the layers in
+/// `omit` left out: under the shadow's offset, under the inner shadow's, and a
+/// step across and a step down for the rim's direction. Each is `distance`
+/// where its effect is off or sits where the surface does. One call in a loop
+/// whose length the material sets: a driver compiles every shape per call.
+fn around(
     local: vec2<f32>,
     distance: f32,
-    coverage: f32,
-    outset: f32,
-    edge: f32,
-    antialiased: bool,
     m: u32,
     base: vec4<f32>,
     first: u32,
     count: u32,
     omit: u32,
+) -> vec4<f32> {
+    let shadow = materials[m].shadow.xy;
+    let inner = materials[m].inner_shadow.xy;
+    let rim = materials[m].rim;
+    let casts = materials[m].shadow_color.a > 0.0 && any(shadow != vec2<f32>(0.0));
+    let sunk = materials[m].inner_shadow_color.a > 0.0 && any(inner != vec2<f32>(0.0));
+    let lit = materials[m].rim_color.a > 0.0 && rim.z > 0.0;
+    let samples = select(select(select(0u, 1u, casts), 2u, sunk), 4u, lit);
+    var found = vec4<f32>(distance);
+    for (var index = select(1u, 0u, casts); index < samples; index = index + 1u) {
+        if index == 1u && !sunk {
+            continue;
+        }
+        var at = local - shadow;
+        if index == 1u {
+            at = local - inner;
+        } else if index >= 2u {
+            at = local + select(vec2<f32>(0.0, rim.w), vec2<f32>(rim.w, 0.0), index == 2u);
+        }
+        found[index] = compose(at, base, first, count, omit).distance;
+    }
+    return found;
+}
+
+/// The effects a field's distance gives at one point: `distance` and
+/// `coverage` are the composition's there, `near` its distances round it
+/// (`around`), and `edge` is half its pixel's derivative.
+fn light(
+    distance: f32,
+    near: vec4<f32>,
+    coverage: f32,
+    outset: f32,
+    edge: f32,
+    antialiased: bool,
+    m: u32,
 ) -> Lit {
     var lit = Lit(0.0, 0.0, 0.0);
     let floor_edge = select(0.0001, edge, antialiased);
@@ -1336,12 +1350,8 @@ fn light(
     if materials[m].inner_shadow_color.a > 0.0 {
         // Inside the surface, wherever the surface moved by the offset and
         // shrunk by the spread does not reach.
-        var moved = distance;
-        if any(inner.xy != vec2<f32>(0.0)) {
-            moved = compose(local - inner.xy, base, first, count, omit).distance;
-        }
         let soft = max(inner.z, floor_edge);
-        lit.inner = coverage * smoothstep(-soft, soft, moved + inner.w);
+        lit.inner = coverage * smoothstep(-soft, soft, near.y + inner.w);
     }
     let glow = materials[m].glow;
     if materials[m].glow_color.a > 0.0 && glow.x > 0.0 {
@@ -1352,9 +1362,7 @@ fn light(
     if materials[m].rim_color.a > 0.0 && rim.z > 0.0 {
         // The surface's direction from two more samples a pixel away, or a
         // grid cell away on a grid.
-        let across = compose(local + vec2<f32>(rim.w, 0.0), base, first, count, omit).distance;
-        let down = compose(local + vec2<f32>(0.0, rim.w), base, first, count, omit).distance;
-        let normal = vec2<f32>(across - distance, down - distance);
+        let normal = vec2<f32>(near.z - distance, near.w - distance);
         let facing = max(dot(normal / max(length(normal), 0.000001), rim.xy), 0.0);
         let depth = outset - distance;
         let band = select(
@@ -1526,13 +1534,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let inner = material.shadow.z > 0.5;
     let offset_point = local - material.shadow.xy;
     var shadowed = 0.0;
+    var near = vec4<f32>(distance);
+    if fading == 0u {
+        near = around(local, distance, material_index, input.fill, first, count, absent);
+    }
     if casts && fading == 0u {
         // A centred shadow has the same distance field as the surface.
-        // Reuse it instead of walking every layer again for every pixel.
-        var shadow_distance = distance - spread;
-        if any(material.shadow.xy != vec2<f32>(0.0)) {
-            shadow_distance = compose(offset_point, input.fill, first, count, absent).distance - spread;
-        }
+        let shadow_distance = near.x - spread;
         shadowed = select(
             smoothstep(shadow_softness, -shadow_softness, shadow_distance),
             coverage * smoothstep(-shadow_softness, shadow_softness, shadow_distance),
@@ -1541,7 +1549,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     }
     var lit = Lit(0.0, 0.0, 0.0);
     if fading == 0u {
-        lit = light(local, distance, coverage, outset, edge, antialiased, material_index, input.fill, first, count, absent);
+        lit = light(distance, near, coverage, outset, edge, antialiased, material_index);
     }
 
     // A layer partly there. Opacity means the field is mixed between the
@@ -1623,18 +1631,16 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 outlined = outlined + band * part.outline.rgb;
                 outlined_alpha = outlined_alpha + band;
             }
+            let part_near = around(local, d, material_index, input.fill, first, count, omit);
             let part_lit = light(
-                local, d, part_coverage, part_outset, max(part_edge, 0.0001) * 0.5,
-                antialiased, material_index, input.fill, first, count, omit,
+                d, part_near, part_coverage, part_outset, max(part_edge, 0.0001) * 0.5,
+                antialiased, material_index,
             );
             lit.inner = lit.inner + weight * part_lit.inner;
             lit.glow = lit.glow + weight * part_lit.glow;
             lit.rim = lit.rim + weight * part_lit.rim;
             if casts {
-                var shadow_distance = part.distance - spread;
-                if any(material.shadow.xy != vec2<f32>(0.0)) {
-                    shadow_distance = compose(offset_point, input.fill, first, count, omit).distance - spread;
-                }
+                let shadow_distance = part_near.x - spread;
                 shadowed = shadowed + weight * select(
                     smoothstep(shadow_softness, -shadow_softness, shadow_distance),
                     part_coverage * smoothstep(-shadow_softness, shadow_softness, shadow_distance),
