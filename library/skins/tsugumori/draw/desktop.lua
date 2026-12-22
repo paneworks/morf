@@ -259,9 +259,9 @@ return function(S, theme, draw)
         left_margin = 16 } })
     end,
     label = function(t, spec)
-      local right = 12 + (spec.has_detail and (spec.detail_width or 40) or 0)
-      return draw.lines({ gap = 0,
-          anchors = { left = true, right = true, vertical_center = true, left_margin = 48, right_margin = right } }, {
+      return draw.lines({ gap = 0, width = function()
+          return t.width - 60 - (t.has_detail and (spec.detail_width or 40) or 0)
+      end, anchors = { left = true, vertical_center = true, left_margin = 48 } }, {
         { text = tostring(spec.title or ""):upper(), font_weight = 600, letter_spacing = 1,
           font_size = theme.size.small, color = ink(t) },
         spec.subtitle and { text = spec.subtitle, font_size = theme.size.small,

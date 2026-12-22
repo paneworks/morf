@@ -98,9 +98,9 @@ return function(S, theme, draw)
         left_margin = 16 } })
     end,
     label = function(t, spec)
-      local right = 12 + (spec.has_detail and (spec.detail_width or 40) or 0)
-      return draw.lines({ gap = 0,
-          anchors = { left = true, right = true, vertical_center = true, left_margin = 44, right_margin = right } }, {
+      return draw.lines({ gap = 0, width = function()
+          return t.width - 56 - (t.has_detail and (spec.detail_width or 40) or 0)
+      end, anchors = { left = true, vertical_center = true, left_margin = 44 } }, {
         { text = spec.title or "", font_weight = 700, font_size = theme.size.small, color = tile_ink(t) },
         spec.subtitle and { text = spec.subtitle, font_size = theme.size.small,
           color = function() return fade(tile_ink(t)(), 0.75) end } or false })
