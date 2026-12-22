@@ -191,3 +191,39 @@ fn the_mask_keeps_what_finer_samples_reach() {
         }
     }
 }
+
+#[test]
+fn the_mask_on_a_grid_is_what_its_samples_say_one_by_one() {
+    for (edge, grid, at) in [
+        ("pixel", 2.0, 10.0),
+        ("pixel", 3.0, 10.4),
+        ("grid", 2.0, 10.7),
+        ("smooth", 2.0, 10.3),
+    ] {
+        for corner in ["steps", "round", "chamfer"] {
+            let (mut scene, root, area, field) = button(&[
+                ("radius", Value::Number(12.0)),
+                ("corner", Value::String(corner.into())),
+            ]);
+            scene.assign(area, "x", at).unwrap();
+            scene.assign(area, "y", at).unwrap();
+            scene.assign(field, "edge", edge).unwrap();
+            scene.assign(field, "edge_grid", grid).unwrap();
+            let layout = laid_out(&scene, root);
+            let twin = HitTwin::of(&scene, &layout, area).unwrap().unwrap();
+            for samples in [1, 3] {
+                let mask = twin.mask([8, 8, 86, 46], samples);
+                for (index, inside) in mask.iter().enumerate() {
+                    let (x, y) = (8 + index % 86, 8 + index / 86);
+                    let step = 1.0 / f64::from(samples);
+                    let any = (0..samples * samples).any(|sample| {
+                        let (i, j) = (f64::from(sample % samples), f64::from(sample / samples));
+                        let (x, y) = (x as f64 + (i + 0.5) * step, y as f64 + (j + 0.5) * step);
+                        twin.covers(x, y, &mut |_| None)
+                    });
+                    assert_eq!(*inside, any, "{edge} {grid} {corner} x{samples} at {x},{y}");
+                }
+            }
+        }
+    }
+}

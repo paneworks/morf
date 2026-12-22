@@ -186,31 +186,46 @@ impl HitTwin {
         let prepared = prepare(&self.layers);
         let [a, b, c, d, _, _] = inverse.matrix;
         // A plain move keeps distances, so a sample far from the edge
-        // vouches for its neighbours that near.
+        // vouches for its neighbours that near; on a grid, whose cells are
+        // measured at their centres, for those a cell less near.
         let leaps = (a, b, c, d) == (1.0, 0.0, 0.0, 1.0)
-            && self.edge.grid() <= 0.0
             && self.layers.iter().all(|layer| layer.modifiers.is_empty());
+        let grid = self.edge.grid();
         let step = 1.0 / samples as f64;
+        // What the last row of samples covered, and the row of cells it
+        // was in: the next one in the same cells covers the same.
+        let mut covered = vec![false; width];
+        let mut cells = None;
         for row in 0..height * samples {
             let y = top + (row as f64 + 0.5) * step;
             let line = (row / samples) * width;
-            let mut column = 0;
-            while column < width * samples {
-                let x = left + (column as f64 + 0.5) * step;
-                let (px, py) = inverse.point(x, y);
-                let distance = self.distance(&prepared, [px as f32, py as f32], &mut |_| None);
-                let reach = if leaps {
-                    ((distance.abs() * samples as f32 * 0.5).floor() as usize).max(1)
-                } else {
-                    1
-                };
-                let end = (column + reach).min(width * samples);
-                if distance <= 0.0 {
-                    for inside in column..end {
-                        mask[line + inside / samples] = true;
+            let start = inverse.point(left + 0.5 * step, y);
+            let cell = self
+                .edge
+                .snap([start.0 as f32, start.1 as f32], self.origin)[1];
+            if !(leaps && grid > 0.0 && cells == Some(cell)) {
+                cells = Some(cell);
+                covered.fill(false);
+                let mut column = 0;
+                while column < width * samples {
+                    let x = left + (column as f64 + 0.5) * step;
+                    let (px, py) = inverse.point(x, y);
+                    let distance = self.distance(&prepared, [px as f32, py as f32], &mut |_| None);
+                    let reach = if leaps {
+                        let near = (distance.abs() - grid).max(0.0);
+                        ((near * samples as f32 * 0.5).floor() as usize).max(1)
+                    } else {
+                        1
+                    };
+                    let end = (column + reach).min(width * samples);
+                    if distance <= 0.0 {
+                        covered[column / samples..=(end - 1) / samples].fill(true);
                     }
+                    column = end;
                 }
-                column = end;
+            }
+            for (inside, covered) in mask[line..line + width].iter_mut().zip(&covered) {
+                *inside |= covered;
             }
         }
         mask
