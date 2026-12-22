@@ -38,7 +38,7 @@ function M.make(spec)
         accessible_name = "Increase " .. prefix, on_clicked = on_up },
       draw.surface { width = 54, height = 42,
         size = "small", fill = tokens.color("view_bg"), border = { width = 1, color = tokens.color("border") },
-        ui.Text { anchors = { fill = true }, text = get_text, font_size = 20, font_weight = 700,
+        tokens.text { anchors = { fill = true }, text = get_text, font_size = 20, font_weight = 700,
           color = tokens.color("window_fg"), horizontal_alignment = "center", vertical_alignment = "center" } },
       widgets.button { id = spec.id and (spec.id .. "-" .. prefix .. "-down") or nil,
         icon = "keyboard_arrow_down", variant = "flat", width = 44, height = 28,
@@ -63,7 +63,7 @@ function M.make(spec)
           if not is_24h then h = h % 12 if h == 0 then h = 12 end end
           return ("%02d"):format(h)
         end, function() step_hour(1) end, function() step_hour(-1) end),
-        ui.Text { text = ":", font_size = 24, font_weight = 700, color = tokens.color("window_fg", 0.7) },
+        tokens.text { text = ":", font_size = 24, font_weight = 700, color = tokens.color("window_fg", 0.7) },
         spinner_col("min", function() return ("%02d"):format(minute:get()) end,
           function() step_min(spec.minute_step or 5) end, function() step_min(-(spec.minute_step or 5)) end),
         not is_24h and widgets.button {

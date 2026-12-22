@@ -22,7 +22,7 @@ return function(theme, draw, o)
     local away = edge == "top" and "bottom" or "top"
     return draw.surface { anchors = { left = true, right = true, [edge] = true }, height = h, z = z, size = "none",
       fill = function() return P().window_bg end, visible = function() return text() ~= nil end,
-      draw.flat { anchors = { left = true, right = true, [away] = true }, height = 1, color = line },
+      draw.flat { anchors = { left = true, right = true, [away] = true }, height = (theme.shape or {}).stroke and theme.shape.stroke.width or 1, color = line },
       draw.text { anchors = { left = true, right = true, vertical_center = true, left_margin = 12, right_margin = 12 },
         text = function() return words(text() or "") end, font_size = SZ.small, font_weight = 700, color = dim,
         elide = "right" },

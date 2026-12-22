@@ -88,7 +88,7 @@ function M.make(spec)
       return bg:mix(fg, 0.12)
     end,
     plain, rich, button,
-    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1,
+    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = tokens.hairline(),
       color = function()
         return require("lib.kit.style").high_contrast() and tokens.color("border")() or tokens.color("headerbar_shade")()
       end } }

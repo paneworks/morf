@@ -126,7 +126,7 @@ function M.make(spec)
         end,
         pixel_size = 15, anchors = { center_in = true }, color = ink_color,
       } },
-    ui.Text {
+    tokens.text {
       x = function() return at(lead(), text_w()) end, anchors = { vertical_center = true }, width = text_w,
       text = label_text, font_size = 13, font_weight = 500, color = ink_color, elide = "right",
     },

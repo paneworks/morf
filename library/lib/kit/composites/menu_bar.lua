@@ -77,7 +77,7 @@ function M.make(spec)
           return fg:alpha(0)
         end,
         focus = function() return s.current() and s.state.visual_focus == true end },
-      ui.Text { anchors = { fill = true }, text = value.label, font_size = 13, font_weight = 500,
+      tokens.text { anchors = { fill = true }, text = value.label, font_size = 13, font_weight = 500,
         color = tokens.color("window_fg"), horizontal_alignment = "center", vertical_alignment = "center" } }
   end
 

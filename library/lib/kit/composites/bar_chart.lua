@@ -52,7 +52,7 @@ function M.make(spec)
     local gy = PAD_T + plot_h * (1 - frac)
     children[#children + 1] = ui.Rect { x = PAD_L, y = gy, width = plot_w, height = 1,
       color = function() return tokens.color("window_fg")():alpha(style.dark() and 0.10 or 0.08) end }
-    children[#children + 1] = ui.Text { x = 4, y = gy - 8, width = PAD_L - 8, height = 16,
+    children[#children + 1] = tokens.text { x = 4, y = gy - 8, width = PAD_L - 8, height = 16,
       text = tostring(math.floor(max_v * frac + 0.5)), font_size = 10,
       color = tokens.color("window_fg", 0.5), horizontal_alignment = "right", vertical_alignment = "center" }
   end
@@ -79,12 +79,12 @@ function M.make(spec)
         end,
         focus = function() return s.current() and s.state.visual_focus == true end,
       },
-      ui.Text {
+      tokens.text {
         x = 0, y = plot_h + 6, width = slot_w, height = 18, text = tostring(item.label or i),
         font_size = 11, color = tokens.color("window_fg", 0.72),
         horizontal_alignment = "center", vertical_alignment = "center", elide = "right",
       },
-      ui.Text {
+      tokens.text {
         x = 0, y = math.max(4, PAD_T + by - 18) - PAD_T, width = slot_w, height = 16,
         text = ("%g%s"):format(val, spec.unit or ""), font_size = 11, font_weight = 700,
         color = tokens.color("window_fg"),

@@ -105,6 +105,26 @@ function M.attach(theme, draw)
     return node
   end
 
+  -- Cuts `node`'s corners in steps at radius `r`; on a pixel edge no deeper
+  -- than a quarter of `box`'s shorter side, so a dot stays a dot. (`small`
+  -- says a box is, before it is laid out.)
+  local function notched(node, r, box, small)
+    if edge == "pixel" and type(r) ~= "table" and (small or type(r) == "function" or (r or 0) > grid) then
+      local asked = r
+      r = function()
+        local side = math.min(box.layout_width or 0, box.layout_height or 0)
+        return math.min(get(asked) or 0, math.floor(side / 4 / grid) * grid)
+      end
+      node.radius = r
+    end
+    return stepped(node, r, box)
+  end
+  -- Whether `props` are those of a box under four cells across.
+  local function tiny(props)
+    local w, h = props.width, props.height
+    return (type(w) == "number" and w < 4 * grid) or (type(h) == "number" and h < 4 * grid)
+  end
+
   --- An SdfShape box of `props` cut as the tokens cut size class `size`,
   --- at `radius` when given.
   function draw.box(props, size, radius)
@@ -112,7 +132,7 @@ function M.attach(theme, draw)
     local token = corner_of(size)
     if radius == nil then radius = token.radius end
     local node = ui.SdfShape(cut(props, token, radius))
-    if token.kind == "steps" then stepped(node, radius, props.track or node) end
+    if token.kind == "steps" then notched(node, radius, props.track or node, tiny(props)) end
     return node
   end
 
@@ -149,11 +169,24 @@ function M.attach(theme, draw)
     end
   end
 
+  -- A width of `w` px (or a binding of one) in whole cells of a pixel edge's
+  -- grid, one at least.
+  local function celled(w)
+    if edge ~= "pixel" then return w end
+    if type(w) == "function" then return function() return celled(w()) end end
+    return w > 0 and math.max(grid, math.floor(w / grid + 0.5) * grid) or w
+  end
+
   -- A drop shadow from `shadow` (`{ color, blur, spread, offset_x,
-  -- offset_y }`) and the depth tokens `depth` names: one, or a list.
+  -- offset_y }`) and the depth tokens `depth` names: one, or a list. On a
+  -- pixel edge it is hard, as far right as it falls.
   local function lifted(props, o)
     local s, d = o.shadow, o.depth
-    if s ~= nil then
+    if s ~= nil and edge == "pixel" then
+      local fall = celled(s.offset_y or grid)
+      props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, 0, 0
+      props.shadow_offset_x, props.shadow_offset_y = fall, fall
+    elseif s ~= nil then
       props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, s.blur, s.spread
       props.shadow_offset_x, props.shadow_offset_y = s.offset_x, s.offset_y
     end
@@ -178,6 +211,7 @@ function M.attach(theme, draw)
     if border then
       bw, bc = border.width, border.color or border_color
       if bw == nil then bw = stroke end
+      bw = celled(bw)
     end
     props.stroke_alignment = "inside"
     if traced then
@@ -185,7 +219,7 @@ function M.attach(theme, draw)
       props.stroke_trim_start, props.stroke_trim_end = line.trim_start, line.trim_end
     end
     if focus then
-      local fw, fc = o.focus_width or ring, o.focus_color or focus_color
+      local fw, fc = celled(o.focus_width or ring), o.focus_color or focus_color
       props.stroke_width = function() if focus() then return fw end return get(bw) end
       props.stroke_color = function() if focus() then return get(fc) end return get(bc) end
     else
@@ -237,7 +271,7 @@ function M.attach(theme, draw)
       end
       if track then props.track = track else props.anchors = { fill = true } end
       local node = ui.SdfShape(cut(props, token, r))
-      if steps then stepped(node, r, track or node) end
+      if steps then notched(node, r, track or node, o.small) end
       into[#into + 1] = node
       return node
     end
@@ -293,6 +327,7 @@ function M.attach(theme, draw)
       end
     end
     props.fill_color = "transparent"
+    o.small = tiny(spec)
     local handle = { spec = o, layers = layers(o, props) }
     local field = ui.Sdf(dressed(props, o))
     local node = field

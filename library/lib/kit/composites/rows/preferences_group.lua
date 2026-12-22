@@ -78,7 +78,7 @@ function M.make(spec)
     if separate then
       entry.node = widgets.box { variant = "boxed_list", width = W, node }
     elseif #placed > 0 then
-      entry.rule = ui.Rect { width = W, height = 1, color = tokens.color("card_shade") }
+      entry.rule = ui.Rect { width = W, height = tokens.hairline(), color = tokens.color("card_shade") }
       ui.reparent(entry.rule, list)
     end
     ui.reparent(entry.node, list)

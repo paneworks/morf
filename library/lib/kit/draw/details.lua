@@ -42,7 +42,7 @@ return function(S, theme, draw)
       ui.Item { width = 15, height = 7, clip = true,
         ui.Path { width = 15, height = 7, view_box = { 0, 0, 15, 7 }, d = morf.geometry.hatch(15, 7, 4),
           fill_color = "transparent", stroke_color = mark, stroke_width = 2, stroke_cap = "butt" } },
-      has_caption and ui.Text { text = spec.caption, font_family = theme.caption_font or theme.font, font_size = 11,
+      has_caption and draw.text { text = spec.caption, font_family = theme.caption_font or theme.font, font_size = 11,
         font_weight = 500, letter_spacing = 2, accessible_hidden = true,
         color = function() return P().accent_text end } or nil }
   end
@@ -63,7 +63,7 @@ return function(S, theme, draw)
         local look, moved = item(index, value, s)
         if look then
           ui.reparent(ui.Item { x = 7, anchors = { top = true, bottom = true }, width = 9,
-            ui.Text { anchors = { center_in = true }, text = ("%02d"):format(index), rotation = -90,
+            draw.text { anchors = { center_in = true }, text = ("%02d"):format(index), rotation = -90,
               font_family = theme.mono or theme.font, font_size = 8,
               opacity = function() return get(s and s.current) and 0.9 or 0.65 end,
               accessible_hidden = true,

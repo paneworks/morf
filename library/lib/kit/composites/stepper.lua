@@ -53,13 +53,13 @@ function M.make(spec)
           color = function() return ringed() and tokens.role("focus")() or tokens.color("border")() end },
         widgets.image { icon = "check", pixel_size = 16, anchors = { center_in = true },
           visible = done, color = tokens.color("accent_fg") },
-        ui.Text { anchors = { fill = true }, visible = function() return not done() end,
+        tokens.text { anchors = { fill = true }, visible = function() return not done() end,
           text = tostring(i), font_size = 13, font_weight = 700,
           color = function()
             return active() and tokens.color("accent_fg")() or tokens.color("window_fg")():alpha(style.dark() and 0.65 or 0.6)
           end,
           horizontal_alignment = "center", vertical_alignment = "center" } },
-      ui.Text { x = 0, y = CIRCLE + 8, width = 88, height = 22, text = titles[i],
+      tokens.text { x = 0, y = CIRCLE + 8, width = 88, height = 22, text = titles[i],
         font_size = 12, font_weight = function() return active() and 700 or 500 end,
         color = function()
           if active() then return tokens.color("window_fg")() end

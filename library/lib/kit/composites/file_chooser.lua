@@ -341,11 +341,11 @@ function M.make(spec)
     tool("up", "arrow_upward", "Up", function() return st.path ~= root_path end, up, 82),
     ui.Item { x = 124, y = 6, height = 32, clip = true, width = function() return header_width() - 130 end, crumb_bar },
     path_node,
-    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("border") } }
+    ui.Rect { anchors = { left = true, right = true, bottom = true }, height = tokens.hairline(), color = tokens.color("border") } }
 
   -- The places.
   local place_list = selection.make("sidebar_list", { id = sid("places"), accessible_name = "Places", x = 6, y = 8,
-    items = places, item_width = SB - 12, item_height = 36, gap = 2, orientation = "vertical", plate = true,
+    items = places, item_width = SB - 12, item_height = 36, gap = 2, orientation = "vertical", plate = true, chosen_ink = true,
     item_id = function(i) return sid("place-" .. i) end,
     current = function()
       for i, p in ipairs(places) do if p.path == st.path then return i end end
@@ -354,10 +354,12 @@ function M.make(spec)
     on_current_changed = function(i) if places[i] then navigate(places[i].path) end end,
     delegate = function(_, p, s)
       return ui.Item { anchors = { fill = true },
-        widgets.image { icon = p.icon, pixel_size = 20, color = function() return (s.current() and tokens.color("accent") or dim())() end,
-          x = 10, anchors = { vertical_center = true } },
+        widgets.image { icon = p.icon, pixel_size = 20, x = 10,
+          color = tokens.chosen_ink(s.current, nil,
+            function() return (s.current() and tokens.color("accent") or dim())() end), anchors = { vertical_center = true } },
         widgets.label { x = 40, anchors = { vertical_center = true }, width = SB - 64, elide = "right", text = p.label,
-          color = function() return (s.current() and tokens.color("window_fg") or dim())() end } }
+          color = tokens.chosen_ink(s.current, nil,
+            function() return (s.current() and tokens.color("window_fg") or dim())() end) } }
     end })
   local sidebar = ui.Item { width = SB, height = function() return (read(Hf) or H0) - HEAD end,
     ui.Rect { anchors = { fill = true }, color = tokens.color("window_fg", 0.04) },
@@ -420,7 +422,7 @@ function M.make(spec)
   -- (Set on the node: a theme's field need not take `visible`.)
   name_node.visible = function() return mode() == "save" end
   local footer = ui.Item { y = H0 - HEAD - FOOT, width = footer_width, height = FOOT,
-    ui.Rect { anchors = { left = true, right = true, top = true }, height = 1, color = tokens.color("border") },
+    ui.Rect { anchors = { left = true, right = true, top = true }, height = tokens.hairline(), color = tokens.color("border") },
     name_node }
   if filter_node then ui.reparent(filter_node, footer) end
   for _, part in ipairs {

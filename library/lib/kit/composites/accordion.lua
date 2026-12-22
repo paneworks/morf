@@ -53,7 +53,7 @@ function M.make(spec)
     })
     sections[i] = { t = t, ctl = ctl }
     if i > 1 then
-      col[#col + 1] = ui.Rect { width = W, height = 1, color = tokens.color("border") }
+      col[#col + 1] = ui.Rect { width = W, height = tokens.hairline(), color = tokens.color("border") }
     end
     col[#col + 1] = node
   end

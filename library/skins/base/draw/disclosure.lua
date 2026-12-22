@@ -89,7 +89,7 @@ return function(S, theme, draw)
       end),
       indicator = ui.Item { chevron(t, H, 20, { color = function() return t.expanded and P().window_fg or P().dim_fg end }),
         draw.motion.reveal(t, node, { header = H }) },
-      content = ui.Rect { y = H, width = function() return t.width end, height = 1,
+      content = ui.Rect { y = H, width = function() return t.width end, height = (theme.shape or {}).stroke and theme.shape.stroke.width or 1,
         color = function() return P().border end, opacity = function() return t.expanded and 1 or 0 end,
         behavior = { opacity = quick() } },
     }

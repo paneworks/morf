@@ -231,7 +231,7 @@ function M.make(spec)
           local a = (s.down() and (s.current() and 0.09 or 0.16)) or (s.hovered() and (s.current() and 0.03 or 0.07)) or 0
           return c:alpha((c.a or 1) * a)
         end, fill_motion = { duration = 120 } } }
-    local ink = tokens.color("window_fg")
+    local ink = tokens.chosen_ink(s.current)
     local lead = 14
     if item.prefix and not rail then
       local p = type(item.prefix) == "function" and item.prefix() or item.prefix
@@ -265,7 +265,7 @@ function M.make(spec)
           text = item.use_underline and (title_of(item):gsub("_(.)", "%1")) or title_of(item) }, item.title_lines)) }
       if item.subtitle then
         ui.reparent(widgets.label(lines({ width = width - x - tail, text = item.subtitle,
-          variant = "caption", color = tokens.color("window_fg", 0.55) }, item.subtitle_lines)), words)
+          variant = "caption", color = tokens.chosen_ink(s.current, 0.55) }, item.subtitle_lines)), words)
       end
       ui.reparent(words, look)
       if (item.section and item.section.menu_model) or spec.menu_model then
@@ -282,7 +282,7 @@ function M.make(spec)
       ui.reparent(suffix, look)
     end
     if page_mode and not rail then
-      ui.reparent(widgets.image { icon = "chevron_right", pixel_size = 16, color = tokens.color("window_fg", 0.55),
+      ui.reparent(widgets.image { icon = "chevron_right", pixel_size = 16, color = tokens.chosen_ink(s.current, 0.55),
         anchors = { right = true, right_margin = 14, vertical_center = true } }, look)
     end
     if badge ~= nil and rail then
@@ -351,7 +351,7 @@ function M.make(spec)
     local function items() return items_of(s_index) end
     local list = selection.make("sidebar_list", { id = sid("list-" .. s_index), accessible_name = section.title,
       x = 6, items = items, item_width = W - 12, item_height = RH, gap = 2, orientation = "vertical",
-      item_id = function(_, item) return sid("item-" .. key_of(item)) end, plate = true,
+      item_id = function(_, item) return sid("item-" .. key_of(item)) end, plate = true, chosen_ink = true,
       current = function()
         for i, item in ipairs(items()) do if key_of(item) == st.current then return i end end
         return 0
@@ -389,7 +389,7 @@ function M.make(spec)
       elseif s_index > 1 then
         ui.reparent(ui.Item { width = W, height = function() return first_shown(s_index) and 0 or 13 end,
           visible = function() return not first_shown(s_index) end,
-          ui.Rect { x = 6, y = 6, width = W - 12, height = 1, color = tokens.color("window_fg", 0.15) } }, part)
+          ui.Rect { x = 6, y = 6, width = W - 12, height = tokens.hairline(), color = tokens.color("window_fg", 0.15) } }, part)
       end
       ui.reparent(holder, part)
       section_parts[s_index], section_holders[s_index] = part, holder
@@ -423,7 +423,7 @@ function M.make(spec)
     local function all() local _ = st.shown return flat end
     local rail = selection.make("sidebar_list", { id = sid("rail"), accessible_name = spec.accessible_name or "Sections",
       y = TOP, items = all, item_width = RAIL, item_height = ROW, gap = 2, orientation = "vertical",
-      item_id = function(_, item) return sid("rail-" .. key_of(item)) end, plate = true,
+      item_id = function(_, item) return sid("rail-" .. key_of(item)) end, plate = true, chosen_ink = true,
       current = function()
         for i, item in ipairs(all()) do if key_of(item) == st.current then return i end end
         return 0

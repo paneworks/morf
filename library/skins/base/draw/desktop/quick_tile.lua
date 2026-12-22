@@ -27,7 +27,7 @@ return function(S, theme, draw)
     end,
     indicator = function(t, spec)
       return ui.Rect { anchors = { right = true, top = true, bottom = true, right_margin = spec.detail_width or 40,
-          top_margin = 14, bottom_margin = 14 }, width = 1, visible = function() return t.has_detail end,
+          top_margin = 14, bottom_margin = 14 }, width = require("lib.kit.tokens").hairline(), visible = function() return t.has_detail end,
         color = function() return fade(ink(t)(), 0.3) end }
     end,
     icon = function(t, spec)

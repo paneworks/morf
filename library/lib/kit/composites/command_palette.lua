@@ -112,7 +112,7 @@ function M.make(spec)
       Escape = function() if dialog then dialog.close() end return true end,
     },
     search_entry,
-    ui.Rect { x = 0, y = 58, width = W, height = 1, color = tokens.color("border") },
+    ui.Rect { x = 0, y = 58, width = W, height = tokens.hairline(), color = tokens.color("border") },
     scroller }
 
   dialog = widgets.dialog { id = spec.id, root = spec.root, title = spec.title or "Commands",

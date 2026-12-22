@@ -281,8 +281,15 @@ return function(S, theme, draw)
   --- beside it; `osd` in white, for the dark osd ground.
   function S.progress_bar(spec)
     local osd = press.has(spec, "osd")
-    local th = 6
+    -- A skin's own bar (`tokens.extra.progress`): its `height`, and `line`,
+    -- its trough and fill lined in the strong line.
+    local own = X.progress or {}
+    local th = own.height or 6
     local pr = square and 0 or th / 2
+    local lined = own.line and not osd and { color = function()
+      local p = P()
+      return p.strong and p.border or (p.line_strong or p.border)
+    end } or nil
     local node = ui.Item(place(spec, { width = 200, height = spec.text and 28 or th,
       accessible_role = "progress" }))
     local function w() return node.layout_width or 0 end
@@ -291,10 +298,10 @@ return function(S, theme, draw)
     local function osd_ink() local p = P() return p.ink_inverse or morf.color("#ffffff") end
     local function ink() return osd and osd_ink() or P().accent_bg end
     ui.reparent(draw.surface { anchors = { left = true, right = true, bottom = true }, height = th, size = "full",
-      radius = pr, fill = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
+      radius = pr, border = lined, fill = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
     ui.reparent(draw.surface { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
       height = th, size = "full", radius = pr, width = function() return busy() and 0 or w() * fraction() end,
-      fill = ink, behavior = { width = draw.quick() } }, node)
+      border = lined, fill = ink, behavior = { width = draw.quick() } }, node)
     if spec.pulse ~= nil then
       local lane = ui.Item { id = spec.id and (spec.id .. "-pulse") or nil, anchors = { left = true, right = true, bottom = true },
         height = th, visible = busy }
@@ -346,21 +353,30 @@ return function(S, theme, draw)
       if offsets.high and f >= offsets.high then return p.success_bg end
       return p.accent_bg
     end
-    -- A skin's block meter (`tokens.extra.meter`): cells `block` wide, `gap` apart.
+    -- A skin's block meter (`tokens.extra.meter`): cells `block` wide,
+    -- `gap` apart, stretched to fill the width; on a pixel edge exactly so,
+    -- as many as fit and the level in whole ones.
     local M = X.meter
     if M and not vertical and spec.mode ~= "discrete" then
+      local whole = (theme.shape or {}).edge == "pixel"
       local function w() return node.layout_width or 0 end
-      local function cells()
-        return morf.geometry.segments(w(), th, math.max(1, math.floor((w() + M.gap) / (M.block + M.gap))), M.gap)
+      local function count() return math.max(1, math.floor((w() + M.gap) / (M.block + M.gap))) end
+      local function row(color)
+        if whole then
+          return ui.Sdf(draw.edged { height = th, fill_color = color,
+            width = function() return count() * (M.block + M.gap) - M.gap end,
+            ui.SdfShape { shape = "box", anchors = { fill = true }, repeat_cell = M.block, repeat_gap = M.gap } })
+        end
+        return ui.Path { width = w, height = th, fill_color = color,
+          d = function() return morf.geometry.segments(w(), th, count(), M.gap) end }
       end
-      ui.reparent(ui.Path { width = w, height = th, d = cells, fill_color = function() return P().track end }, node)
+      ui.reparent(row(function() return P().track end), node)
       local fill = ui.Item { clip = true, height = th, width = 0,
-        visible = function() return w() > 0 and fraction() > 0 end,
-        ui.Path { width = w, height = th, d = cells, fill_color = tone } }
+        visible = function() return w() > 0 and fraction() > 0 end, row(tone) }
       local last_f, running
       morf.effect("kit.default.level_bar.meter." .. tostring(fill), function()
         local W, f = w(), fraction()
-        local target = W * f
+        local target = whole and math.floor(count() * f + 0.5) * (M.block + M.gap) or W * f
         if W <= 0 or last_f == nil or last_f == f or theme.reduced then
           if running then running:stop() running = nil end
           fill.width = target

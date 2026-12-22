@@ -118,6 +118,38 @@ function M.extra(name)
   return extra and extra[name]
 end
 
+--- `props` of a `ui.Text` or `ui.TextInput` set in the kit's faces, for a
+--- skin that sets them itself (`tokens.extra.fit_text`), and given back.
+function M.fit_text(props)
+  local fit = M.extra("fit_text")
+  if fit then fit(props) end
+  return props
+end
+
+--- A `ui.Text` of `props` in the kit's faces.
+function M.text(props) return require("morf.ui").Text(M.fit_text(props)) end
+
+--- The ink of an entry that may be the chosen one, as a binding: the
+--- accent's while `chosen()` in a kit that fills what is chosen with the
+--- accent (`tokens.extra.group.solid`), else `plain()` or the window's, at
+--- `alpha`. A sidebar list whose delegate wears it says so with
+--- `chosen_ink = true`, and gets the solid plate.
+function M.chosen_ink(chosen, alpha, plain)
+  local on = M.role("accent_ink", alpha and math.max(alpha, 0.8))
+  plain = plain or M.color("window_fg", alpha)
+  return function()
+    local group = M.extra("group")
+    if group and group.solid and chosen() then return on() end
+    return plain()
+  end
+end
+
+--- How thick a rule between two things is, in px: the `stroke` token's.
+function M.hairline()
+  local stroke = M.shape("stroke")
+  return type(stroke) == "table" and math.max(1, math.floor(stroke.width or 1)) or 1
+end
+
 --- A motion token: a spring's `{ mass, damping, stiffness }`, a duration
 --- in ms, or the easing's name.
 function M.motion(name) return kit().tokens.motion[name] end

@@ -79,7 +79,7 @@ function M.make(spec)
         if i <= #val_sig:get() then return tokens.color("window_fg")():alpha(style.dark() and 0.35 or 0.30) end
         return tokens.color("border")()
       end },
-      ui.Text { anchors = { fill = true },
+      tokens.text { anchors = { fill = true },
         text = function()
           local ch = val_sig:get():sub(i, i)
           if ch == "" then return "" end

@@ -30,12 +30,12 @@ function M.make(spec)
   for i, text in ipairs(lines) do
     local line_props = { width = W, height = LINE_H }
     if spec.line_numbers ~= false then
-      line_props[#line_props + 1] = ui.Text { x = 0, width = GUTTER_W - 8, height = LINE_H,
+      line_props[#line_props + 1] = tokens.text { x = 0, width = GUTTER_W - 8, height = LINE_H,
         text = tostring(i), font_family = mono, font_size = 12,
         color = tokens.color("window_fg", 0.42),
         horizontal_alignment = "right", vertical_alignment = "center" }
     end
-    line_props[#line_props + 1] = ui.Text { x = GUTTER_W + 4,
+    line_props[#line_props + 1] = tokens.text { x = GUTTER_W + 4,
       width = function() return math.max(40, read(W) - GUTTER_W - 16) end, height = LINE_H,
       text = text, font_family = mono, font_size = 12,
       color = tokens.color("view_fg"), vertical_alignment = "center", elide = "right" }
@@ -47,14 +47,14 @@ function M.make(spec)
     anchors = { left = true, right = true, top = true }, height = HEADER_H,
     size = "large", radius = { top, top, 0, 0 },
     fill = function() return tokens.color("window_fg")():alpha(style.dark() and 0.05 or 0.04) end,
-    ui.Text { x = 14, anchors = { vertical_center = true }, text = spec.title or spec.language or "Code",
+    tokens.text { x = 14, anchors = { vertical_center = true }, text = spec.title or spec.language or "Code",
       font_size = 12, font_weight = 700, color = tokens.color("window_fg", 0.78) },
   }
   if spec.language and spec.title then
     header_props[#header_props + 1] = draw.surface { x = 110, anchors = { vertical_center = true },
       width = math.max(44, #spec.language * 7 + 14), height = 20,
       size = "small", fill = function() return tokens.color("accent_bg")():alpha(0.16) end,
-      ui.Text { anchors = { fill = true }, text = spec.language, font_size = 11, font_weight = 600,
+      tokens.text { anchors = { fill = true }, text = spec.language, font_size = 11, font_weight = 600,
         color = tokens.color("accent"), horizontal_alignment = "center", vertical_alignment = "center" } }
   end
   header_props[#header_props + 1] = widgets.button {
@@ -70,7 +70,7 @@ function M.make(spec)
       morf.time.timer(1600, function() copied:set(false) end, false)
     end,
   }
-  header_props[#header_props + 1] = ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1,
+  header_props[#header_props + 1] = ui.Rect { anchors = { left = true, right = true, bottom = true }, height = tokens.hairline(),
     color = tokens.color("border") }
 
   return draw.surface {

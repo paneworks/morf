@@ -102,7 +102,7 @@ function M.make(spec)
         visible = page.needs_attention == true,
         fill = tokens.color("accent_bg") },
       -- The hairline before a tab, where neither it nor the one before it is chosen.
-      ui.Rect { anchors = { left = true, vertical_center = true }, x = -1, width = 1, height = 20,
+      ui.Rect { anchors = { left = true, vertical_center = true }, x = -1, width = tokens.hairline(), height = 20,
         color = tokens.color("window_fg", 0.15),
         opacity = function()
           local now = view.current() or 0

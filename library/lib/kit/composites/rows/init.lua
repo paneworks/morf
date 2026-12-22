@@ -139,23 +139,23 @@ function M.frame(spec, parts)
       local body_type = tokens.type("body") or {}
       local cap_type = tokens.type("caption") or {}
       if v[2] then
-        top = ui.TextInput { text = title, read_only = true, width = tw, height = property and 18 or 22,
+        top = ui.TextInput(tokens.fit_text { text = title, read_only = true, width = tw, height = property and 18 or 22,
           font_family = property and (cap_type.family or body_type.family) or body_type.family,
           font_size = property and (cap_type.size or 12) or (body_type.size or 15),
           font_weight = property and (cap_type.weight or 400) or (body_type.weight or 400),
           vertical_alignment = "center",
-          color = tokens.color("window_fg", property and 0.55 or 1) }
+          color = tokens.color("window_fg", property and 0.55 or 1) })
       else
         top = widgets.label(lines({ [key] = title, width = tw,
           variant = property and "caption dim" or nil }, v[4]))
       end
       if v[6] then
         if v[3] then
-          under = ui.TextInput { text = sub, read_only = true, width = tw, height = 18,
+          under = ui.TextInput(tokens.fit_text { text = sub, read_only = true, width = tw, height = 18,
             font_family = cap_type.family or body_type.family, font_size = cap_type.size or 12,
             font_weight = cap_type.weight or 400,
             vertical_alignment = "center",
-            color = tokens.color("window_fg", 0.55) }
+            color = tokens.color("window_fg", 0.55) })
         else
           under = widgets.label(lines({ [key] = sub, width = tw,
             variant = not property and "caption dim" or nil }, v[5]))

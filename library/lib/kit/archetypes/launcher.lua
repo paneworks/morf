@@ -88,7 +88,7 @@ function M.make(widget, spec)
     end,
     on_key_released = spec.on_key_released }
   for k, v in pairs(spec.input or {}) do field[k] = v end
-  input = ui.TextInput(field)
+  input = ui.TextInput(require("lib.kit.tokens").fit_text(field))
 
   -- Where each part stands: the caption, the field, the filters, the list.
   local function caption_h() return number(spec.caption_height, 0) end

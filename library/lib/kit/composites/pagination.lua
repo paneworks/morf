@@ -68,7 +68,7 @@ function M.make(spec)
       for _, slot in ipairs(page_slots(c, total)) do
         local node
         if slot == "…" then
-          node = ui.Text { width = 26, height = H, text = "…", font_size = 13,
+          node = tokens.text { width = 26, height = H, text = "…", font_size = 13,
             color = tokens.color("window_fg", 0.5),
             horizontal_alignment = "center", vertical_alignment = "center" }
         else
@@ -84,7 +84,7 @@ function M.make(spec)
                 return tokens.color("window_fg")():alpha(style.dark() and 0.06 or 0.04)
               end,
               border = { width = style.high_contrast() and 1 or 0, color = tokens.color("border") } },
-            ui.Text { anchors = { fill = true }, text = tostring(slot), font_size = 13,
+            tokens.text { anchors = { fill = true }, text = tostring(slot), font_size = 13,
               font_weight = is_cur and 700 or 500,
               color = is_cur and tokens.color("accent_fg") or tokens.color("window_fg"),
               horizontal_alignment = "center", vertical_alignment = "center" },

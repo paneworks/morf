@@ -31,7 +31,7 @@ function M.make(spec)
   local count = 0
   -- Each nested row after the first under a hairline in the card's shade.
   local function add(row)
-    if count > 0 then ui.reparent(ui.Rect { width = W, height = 1, color = tokens.color("card_shade") }, list) end
+    if count > 0 then ui.reparent(ui.Rect { width = W, height = tokens.hairline(), color = tokens.color("card_shade") }, list) end
     count = count + 1
     local node = rows.build(row, W)
     ui.reparent(node, list)

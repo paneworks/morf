@@ -62,7 +62,7 @@ function M.make(spec)
           variant = "flat circular", width = 32, height = 32,
           anchors = { right = true, right_margin = 10, vertical_center = true },
           accessible_name = "Close sheet", on_clicked = close },
-        ui.Rect { anchors = { left = true, right = true, bottom = true }, height = 1, color = tokens.color("border") } },
+        ui.Rect { anchors = { left = true, right = true, bottom = true }, height = tokens.hairline(), color = tokens.color("border") } },
       ui.Item { y = HEADER_H, width = SW, height = function() return math.max(1, root_h() - HEADER_H) end,
         clip = true, body_content },
     }

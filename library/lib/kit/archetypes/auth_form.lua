@@ -69,7 +69,7 @@ function M.make(widget, spec)
   end
   local body = tokens.type("body") or {}
   local placeholder = spec.placeholder or "Password"
-  input = ui.TextInput { id = spec.id and spec.id .. "-input",
+  input = ui.TextInput(require("lib.kit.tokens").fit_text({ id = spec.id and spec.id .. "-input",
     anchors = { fill = true, left_margin = inset, right_margin = inset + 24 },
     password = true, placeholder = placeholder, focus = not host and spec.focus ~= false,
     enabled = not host, tab_navigation = not host, color = "transparent", caret_visible = false,
@@ -77,7 +77,7 @@ function M.make(widget, spec)
     font_family = body.family, font_size = spec.font_size or body.size, accessible_name = placeholder,
     on_text_changed = function() if ctl and not host then ctl.send("edited", length()) end end,
     on_accepted = function() if ctl then ctl.send("submit", length()) end end,
-    on_escape = function() if ctl then ctl.send("key", "Escape", "") end end }
+    on_escape = function() if ctl then ctl.send("key", "Escape", "") end end }))
   -- The marks of the typed length, each a holder the skin's `dot` fills.
   local size, gap = spec.dot_size or 10, spec.dot_gap or 4
   local dots, faces = {}, {}

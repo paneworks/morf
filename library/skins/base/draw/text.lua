@@ -35,6 +35,7 @@ return function(S, theme, draw)
     props.font_family = props.font_family or theme.font
     props.font_size = props.font_size or theme.size.normal
     if props.color == nil then props.color = function() return P().window_fg end end
+    if X.fit_text then X.fit_text(props) end
     return ui.Text(props)
   end
 

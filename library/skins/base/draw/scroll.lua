@@ -17,13 +17,18 @@ return function(S, theme, draw)
     local edge = top and "top" or "bottom"
     return ui.Item { anchors = { left = true, right = true, [edge] = true }, height = 6, z = 5,
       visible = function() if top then return not t.at_start end return not t.at_end end,
-      ui.Rect { anchors = { fill = true },
+      X.undershoot_line ~= "only" and ui.Rect { anchors = { fill = true },
         gradient = function()
           local c = P().shade
           return { angle = top and 180 or 0, stops = { c, c:alpha(0) } }
-        end },
-      X.undershoot_line ~= false and ui.Rect { anchors = { left = true, right = true, [edge] = true }, height = 1,
-        color = function() local p = P() return p.headerbar_shade or p.shade end } or nil }
+        end } or nil,
+      X.undershoot_line ~= false and ui.Rect { anchors = { left = true, right = true, [edge] = true },
+        height = (theme.shape or {}).stroke and math.max(1, math.floor(theme.shape.stroke.width or 1)) or 1,
+        color = function()
+          local p = P()
+          if X.undershoot_line == "only" then return p.line or p.border end
+          return p.headerbar_shade or p.shade
+        end } or nil }
   end
 
   --- What a pull to refresh brings down over a view: a raised disc that

@@ -148,7 +148,8 @@ return function(S, theme, draw)
   -- A skin's own linked choices (`tokens.extra.group`): `inset` of the plate,
   -- `trough` "lines" or "soft", `plate` and `ink` (the chosen one's) roles,
   -- `radius`, `round`, `bar` (an accent edge on the plate), `weight`,
-  -- `size` (a `theme.size` name, "small" unless given), `hairlines` "always".
+  -- `size` (a `theme.size` name, "small" unless given), `hairlines` "always",
+  -- `solid` (the `plate` and `ink` also where a softer tone would show).
   local G = X.group or {}
 
   local function caption(text, s, props)
@@ -189,7 +190,7 @@ return function(S, theme, draw)
     return function()
       local p = P()
       if s and s.current and s.current() then
-        if flat and G.plate then return p.accent_soft_ink or (G.ink and p[G.ink]) or p.window_fg end
+        if flat and G.plate then return (not G.solid and p.accent_soft_ink) or (G.ink and p[G.ink]) or p.window_fg end
         if not flat and G.ink then return p[G.ink] end
       end
       return p.window_fg
@@ -213,7 +214,10 @@ return function(S, theme, draw)
     local hover_size = pill_round and "full" or (round and "large" or "small")
     local chosen
     if flat then
-      local flat_plate = G.plate and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
+      local flat_plate = G.plate and function()
+          local p = P()
+          return (not G.solid or spec.delegate) and p.accent_soft or p[G.plate]
+        end or wash("selected")
       chosen = plate(track, edge, flat_plate, nil, { stroke = strong_stroke, size = hover_size })
     elseif G.plate then
       chosen = plate(track, edge, function() return P()[G.plate] end, G.bar and {
@@ -401,16 +405,21 @@ return function(S, theme, draw)
   --- chosen one under the selected wash, which slides between them.
   function S.view_switcher(t, spec)
     local function wide() return get(spec.policy) == "wide" end
+    local solid = G.solid and (spec.delegate == nil or spec.chosen_ink == true)
     local cap = X.switcher_plate == nil and 34 or X.switcher_plate
     local function tall(h) return math.max(0, (wide() and cap) and math.min(cap, h - 8) or h - 8) end
     local function fit(x, y, w, h) return x + 4, y + (h - tall(h)) / 2, math.max(0, w - 8), tall(h) end
     local track = glide(t, fit)
     return delegated(spec, {
       background = nothing(),
-      indicator = beneath(t, fit, R.medium, plate(track, R.medium, wash("selected"), nil,
+      indicator = beneath(t, fit, R.medium, plate(track, R.medium,
+        solid and function() return P()[G.plate] end or wash("selected"), nil,
         { stroke = strong_stroke, size = "medium" }), "medium"),
       item = function(_, value, s)
-        local function ink() return P().window_fg end
+        local function ink()
+          local p = P()
+          return solid and s.current() and p[G.ink] or p.window_fg
+        end
         local cell = ui.Item { anchors = { fill = true } }
         return ui.Item { anchors = { fill = true }, cell,
           hover(t, s, "medium", nil, { flowing = true,
@@ -418,7 +427,7 @@ return function(S, theme, draw)
             height = function() return tall(cell.layout_height or 0) end }),
           ui.Column { anchors = { center_in = true }, gap = 2, align = "center",
             visible = function() return not wide() end,
-            badged(value, 20, ink, s), caption(label_of(value), s, { color = ink }) },
+            badged(value, 20, ink, s), caption(label_of(value), s, { color = ink, font_size = solid and theme.size.small or nil }) },
           ui.Row { anchors = { center_in = true }, gap = 6, align = "center", visible = wide,
             draw.icon(icon_of(value) or "circle", 18, ink, { fill = s.current }),
             caption(label_of(value), s, { color = ink }),
@@ -461,18 +470,22 @@ return function(S, theme, draw)
     local edge = pill and function(h) return h / 2 end or R.small
     local hover_r = pill and function() return (t.current_height or 0) / 2 end or nil
     local toned = G.plate ~= nil
-    local plate_color = toned and function() local p = P() return p.accent_soft or p[G.plate] end or wash("selected")
+    -- A delegate's entries take the solid plate when they ink themselves
+    -- for it (`spec.chosen_ink`, tokens.chosen_ink).
+    local solid = G.solid and (spec.delegate == nil or spec.chosen_ink == true)
+    local plate_color = toned and function() local p = P() return not solid and p.accent_soft or p[G.plate] end
+      or wash("selected")
     local function item_ink(s)
       return function()
         local p = P()
-        if toned and s.current() then return p.accent_soft_ink or (G.ink and p[G.ink]) or p.window_fg end
+        if toned and s.current() then return (not solid and p.accent_soft_ink) or (G.ink and p[G.ink]) or p.window_fg end
         return p.window_fg
       end
     end
     return delegated(spec, {
       background = nothing(),
       indicator = beneath(t, inset(0), edge, plate(track, edge, plate_color, nil,
-        { stroke = strong_stroke, rail = true, size = pill and "full" or "small" }), pill and "full" or "small"),
+        { stroke = strong_stroke, rail = not solid, size = pill and "full" or "small" }), pill and "full" or "small"),
       item = function(_, value, s)
         local glyph = icon_of(value)
         local ink = item_ink(s)

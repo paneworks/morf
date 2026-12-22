@@ -96,7 +96,7 @@ function M.make(spec)
               anchors = { vertical_center = true } } }
           if index > 1 then
             ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, left_margin = 8, right_margin = 8 },
-              height = 1, color = tokens.color("border") }, head)
+              height = tokens.hairline(), color = tokens.color("border") }, head)
           end
           return head
         end

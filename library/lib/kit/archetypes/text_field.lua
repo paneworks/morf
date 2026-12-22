@@ -100,7 +100,7 @@ function M.make(widget, spec)
   local body = tokens.type("body") or {}
   if input_props.font_family == nil then input_props.font_family = body.family end
   if input_props.font_size == nil then input_props.font_size = body.size end
-  input = ui.TextInput(input_props)
+  input = ui.TextInput(tokens.fit_text(input_props))
   local settings = { widget = widget }
   for k, v in pairs(spec) do if SETTINGS[k] ~= nil and type(k) == "string" then settings[k] = v end end
   settings.id = spec.id and (spec.id .. "-field") or nil

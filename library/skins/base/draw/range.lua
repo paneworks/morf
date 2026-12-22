@@ -12,7 +12,8 @@ return function(S, theme, draw)
   local X = theme.extra or {}
   -- A skin's own scale (`tokens.extra.scale`): `track` thickness, `radius`,
   -- `thumb` { width, height } for a bar in place of the knob, `hatch` stripes
-  -- for the filled part.
+  -- for the filled part, `key` the trough and thumb lined in the strong line,
+  -- the thumb a key in the knob's tone.
   local SC = X.scale
   local SH = theme.shape or {}
   local square = SH.pill == "square"
@@ -68,8 +69,16 @@ return function(S, theme, draw)
   --- GtkScale: `orientation`, `digits` (the reading after it; left out,
   --- none), `marks`, `has_origin` (the accent from the start; false, none),
   --- `icon` before it; `osd` on its dark pill.
+  local function keyed() local p = P() return p.strong and p.border or (p.line_strong or p.border) end
+  local key_line = SC and SC.key and { color = keyed } or nil
   --- A thin upright bar for a thumb, `size` { width, height }, centred on (`x`, `y`).
   local function bar(t, size, x, y, id)
+    if key_line then
+      return draw.surface { id = id, width = size[1], height = size[2], size = "small", t = t, depth = "inner",
+        x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
+        fill = function() return P().knob end, border = { color = keyed }, motion = { duration = 0 },
+        states = { hover = function() local p = P() return p.knob:mix(p.accent_fill, 0.2) end } }
+    end
     local br = SC.thumb_radius ~= nil and SC.thumb_radius or (square and 0 or 1)
     return draw.surface { id = id, width = size[1], height = size[2], size = "small", radius = br, t = t,
       x = function() return x() - size[1] / 2 end, y = function() return y() - size[2] / 2 end,
@@ -91,7 +100,7 @@ return function(S, theme, draw)
       local bars = SC and SC.thumb and not osd
       local vthumb = bars and { SC.thumb[2], SC.thumb[1] } or nil
       local fill = draw.surface { x = function() return cx() - TR / 2 end, width = TR, size = "full", radius = TRR,
-        visible = spec.has_origin ~= false,
+        visible = spec.has_origin ~= false, border = key_line and { color = keyed } or nil,
         fill = function()
           if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
           return P().accent_bg
@@ -105,7 +114,7 @@ return function(S, theme, draw)
       return {
         track = ui.Item { x = 0, y = K / 2, width = VW, height = travel },
         background = draw.surface { x = function() return cx() - TR / 2 end, y = K / 2, width = TR, height = travel,
-          size = "full", radius = TRR, fill = function() return P().track end },
+          size = "full", radius = TRR, border = key_line, fill = function() return P().track end },
         fill = fill,
         handle = vthumb and bar(t, vthumb, cx, hy) or knob(t, K, cx, hy),
         second_handle = ring(t),
@@ -128,12 +137,12 @@ return function(S, theme, draw)
           fill = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
         draw.surface { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
           width = function() return travel() + TR end, height = TR, size = "full", radius = TRR,
-          fill = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
+          border = not osd and key_line and { color = keyed } or nil, fill = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
       fill = draw.surface { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
         height = TR, size = "full", radius = TRR,
         visible = function() return spec.has_origin ~= false and clamp01(t.position) > 0 end,
         width = function() return math.max(0, hx() - x0 + (bars and TR / 2 or TR)) end,
-        fill = function()
+        border = not osd and key_line and { color = keyed } or nil, fill = function()
           if SC and SC.hatch and not osd then return fade(P().accent_fill, 0.12) end
           return osd and morf.color("#ffffff") or P().accent_bg
         end },
@@ -196,7 +205,8 @@ return function(S, theme, draw)
       end
       input.text = shown()
     end
-    input = ui.TextInput { x = 10, y = 0, width = w, height = h, vertical_alignment = "center",
+    input = ui.TextInput(require("lib.kit.tokens").fit_text({ x = 10, y = 0, width = w, height = h,
+      vertical_alignment = "center",
       horizontal_alignment = align,
       font_family = theme.font, font_size = theme.size.normal, font_weight = 400, text = shown(),
       color = function()
@@ -206,7 +216,7 @@ return function(S, theme, draw)
       end,
       selection_color = function() return fade(P().accent_bg, 0.3) end,
       on_accepted = give, on_escape = function() input.text = shown() end,
-      on_focus_changed = function(on) local was = editing:get() editing:set(on) if was and not on then give() end end }
+      on_focus_changed = function(on) local was = editing:get() editing:set(on) if was and not on then give() end end }))
     morf.effect("kit.default.spin." .. tostring(input), function()
       local text = shown()
       if not input.focused then input.text = text end
@@ -256,7 +266,7 @@ return function(S, theme, draw)
       value_label = typed_value(t, send, format, W - 2 * B - 14, Hh, nil, spec.input),
       decrease = stepper(send, "remove", "decrease", W - 2 * B - 2, 2, B),
       increase = stepper(send, "add", "increase", W - B - 2, 2, B),
-      ticks = ui.Rect { x = W - B - 2, y = 8, width = 1, height = Hh - 16,
+      ticks = ui.Rect { x = W - B - 2, y = 8, width = (SH.stroke or {}).width or 1, height = Hh - 16,
         color = function() local p = P() return p.line_strong or p.border end },
       second_handle = ring(t, nil, sr),
     }

@@ -118,7 +118,7 @@ function M.make(spec)
                 local base = tk and tokens.color(tk)() or tokens.color("accent_bg")()
                 return base:alpha(style.dark() and 0.22 or 0.15)
               end,
-              ui.Text { anchors = { fill = true }, text = tostring(card.tag), font_size = 11, font_weight = 600,
+              tokens.text { anchors = { fill = true }, text = tostring(card.tag), font_size = 11, font_weight = 600,
                 color = function() return tk and tokens.color(card.tone)() or tokens.color("accent")() end,
                 horizontal_alignment = "center", vertical_alignment = "center" } }
           end

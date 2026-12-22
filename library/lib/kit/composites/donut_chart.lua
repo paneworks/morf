@@ -18,8 +18,6 @@ function M.make(spec)
   local data = spec.data or {}
   local size = math.min(spec.ring_size or 132, H - 28)
   local stroke = spec.thickness or 20
-  local cx, cy = size / 2, size / 2
-  local r = (size - stroke) / 2 - 2
 
   local total = 0
   for _, d in ipairs(data) do total = total + math.max(0, tonumber(d.value) or 0) end
@@ -35,28 +33,23 @@ function M.make(spec)
     local a0 = angle + gap_deg / 2
     local a1 = angle + sweep - gap_deg / 2
     angle = angle + sweep
-    local d_path = charts.arc(cx, cy, r, a0, a1)
-    ring_children[#ring_children + 1] = ui.Path {
-      width = size, height = size, fill_color = "transparent",
-      stroke_width = stroke, stroke_cap = "butt",
-      stroke_color = function() return charts.series_color(i, d.tone) end,
-      d = d_path,
-    }
+    ring_children[#ring_children + 1] = charts.ring(size, stroke, a0, a1,
+      function() return charts.series_color(i, d.tone) end)
     local pct = math.floor((v / total) * 100 + 0.5)
     summary[#summary + 1] = ("%s %d%%"):format(tostring(d.label or ("Item " .. i)), pct)
     legend_rows[#legend_rows + 1] = ui.Row { gap = 8, align = "center",
       draw.surface { width = 10, height = 10,
         size = draw.pill(), fill = function() return charts.series_color(i, d.tone) end },
-      ui.Text { text = tostring(d.label or ("Item " .. i)), font_size = 12, font_weight = 500,
+      tokens.text { text = tostring(d.label or ("Item " .. i)), font_size = 12, font_weight = 500,
         color = tokens.color("window_fg"), width = 104, elide = "right" },
-      ui.Text { text = ("%d%%"):format(pct), font_size = 12, font_weight = 700,
+      tokens.text { text = ("%d%%"):format(pct), font_size = 12, font_weight = 700,
         color = tokens.color("window_fg", 0.65), width = 38, horizontal_alignment = "right" } }
   end
 
   ring_children[#ring_children + 1] = ui.Column { anchors = { center_in = true }, gap = 1, align = "center",
-    ui.Text { text = spec.center_value or tostring(math.floor(total + 0.5)), font_size = 20, font_weight = 700,
+    tokens.text { text = spec.center_value or tostring(math.floor(total + 0.5)), font_size = 20, font_weight = 700,
       color = tokens.color("window_fg"), horizontal_alignment = "center" },
-    spec.center_label and ui.Text { text = spec.center_label, font_size = 11,
+    spec.center_label and tokens.text { text = spec.center_label, font_size = 11,
       color = tokens.color("window_fg", 0.6), horizontal_alignment = "center" } or nil }
 
   return draw.surface {

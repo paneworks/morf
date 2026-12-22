@@ -118,7 +118,7 @@ local function plain_list(spec, items, highlight, pick, item_id, selected)
             anchors = { vertical_center = true }, text = tostring(value.header) } }
         if index > 1 then
           ui.reparent(ui.Rect { anchors = { left = true, right = true, top = true, left_margin = 8, right_margin = 8 },
-            height = 1, color = tokens.color("border") }, head)
+            height = tokens.hairline(), color = tokens.color("border") }, head)
         end
         return head
       end

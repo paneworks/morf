@@ -76,7 +76,7 @@ function M.make(spec)
     border = { width = spec.child and 2 or (style.high_contrast() and 1 or 0),
       color = spec.child and tokens.color("window_bg") or tokens.color("border") },
     visible = shown,
-    not is_dot and ui.Text { anchors = { fill = true }, text = label_text, color = fg_color,
+    not is_dot and tokens.text { anchors = { fill = true }, text = label_text, color = fg_color,
       font_size = 11, font_weight = 700, horizontal_alignment = "center", vertical_alignment = "center" } or nil,
   }
 
