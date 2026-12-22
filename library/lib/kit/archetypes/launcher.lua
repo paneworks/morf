@@ -2,7 +2,7 @@
 -- finds -- an application launcher, a run prompt.
 --
 --     widgets.launcher {
---       results = function() return query:get() == "" and {} or apps end, -- { title, subtitle, icon }
+--       results = function() return query:get() == "" and {} or apps end, -- { title, subtitle, icon, picture }
 --       placeholder = "Search", width = 520, rows = 8,
 --       on_query_changed = function(text) query:set(text) end,
 --       on_activated = function(i) launch(i) end,

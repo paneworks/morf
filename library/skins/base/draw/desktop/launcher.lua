@@ -42,13 +42,13 @@ return function(S, theme, draw)
         return ui.Item { anchors = { fill = true },
           draw.surface { anchors = { fill = true }, size = "medium", radius = R.medium or 9,
             visible = function() return s.hovered() end, fill = H.wash(0.05) },
-          draw.icon(entry.icon or "apps", 24, H.ink, { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
-          ui.Column { x = 48, anchors = { vertical_center = true }, gap = 0,
-            draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
-              font_weight = 600, elide = "right" },
-            draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+          draw.app_icon(entry, "apps", 24, H.ink, { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
+          draw.lines({ gap = 0,
+              anchors = { left = true, right = true, vertical_center = true, left_margin = 48, right_margin = 12 } }, {
+            { text = function() local e = s.entry() return tostring(e.title or e.name or "") end, font_weight = 600 },
+            { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
               visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
-              font_size = theme.size.small, color = H.dim, elide = "right" } } }
+              font_size = theme.size.small, color = H.dim } }) }
       end
     end,
     empty = function(t, spec)

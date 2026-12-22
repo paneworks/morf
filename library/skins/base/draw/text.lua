@@ -7,6 +7,7 @@
 -- colour classes (dim, accent, success, warning, error). Labels and icons
 -- in the default ink take an osd box's light one, dim ones at the dim
 -- opacity, also inside the kit's plain containers in it (`draw.reink`).
+local morf = require("morf")
 local ui = require("morf.ui")
 
 local TYPE = { "title_1", "title_2", "title_3", "title_4", "heading", "body", "caption", "caption_heading",
@@ -37,6 +38,20 @@ return function(S, theme, draw)
     if props.color == nil then props.color = function() return P().window_fg end end
     if X.fit_text then X.fit_text(props) end
     return ui.Text(props)
+  end
+
+  --- A column of labels, each a `draw.text`'s props (or false for none),
+  --- that end in an ellipsis at its width, which `props.anchors` give it.
+  function draw.lines(props, labels)
+    local column = ui.Column(props)
+    local function width() return math.max(1, column.layout_width or 0) end
+    for _, label in ipairs(labels) do
+      if label then
+        label.width, label.elide = width, label.elide or "right"
+        ui.reparent(draw.text(label), column)
+      end
+    end
+    return column
   end
 
   local field_icons = setmetatable({}, { __mode = "k" })
@@ -126,6 +141,29 @@ return function(S, theme, draw)
       props.axes = { FILL = fill and 1 or 0, wght = wght, GRAD = 0, opsz = opsz }
     end
     return ui.Text(props)
+  end
+
+  --- An app's icon, `size` across: `entry.picture` (a file's path, or an
+  --- icon theme's name) where there is one, else `entry.icon` or
+  --- `fallback`, a symbolic icon's name. An `icon` no symbolic one could be
+  --- called is a picture's too.
+  function draw.app_icon(entry, fallback, size, color, props)
+    local picture, icon = entry.picture, entry.icon
+    if icon == "" or (icon and not tostring(icon):match("^[%l%d_]+$")) then
+      picture, icon = picture or icon, nil
+    end
+    local path = tostring(picture or "")
+    if path:sub(1, 1) ~= "/" then
+      local ok, found = pcall(morf.image.icon, path, nil, size * 2)
+      path = ok and found or ""
+    elseif not morf.fs.exists(path) then
+      path = ""
+    end
+    if path == "" then return draw.icon(icon or fallback, size, color, props) end
+    props = props or {}
+    props.width, props.height, props.source_width, props.source_height = size, size, size * 2, size * 2
+    props.source, props.fill_mode = path, "preserve_aspect_fit"
+    return ui.Image(props)
   end
 
   --- Marks `node`, a label or an icon, as drawn in the default ink, or at

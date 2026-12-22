@@ -52,7 +52,7 @@ return function(S, theme, draw)
           states = { hover = H.tint(0.14), press = H.tint(0.28) }, on = { hover = s.hovered, press = s.pressed },
           border = { width = 1, color = function() return s.hovered() and P().accent_fill or fade(P().ink, 0) end },
           focus = s.cursor, focus_color = function() return P().focus end,
-          draw.icon(entry.icon or "apps", 30, H.ink, { anchors = { center_in = true },
+          draw.app_icon(entry, "apps", 30, H.ink, { anchors = { center_in = true },
             scale = function() return size() / 48 end }) }
       end
     end,
@@ -260,12 +260,12 @@ return function(S, theme, draw)
     end,
     label = function(t, spec)
       local right = 12 + (spec.has_detail and (spec.detail_width or 40) or 0)
-      return ui.Column { anchors = { left = true, right = true, vertical_center = true, left_margin = 48,
-          right_margin = right }, gap = 0,
-        draw.text { text = tostring(spec.title or ""):upper(), font_weight = 600, letter_spacing = 1,
-          font_size = theme.size.small, color = ink(t), elide = "right" },
-        spec.subtitle and draw.text { text = spec.subtitle, font_size = theme.size.small, elide = "right",
-          color = function() return fade(ink(t)(), 0.75) end } or ui.Item {} }
+      return draw.lines({ gap = 0,
+          anchors = { left = true, right = true, vertical_center = true, left_margin = 48, right_margin = right } }, {
+        { text = tostring(spec.title or ""):upper(), font_weight = 600, letter_spacing = 1,
+          font_size = theme.size.small, color = ink(t) },
+        spec.subtitle and { text = spec.subtitle, font_size = theme.size.small,
+          color = function() return fade(ink(t)(), 0.75) end } or false })
     end,
     detail = function(t, spec)
       local w = spec.detail_width or 40

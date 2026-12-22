@@ -57,7 +57,7 @@ return function(S, theme, draw)
       return draw.surface { anchors = { fill = true }, size = "large", radius = R.large, motion = H.effects,
         states = { hover = H.layer(0.08), press = H.layer(0.12) }, on = { hover = s.hovered, press = s.pressed },
         focus = s.cursor, focus_color = function() return P().focus end,
-        draw.icon(entry.icon or "apps", 30, H.ink, { anchors = { center_in = true },
+        draw.app_icon(entry, "apps", 30, H.ink, { anchors = { center_in = true },
           scale = function() return size() / 48 end }) }
     end
   end
@@ -95,13 +95,13 @@ return function(S, theme, draw)
       return ui.Item { anchors = { fill = true },
         draw.surface { anchors = { fill = true }, size = "full", states = { hover = H.layer(0.08) },
           on = { hover = s.hovered }, motion = H.effects },
-        draw.icon(entry.icon or "apps", 24, H.ink, { anchors = { left = true, vertical_center = true, left_margin = 14 } }),
-        ui.Column { x = 52, anchors = { vertical_center = true }, gap = 0,
-          draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
-            font_weight = 500, elide = "right" },
-          draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+        draw.app_icon(entry, "apps", 24, H.ink, { anchors = { left = true, vertical_center = true, left_margin = 14 } }),
+        draw.lines({ gap = 0,
+            anchors = { left = true, right = true, vertical_center = true, left_margin = 52, right_margin = 14 } }, {
+          { text = function() local e = s.entry() return tostring(e.title or e.name or "") end, font_weight = 500 },
+          { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
             visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
-            font_size = theme.size.small, color = H.dim, elide = "right" } } }
+            font_size = theme.size.small, color = H.dim } }) }
     end
   end
   S.Launcher.empty = function(t, spec)
@@ -270,12 +270,11 @@ return function(S, theme, draw)
   end
   S.QuickTile.label = function(t, spec)
     local right = 12 + (spec.has_detail and (spec.detail_width or 40) or 0)
-    return ui.Column { anchors = { left = true, right = true, vertical_center = true, left_margin = 50,
-        right_margin = right }, gap = 0,
-      draw.text { text = spec.title or "", font_weight = 500, font_size = theme.size.normal, color = tile_ink(t),
-        elide = "right" },
-      spec.subtitle and draw.text { text = spec.subtitle, font_size = theme.size.small, elide = "right",
-        color = function() return fade(tile_ink(t)(), 0.78) end } or ui.Item {} }
+    return draw.lines({ gap = 0,
+        anchors = { left = true, right = true, vertical_center = true, left_margin = 50, right_margin = right } }, {
+      { text = spec.title or "", font_weight = 500, font_size = theme.size.normal, color = tile_ink(t) },
+      spec.subtitle and { text = spec.subtitle, font_size = theme.size.small,
+        color = function() return fade(tile_ink(t)(), 0.78) end } or false })
   end
   S.QuickTile.detail = function(t, spec)
     local w = spec.detail_width or 40
@@ -404,7 +403,7 @@ return function(S, theme, draw)
         draw.surface { anchors = { fill = true }, size = "large", radius = R.large, motion = H.effects,
           states = { hover = H.layer(0.08) }, on = { hover = function() return s.hovered() and not s.current() end } },
         ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
-          draw.icon(entry.icon or "web_asset", 48, H.ink),
+          draw.app_icon(entry, "web_asset", 48, H.ink),
           draw.text { text = tostring(entry.app or entry.title or ""), width = w - 16, elide = "right",
             horizontal_alignment = "center", font_size = theme.size.small, color = H.dim } } }
     end

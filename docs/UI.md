@@ -3444,6 +3444,8 @@ flat fills. Every drawing module is given them on `draw`:
 | `draw.flat(props)` | a `ui.Rect` a drawing means to be flat (a hairline, a scrim, a swatch), which the skin report does not count among its rectangles |
 | `draw.clip(props, size, radius)` | an `Item` of `props` whose children show only inside a box cut as size class `size` is (at `radius` when given): a field masks them, so a clip has the skin's corners |
 | `draw.timing(name)` | the tokens' named motion as a behaviour takes it: a spring, or a tween `{ duration, easing }` (no length with motion reduced, its curve kept); base's when the skin's tokens lack the name (docs/SKINS.md) |
+| `draw.lines(props, labels)` | a `Column` of `props` holding a `draw.text` of each of `labels` (props, or false for none), which end in an ellipsis at the column's width: `props.anchors` give it one |
+| `draw.app_icon(entry, fallback, size, color, props)` | an app's icon: the picture `entry.picture` names (a file, or an icon theme's name) where it is found, else the symbolic `entry.icon`, else `fallback`; an `icon` that is no symbolic icon's name (`org.app.Name`) is taken as a picture's |
 | `draw.none(node)` | `node` marked as drawing nothing, a slot a composite that draws itself leaves empty; the skin checker takes a drawing whose slots are all so as empty |
 | `draw.is_none(node)` | whether `node` is so marked |
 
@@ -5036,8 +5038,9 @@ widgets.app_dock {
 }
 ```
 
-`items` (a list, or a binding of one) are the apps: `name`, `icon`,
-`running`, `attention`. The skin draws `background`, `item(i, entry,
+`items` (a list, or a binding of one) are the apps: `name`, `icon`
+(symbolic) or `picture` (a file, or an icon theme's name), `running`,
+`attention`. The skin draws `background`, `item(i, entry,
 s)` for an app and `indicator(i, entry, s)` for its running mark, with
 `s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
 are on it) and `s.scale()` (its magnification, 1 at rest). Each app is
@@ -5069,7 +5072,7 @@ finds -- an application launcher, a run prompt.
 
 ```lua
 widgets.launcher {
-  results = function() return query:get() == "" and {} or apps end, -- { title, subtitle, icon }
+  results = function() return query:get() == "" and {} or apps end, -- { title, subtitle, icon, picture }
   placeholder = "Search", width = 520, rows = 8,
   on_query_changed = function(text) query:set(text) end,
   on_activated = function(i) launch(i) end,
@@ -5097,7 +5100,8 @@ current result in view and a skipped one right over it; `t.caption_y`, `t.field_
 and their heights say where the skin draws. Returns the node, the input,
 `t` and the control's handle.
 
-A result's own `height`, else `row_heights[kind]`, else `row_height`,
+A result shows its `picture` (a file, or an icon theme's name) where
+that is found, else its `icon`, a symbolic one. Its own `height`, else `row_heights[kind]`, else `row_height`,
 sizes its row, `row_spacing` (0) apart. Only the rows in sight, and
 `overscan` (3) rows' height either side, are built. Results with a `key`
 keep their rows while the key stays, so a skin's entering motion runs for new rows

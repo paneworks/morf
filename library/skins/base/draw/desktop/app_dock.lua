@@ -21,7 +21,7 @@ return function(S, theme, draw)
         return draw.surface { anchors = { fill = true }, size = "medium", radius = R.medium or 9, motion = H.quick(),
           states = { hover = H.wash(0.08), press = H.wash(0.16) }, on = { hover = s.hovered, press = s.pressed },
           focus = s.cursor, focus_color = function() return P().focus or P().accent_bg end,
-          draw.icon(entry.icon or "apps", 30, H.ink, { anchors = { center_in = true },
+          draw.app_icon(entry, "apps", 30, H.ink, { anchors = { center_in = true },
             scale = function() return size() / 48 end }) }
       end
     end,

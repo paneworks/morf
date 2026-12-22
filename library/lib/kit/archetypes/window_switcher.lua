@@ -11,7 +11,9 @@
 -- While open it has the keys: Tab and the arrows step, Home and End, Return
 -- commits, Escape cancels (`ctl.cancel()` from elsewhere), and letting go
 -- of Alt or Super commits (`ctl.release()` says so from elsewhere) unless
--- `hold` (true) is false; a press on a window commits it. The windows stand in a row, or rows of `columns`, `item_width` by
+-- `hold` (true) is false; a press on a window commits it. Each window shows its
+-- `picture` (a file, or an icon theme's name), else its symbolic `icon`.
+-- The windows stand in a row, or rows of `columns`, `item_width` by
 -- `item_height` (120 by 120), `spacing` (8) apart, `padding` (16) round,
 -- over a `title_height` (32) line; `place(i)` instead gives window `i`'s
 -- box, `x, y, width, height` (numbers or bindings). The skin draws

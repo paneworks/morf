@@ -9,8 +9,9 @@
 --       on_context = function(i) end,
 --     }
 --
--- `items` (a list, or a binding of one) are the apps: `name`, `icon`,
--- `running`, `attention`. The skin draws `background`, `item(i, entry,
+-- `items` (a list, or a binding of one) are the apps: `name`, `icon`
+-- (symbolic) or `picture` (a file, or an icon theme's name), `running`,
+-- `attention`. The skin draws `background`, `item(i, entry,
 -- s)` for an app and `indicator(i, entry, s)` for its running mark, with
 -- `s.focused()`, `s.running()`, `s.attention()`, `s.cursor()` (the keys
 -- are on it) and `s.scale()` (its magnification, 1 at rest). Each app is

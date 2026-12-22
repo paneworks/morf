@@ -24,7 +24,7 @@ return function(S, theme, draw)
           draw.surface { anchors = { fill = true }, size = "large", radius = R.large or 12, fill = H.wash(0.06),
             visible = function() return s.hovered() and not s.current() end },
           ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
-            draw.icon(entry.icon or "web_asset", 48, H.ink),
+            draw.app_icon(entry, "web_asset", 48, H.ink),
             draw.text { text = tostring(entry.app or entry.title or ""), width = w - 16, elide = "right",
               horizontal_alignment = "center", font_size = theme.size.small, color = H.dim } } }
       end

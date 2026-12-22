@@ -63,7 +63,7 @@ return function(S, theme, draw)
         return draw.surface { anchors = { fill = true }, size = "medium", motion = tone,
           states = { hover = function() return P().accent_soft end, press = wash(0.16) },
           on = { hover = s.hovered, press = s.pressed }, focus = s.cursor, focus_color = accent,
-          draw.icon(entry.icon or "apps", 40, ink, { anchors = { center_in = true },
+          draw.app_icon(entry, "apps", 40, ink, { anchors = { center_in = true },
             scale = function() return math.max(1, math.floor(size() / 48 + 0.25)) end }) }
       end
     end,
@@ -155,21 +155,17 @@ return function(S, theme, draw)
     result = function()
       return function(_, entry, s)
         local function own(plain) return function() return s.current() and P().accent_ink or plain() end end
-        local row = ui.Item { anchors = { fill = true } }
-        local function wide() return math.max(1, (row.layout_width or 0) - 60) end
-        for _, node in ipairs {
+        return ui.Item { anchors = { fill = true },
           draw.surface { anchors = { fill = true }, size = "small", fill = wash(0.08),
             visible = function() return s.hovered() and not s.current() end },
-          draw.icon(entry.icon or "apps", 24, own(ink),
+          draw.app_icon(entry, "apps", 24, own(ink),
             { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
-          ui.Column { x = 48, anchors = { vertical_center = true }, gap = 0,
-            draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
-              width = wide, color = own(ink), elide = "right" },
-            draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
+          draw.lines({ gap = 0,
+              anchors = { left = true, right = true, vertical_center = true, left_margin = 48, right_margin = 12 } }, {
+            { text = function() local e = s.entry() return tostring(e.title or e.name or "") end, color = own(ink) },
+            { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
               visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
-              width = wide, font_size = theme.size.small, color = own(dim), elide = "right" } },
-        } do ui.reparent(node, row) end
-        return row
+              font_size = theme.size.small, color = own(dim) } }) }
       end
     end,
     empty = function(t, spec)
@@ -194,7 +190,7 @@ return function(S, theme, draw)
           draw.surface { anchors = { fill = true }, size = "medium", fill = wash(0.06),
             visible = function() return s.hovered() and not s.current() end },
           ui.Column { anchors = { center_in = true }, gap = 8, align = "center",
-            draw.icon(entry.icon or "web_asset", 48, ink),
+            draw.app_icon(entry, "web_asset", 48, ink),
             draw.text { text = tostring(entry.app or entry.title or ""), width = w - 16, elide = "right",
               horizontal_alignment = "center", font_size = theme.size.small, color = dim } } }
       end
