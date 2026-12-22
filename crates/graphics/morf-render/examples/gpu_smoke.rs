@@ -100,6 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     width: 110.0,
                     height: 28.0,
                 },
+                reach: [0.0; 4],
                 transform: Transform2D::IDENTITY,
                 clip: None,
                 text: "morf".to_owned(),

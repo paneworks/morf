@@ -131,5 +131,6 @@ mod overlays;
 mod paths;
 mod reuse;
 mod text_input;
+mod text_reach;
 mod transform_text;
 mod tree;

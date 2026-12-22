@@ -69,9 +69,17 @@ impl DrawCommand {
                 if *shadow_inner { 0.0 } else { *shadow_offset_y },
             )),
             Self::Text {
-                bounds, transform, ..
-            }
-            | Self::Texture {
+                bounds,
+                reach: [left, top, right, bottom],
+                transform,
+                ..
+            } => transform.bounds(Geometry {
+                x: bounds.x - left,
+                y: bounds.y - top,
+                width: bounds.width + left + right,
+                height: bounds.height + top + bottom,
+            }),
+            Self::Texture {
                 bounds, transform, ..
             }
             | Self::Backdrop {

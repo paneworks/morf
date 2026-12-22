@@ -77,6 +77,7 @@ pub(crate) fn text_input_command(
     Ok(DrawCommand::Text {
         node,
         bounds,
+        reach: [0.0; 4],
         transform,
         clip,
         text: shape.display.text,

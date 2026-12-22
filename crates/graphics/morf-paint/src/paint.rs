@@ -246,7 +246,7 @@ pub(crate) fn paint_node(
             shader: shader_binding(scene, node)?.filter(|shader| !shader.samples_behind),
         }),
         Element::Text => list.commands.push(text_command(
-            scene,
+            (scene, layout),
             node,
             bounds,
             transform,

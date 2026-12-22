@@ -37,9 +37,33 @@ pub(super) fn clip_border_command(
     })
 }
 
+/// The height of a face's tallest letters over its lowest, in ems.
+const FACE_EMS: f64 = 1.2;
+
+/// How far a run's glyphs may reach past its box: a run wider or taller than
+/// the box it was given, and letters taller than a tight line.
+fn text_reach(
+    natural: Option<morf_layout::Size>,
+    bounds: Geometry,
+    size: f64,
+    style: &morf_layout::TextStyle,
+) -> [f64; 4] {
+    let Some(natural) = natural else {
+        return [0.0; 4];
+    };
+    let wide = (natural.width - bounds.width).max(0.0);
+    let tall = (natural.height - bounds.height).max(0.0);
+    let line = match style.line_height {
+        morf_layout::LineHeight::Multiple(times) => times * size,
+        morf_layout::LineHeight::Pixels(pixels) => pixels,
+    };
+    let hang = ((size * FACE_EMS - line) / 2.0).max(0.0);
+    [wide, hang, wide, tall + hang]
+}
+
 /// A `Text` node's shaped run, as it stands.
 pub(super) fn text_command(
-    scene: &Scene,
+    (scene, layout): (&Scene, &Layout),
     node: NodeHandle,
     bounds: Geometry,
     transform: Transform2D,
@@ -47,15 +71,19 @@ pub(super) fn text_command(
     inherited: &PaintContext,
     color_overlay: Color,
 ) -> Result<DrawCommand, RenderError> {
+    let size = scene.number(node, "font_size")?;
+    let style = morf_layout::TextStyle::from_scene(scene, node)
+        .map_err(|error| RenderError::Scene(error.to_string()))?;
     Ok(DrawCommand::Text {
         node,
         bounds,
+        reach: text_reach(layout.implicit_size(node), bounds, size, &style),
         transform,
         clip,
         text: scene.string_value(node, "text")?.to_owned(),
         family: scene.string_value(node, "font_family")?.to_owned(),
         font_source: scene.string_value(node, "font_source")?.to_owned(),
-        size: scene.number(node, "font_size")?,
+        size,
         font_weight: scene.number(node, "font_weight")?,
         color: resolved_color(scene, node, inherited)?,
         color_overlay,
@@ -67,8 +95,7 @@ pub(super) fn text_command(
         field_style: text_field_style(scene, node)?,
         morph_to: scene.string_value(node, "morph_to")?.to_owned(),
         morph_progress: scene.number(node, "morph_progress")?.clamp(0.0, 1.0) as f32,
-        style: morf_layout::TextStyle::from_scene(scene, node)
-            .map_err(|error| RenderError::Scene(error.to_string()))?,
+        style,
         decoration: morf_scene::TextDecoration::parse(scene.current(node, "decoration")?)
             .map_err(RenderError::Scene)?,
         edit: None,

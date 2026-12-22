@@ -98,6 +98,8 @@ pub enum DrawCommand {
         node: NodeHandle,
         /// Logical surface bounds.
         bounds: Geometry,
+        /// How far the glyphs may reach past `bounds`: left, top, right, bottom.
+        reach: [f64; 4],
         /// Composed node and ancestor transform.
         transform: Transform2D,
         /// Intersected ancestor clip in logical surface coordinates.

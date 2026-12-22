@@ -25,6 +25,7 @@ pub(crate) fn text_command(
             width: 256.0,
             height: 128.0,
         },
+        reach: [0.0; 4],
         transform: Transform2D::IDENTITY,
         clip: None,
         text: text.to_owned(),

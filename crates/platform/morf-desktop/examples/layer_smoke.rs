@@ -93,6 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     width: 240.0,
                     height: 24.0,
                 },
+                reach: [0.0; 4],
                 transform: Transform2D::IDENTITY,
                 clip: None,
                 text: "morf layer smoke".to_owned(),
