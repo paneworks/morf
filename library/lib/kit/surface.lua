@@ -91,7 +91,7 @@ function M.attach(theme, draw)
 
   -- A steps corner on `node` cut in as many steps as the grid fits in
   -- radius `r` (the largest of four), which half of `box`'s shorter laid
-  -- out side caps.
+  -- out side caps, or on a pixel edge a quarter, as the field draws it.
   local function stepped(node, r, box)
     node.corner_steps = function()
       local w, h, most = box.layout_width or 0, box.layout_height or 0, 0
@@ -100,29 +100,13 @@ function M.attach(theme, draw)
       else
         most = get(r) or 0
       end
+      if edge == "pixel" then
+        local cells = math.floor(math.min(w, h) / grid + 0.5)
+        return math.max(1, math.min(math.floor(most / grid + 0.5), math.floor(cells / 4)))
+      end
       return math.max(1, math.floor(math.min(most, w / 2, h / 2) / grid + 0.5))
     end
     return node
-  end
-
-  -- Cuts `node`'s corners in steps at radius `r`; on a pixel edge no deeper
-  -- than a quarter of `box`'s shorter side, so a dot stays a dot. (`small`
-  -- says a box is, before it is laid out.)
-  local function notched(node, r, box, small)
-    if edge == "pixel" and type(r) ~= "table" and (small or type(r) == "function" or (r or 0) > grid) then
-      local asked = r
-      r = function()
-        local side = math.min(box.layout_width or 0, box.layout_height or 0)
-        return math.min(get(asked) or 0, math.floor(side / 4 / grid) * grid)
-      end
-      node.radius = r
-    end
-    return stepped(node, r, box)
-  end
-  -- Whether `props` are those of a box under four cells across.
-  local function tiny(props)
-    local w, h = props.width, props.height
-    return (type(w) == "number" and w < 4 * grid) or (type(h) == "number" and h < 4 * grid)
   end
 
   --- An SdfShape box of `props` cut as the tokens cut size class `size`,
@@ -132,7 +116,7 @@ function M.attach(theme, draw)
     local token = corner_of(size)
     if radius == nil then radius = token.radius end
     local node = ui.SdfShape(cut(props, token, radius))
-    if token.kind == "steps" then notched(node, radius, props.track or node, tiny(props)) end
+    if token.kind == "steps" then stepped(node, radius, props.track or node) end
     return node
   end
 
@@ -271,7 +255,7 @@ function M.attach(theme, draw)
       end
       if track then props.track = track else props.anchors = { fill = true } end
       local node = ui.SdfShape(cut(props, token, r))
-      if steps then notched(node, r, track or node, o.small) end
+      if steps then stepped(node, r, track or node) end
       into[#into + 1] = node
       return node
     end
@@ -327,7 +311,6 @@ function M.attach(theme, draw)
       end
     end
     props.fill_color = "transparent"
-    o.small = tiny(spec)
     local handle = { spec = o, layers = layers(o, props) }
     local field = ui.Sdf(dressed(props, o))
     local node = field

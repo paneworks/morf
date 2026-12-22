@@ -147,3 +147,39 @@ fn a_field_left_alone_packs_as_it_always_did() {
     assert_eq!(materials[0].border[1], 1.0);
     assert_eq!(materials[0].border[3], 0.0);
 }
+
+#[test]
+fn a_pixel_edge_cuts_steps_no_deeper_than_a_quarter_of_the_side() {
+    let cut = |corner: &str, side: f64| {
+        let (mut scene, root, _) = field_scene(&[(
+            Element::SdfShape,
+            &[
+                ("shape", text("box")),
+                ("width", Value::Number(60.0)),
+                ("height", Value::Number(side)),
+                ("radius", Value::Number(9.0)),
+                ("corner", text(corner)),
+            ],
+        )]);
+        scene.assign(root, "edge", text("pixel")).unwrap();
+        scene.assign(root, "edge_grid", 2.0).unwrap();
+        let size = Size {
+            width: 200.0,
+            height: 200.0,
+        };
+        let layout = Layout::compute(&scene, root, size, &mut NoText).unwrap();
+        let list = DrawList::from_scene(&scene, &layout).unwrap();
+        list.commands
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::Field { layers, .. } => Some(layers[0].radii[0]),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(cut("steps", 60.0), 10.0);
+    assert_eq!(cut("steps", 33.0), 8.0);
+    assert_eq!(cut("steps", 10.0), 2.0);
+    assert_eq!(cut("steps", 6.0), 0.0);
+    assert_eq!(cut("round", 10.0), 10.0);
+}

@@ -2,7 +2,8 @@
 -- trims every outline a surface draws, a border or a focus ring alike, and
 -- the `depth` tokens a surface names give its drop shadow, a glow round it
 -- and a shadow within it, alone or together, a field of the token's
--- replaced where the surface gives one.
+-- replaced where the surface gives one. In every skin a plate's radius is
+-- free for a claim to move.
 --
 --     MORF_SPEC_FILTER=kit_surface_spec cargo test -p morf --test lua_specs
 
@@ -122,3 +123,25 @@ test.it("lights and shades a surface from its depth tokens", function()
   test.eq(test.ipc("prop", "over", "glow_radius"), 10, "a field the surface gives over the token's")
   test.eq(test.ipc("prop", "over", "glow_falloff"), 2, "and the glow's falloff")
 end)
+
+for _, id in ipairs { "adwaita", "material", "tsugumori", "pixel" } do
+  test.it("leaves a plate's radius to whoever moves it, in " .. id, function()
+    test.load { size = { 200, 100 }, source = ([==[
+      local ui = require("morf.ui")
+      local kit = require("lib.kit.skin_package").make(%q, { variant = "light" })
+      local down = morf.signal("spec.down", false)
+      local node = kit.draw.surface { width = 120, height = 60, radius = 12, fill = "#ffffff" }
+      local plate = kit.draw.surface_of(node).layers.plate
+      ui.claims(plate, { rest = { motion = { duration = 0 },
+        set = { radius = function() return down:get() and 4 or 12 end } } })
+      ui.reparent(node, ui.Item { width = 200, height = 100 })
+      morf.ipc.press = function(on) down:set(on) end
+      morf.ipc.radius = function() return plate.radius end
+    ]==]):format(id) }
+    test.eq(test.ipc("radius"), 12)
+    test.ipc("press", true)
+    test.settle(50)
+    test.eq(test.ipc("radius"), 4)
+    test.eq(test.logs("error"), {})
+  end)
+end
