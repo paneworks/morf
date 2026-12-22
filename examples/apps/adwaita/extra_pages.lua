@@ -8,6 +8,7 @@ local composites = require("lib.kit.composites")
 local popup = require("lib.kit.archetypes.popup")
 local tokens = require("lib.kit.tokens")
 local style = require("lib.kit.style")
+local draw = require("lib.kit.draw")
 
 local M = {}
 
@@ -57,9 +58,8 @@ function M.make(ctx)
     local last_action = morf.signal("gallery.floating.action", "Tap any floating control or Speed Dial")
     local tool = morf.signal("gallery.floating.tool", "brush")
     local preview_h = 240
-    local stage_bg = ui.Rect { anchors = { fill = true },
-      radius = function() return tokens.shape("card_radius") or 12 end,
-      color = tokens.color("view_bg"), border_width = 1, border_color = tokens.color("border"),
+    local stage_bg = draw.surface { anchors = { fill = true }, size = "large", fill = tokens.color("view_bg"),
+      border = { color = tokens.color("border") },
       ui.Column { anchors = { center_in = true }, gap = 6, align = "center",
         widgets.label { text = "Overlay Surface", variant = "heading" },
         widgets.label { text = function() return last_action:get() end, variant = "caption dim" } } }
@@ -329,8 +329,8 @@ function M.make(ctx)
 
     local right_pane = ui.Rect { anchors = { fill = true }, color = tokens.color("view_bg"),
       widgets.label { anchors = { center_in = true }, text = "Drag the divider", variant = "dim" } }
-    local paned = widgets.paned { id = "gallery-paned", width = val(w), height = 190, position = 240, min_first = 140,
-      min_second = 140, first = tree, second = right_pane }
+    local paned = widgets.paned { id = "gallery-paned", width = val(w), height = 190, position = 0.4, start_child = tree,
+      end_child = right_pane }
 
     return {
       captioned("ColumnView Data Table", table_view, w),
@@ -443,9 +443,8 @@ function M.make(ctx)
 
       local box = ui.Item { width = cw, height = ch, clip = true,
         graph_node, map_node, chart_node,
-        ui.Rect { anchors = { fill = true }, color = "transparent", z = 30,
-          radius = function() return tokens.shape("card_radius") or 12 end,
-          border_width = 1, border_color = tokens.color("border") } }
+        draw.surface { anchors = { fill = true }, z = 30, size = "large", plate = false,
+          border = { color = tokens.color("border") } } }
 
       return (composites.overlay { width = cw, height = ch, child = box,
         overlays = { { node = switcher, align = "top_center", margin = 12, z = 25 } } })

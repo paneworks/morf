@@ -151,30 +151,9 @@ return function(S, theme, draw)
     return node
   end
 
-  --- The least width a field takes: its insets round its placeholder (or
-  --- its title), the words counted up to 160 px; measured under `ground`,
-  --- a slot, so a new look measures again.
-  local given_layout = setmetatable({}, { __mode = "k" })
+  --- The least width a field takes (lib.kit.draw.room).
   local function room(spec, node, ground)
-    local input = spec.input
-    if not (node and input and ground) then return ground end
-    local words = input.placeholder
-    if words == nil or words == "" then words = spec.label end
-    if words == nil or words == "" then return ground end
-    local l, _, r = sides(spec.inset)
-    local probe = draw.text { text = words, font_size = input.font_size, font_family = input.font_family,
-      visible = false, accessible_hidden = true }
-    ui.reparent(probe, ground)
-    if given_layout[node] == nil then given_layout[node] = type(node.layout) == "table" and node.layout or {} end
-    local given = given_layout[node]
-    morf.effect("kit.default.text_field.room." .. tostring(probe), function()
-      local layout = {}
-      for k, v in pairs(given) do layout[k] = v end
-      local words_w = math.min(160, math.ceil(probe.layout_width or 0))
-      layout.minimum_width = math.max(given.minimum_width or 0, l + r + words_w + 6)
-      node.layout = layout
-    end, { owner = probe })
-    return ground
+    return require("lib.kit.draw.room")(draw, spec, node, ground, sides(spec.inset))
   end
 
   --- A glyph at the start, centred on the well (or on its text line).
@@ -243,6 +222,13 @@ return function(S, theme, draw)
   --- GtkTextView: the view's white page in a hairline, the
   --- title fixed above the text, a count and a grip in the corner.
   function LOOK.text_view(t, spec)
+    -- Given no inset, its text stands clear of the corners and the title.
+    local input = spec.input
+    if input and (spec.inset == nil or spec.inset == 0) then
+      spec.inset = { 12, spec.label and 28 or 10, 12, 10 }
+      input.anchors = { fill = true, left_margin = 12, top_margin = spec.inset[2], right_margin = 12,
+        bottom_margin = 10 + foot(spec) }
+    end
     local s = { error = ring(t, spec, nil, "medium"), placeholder = title(t, spec, true), counter = supporting(t, spec) }
     s.background = well(t, spec, { size = "medium", color = function() return P().view_bg end,
       edge = function() local p = P() return p.strong and p.border or fade(p.shade, p.dark and 1 or 0.9) end })

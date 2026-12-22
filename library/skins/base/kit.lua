@@ -198,7 +198,7 @@ function M.make(options)
   require("lib.kit.motion").attach(theme, draw)
   -- Lazy-load each base draw module on first use while preserving stub identity.
   -- A table's stub keeps the slots a skin set on it and takes the rest
-  -- from the base once loaded.
+  -- from the base once loaded, also when a skin draws over it and keeps it.
   local loaded, real, stubs, file_of = {}, {}, {}, {}
   local function load_file(file)
     if loaded[file] then return end
@@ -208,7 +208,7 @@ function M.make(options)
       local stub = stubs[key]
       if S[key] == stub and type(stub) == "function" then
         S[key] = real[key]
-      elseif S[key] == stub and type(real[key]) == "table" then
+      elseif type(stub) == "table" and type(real[key]) == "table" then
         for slot, fill in pairs(real[key]) do
           if rawget(stub, slot) == nil then rawset(stub, slot, fill) end
         end

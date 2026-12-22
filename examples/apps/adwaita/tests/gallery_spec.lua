@@ -175,6 +175,21 @@ test.it("opens the main menu over a plate as large as its rows", function()
   test.eq(frame.pixel(19, math.floor(popup.height / 2)), "#ffffffff")
 end)
 
+test.it("reveals a passphrase, titles a text view, fills the paned view", function()
+  test.load("../app.lua", { size = { 1280, 1500 }, env = { MORF_SKIN = "adwaita" } })
+  test.settle(1200)
+  test.resize_window(WINDOW, 1000, 1400)
+  test.ipc("gallery-page", "controls") test.settle(700)
+  test.click { text = "visibility" } test.settle(300)
+  test.truthy(test.find { text = "visibility_off", visible = true }, "the passphrase was not revealed")
+  local title = test.get { text = "Notes" }
+  local text = test.get { text = "Multi-line text editor with clean focus ring." }
+  test.truthy(title.y + title.height <= text.y, "a text view's title lies over its text")
+  test.ipc("gallery-page", "data_views") test.settle(700)
+  local tree, paned = test.get("gallery-tree"), test.get("gallery-paned")
+  test.truthy(tree.width > 100 and tree.height == paned.height, tree.width .. "x" .. tree.height)
+end)
+
 test.it("walks the carousel page to its settings and back", function()
   load()
   test.ipc("gallery-page", "carousel") test.settle(800)
