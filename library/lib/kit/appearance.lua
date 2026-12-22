@@ -40,7 +40,7 @@ local function text(v) return type(v) == "string" end
 
 -- What each field may hold.
 local VALID = {
-  skin = function(v) return type(v) == "string" and v:match("^[a-z][a-z0-9_]*$") ~= nil end,
+  skin = function(v) return type(v) == "string" and v:match("^[a-z][a-z0-9_%-]*$") ~= nil end,
   scheme = one_of("auto", "light", "dark"),
   contrast = one_of("auto", "normal", "high"),
   seed = function(v) return v == "" or (type(v) == "string" and (pcall(morf.color, v))) end,

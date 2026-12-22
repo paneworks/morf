@@ -84,6 +84,14 @@ test.it("lets the environment override the files", function()
   test.eq(test.ipc("scheme"), "dark")
 end)
 
+test.it("takes a skin whose name has a hyphen, and refuses one that is a path", function()
+  reset()
+  load { MORF_SKIN = "my-skin" }
+  test.eq(test.ipc("get", "skin"), "my-skin")
+  load { MORF_SKIN = "../skin" }
+  test.eq(test.ipc("get", "skin"), "pixel")
+end)
+
 test.it("follows a file rewritten, made or removed while it runs", function()
   reset()
   load()
