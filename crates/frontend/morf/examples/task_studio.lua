@@ -52,8 +52,11 @@ app.application {
       input.text = ""
     end
 
+    local add = widgets.button { id = "task-add", label = "Add Task", icon = "add", variant = "suggested", height = 38,
+      on_clicked = submit }
     input_node, input = widgets.entry {
-      id = "task-input", width = function() return math.max(160, W() - 168) end, height = 38,
+      id = "task-input", height = 38,
+      width = function() return math.max(160, W() - 74 - (add.layout_width or 114)) end,
       placeholder = "Add a task handled by Rust…", on_accepted = submit,
     }
 
@@ -113,9 +116,7 @@ app.application {
             variant = "caption dim",
           } } },
       ui.Row { gap = 10, align = "center",
-        input_node,
-        widgets.button { id = "task-add", label = "Add Task", icon = "add", variant = "suggested", height = 38,
-          on_clicked = submit } },
+        input_node, add },
       list_col,
     }
 

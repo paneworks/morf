@@ -7,7 +7,7 @@
 --
 -- A sidebar of pages beside the page, each with its own flat header: the
 -- sidebar's holds the title and the style menu, the page's its name, a
--- switch between the pixel, tsugumori and material skins, and the window
+-- switch between the shipped skins, and the window
 -- controls. Narrow, the sidebar is a drawer the page header's
 -- button opens. The style menu picks light, dark or high contrast, and
 -- previews each installed skin in this window only.

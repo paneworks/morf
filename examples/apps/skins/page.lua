@@ -11,7 +11,7 @@ local skin = require("lib.kit.skin")
 
 local M = {}
 
-M.SKINS = { "pixel", "tsugumori", "material" }
+M.SKINS = { "adwaita", "pixel", "tsugumori", "material" }
 M.HUES = { 210, 145, 185, 275, 40, 350, 15 }
 
 local function accent(hue) return ("hsl(%d 65%% 50%%)"):format(math.floor(hue + 0.5) % 360) end

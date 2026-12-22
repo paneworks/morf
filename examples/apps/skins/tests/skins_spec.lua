@@ -23,7 +23,7 @@ for _, skin in ipairs { "pixel", "tsugumori", "material" } do
     test.it("draws the page in " .. skin .. ", " .. scheme, function()
       test.load("../film.lua", { size = { 1440, 900 }, env = { MORF_SKIN = skin, MORF_SCHEME = scheme } })
       test.settle(600)
-      for _, id in ipairs { "skins-card-pixel", "skins-card-tsugumori", "skins-card-material", "skins-primary" } do
+      for _, id in ipairs { "skins-card-adwaita", "skins-card-pixel", "skins-card-tsugumori", "skins-card-material", "skins-primary" } do
         test.truthy(has(id), id .. " is missing")
       end
       test.snapshot("skins-" .. skin .. "-" .. scheme .. ".png")
