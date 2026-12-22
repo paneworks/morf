@@ -38,7 +38,7 @@ return function(S, theme, draw)
   --- A popover's ground: the body and, unless `beak` is false, its arrow
   --- joined in one field, edged and shadowed together.
   local function popover(t, beak, radius)
-    local body = ui.Item { anchors = { fill = true, margins = ROOM } }
+    local body = ui.Item { anchors = { fill = true } }
     local ground = A.ground("popover", { anchors = { fill = true, margins = -ROOM }, plate = false,
       ui.Item { anchors = { fill = true } } })
     local field = draw.surface_of(ground).field

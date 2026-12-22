@@ -161,6 +161,20 @@ test.it("pushes the navigation view's pages", function()
   test.truthy(test.find { text = "Page 1", visible = true })
 end)
 
+test.it("opens the main menu over a plate as large as its rows", function()
+  load()
+  test.click("gallery-style-button") test.settle(600)
+  local popup
+  for _, s in ipairs(test.surfaces()) do if s.kind == "popup" and s.visible then popup = s end end
+  test.truthy(popup, "the menu did not open")
+  local row = test.find("gallery-style-item-1")
+  test.truthy(popup.width >= row.width and popup.height >= 5 * row.height, popup.width .. "x" .. popup.height)
+  local frame = test.frame { surface = popup.label }
+  if not frame then return end
+  -- Just inside its left edge, past the room round it for the shadow.
+  test.eq(frame.pixel(19, math.floor(popup.height / 2)), "#ffffffff")
+end)
+
 test.it("walks the carousel page to its settings and back", function()
   load()
   test.ipc("gallery-page", "carousel") test.settle(800)
