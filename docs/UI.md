@@ -2267,7 +2267,10 @@ where it is; focus already inside it, put there by what opened it, stays),
 with the ring when the focus it took over had one, and goes back to the
 node that had it -- the control that opened it -- when it closes
 (`restore = false` leaves it alone). Closing hides the content in the
-layer; opening it again shows it there, and destroying it closes it.
+layer; opening it again shows it there, and destroying it closes it. What
+opens is drawn once it has been placed; `shown = true` says it is where it
+belongs already, for a popup opened again in the turn it closed so that its
+exit can play.
 
 A kit popup (`lib.kit.archetypes.popup`) closes at once -- focus back, what is under
 it live again -- and then plays its theme's exit: it stays in the layer

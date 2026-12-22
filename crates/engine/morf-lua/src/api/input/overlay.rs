@@ -21,6 +21,9 @@
 //!   focus back to the node that had it, the control that opened it --
 //!   unless `restore` is false (a popup's ghost playing its exit, which
 //!   must not pull focus out of whatever opened since).
+//! - `shown`: it is where it belongs already, so it is drawn from the
+//!   next frame (false: only once it has been placed) -- a popup opened
+//!   again in the turn it closed, to play its exit.
 //! - `on_close(reason)`: called once it has closed -- `"escape"`,
 //!   `"outside"`, `"closed"` (by `morf.overlay.close`) or `"gone"` (its
 //!   content was destroyed).
@@ -207,8 +210,11 @@ fn open<'gc>(
         .map_err(|error| error.to_string())?;
     set(&mut s, wrapper, "anchors", fill());
     set(&mut s, wrapper, "visible", SceneValue::Bool(true));
-    // Shown once it has been placed, so it never flashes at the corner.
-    set(&mut s, wrapper, "opacity", SceneValue::Number(0.0));
+    // Shown once it has been placed, so it never flashes at the corner; one
+    // that says it is shown already keeps its place until then.
+    if !flag("shown", false) {
+        set(&mut s, wrapper, "opacity", SceneValue::Number(0.0));
+    }
     for (extra, color) in [(scrim, dim.clone()), (blocker, None)] {
         if let Some(extra) = extra {
             s.scene_mut()

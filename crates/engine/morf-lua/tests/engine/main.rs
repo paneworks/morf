@@ -80,6 +80,7 @@ mod loader_preload;
 mod masks;
 mod modules;
 mod native_numeric;
+mod overlays;
 mod palette_tty;
 mod pam_session;
 mod paths;

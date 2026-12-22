@@ -547,7 +547,7 @@ function M.make(widget, spec)
     root.enabled = not ghost
     if ghost then
       options.dim, options.modal, options.escape, options.outside, options.focus = false, false, false, false, false
-      options.restore = false
+      options.restore, options.shown = false, true
     else
       options.dim, options.modal, options.escape, options.outside, options.focus =
         t.dim and scrim() or false, t.modal, t.escape, t.outside, t.focus_on_open
