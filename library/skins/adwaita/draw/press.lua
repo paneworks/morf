@@ -92,8 +92,10 @@ return function(S, theme, draw)
       content = titlebutton and icon or ui.Item { width = spec.width or function() return height(t) end,
         height = function() return height(t) end, icon }
     else
-      local side = has(spec, "pill") and 32 or (spec.icon and 9 or 17)
-      content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = side, right = 17,
+      local pill = has(spec, "pill")
+      local side = pill and 32 or (spec.icon and 9 or 17)
+      content = caption { width = spec.width, height = function() return height(t) end, gap = 6, left = side,
+        right = pill and 32 or 17,
         before = spec.icon and { draw.icon(spec.icon, 16, ink) } or {},
         measure = draw.text { text = shown or "", font_weight = 700, opacity = 0 },
         label_visible = function() local s = get(spec.label) return s ~= nil and s ~= "" end,
