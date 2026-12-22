@@ -155,16 +155,21 @@ return function(S, theme, draw)
     result = function()
       return function(_, entry, s)
         local function own(plain) return function() return s.current() and P().accent_ink or plain() end end
-        return ui.Item { anchors = { fill = true },
+        local row = ui.Item { anchors = { fill = true } }
+        local function wide() return math.max(1, (row.layout_width or 0) - 60) end
+        for _, node in ipairs {
           draw.surface { anchors = { fill = true }, size = "small", fill = wash(0.08),
             visible = function() return s.hovered() and not s.current() end },
-          draw.icon(entry.icon or "apps", 24, own(ink), { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
+          draw.icon(entry.icon or "apps", 24, own(ink),
+            { anchors = { left = true, vertical_center = true, left_margin = 12 } }),
           ui.Column { x = 48, anchors = { vertical_center = true }, gap = 0,
             draw.text { text = function() local e = s.entry() return tostring(e.title or e.name or "") end,
-              color = own(ink), elide = "right" },
+              width = wide, color = own(ink), elide = "right" },
             draw.text { text = function() local e = s.entry() return tostring(e.subtitle or e.description or "") end,
               visible = function() local e = s.entry() return (e.subtitle or e.description) ~= nil end,
-              font_size = theme.size.small, color = own(dim), elide = "right" } } }
+              width = wide, font_size = theme.size.small, color = own(dim), elide = "right" } },
+        } do ui.reparent(node, row) end
+        return row
       end
     end,
     empty = function(t, spec)
