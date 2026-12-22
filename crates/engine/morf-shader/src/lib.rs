@@ -56,6 +56,9 @@ mod lower_ops;
 mod lower_stmt;
 mod overloads;
 mod pack;
+mod shape;
+mod shape_builtins;
+mod shape_steps;
 mod types;
 mod validate;
 
@@ -63,6 +66,7 @@ pub use diagnostics::{Diagnostic, report};
 pub use ir::Binding;
 pub use limits::*;
 pub use pack::{HEADER_BYTES, ParamSlot};
+pub use shape::{ShapeFunction, compile_shape};
 pub use types::{ShaderKind, Type, Value};
 
 #[cfg(test)]

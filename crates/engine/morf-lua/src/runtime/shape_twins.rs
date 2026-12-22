@@ -1,5 +1,6 @@
-//! The Lua twins of shapes registered with `ui.sdf_shape`, asked where an
-//! area hit by its shape is drawn with one.
+//! Shapes registered with `ui.sdf_shape` measured on the CPU, by their own
+//! function or their Lua twin, where an area hit by its shape is drawn with
+//! one.
 
 use luna::{Table, Value as LuaValue};
 
@@ -7,10 +8,10 @@ use crate::runtime::layout_host::call;
 use crate::vm::types::Runtime;
 
 impl Runtime {
-    /// What registered shape `id`'s `cpu` twin gives at `point`, measured
+    /// What registered shape `id` gives at `point`, or its `cpu` twin, measured
     /// from the layer's centre in its own frame, for a layer `half` wide and
     /// high with `params` in the order the shape declared them. `None` when
-    /// it has no twin, or the twin fails or answers no number.
+    /// it is neither in Lua nor has a twin, or answers no number.
     pub fn sdf_shape_distance(
         &mut self,
         id: u16,
@@ -22,6 +23,13 @@ impl Runtime {
             let state = self.reactive.borrow();
             let shape = state.sdf_shapes().iter().find(|shape| shape.id == id)?;
             let names: Vec<String> = shape.params.iter().map(|(name, _)| name.clone()).collect();
+            if let Some(function) = &shape.function {
+                let param = |name: &str| {
+                    let lane = names.iter().position(|known| known == name);
+                    lane.map_or(0.0, |lane| params[lane])
+                };
+                return function.distance(point, half, param);
+            }
             (shape.cpu.clone()?, names)
         };
         let limits = self.limits;

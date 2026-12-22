@@ -10,6 +10,7 @@ mod coverage_records;
 mod diagnostics;
 mod golden;
 mod ports;
+mod shapes;
 mod spans;
 
 use crate::*;

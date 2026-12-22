@@ -1,8 +1,10 @@
-//! `ui.sdf_shape(name, { wgsl, params, cpu })`: a shape written in WGSL and
-//! registered by name, which an `SdfShape` layer then names in `shape`, and
-//! the input regions that sample its Lua twin.
+//! `ui.sdf_shape(name, { lua, params })`: a shape written as a Lua function
+//! and registered by name, which an `SdfShape` layer then names in `shape`;
+//! or `{ wgsl, params, cpu }`, the same in WGSL with its Lua twin. Also the
+//! input regions that sample either on the CPU.
 
 use luna::{Callback, CallbackReturn, Closure, Context, Function, Table, Value as LuaValue};
+use morf_shader::ShapeFunction;
 use std::rc::Rc;
 
 use crate::{api::ui::scene::*, runtime::state::*};
@@ -16,6 +18,8 @@ pub(crate) struct RegisteredSdfShape {
     pub(crate) params: Vec<(String, f64)>,
     /// The Lua distance function input regions sample, if it was given one.
     pub(crate) cpu: Option<morf_runtime::Handler>,
+    /// The compiled `lua` function the shape is, drawn and measured alike.
+    pub(crate) function: Option<Rc<ShapeFunction>>,
 }
 
 /// Rewrites every region naming a registered shape: as the rows its `cpu`
@@ -114,9 +118,6 @@ fn define<'gc>(
     if morf_value::region::Shape::parse(name).is_some() {
         return Err(format!("ui.sdf_shape: `{name}` is a built-in shape"));
     }
-    let LuaValue::String(wgsl) = spec.get_value(ctx, "wgsl") else {
-        return Err(format!("ui.sdf_shape {name}: wgsl must be a string"));
-    };
     let mut params = Vec::new();
     match spec.get_value(ctx, "params") {
         LuaValue::Nil => {}
@@ -155,6 +156,24 @@ fn define<'gc>(
         }
         _ => return Err(format!("ui.sdf_shape {name}: cpu must be a Lua function")),
     };
+    let declared: Vec<String> = params.iter().map(|(name, _)| name.clone()).collect();
+    let (wgsl, function) = match (spec.get_value(ctx, "lua"), spec.get_value(ctx, "wgsl")) {
+        (LuaValue::Nil, LuaValue::String(wgsl)) => (wgsl.display_lossy().to_string(), None),
+        (LuaValue::String(source), LuaValue::Nil) if cpu.is_none() => {
+            let function =
+                morf_shader::compile_shape(&source.display_lossy().to_string(), &declared)
+                    .map_err(|found| morf_shader::report(name, &found))?;
+            (function.wgsl.clone(), Some(Rc::new(function)))
+        }
+        (LuaValue::String(_), LuaValue::Nil) => {
+            return Err(format!(
+                "ui.sdf_shape {name}: a shape in Lua is its own twin, so it takes no cpu"
+            ));
+        }
+        (LuaValue::Nil, _) => return Err(format!("ui.sdf_shape {name}: wgsl must be a string")),
+        (_, LuaValue::Nil) => return Err(format!("ui.sdf_shape {name}: lua must be a string")),
+        _ => return Err(format!("ui.sdf_shape {name}: takes lua or wgsl, not both")),
+    };
     let mut state = state.borrow_mut();
     let id = state
         .scene_mut()
@@ -165,12 +184,30 @@ fn define<'gc>(
     shapes.push(RegisteredSdfShape {
         id,
         name: name.to_owned(),
-        wgsl: wgsl.display_lossy().to_string(),
+        wgsl,
         params,
         cpu,
+        function,
     });
     shapes.sort_by_key(|shape| shape.id);
     Ok(())
+}
+
+/// A `cpu` function measuring a shape written in Lua: `(x, y, params)`, as
+/// a shape in WGSL gives its own.
+fn sampler<'gc>(ctx: Context<'gc>, function: Rc<ShapeFunction>) -> Callback<'gc> {
+    Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+        let (x, y, params): (f64, f64, Table) = stack.consume(ctx)?;
+        let param = |name: &str| match params.get_value(ctx, ctx.intern(name.as_bytes())) {
+            LuaValue::Integer(value) => value as f32,
+            LuaValue::Number(value) => value as f32,
+            _ => 0.0,
+        };
+        let half = [param("half_width"), param("half_height")];
+        let distance = function.distance([x as f32, y as f32], half, param);
+        stack.replace(ctx, distance.map_or(f64::INFINITY, f64::from));
+        Ok(CallbackReturn::Return)
+    })
 }
 
 /// The registered shapes as the region expander reads them, or `None` when
@@ -204,6 +241,8 @@ fn shapes_table<'gc>(
                 "cpu",
                 ctx.fetch(&crate::vm::handler_store::stashed(cpu)?),
             );
+        } else if let Some(function) = &shape.function {
+            entry.set_field(ctx, "cpu", sampler(ctx, Rc::clone(function)));
         }
         shapes
             .set(ctx, ctx.intern(shape.name.as_bytes()), entry)

@@ -1937,19 +1937,20 @@ ui.Sdf {
   way overlap without a seam, and a loop wound against the one round it is
   a hole.
 
-#### Shapes written in WGSL
+#### Shapes written in Lua
 
-`ui.sdf_shape(name, { wgsl, params, cpu })` registers a shape that a layer
-then names in `shape`:
+`ui.sdf_shape(name, { lua, params })` registers a shape that a layer then
+names in `shape`:
 
 ```lua
+local ui = require("morf.ui")
 ui.sdf_shape("diamond", {
-  wgsl = "abs(p.x) + abs(p.y) - (min(half.x, half.y) - inset)",
   params = { inset = 0 },
-  cpu = function(x, y, params)
-    return math.abs(x) + math.abs(y)
-      - (math.min(params.half_width, params.half_height) - params.inset)
-  end,
+  lua = [[
+    function distance(p, half, inset)
+      return abs(p.x) + abs(p.y) - (min(half.x, half.y) - inset)
+    end
+  ]],
 })
 ui.Sdf {
   width = 64, height = 64, fill_color = "#f472b6",
@@ -1960,11 +1961,24 @@ ui.Sdf {
 }
 ```
 
-- `wgsl` is the body of a distance function of `p`, the point measured
-  from the layer's centre, and `half`, the layer's half width and height,
-  both `vec2<f32>` in logical pixels. It returns the signed distance in
-  logical pixels, negative inside. A body with no `return` is a single
-  expression. Each parameter is an `f32` under its own name.
+- `lua` holds one function, `distance(p, half, ...)`: `p` is the point
+  measured from the layer's centre and `half` the layer's half width and
+  height, both `vec2` in logical pixels, then any of `params` by name. It
+  returns the signed distance in logical pixels, negative inside.
+- It is written in the shader language (`morf.shader`, below): numbers,
+  vectors, comparisons, `if`, loops and the math functions. It takes no
+  matrix, list, whole-number type or second function, and cannot read the
+  time or the pixels round it. A mistake is an error naming its line.
+- morf compiles it for the GPU and runs the same function on the CPU, for
+  input regions and for where a press lands, so a shape is hit exactly
+  where it is drawn.
+- `draw.surface { shape = "diamond" }` cuts a control's every layer to it;
+  `shape = { "diamond", inset = 4 }` gives it parameters ("Surfaces").
+- `{ wgsl, params, cpu }` registers a shape written in WGSL instead. `wgsl`
+  is the body of the function (one with no `return` is a single
+  expression), with `p`, `half` and each parameter an `f32` under its own
+  name; `cpu(x, y, params)` is its twin in Lua, `params` also holding
+  `half_width` and `half_height`. Without a `cpu` it is hit as its box.
 - `params` maps up to four names to their defaults. A layer of the shape
   sets them, and animates them like any number (`behavior`, `enter`,
   `morf.animation`), under those names. They are kept in the layer's
@@ -1980,16 +1994,12 @@ ui.Sdf {
   cache and validation as shaders, so register them while the
   configuration loads. If the GPU refuses a function, the error is logged
   and that shape's layers are drawn as their box.
-- `cpu` is the shape's twin for input regions. A region of the shape,
-  `morf.window.region { shape = "diamond", x = 0, y = 0, width = 64,
-  height = 64, inset = 4 }`, calls it at the centre of every pixel, with
-  `x` and `y` measured from the region's centre and `params` holding the
-  region's parameters (or the defaults) plus `half_width` and
-  `half_height`. The region it returns covers the rows where the function
-  is not positive, and can be passed to a surface's `mask`. It also
-  measures where a press lands on an area hit by the shape (`hit_shape`),
-  run at the press. Without `cpu`, input regions and hit testing use the
-  shape's box.
+- A region of the shape, `morf.window.region { shape = "diamond", x = 0,
+  y = 0, width = 64, height = 64, inset = 4 }`, measures it at the centre
+  of every pixel with the region's parameters (or the defaults). It covers
+  the rows where the distance is not positive, and can be passed to a
+  surface's `mask`. The same measure, run at the press, says whether an
+  area hit by the shape (`hit_shape`) takes it.
 
 #### Input regions
 
@@ -2674,9 +2684,9 @@ button.hit_shape = plate
 - The box is asked first and the field second, measured on the CPU by the
   twin culling uses: corner kinds, steps and mixes, seams, polygons,
   noise, copies, transforms and the `edge` grid, as drawn.
-- A registered shape (`ui.sdf_shape`) is measured by its `cpu` twin, in
-  Lua at the press, and as its box without one; the input region counts it
-  as its box.
+- A registered shape (`ui.sdf_shape`) is measured at the press by its own
+  function, or, written in WGSL, by its `cpu` twin, and as its box without
+  one; the input region counts it as its box.
 - A hidden field, one not laid out and a layer that is gone are no shape:
   the area is hit by its box.
 - A control made by `lib.kit.control` whose ground is a `draw.surface` is
@@ -3428,6 +3438,7 @@ placement (`anchors`, `x`, `width`, `z`, `visible`, ...) and any
 |---|---|
 | `size` | the size class whose corner token cuts every layer: `none`, `small` (the default), `medium`, `large`, `full` |
 | `radius` | the corners' radius instead of the token's: a number, a binding, or four from the top left |
+| `shape` | a shape every layer takes in place of a cut box: a name (`ui.sdf_shape`'s, or a built-in one), or `{ name, param = value }` with its parameters, numbers or bindings |
 | `fill`, `fill_motion` | the plate's colour (a colour or a binding), and the behavior every fill changes by |
 | `border` | `{ width, color }` drawn inside the edge; the tokens' `stroke.width` and the palette's `border` unless given; without it, no outline but the focus ring |
 | `focus`, `focus_width`, `focus_color` | `true` (the control's `t.visual_focus`) or a binding: while it holds, the outline is the focus ring, the tokens' `focus_ring_width` wide in the palette's `focus` unless given |
@@ -4033,9 +4044,10 @@ field is refused), `native.signals(archetype)` the signals it raises,
 `ctrl+a`, `text` for typed text, `any` for every key),
 `native.slots(archetype)` its slots, `native.role(archetype)` its default
 accessible role and its items' role, and `native.roles(archetype)` every
-role its widgets take, the default first; `native.base()` gives the base's
-settings and signals, and whether this build audits an archetype's
-signals and keys against them. An archetype written in Lua (*Archetypes
+role its widgets take, the default first; `native.raised()` lists every
+signal some archetype raises; `native.base()` gives the base's settings
+and signals, and whether this build audits an archetype's signals and keys
+against them. An archetype written in Lua (*Archetypes
 in Lua*) joins these lists, and the contract's section, as it registers.
 
 `library/types/kit.lua` holds the kit for LuaLS, written from the contract

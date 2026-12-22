@@ -1,6 +1,7 @@
--- A shape written in WGSL and registered with ui.sdf_shape: its layers name
+-- A shape registered with ui.sdf_shape, in WGSL or in Lua: its layers name
 -- it in `shape`, take its parameters under their own names and animate them,
--- and an input region samples its `cpu` twin, or takes its box without one.
+-- and an input region samples its `cpu` twin, or takes its box without one;
+-- one in Lua is measured by itself, for a region and for a press.
 --
 --     MORF_SPEC_FILTER=sdf_shape_spec cargo test -p morf --test lua_specs
 
@@ -17,6 +18,11 @@ local HOST = [==[
     end,
   })
   ui.sdf_shape("blob", { wgsl = "length(p) - min(half.x, half.y)" })
+  ui.sdf_shape("gem", { params = { inset = 2 }, lua = [[
+    function distance(p, half, inset)
+      return abs(p.x) + abs(p.y) - (min(half.x, half.y) - inset)
+    end
+  ]] })
   local gem = ui.SdfShape {
     id = "gem", inset = 4, shape = "diamond", width = 40, height = 40,
     behavior = { inset = { duration = 200, easing = "linear" } },
@@ -30,9 +36,9 @@ local HOST = [==[
     local ok, message = pcall(ui.sdf_shape, name, spec)
     return ok, tostring(message)
   end
-  morf.ipc.rows = function(inset)
+  morf.ipc.rows = function(inset, shape)
     local region = morf.window.region {
-      x = 10, y = 20, width = 10, height = 10, shape = "diamond", inset = inset,
+      x = 10, y = 20, width = 10, height = 10, shape = shape or "diamond", inset = inset,
     }
     local runs = {}
     for _, group in ipairs(region.regions[1].regions) do
@@ -58,6 +64,19 @@ local HOST = [==[
     local region = morf.window.region { width = 8, height = 8, shape = "blob" }
     return region.shape, region.width, #region.regions
   end
+]==]
+
+-- An area hit by a shape in Lua.
+local PRESSED = [==[
+  local ui = require("morf.ui")
+  ui.sdf_shape("pressed_gem", { params = { inset = 0 }, lua = [[
+    function distance(p, half, inset) return abs(p.x) + abs(p.y) - (half.x - inset) end
+  ]] })
+  local pressed = 0
+  local cut = ui.SdfShape { shape = "pressed_gem", inset = 4, anchors = { fill = true }, fill_color = "#ffffff" }
+  ui.MouseArea { width = 40, height = 40, hit_shape = cut, on_clicked = function() pressed = pressed + 1 end,
+    ui.Sdf { anchors = { fill = true }, cut } }
+  morf.ipc.pressed = function() return pressed end
 ]==]
 
 local function load()
@@ -97,6 +116,34 @@ test.it("samples the cpu function into the rows of an input region", function()
   test.eq(test.ipc("rows", 0),
     "14,20,2 13,21,4 12,22,6 11,23,8 10,24,10 10,25,10 11,26,8 12,27,6 13,28,4 14,29,2")
   test.eq(test.ipc("rows"), "14,22,2 13,23,4 12,24,6 12,25,6 13,26,4 14,27,2")
+end)
+
+test.it("measures a shape in Lua by itself, for a region", function()
+  load()
+  for _, inset in ipairs { 0, 1, 3 } do
+    test.eq(test.ipc("rows", inset, "gem"), test.ipc("rows", inset, "diamond"), "inset " .. inset)
+  end
+end)
+
+test.it("hears a press only on a shape in Lua", function()
+  test.load { source = PRESSED, size = { 40, 40 } }
+  test.settle(50)
+  test.click(4, 4)
+  test.eq(test.ipc("pressed"), 0, "a corner off the shape")
+  test.click(2, 20)
+  test.eq(test.ipc("pressed"), 0, "past the point its parameter pulls in")
+  test.click(20, 20)
+  test.eq(test.ipc("pressed"), 1, "its middle")
+end)
+
+test.it("says what is wrong with a shape in Lua, by its line", function()
+  load()
+  local ok, message = test.ipc("refused", "bad", { lua = "function distance(p, half)\n  return wide\nend" })
+  test.eq(ok, false)
+  test.truthy(message:find("bad:2: `wide` is not defined", 1, true), message)
+  ok, message = test.ipc("refused", "both", { lua = "function distance(p, half) return p.x end", wgsl = "1.0" })
+  test.eq(ok, false)
+  test.truthy(message:find("lua or wgsl, not both", 1, true), message)
 end)
 
 test.it("takes a run of text placed by its outline or its canvas", function()

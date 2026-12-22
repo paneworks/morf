@@ -297,9 +297,11 @@ skin.use("ember-calm")
 
 Every shipped skin is Lua: `base` draws every slot of every section
 and the others extend it. A skin of one's own can redraw as much as it
-likes, down to shapes of its own: `ui.sdf_shape(name, { wgsl, params, cpu })`
-registers a distance function any layer then names in `shape`, which
-morphs, blends and takes outlines like the built-in ones. A ticket skin
+likes, down to shapes of its own: `ui.sdf_shape(name, { lua, params })`
+registers a distance function written in Lua, which any layer or
+`draw.surface` then names in `shape`, and which morphs, blends and takes
+outlines like the built-in ones. morf compiles it for the GPU and runs the
+same function where a press lands. A ticket skin
 whose buttons are cut with a bite out of each side:
 
 ```lua
@@ -322,19 +324,15 @@ requires that module as it loads (`require("skins.ticket.draw.shapes")`):
 -- skins/ticket/draw/shapes.lua
 local ui = require("morf.ui")
 ui.sdf_shape("ticket", {
-  wgsl = [[
-    let q = abs(p) - half;
-    let box = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0);
-    let bite = length(vec2<f32>(half.x - abs(p.x), p.y)) - notch;
-    return max(box, -bite);
-  ]],
   params = { notch = 6 },
-  cpu = function(x, y, params)
-    local qx, qy = math.abs(x) - params.half_width, math.abs(y) - params.half_height
-    local box = math.sqrt(math.max(qx, 0) ^ 2 + math.max(qy, 0) ^ 2) + math.min(math.max(qx, qy), 0)
-    local bite = math.sqrt((params.half_width - math.abs(x)) ^ 2 + y ^ 2) - params.notch
-    return math.max(box, -bite)
-  end,
+  lua = [[
+    function distance(p, half, notch)
+      local q = abs(p) - half
+      local box = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)
+      local bite = length(vec2(half.x - abs(p.x), p.y)) - notch
+      return max(box, -bite)
+    end
+  ]],
 })
 return function() end
 ```

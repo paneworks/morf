@@ -157,6 +157,32 @@ pub(crate) fn emit(program: &Program, slots: &[ParamSlot], size: u32) -> String 
     state.out
 }
 
+/// A shape's distance as the body of a WGSL function whose arguments carry
+/// the inputs' own names.
+pub(crate) fn emit_shape(program: &Program) -> String {
+    let mut out = String::with_capacity(512);
+    for (index, input) in program.inputs.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "    let morf_in{index}: {} = {};",
+            input.ty.wgsl_owned(),
+            input.name
+        );
+    }
+    let work = has_loop(&program.entry.body).then_some("morf_shape_work");
+    if let Some(work) = work {
+        let _ = writeln!(out, "    var {work}: u32 = 0u;");
+    }
+    let mut state = Emitter {
+        out,
+        depth: 1,
+        loops: 0,
+        work,
+    };
+    state.block(&program.entry.body);
+    state.out
+}
+
 /// The zero constructor for a type, for an input nothing supplies.
 fn zero(ty: Type) -> &'static str {
     match ty {

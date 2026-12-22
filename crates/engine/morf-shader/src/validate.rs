@@ -58,6 +58,26 @@ pub(crate) fn check(program: &Program, spec: &ShaderSpec, diagnostics: &mut Vec<
     }
 }
 
+/// Checks that every path of a shape's function returns one number.
+pub(crate) fn check_shape(program: &Program, diagnostics: &mut Vec<Diagnostic>) {
+    let entry = program.entry_line;
+    let mut wrong = Vec::new();
+    returned_types(&program.entry.body, Type::F32, entry, &mut wrong);
+    diagnostics.extend(wrong.into_iter().map(|found| {
+        Diagnostic::new(
+            found.line,
+            "a shape returns one number, the signed distance",
+        )
+        .note("negative inside, in logical pixels")
+    }));
+    if !returns(&program.entry.body) {
+        diagnostics.push(
+            Diagnostic::new(entry, "this shape can finish without returning a distance")
+                .note("every branch needs its own `return`, or move one to the end"),
+        );
+    }
+}
+
 /// Whether every path through a block ends in a `return`.
 fn returns(block: &Block) -> bool {
     block.0.iter().any(|statement| match statement {
@@ -142,7 +162,9 @@ fn returned_types(block: &Block, wanted: Type, mut line: u32, diagnostics: &mut 
             Stmt::Line(at) => line = *at,
             Stmt::Return(value) => {
                 let ty = value.ty();
-                if ty != wanted && !ty.is_poison() {
+                // A shape's number may be a whole one nothing has decided about.
+                let fits = ty == wanted || (wanted == Type::F32 && ty.fits(wanted));
+                if !fits && !ty.is_poison() {
                     // A fragment returns a colour and a vertex returns a
                     // position, so the message has to say which this is.
                     let diagnostic = if wanted == Type::Vec2 {
