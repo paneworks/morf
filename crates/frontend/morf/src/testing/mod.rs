@@ -18,6 +18,9 @@ use crate::value::IntoValue;
 use morf_value::IpcValue;
 
 pub use kit_lua::{run_kit_lua, run_kit_lua_file};
+/// Gives programs a spec starts default signals, whatever this process was
+/// started ignoring. Call first, before any thread.
+pub use morf_io::restore_ignored_signals;
 pub use skin_check::{check_kit, check_skin};
 pub use skin_report::{
     ContrastFailure, ControlCost, InlineTiming, RectCount, SectionSlots, SkinReport, skin_report,

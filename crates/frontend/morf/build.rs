@@ -78,13 +78,7 @@ fn should_skip(rel: &Path) -> bool {
         return true;
     };
     let name = first.as_os_str().to_string_lossy();
-    if !matches!(name.as_ref(), "lib" | "skins") {
-        return true;
-    }
-    if name == "lib" && comps.next().is_some_and(|c| c.as_os_str() == "testing") {
-        return true;
-    }
-    false
+    !matches!(name.as_ref(), "lib" | "skins")
 }
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
