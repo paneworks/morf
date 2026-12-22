@@ -70,12 +70,12 @@ end
 
 test.it("starts in the appearance's skin and follows a switch", function()
   load()
-  test.eq(test.ipc("package"), "pixel")
-  local current, refused = test.ipc("skin", "adwaita")
-  test.eq(current, "adwaita")
+  test.eq(test.ipc("package"), "adwaita")
+  local current, refused = test.ipc("skin", "pixel")
+  test.eq(current, "pixel")
   test.eq(refused, "")
   test.settle(1000)
-  test.eq(test.ipc("package"), "adwaita")
+  test.eq(test.ipc("package"), "pixel")
 end)
 
 test.it("keeps each control's state across a switch", function()
@@ -112,7 +112,7 @@ test.it("draws a control built after a switch in the new skin", function()
 end)
 
 test.it("keeps the current skin when the new one is refused", function()
-  load()
+  load { MORF_SKIN = "pixel" }
   test.ipc("skin", "adwaita")
   test.settle(1000)
   local current, refused = test.ipc("skin", "nowhere")
@@ -122,7 +122,7 @@ test.it("keeps the current skin when the new one is refused", function()
 end)
 
 test.it("covers the surface while it changes, and takes the cover away", function()
-  load()
+  load { MORF_SKIN = "pixel" }
   test.ipc("skin", "adwaita")
   test.advance(100)
   test.eq(has("kit-change-skin"), true)
@@ -136,7 +136,7 @@ test.it("covers the surface while it changes, and takes the cover away", functio
 end)
 
 test.it("grows the base palette again from a new seed", function()
-  load()
+  load { MORF_SKIN = "base" }
   local before = test.ipc("ground")
   test.ipc("look", "seed", "#c0392b")
   test.settle(1000)
@@ -144,7 +144,7 @@ test.it("grows the base palette again from a new seed", function()
 end)
 
 test.it("leaks no nodes over three switches", function()
-  load()
+  load { MORF_SKIN = "pixel" }
   test.ipc("skin", "adwaita")
   test.settle(1000)
   local first = count()
@@ -228,7 +228,7 @@ test.it("gives a label the face of each skin switched to", function()
   test.settle(1000)
   test.eq(test.ipc("face"), "Faced Mono/23.0/300.0")
   test.eq(test.ipc("face", "fixed"):match("/9%.0/") ~= nil, true)
-  test.ipc("skin", "pixel")
+  test.ipc("skin", "adwaita")
   test.settle(1000)
   test.eq(test.ipc("face"), before)
 end)

@@ -3207,7 +3207,7 @@ high).
 
 | field | takes | default |
 |---|---|---|
-| `skin` | a skin's id | `pixel` |
+| `skin` | a skin's id | `adwaita` |
 | `scheme` | `auto`, `light`, `dark` | `auto` |
 | `contrast` | `auto`, `normal`, `high` | `auto` |
 | `seed` | the colour a palette grows from, or `""` | `""` |
