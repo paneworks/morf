@@ -154,10 +154,10 @@ return function(S, theme, draw)
   --- An app's icon, `size` across: `entry.picture` (a file's path, or an
   --- icon theme's name) where there is one, else `entry.icon` or
   --- `fallback`, a symbolic icon's name. An `icon` no symbolic one could be
-  --- called is a picture's too.
+  --- called, or that is the `picture` too, is a picture's.
   function draw.app_icon(entry, fallback, size, color, props)
     local picture, icon = entry.picture, entry.icon
-    if icon == "" or (icon and not tostring(icon):match("^[%l%d_]+$")) then
+    if icon == "" or icon == picture or (icon and not tostring(icon):match("^[%l%d_]+$")) then
       picture, icon = picture or icon, nil
     end
     local path = tostring(picture or "")

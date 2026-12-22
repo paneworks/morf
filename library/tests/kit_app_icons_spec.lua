@@ -17,6 +17,7 @@ local HOST = [==[
   local entries = {
     { title = "Drawn", subtitle = LONG, picture = PICTURE, name = "Drawn", app = "Drawn" },
     { title = "Missing", subtitle = "Short", icon = "org.example.Missing", name = "Missing", app = "Missing" },
+    { title = "Lost", subtitle = "Short", icon = "morf_no_such_app", picture = "morf_no_such_app", name = "Lost", app = "Lost" },
     { title = "Symbol", subtitle = "Short", icon = "folder", name = "Symbol", app = "Symbol" },
   }
   local root = ui.Item { width = 700, height = 700 }
@@ -49,7 +50,9 @@ for _, id in ipairs { "base", "adwaita", "material", "tsugumori", "pixel" } do
     test.settle(500)
     local pictures = test.find_all { element = "Image", visible = true }
     test.truthy(#pictures >= 3, #pictures .. " pictures, one each in the launcher, the dock and the switcher")
-    test.falsy(test.find { text = "org.example.Missing" }, "a missing icon's name is not drawn as text")
+    for _, name in ipairs { "org.example.Missing", "morf_no_such_app" } do
+      test.falsy(test.find { text = name }, name .. ", a missing icon's name, is drawn as text")
+    end
     local row, tile = test.get("run"), test.get("tile")
     for _, line in ipairs(test.find_all { element = "Text", visible = true }) do
       local text = tostring(line.text)
