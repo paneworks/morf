@@ -12,13 +12,8 @@ return function(S, theme, draw)
   local P = theme.P
   local share = theme.extra.slant or 0.35
 
-  local function hex(node, slant)
-    for _, layer in pairs(draw.surface_of(node).layers) do
-      layer.shape = shape.NAME
-      layer.slant, layer.id = slant, "lattice-hex"
-    end
-    return node
-  end
+  -- The hexagon as a surface's `shape`, its ends `slant()` px in.
+  local function hex(slant) return { shape.NAME, slant = slant, id = "lattice-hex" } end
 
   local parent = S.Press
   function S.Press(t, spec, node)
@@ -34,18 +29,18 @@ return function(S, theme, draw)
       if has(spec, "destructive") then return p.destructive_bg end
       return p.view_bg
     end
-    local plate = hex(draw.surface { id = "lattice-plate", anchors = { fill = true }, t = t, control = node,
-      focus = true, fill = ground, border = {},
+    local plate = draw.surface { id = "lattice-plate", anchors = { fill = true }, shape = hex(slant), t = t,
+      control = node, focus = true, fill = ground, border = {},
       states = { hover = function() return P().window_fg:alpha(0.08) end,
         checked = function() return P().view_bg:mix(P().accent_bg, 0.4) end,
-        press = function() return P().window_fg:alpha(0.16) end } }, slant)
+        press = function() return P().window_fg:alpha(0.16) end } }
     if type(slots.background) == "userdata" then ui.destroy(slots.background, true) end
     slots.background = plate
     return slots
   end
 
   function S.Panel.background(t)
-    return hex(draw.surface { id = "lattice-panel", anchors = { fill = true }, border = {},
-      fill = function() return P().headerbar_bg end }, function() return (t.height or 0) * share end)
+    return draw.surface { id = "lattice-panel", anchors = { fill = true }, border = {},
+      shape = hex(function() return (t.height or 0) * share end), fill = function() return P().headerbar_bg end }
   end
 end

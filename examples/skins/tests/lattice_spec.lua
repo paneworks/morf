@@ -1,5 +1,5 @@
--- Lattice (examples/skins/lattice), a whole skin written in Lua with its
--- own shape in WGSL, copied into the run's scratch site folder and chosen
+-- Lattice (examples/skins/lattice), a whole skin written in Lua with a
+-- shape of its own, copied into the run's scratch site folder and chosen
 -- in the appearance file: the gallery's buttons and toggles in it are
 -- hexagonal plates that take a press only on the hexagon, and a bar's
 -- panel is one whose input region the shape's Lua twin cuts.

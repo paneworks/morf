@@ -1,7 +1,7 @@
 # Lattice
 
-A whole skin written in Lua over `base`, with a shape of its own in WGSL
-(docs/UI.md, "Shapes written in WGSL"): buttons, toggle buttons and
+A whole skin written in Lua over `base`, its shape too
+(docs/UI.md, "Shapes written in Lua"): buttons, toggle buttons and
 panels are hexagonal plates, flat along the top and bottom, pointed at the
 ends.
 
@@ -10,8 +10,8 @@ ends.
 | `skin.lua` | the manifest |
 | `palette.lua` | base's palette grown from a teal seed unless the appearance names one |
 | `tokens.lua` | chamfered corners and seams, a heavier stroke, `extra.slant` (how far a plate's ends reach in, as a share of its height) |
-| `shape.lua` | `lattice_hex`, registered with `ui.sdf_shape`: its distance in WGSL, the same in Lua as its `cpu` twin, and `region(box)`, an input region of the hexagon |
-| `draw.lua` | the press plates and the panel's background as surfaces whose every layer is `lattice_hex`; a control is hit by its plate (docs/UI.md, "Hit by a shape"), which the `cpu` twin measures, so it hears only the presses on the hexagon |
+| `shape.lua` | `lattice_hex`, registered with `ui.sdf_shape`: its distance as a Lua function, and `region(box)`, an input region of the hexagon |
+| `draw.lua` | the press plates and the panel's background as surfaces whose every layer is `lattice_hex`; a control is hit by its plate (docs/UI.md, "Hit by a shape"), measured by the same function, so it hears only the presses on the hexagon |
 
 A shape is compiled when the renderer starts, so choose the skin before
 the program starts (the appearance file or `MORF_SKIN=lattice`), with the
