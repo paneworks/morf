@@ -93,7 +93,25 @@ function M.attach(theme, draw)
   -- A steps corner on `node` cut in as many steps as the grid fits in
   -- radius `r` (the largest of four), which half of `box`'s shorter laid
   -- out side caps, or on a pixel edge a quarter, as the field draws it.
-  local function stepped(node, r, box)
+  -- A radius other than `token`'s is cut no deeper than size class `full`
+  -- nor than a third of that side, so a pill stays a bar and a dot a dot.
+  local deepest = (corners.full or {}).radius or math.huge
+  -- A number is set once, by the side known when it is made (`least`, or
+  -- `box`'s own), and left to whoever moves it; a binding follows its box.
+  local function stepped(node, r, box, token, least)
+    if type(r) ~= "table" and edge ~= "pixel" and r ~= token.radius then
+      local asked = r
+      local function cap(v, side)
+        v = math.min(v or 0, deepest)
+        return side > 0 and math.min(v, math.max(1, math.floor(side / 3))) or v
+      end
+      if type(asked) == "function" then
+        r = function() return cap(asked(), math.min(box.layout_width or 0, box.layout_height or 0)) end
+      else
+        r = cap(asked, least or math.min(box.width or 0, box.height or 0))
+      end
+      node.radius = r
+    end
     node.corner_steps = function()
       local w, h, most = box.layout_width or 0, box.layout_height or 0, 0
       if type(r) == "table" then
@@ -117,7 +135,7 @@ function M.attach(theme, draw)
     local token = corner_of(size)
     if radius == nil then radius = token.radius end
     local node = ui.SdfShape(cut(props, token, radius))
-    if token.kind == "steps" then stepped(node, radius, props.track or node) end
+    if token.kind == "steps" then stepped(node, radius, props.track or node, token) end
     return node
   end
 
@@ -257,7 +275,7 @@ function M.attach(theme, draw)
       end
       if track then props.track = track else props.anchors = { fill = true } end
       local node = ui.SdfShape(cut(props, token, r))
-      if steps then stepped(node, r, track or node) end
+      if steps then stepped(node, r, track or node, token, o.least) end
       into[#into + 1] = node
       return node
     end
@@ -313,6 +331,7 @@ function M.attach(theme, draw)
       end
     end
     props.fill_color = "transparent"
+    if type(spec.width) == "number" and type(spec.height) == "number" then o.least = math.min(spec.width, spec.height) end
     local handle = { spec = o, layers = layers(o, props) }
     local field = ui.Sdf(dressed(props, o))
     local node = field

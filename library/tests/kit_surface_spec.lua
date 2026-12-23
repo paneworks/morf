@@ -145,3 +145,22 @@ for _, id in ipairs { "adwaita", "material", "tsugumori", "pixel" } do
     test.eq(test.logs("error"), {})
   end)
 end
+
+test.it("cuts a stepped pill and a dot no deeper than a third of their side", function()
+  test.load { size = { 200, 100 }, source = [==[
+    local ui = require("morf.ui")
+    local draw = require("lib.kit.skin_package").make("pixel", {}).draw
+    local plates = {}
+    local function make(name, w, h, radius)
+      local node = draw.surface { width = w, height = h, size = "full", radius = radius, fill = "#ffffff" }
+      plates[name] = draw.surface_of(node).layers.plate
+      return node
+    end
+    morf.ipc.radius = function(name) return plates[name].radius end
+    return ui.Item { width = 200, height = 100, make("pill", 120, 48, 24), make("dot", 8, 8, 4),
+      make("bound", 8, 8, function() return 4 end), make("card", 120, 48, function() return 3 end) }
+  ]==] }
+  test.settle(50)
+  test.eq({ test.ipc("radius", "pill"), test.ipc("radius", "dot"), test.ipc("radius", "bound"), test.ipc("radius", "card") },
+    { 6, 2, 2, 3 })
+end)
