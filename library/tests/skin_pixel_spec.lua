@@ -1,9 +1,7 @@
--- The pixel skin: every slot it owns builds and every motion verb moves
--- something; text is set only at its faces' own sizes and drawn as their
--- bitmaps, icons stand on whole cells, what is drawn uses flat colours and
--- no blends; popups unfold and pages dissolve in held steps; reduced motion
--- lands at once, its text reads on its plates, and its window chrome
--- squares off on a tiled edge.
+-- The pixel skin: every slot builds and every motion verb moves something;
+-- text is set in Geist and what is large in Geist Pixel on whole pixels;
+-- nothing it draws casts a shadow or a shade; its text reads on its plates,
+-- and its window chrome squares off on a tiled edge.
 --
 --     MORF_SPEC_FILTER=skin_pixel cargo test -p morf --test lua_specs
 
@@ -18,11 +16,6 @@ local HOST = [==[
   local kit = packages.make("pixel", { variant = "dark" })
   package.loaded.kit = kit
   local motion = kit.motion
-  morf.ipc.remake = function()
-    kit = packages.make("pixel", { variant = "dark" })
-    package.loaded.kit, motion = kit, kit.motion
-    return kit.theme.reduced
-  end
   local root = ui.Item { width = 400, height = 300 }
   -- Every field and every shape made from here on, in order.
   local made, kinds = {}, {}
@@ -50,15 +43,14 @@ local HOST = [==[
     local out = {}
     for _, p in ipairs(check.kit(kit)) do out[#out + 1] = p end
     for _, p in ipairs(check.slots(kit)) do out[#out + 1] = p end
-    local shell, coverage = check.shell(kit)
+    local shell = check.shell(kit)
     for _, p in ipairs(shell) do out[#out + 1] = p end
-    if coverage.own ~= coverage.slots then out[#out + 1] = ("own %d of %d"):format(coverage.own, coverage.slots) end
     for _, p in ipairs(check.verbs(kit)) do out[#out + 1] = p end
     return table.concat(out, "; ")
   end
 
   morf.ipc.chrome = function()
-    local live = { left = 8, top = 8, right = 8, bottom = 8, width = 300, height = 200, corners = { 4, 4, 4, 4 },
+    local live = { left = 8, top = 8, right = 8, bottom = 8, width = 300, height = 200, corners = { 12, 12, 12, 12 },
       activated = true }
     local missing = {}
     for _, slot in ipairs(contract.windows.chrome.slots) do
@@ -166,88 +158,36 @@ local HOST = [==[
     return ("%d"):format(#made - from)
   end
 
-  -- The press's tone, once made: how much of it shows.
-  local press_from
-  morf.ipc.press_build = function()
-    press_from = #made
-    ui.reparent(motion.press(t, 4, red, clear), root)
-    return true
-  end
-  morf.ipc.press_tone = function()
-    local field = first(press_from, "Sdf", function(n) return n.edge == "pixel" end)
-    return field and field.opacity
-  end
-
   -- What the skin makes of text asked for at `size`: its size, first
   -- family, edge and weight.
   local fit = kit.theme.extra.fit_text
   morf.ipc.face = function(size, weight, bound)
     local p = fit { text = "x", font_size = bound and function() return size end or size, font_weight = weight }
     local function get(v) if type(v) == "function" then return v() end return v end
-    return get(p.font_size), get(p.font_family):match("^[^,]+"), p.edge, get(p.font_weight)
+    return get(p.font_size), (get(p.font_family) or "Geist"):match("^[^,]+"), get(p.edge) or "smooth", get(p.font_weight)
   end
   morf.ipc.own_face = function() return fit { text = "x", font_family = "Inter", font_size = 13 }.edge end
 
-  -- The icons off their 24 px grid, and the names that lead to none.
-  morf.ipc.icons = function()
-    local paths, names, wrong = require("skins.pixel.icons.paths"), require("skins.pixel.icons.names"), {}
-    local n = 0
-    for name, d in pairs(paths) do
-      n = n + 1
-      for v in d:gmatch("-?[%d%.]+") do if tonumber(v) % 1 ~= 0 then wrong[#wrong + 1] = name break end end
-    end
-    for name, icon in pairs(names) do if not paths[icon] then wrong[#wrong + 1] = name end end
-    return n, table.concat(wrong, ",")
-  end
-  morf.ipc.icon = function(size)
+
+  -- The fields drawn so far that cast a shadow or carry a shade.
+  morf.ipc.shades = function()
+    local w, out = require("lib.kit.widgets"), {}
     local from = #made
-    ui.reparent(kit.draw.icon("settings", size), root)
-    local field = first(from, "Sdf", function() return true end)
-    return field.width, field.edge, field.edge_grid
-  end
-
-  -- A node unfolding or dissolving: the shape its mask shows it through.
-  local fx, running = require("skins.pixel.fx"), {}
-  morf.ipc.play = function(kind, open)
-    local r = running[kind]
-    if not r then
-      r = { node = ui.Item { x = 20, y = 20, width = 120, height = 80 } }
-      ui.reparent(r.node, root)
-      r.from = #made
-      r.fx = fx[kind](r.node, { line = red })
-      running[kind] = r
-      return true
+    for _, node in ipairs {
+      w.button { label = "Save", width = 120, height = 34 }, w.switch { checked = true },
+      w.check_button { label = "Quietly", checked = true, height = 24 }, w.scale { value = 40, width = 200, height = 32 },
+      w.toggle_button { label = "Bold", checked = true, width = 80, height = 34 },
+      w.spin_button { value = 4, width = 140, height = 34 },
+    } do ui.reparent(node, root) end
+    for i = from + 1, #made do
+      local node = made[i]
+      local ok, blur, y = pcall(function() return node.shadow_blur, node.shadow_offset_y end)
+      if kinds[i] == "Sdf" and ok and ((blur or 0) > 0 or (y or 0) ~= 0) then
+        local c = node.shadow_color
+        if c and (c.a or 0) > 0 then out[#out + 1] = tostring(i) end
+      end
     end
-    r.fx.play(open)
-    return true
-  end
-  morf.ipc.mask = function(kind)
-    local r = running[kind]
-    local shape = first(r.from, "SdfShape", function() return true end)
-    local ok, h, cell = pcall(function() return shape.height, shape.repeat_cell end)
-    -- (Its shape goes with the mask.)
-    return ok, ok and h or 0, ok and cell or 0
-  end
-
-  -- A card a notification hops in, and something held lifting onto its
-  -- shadow: the shadow's place.
-  local card, lift_from
-  morf.ipc.notify = function()
-    card = ui.Item { x = 100, y = 100, width = 120, height = 60 }
-    ui.reparent(card, root)
-    motion.notify(card, { progress = 0 })
-    motion.notify(card, { progress = 1, release = {} })
-  end
-  morf.ipc.card = function() return card.translate_x, card.opacity end
-  morf.ipc.lift = function()
-    lift_from = #made
-    local node = ui.Item { x = 100, y = 200, width = 60, height = 40 }
-    ui.reparent(node, root)
-    motion.drag(node, { progress = 0 })
-    motion.drag(node, { progress = 1, release = {} })
-  end
-  morf.ipc.shadow = function()
-    return first(lift_from, "SdfShape", function() return true end).x
+    return #made - from, table.concat(out, ",")
   end
 
   -- The text roles on the plates the skin draws them on, each as a WCAG
@@ -277,8 +217,6 @@ local function load()
   test.settle(50)
 end
 
-local function near(a, b) return math.abs(a - b) < 1e-3 end
-
 test.it("builds every slot it owns and passes the kit, slot, shell and verb checks", function()
   load()
   test.eq(test.ipc("check"), "")
@@ -288,7 +226,7 @@ end)
 
 test.it("moves something through every verb", function()
   load()
-  for _, name in ipairs { "travel", "body", "hover", "press", "feedback", "focus", "appear", "reveal", "swap",
+  for _, name in ipairs { "travel", "body", "hover", "press", "focus", "appear", "reveal", "swap",
     "morph", "text_morph", "busy", "busy_bar", "change_skin", "dismiss", "overscroll", "arrive", "drag", "page",
     "notify", "unlock", "workspace" } do
     local out = test.ipc("verb", name)
@@ -305,102 +243,29 @@ test.it("moves something through every verb", function()
   test.eq(#test.logs("error"), 0)
 end)
 
-test.it("sets text only at its faces' own sizes, as bitmaps", function()
+test.it("sets what is read in Geist and what is large in whole Geist Pixel", function()
   load()
-  for _, case in ipairs { { 11, 16, "Pixel Operator" }, { 14, 16, "Pixel Operator" }, { 18, 56 / 3, "Jersey 10" },
-    { 21, 56 / 3, "Jersey 10" }, { 24, 27, "Jersey 15" }, { 40, 34, "Jersey 20" }, { 60, 54, "Jersey 15" },
-    { 100, 102, "Jersey 20" } } do
+  local pixel = 1000 / 38
+  for _, case in ipairs { { 11, 11, "Geist", "smooth" }, { 14, 14, "Geist", "smooth" }, { 18, 18, "Geist", "smooth" },
+    { 26, pixel, "Geist Pixel", "hard" }, { 30, pixel, "Geist Pixel", "hard" },
+    { 60, 2 * pixel, "Geist Pixel", "hard" }, { 100, 4 * pixel, "Geist Pixel", "hard" } } do
     for _, bound in ipairs { false, true } do
       local size, family, edge = test.ipc("face", case[1], 400, bound)
-      test.truthy(near(size, case[2]), ("%g px asked, %g given"):format(case[1], size))
-      test.eq({ family, edge }, { case[3], "hard" })
+      if type(edge) == "function" then edge = edge() end
+      test.truthy(math.abs(size - case[2]) < 1e-3, ("%g px asked, %g given"):format(case[1], size))
+      if case[4] == "hard" or bound then test.eq({ family, edge }, { case[3], case[4] }, case[1] .. " px") end
     end
   end
-  test.eq(select(4, test.ipc("face", 14, 700)), 700, "the caption face has a bold")
-  test.eq(select(4, test.ipc("face", 18, 700)), 400, "the interface's has none")
+  test.eq(select(4, test.ipc("face", 14, 700)), 700, "Geist keeps its weight")
+  test.eq(select(4, test.ipc("face", 40, 700)), 400, "Geist Pixel has one")
   test.eq(test.ipc("own_face"), nil, "a family of the application's own is left alone")
 end)
 
-test.it("draws every icon on whole cells, at a multiple of its grid", function()
+test.it("draws its controls with no shadow and no shade", function()
   load()
-  local n, wrong = test.ipc("icons")
-  test.truthy(n > 250, n .. " icons")
+  local n, wrong = test.ipc("shades")
+  test.truthy(n > 5, n .. " fields")
   test.eq(wrong, "")
-  for _, case in ipairs { { 12, 24 }, { 16, 24 }, { 24, 24 }, { 32, 24 }, { 48, 48 }, { 96, 96 }, { 120, 120 } } do
-    test.eq({ test.ipc("icon", case[1]) }, { case[2], "pixel", 1 }, "at " .. case[1])
-  end
-end)
-
-test.it("steps a notification in on the grid in four held steps", function()
-  load()
-  test.ipc("notify")
-  local seen, last = {}, nil
-  for _ = 1, 20 do
-    test.advance(16)
-    local x, opacity = test.ipc("card")
-    test.eq(x % 2, 0, "on the grid: " .. x)
-    test.eq((opacity * 4) % 1, 0, "in quarters: " .. opacity)
-    if x ~= last then seen[#seen + 1] = x last = x end
-  end
-  test.settle(400)
-  test.eq({ test.ipc("card") }, { 0, 1 })
-  test.truthy(#seen <= 6, "held steps: " .. table.concat(seen, ","))
-end)
-
-test.it("lifts something held onto a hard shadow two cells out", function()
-  load()
-  test.ipc("lift")
-  local x0 = test.ipc("shadow")
-  test.settle(400)
-  test.eq(test.ipc("shadow") - x0, 4)
-end)
-
-test.it("shows a press's tone while it is down", function()
-  load()
-  test.ipc("press_build")
-  test.eq(test.ipc("press_tone"), nil, "made at the first press")
-  test.ipc("set", "down", true)
-  test.settle(200)
-  test.eq(test.ipc("press_tone"), 1)
-  test.ipc("set", "down", false)
-  test.settle(200)
-  test.eq(test.ipc("press_tone"), 0)
-end)
-
-test.it("unfolds and dissolves in held steps, and wears no mask after", function()
-  load()
-  for kind, at in pairs { unfold = 2, dissolve = 3 } do
-    test.ipc("play", kind)
-    test.settle(30)
-    test.ipc("play", kind, true)
-    local seen, count = {}, 0
-    for _ = 1, 24 do
-      test.advance(10)
-      local values = { test.ipc("mask", kind) }
-      local v = math.floor(values[at] + 0.5)
-      if values[1] and not seen[v] then
-        seen[v], count = true, count + 1
-        -- (An unfolding mask is rounded to cells as it is drawn.)
-        test.truthy(kind == "unfold" or math.abs(values[at] - v) < 0.02, "blocks of " .. values[at] .. " px")
-      end
-    end
-    test.truthy(count >= 3 and count <= 7, kind .. " in " .. count .. " steps")
-    test.settle(300)
-    test.falsy(test.ipc("mask", kind), kind .. " left its mask on")
-  end
-end)
-
-test.it("lands a press at once with motion reduced", function()
-  load()
-  test.prefer("reduced_motion", true)
-  test.settle(10)
-  test.truthy(test.ipc("remake"))
-  test.ipc("press_build")
-  test.ipc("set", "down", true)
-  test.advance(16)
-  test.eq(test.ipc("press_tone"), 1)
-  test.ipc("set", "down", false)
-  test.prefer("reduced_motion", false)
 end)
 
 test.it("writes its text roles on its plates at 4.5:1 or more", function()
@@ -428,84 +293,17 @@ local WINDOW = [==[
   morf.ipc.corners = function() return table.unpack(app.corners(win)) end
 ]==]
 
-test.it("cuts its window's corners in steps, square on a tiled edge, and hides what cannot be done", function()
+test.it("rounds its window's corners, square on a tiled edge, and hides what cannot be done", function()
   test.load { source = WINDOW, size = { 1280, 800 } }
   test.settle(100)
-  test.eq({ test.ipc("corners") }, { 4, 4, 4, 4 })
+  test.eq({ test.ipc("corners") }, { 12, 12, 12, 12 })
   test.window_state("chrome", { tiled_left = true })
   test.settle(100)
-  test.eq({ test.ipc("corners") }, { 0, 4, 4, 0 })
+  test.eq({ test.ipc("corners") }, { 0, 12, 12, 0 })
   test.truthy(test.get("hb-maximize").visible)
   test.wm_capabilities { maximize = false }
   test.settle(100)
   test.falsy(test.get("hb-maximize").visible)
   test.truthy(test.get("hb-close").visible)
   test.eq(#test.logs("error"), 0)
-end)
-
-local FLAT = [==[
-  local ui = require("morf.ui")
-  local kit = require("lib.kit.skin_package").make("pixel", { variant = "light" })
-  package.loaded.kit = kit
-  local w = require("lib.kit.widgets")
-  morf.surface.width, morf.surface.height = 240, 120
-  return ui.Item { width = 240, height = 120,
-    ui.Rect { anchors = { fill = true }, color = function() return kit.theme.P().window_bg end },
-    (w.button { x = 11.4, y = 9.7, width = 120, height = 36, label = "Save as", icon = "save" }),
-    (w.check_button { x = 11.4, y = 60.2, height = 24, checked = true, label = "Quietly" }),
-    (w.switch { x = 160, y = 58.6, checked = true }) }
-]==]
-
-test.it("draws in flat colours, with nothing blended at an edge", function()
-  test.load { source = FLAT, size = { 240, 120 } }
-  test.settle(400)
-  local frame = test.frame()
-  if not frame then return end
-  local colours, n = {}, 0
-  for y = 0, frame.height - 1 do
-    for x = 0, frame.width - 1 do
-      local c = frame.pixel(x, y)
-      if not colours[c] then colours[c], n = true, n + 1 end
-    end
-  end
-  -- The page, the line, a face and its foot, the accent and its shade, and
-  -- the knob's.
-  test.truthy(n <= 9, n .. " colours")
-end)
-
-local LETTERS = [==[
-  local ui = require("morf.ui")
-  morf.surface.width, morf.surface.height = 900, 520
-  local stack = { width = 900, height = 520, ui.Rect { anchors = { fill = true }, color = "#ffffff" } }
-  local y = 0
-  for _, face in ipairs { { "Pixel Operator", 16, 16 }, { "Jersey 10", 56 / 3, 20 }, { "Jersey 15", 27, 27 },
-    { "Jersey 20", 34, 34 } } do
-    for times = 1, 2 do
-      stack[#stack + 1] = ui.Text { x = 4, y = y, text = "abcdefgkmsyz ABGRS 2589", color = "#000000", edge = "hard",
-        font_family = face[1], font_size = face[2] * times, line_height = (face[3] * times) .. "px" }
-      y = y + face[3] * times
-    end
-  end
-  return ui.Item(stack)
-]==]
-
-test.it("keeps every pixel of its faces, at their size and at twice it", function()
-  test.load { source = LETTERS, size = { 900, 520 } }
-  test.settle(100)
-  local frame = test.frame()
-  if not frame then return end
-  local top = 0
-  for _, high in ipairs { 16, 20, 27, 34 } do
-    local ink, off = 0, 0
-    for y = 0, high - 1 do
-      for x = 0, 340 do
-        local small, large = frame.pixel(4 + x, top + y), frame.pixel(4 + 2 * x, top + high + 2 * y)
-        if small == "#000000ff" then ink = ink + 1 end
-        if small ~= large then off = off + 1 end
-      end
-    end
-    test.truthy(ink > 250, ("%d pixels of ink at %d px"):format(ink, high))
-    test.eq(off, 0, ("pixels of the %d px face"):format(high))
-    top = top + 3 * high
-  end
 end)

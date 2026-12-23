@@ -5,11 +5,11 @@ local M = {}
 
 M.ui = "Geist, Inter, sans-serif"
 M.mono = "Geist Mono, monospace"
-M.display = "Geist Pixel Square, Geist Pixel, Geist, sans-serif"
+M.display = "Geist Pixel, Geist, sans-serif"
 --- The size at which one pixel of Geist Pixel is one of the screen's, and
 --- the smallest size asked for that is set in it.
 M.PIXEL = 1000 / 38
-M.LARGE = 23
+M.LARGE = 26
 
 local function get(v) if type(v) == "function" then return v() end return v end
 
