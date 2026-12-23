@@ -1,16 +1,12 @@
 # Third-party notices
 
-## Jersey 10, Jersey 15, Jersey 20
+## Geist, Geist Mono, Geist Pixel
 
-Copyright 2023 The Soft Type Project Authors
-(https://github.com/scfried/soft-type-jersey)
+Copyright (c) 2023 Vercel, in collaboration with basement.studio
 
-Licensed under the SIL Open Font License, Version 1.1, reproduced below.
-
-## Pixel Operator, Pixel Operator Mono
-
-Released by Jayvee Enaguas (HarvettFox96), 2009-2018, under Creative Commons
-Zero (CC0) 1.0: <https://creativecommons.org/publicdomain/zero/1.0/>.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -51,7 +47,7 @@ new environment.
 "Author" refers to any designer, engineer, programmer, technical
 writer or other person who contributed to the Font Software.
 
-PERMISSION & CONDITIONS
+PERMISSION AND CONDITIONS
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of the Font Software, to use, study, copy, merge, embed, modify,
 redistribute, and sell modified and unmodified copies of the Font

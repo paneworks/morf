@@ -1,5 +1,5 @@
--- The pixel skin's palette: clean greys with no tint to speak of, lines close
--- to the ink, and one vivid accent, the seed's hue at full strength.
+-- The pixel skin's palette: greys with no tint, near white or near black,
+-- hairlines a step off them, and the seed's hue for what is chosen.
 local morf = require("morf")
 local oklch = require("lib.kit.oklch")
 
@@ -7,37 +7,45 @@ local M = {}
 
 local mix, at = oklch.mix, oklch.at
 
-local STATUS = { good = { "#137030", "#4cc764" }, warn = { "#9a5b00", "#eab038" }, bad = { "#cf2338", "#ff6b70" } }
+local LIGHT = {
+  surface = "#fafafa", surface_content = "#ffffff", surface_side = "#f4f4f4", surface_raised = "#ffffff",
+  surface_float = "#ffffff", surface_top = "#ffffff", surface_inverse = "#171717",
+  ink = "#171717", ink_dim = "#666666", ink_inverse = "#fafafa",
+  line = "#e6e6e6", line_strong = "#cfcfcf", track = "#e4e4e4", knob = "#ffffff",
+  field = "#ffffff", header = "#fafafa", band = "#f4f4f4",
+  good = "#17753c", warn = "#985b00", bad = "#c8323c",
+}
+local DARK = {
+  surface = "#0e0e0e", surface_content = "#141414", surface_side = "#121212", surface_raised = "#191919",
+  surface_float = "#1c1c1c", surface_top = "#191919", surface_inverse = "#ededed",
+  ink = "#ededed", ink_dim = "#a0a0a0", ink_inverse = "#0e0e0e",
+  line = "#292929", line_strong = "#3d3d3d", track = "#303030", knob = "#ededed",
+  field = "#141414", header = "#0e0e0e", band = "#161616",
+  good = "#58c27d", warn = "#e6ac47", bad = "#f47078",
+}
 
 function M.make(inputs)
   inputs = inputs or {}
   local dark, strong = inputs.dark == true, inputs.strong == true
   local seed = oklch.accent(inputs)
   local h = oklch.hue(seed)
-  local function pick(l, d) return morf.color(dark and d or l) end
-  local accent = dark and at(h, 0.74, 0.15) or at(h, 0.52, 0.21)
-  local paper = pick("#ffffff", "#0c0c10")
-  local fg, mute = pick("#17171c", "#f4f4f7"), pick("#5a5a66", "#a9a9b8")
-  local page, raised, side = pick("#ececf0", "#19191f"), pick("#ffffff", "#2a2a33"), pick("#dfdfe5", "#212128")
-  local text = dark and at(h, 0.82, 0.12) or at(h, 0.47, 0.2)
-  local r = {
-    surface = page, surface_content = pick("#ffffff", "#121217"), surface_side = side, surface_raised = raised,
-    surface_float = raised, surface_top = pick("#f6f6f8", "#23232b"), surface_inverse = fg,
-    ink = fg, ink_dim = mute, ink_faint = fg:alpha(0.4), ink_inverse = page,
-    line = pick("#b7b7c2", "#454553"), line_strong = pick("#17171c", "#7b7b8d"),
-    track = pick("#cfcfd8", "#3a3a46"), knob = pick("#ffffff", "#f4f4f7"), focus = accent,
-    accent_fill = accent, accent_ink = paper, accent_text = text,
-    accent_soft = mix(raised, accent, dark and 0.26 or 0.14), accent_soft_ink = text,
-    shade = morf.color("#000000"):alpha(dark and 0.5 or 0.2), scrim = morf.color("#000000"):alpha(0.5),
-    tertiary = at(h + 62, dark and 0.8 or 0.5, 0.14),
-    field = pick("#ffffff", "#121217"), header = pick("#ffffff", "#23232b"),
-    band = mix(page, raised, 0.7), hover = fg:alpha(0.08), seed = seed, hue = h, dark = dark, strong = strong,
-  }
+  local r = {}
+  for name, hex in pairs(dark and DARK or LIGHT) do r[name] = morf.color(hex) end
+  local paper = morf.color(dark and "#0e0e0e" or "#ffffff")
+  local accent = dark and at(h, 0.74, 0.14) or at(h, 0.53, 0.19)
+  local text = dark and at(h, 0.8, 0.12) or at(h, 0.48, 0.18)
+  r.ink_faint, r.hover = r.ink:alpha(0.4), r.ink:alpha(0.06)
+  r.focus, r.accent_fill, r.accent_ink, r.accent_text = accent, accent, paper, text
+  r.accent_soft, r.accent_soft_ink = mix(r.surface_raised, accent, dark and 0.2 or 0.1), text
+  r.shade = morf.color("#000000"):alpha(dark and 0.5 or 0.08)
+  r.scrim = morf.color("#000000"):alpha(dark and 0.6 or 0.35)
+  r.tertiary = at(h + 62, dark and 0.78 or 0.52, 0.13)
   r.headerbar_bg = r.header
+  r.seed, r.hue, r.dark, r.strong = seed, h, dark, strong
+  local good, warn, bad = r.good, r.warn, r.bad
   oklch.statuses(r, dark, paper, accent, paper)
-  for name, pair in pairs(STATUS) do
-    local c = morf.color(dark and pair[2] or pair[1])
-    r[name], r[name .. "_ink"], r[name .. "_text"] = c, paper, c
+  for name, color in pairs { good = good, warn = warn, bad = bad } do
+    r[name], r[name .. "_ink"], r[name .. "_text"] = color, paper, color
   end
   r.info_text = text
   if strong then oklch.harden(r, dark) end
