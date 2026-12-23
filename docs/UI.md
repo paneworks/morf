@@ -2479,7 +2479,7 @@ It draws out as it sets off, gathers against the end, and trails a drop
 on a thread that runs back in as it stops.
 
 An `avatar` takes AdwAvatar's colour from its `text` (one of fourteen
-gradients, picked by a hash of the name) and shows the initials. Without
+tones, picked by a hash of the name) and shows the initials. Without
 them it shows `icon_name`, and `custom_image` (a file or a node) replaces
 both. `image` and `status_page` take a `paintable` node in place of an
 icon; `widgets.spinner_paintable { size }` is a spinner made for one.
@@ -3854,8 +3854,8 @@ every chain ends in, and `lib.kit.skins.default` its kit); `tsugumori` and
 
 | id | look | faces |
 |----|------|-------|
-| `pixel` | everything in 2 px cells: keys in a near-black line on a shaded foot, corners cut in steps (`corner = "steps"`, `edge = "pixel"`), clean greys and one vivid accent that fills what is chosen, hard shadows, meters in blocks; everything moves in a few held steps | Jersey 10, 15 and 20, Pixel Operator (bundled) |
-| `tsugumori` | hard chamfers on every size class, an accent bar on what is chosen, hatched scale fill, uppercase accent headings; corner brackets, covers and boot passes, all in held steps | Victor Mono, IBM Plex Mono, IBM Plex Sans JP |
+| `pixel` | near-white or near-black greys, thin lines, small round corners and one accent; large titles, clocks and readings in pixel lettering, dotted rails; no shadows | Geist, Geist Mono, Geist Pixel (bundled); Material Symbols Sharp |
+| `tsugumori` | small chamfers on every size class, an accent bar on what is chosen, thin lines, uppercase accent headings; covers and boot passes in held steps; no shadows | Victor Mono, IBM Plex Mono, IBM Plex Sans JP |
 | `material` | Material 3 Expressive tones from the seed, pills that square up as they are pressed or checked, tonal fills, no edges, 16 px cards; liquid seams, blob presses and springs | Roboto Flex (else Roboto), Roboto Mono; Material Symbols Rounded |
 
 Each palette grows from the appearance's seed (`lib.kit.oklch` mixes the
@@ -3865,42 +3865,24 @@ way halo's CSS does), and each blends translucent colours in sRGB
 (`skins/<id>/motion.lua`, the field verbs in `skins/<id>/motion/field.lua`,
 effects in `skins/<id>/fx.lua`):
 
-- **pixel**. One rule: everything is drawn in 2 px cells, and nothing is
-  blended at an edge. Every control, popup, window and shell surface is a
-  field (`draw.surface`) on a grid of its own (`edge = "pixel"`), so its
-  outline is one cell on every side wherever it lands. A button is a key: a
-  face in the strong line on a foot one cell deep, which sinks as it is
-  pressed. What is chosen -- a toggle, a sidebar's row, a checked button --
-  fills with the accent. Popups, menus and windows float on a hard shadow;
-  cards wear only a quiet line. Text is set in bitmap faces at their own
-  sizes alone and drawn as their bitmaps (`edge = "hard"`):
-  `skins.pixel.type` takes the nearest face to the size asked for, and its
-  `fitter(faces)` does it for a skin that extends pixel with faces of its
-  own, as ChillPill's does. Icons (`skins.pixel.icons`) are drawn on a
-  24 px grid with strokes of one cell, at whole multiples of it: most are
-  pixelarticons (MIT), under the Material Symbols names the kit asks for;
-  Material Symbols Sharp stands in for a name with none. Motion is short
-  and held in steps, each motion's steps and duration from the tokens'
-  `motion.held` (none with motion reduced): plates jump, a popup unfolds
-  from its middle or its anchored side with its line riding the edge
-  (`fx.unfold`), a page dissolves through blocks that grow until they meet
-  (`fx.dissolve`), a spinner lights blocks in turn, a busy bar marches
-  them. The field verbs hold to the grid too: something held steps out two
-  cells over a hard shadow; the page behind a coming one is shaded a step
-  at a time; a notification steps in from its side; a lock shrinks away in
-  blocks; a workspace's mark hops in. The faces and their licences are
-  bundled under `skins/pixel/fonts` (`NOTICES.txt`). Scroll, Collection,
-  Disclosure, Drag, Navigation, Plane, Range, Selection, Canvas, Dock, the
-  display widgets, the link button, menu item and tab button are the base
-  skin's, drawn by pixel's tokens.
+- **pixel**. Flat and quiet: greys with no tint, 1 px lines and one accent,
+  no shadow and no shade anywhere. A plain button is a line round the card's
+  ground, a suggested one the accent; a scale and a progress bar run over a
+  dotted rail (`scale.dots`, `progress.dots`). The pixels are in the
+  lettering alone: what is read is Geist, and what is asked for at 26 px or
+  more -- a title, a clock, a reading -- is Geist Pixel at a whole multiple
+  of its own size, drawn as its bitmap (`skins.pixel.type`, the skin's
+  `fit_text`). Its faces and their licence are bundled under
+  `skins/pixel/fonts` (`NOTICES.txt`). It moves with adwaita's motion and
+  draws every slot with the base skin's drawings, by its own tokens.
 - **tsugumori** (halo's Tsugumori, eva's tsugumori). Hard chamfers on
-  every size class, joined by chamfer seams; a window is square, with
-  corner brackets on the corners no screen edge or neighbour holds.
+  every size class, joined by chamfer seams; a window is square, on a thin
+  line.
   Everything moves in held steps on the motion tokens (`steps`,
   `stepped`). Under the pointer four corner-bracket fields close on a
   control from its middle and travel out to its corners over a wash. A
-  press flashes and a cover runs out from where it went down. A
-  destructive button is hatched. The switch's grooved knob snaps across.
+  press flashes and a cover runs out from where it went down. The switch's
+  grooved knob snaps across.
   A popover, a menu or a drop-down list boots in through the `appear`
   verb, on its own surface too: its outline traced from 0 to 1 under a
   lifting scanline shutter, a lit edge and brackets; tooltips and toasts
@@ -3909,7 +3891,7 @@ effects in `skins/<id>/fx.lua`):
   something held; the page in front wears a lit edge while the one behind
   dims under scanlines; a notification steps in as brackets lock onto it;
   a lock is cut away by three bands of the primary; a workspace's mark
-  reads in as short brackets meet on it. A card's corner ticks engage as it is drawn. Any app takes
+  reads in as short brackets meet on it. Any app takes
   its corner brackets from `skins.tsugumori.fx`: `fx.brackets { leg, weight, ink, gap, at }` is
   one field of them, `at` the corners drawn (1 to 4 from the top left, row by row), so `at = { 1, 4 }`
   with a negative `gap` is a pair of registration marks inside a box's diagonal corners. Icons are
@@ -3949,8 +3931,7 @@ effects in `skins/<id>/fx.lua`):
   package ships) and Material Symbols Rounded. Left to base: plain panes,
   scrolling, collection rows, disclosure rows, drags, navigation, selection
   groups, the editor archetypes, the composites and display widgets, a
-  spin button and scrollbar, a revealer's pour. The header bar carries two
-  soft waves.
+  spin button and scrollbar, a revealer's pour.
 
 A header
 bar asks its skin for an optional `header_mark` drawing (`{ width,
@@ -3967,8 +3948,7 @@ swells from two thirds past its size as it is checked). With `sprites`,
 `lib.kit.draw.sprites` draws halo's 12 x 12 pixel sprites, at whole pixels,
 for the icons they stand for (`check`, `close`, `add`, `search`,
 `settings`, `lock`, `person`, `folder`, ...). A skin's
-`change_skin` covers a live switch its own way: pixel wipes the old look
-down in 12 steps behind a dither of blocks, and tsugumori sweeps a band of
+`change_skin` covers a live switch its own way: tsugumori sweeps a band of
 the primary across.
 `examples/apps/skins` shows them side by side, after halo's Theme page.
 The two lived in `skins/halo`, which is gone: a manifest naming
@@ -4107,7 +4087,7 @@ adwaita skin's 1.2 matches GTK's symbolic icons), `spinner_ink` and `dot_ink` (a
 outline, the icon face's glyph run or a skin's own drawing, rather than as
 text or a picture; its `trace` prop, 0 to 1, then strokes the outline that
 far round, and `draw.ink_icon(node, color)` inks either kind),
-`icon_field` (properties for that `ui.Sdf`: pixel's `edge = "pixel"`) and
+`icon_field` (properties for that `ui.Sdf`, such as `edge = "pixel"`) and
 `icon_shape` (for its layers: tsugumori's `corner = "chamfer"`),
 `dropdown_beak`, `switcher_plate` (a view switcher's plate height; false,
 the row's), `toggle_hairlines` (between linked toggles), `entry_pencil` (an
@@ -4121,14 +4101,16 @@ token's width.
 `label_weight` is a button's label's and an avatar's initials' weight (700;
 material's 600, tsugumori's 400) and `plain_initials` draws initials as
 plain text rather than a field (false; adwaita's true).
-Base reads five more tables, which the shipped skins set: `group` (linked
+Base reads six more, which the shipped skins set: `group` (linked
 toggles: `inset`, `trough` "lines" or "soft", the chosen one's `plate`
 and `ink` roles, `radius`, `round`, `bar`, `weight`, `hairlines =
 "always"`, `solid` the plate and ink also where a softer tone would show,
 which a sidebar list's own delegate takes with `chosen_ink = true` and
 `tokens.chosen_ink(s.current)`), `scale` (`track` thickness, `radius`,
 `thumb = { w, h }` for a bar, `key` the thumb a lined key, `hatch` stripes'
-gap), `progress` (a progress bar's `height`, `line` round it), `meter` (a
+gap, `dots` a dotted rail), `progress` (a progress bar's `height`, `line`
+round it, `dots`), `button` (`"outline"`: a plain button is a line round the
+card's ground), `meter` (a
 level bar in cells: `block`, `gap`) and `label` (per type class: `caps`, the ink's `role`). The
 base skin's palette (`skins.base.palette`) grows every role from one seed
 colour.
@@ -4157,8 +4139,9 @@ is cut: `disc` or `box` (at the small, medium or large size class's
 corner, by its size). Base's describe its look: round
 corners on its radii, smooth edges, joins that butt, whole lines. Adwaita's
 are round with circular fillets, material's round with wide liquid (quadratic) seams, tsugumori's
-chamfered and hard, pixel's cut in steps on a 2 px grid. Pixel cuts pills and
-outlines cards, tsugumori squares pills and outlines cards, and material's
+chamfered and hard, pixel's round and small. Every shipped skin outlines its
+cards and is `flat`: no shadow and no inner shade is drawn, whatever a
+surface's `depth` asks for. Tsugumori squares pills, and material's
 search fields are pills and its floating action buttons boxes.
 `skins.base.tokens` gives `corners(kind, radius)` and `depth(offset_y,
 blur, spread, opacity)` to write them; `check.kit` (and so `check.skin`)
@@ -5005,8 +4988,8 @@ The panel is then hit where the ground is, so a frame over the whole
 screen lets the pointer through its opening. Base carries the header
 bar's ground round an opening cut at the large corner; adwaita the top
 bar's, in 12 px circular fillets; material the surface tone round a
-rounded opening with circular seams and a shadow cast inward; pixel the
-bar's tone round a stepped opening on a hard shadow; tsugumori the
+rounded opening with circular seams; pixel the bar's tone round a small
+rounded one; tsugumori the
 surface tone round a square opening, joined without a seam, with a ruler
 along each side of the opening whose ticks `S.frame_ruler(edge, from,
 to)` places (`{ at, length, major }` each; a package's drawing replaces

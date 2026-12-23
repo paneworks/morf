@@ -115,7 +115,8 @@ outlined and lifted; `draw.surface` reads it for each layer it draws.
 | `window_radius`, `dialog_radius`, `card_radius`, `button_radius`, `popover_radius` | radii in px |
 | `border_opacity`, `dim_opacity`, `focus_ring_width` | a border's and a dimmed control's opacity, the focus ring's width |
 | `pill` | how what is round-ended or round is cut: `round` (base), `cut` (a pill control or a title button at its size class's corner, a menu's radio square) or `square` (pills, discs, dots, bar ends and check boxes square) |
-| `lift` | how a card and a boxed list stand off their ground: `shade` (base: a soft shade under a faint edge) or `outline` (a line, no shade) |
+| `lift` | how a card and a boxed list stand off their ground: `outline` (base: a line, no shade) or `shade` (a soft shade under a faint edge) |
+| `flat` | true (base): no surface casts a shadow or carries an inner shade, whatever its `depth` asks for; a glow stays. Set it to false in a skin that wants depth |
 | `field` | how a search entry and a spin button are cut: `box` (base) or `pill` |
 | `fab` | how a floating action button is cut: `disc` (base) or `box` (at the small, medium or large size class's corner, by the button's size) |
 
@@ -129,6 +130,7 @@ local shape = {
   edge = "smooth", edge_grid = 1,
   seam = { profile = "chamfer", blend = 6 },
   stroke = { width = 1.5 },
+  flat = false,
   depth = { shadow = tokens.depth(2, 8, 0, 0.2), glow = tokens.depth(0, 0, 0, 0), inner = tokens.depth(0, 0, 0, 0) },
 }
 morf.log("info", shape.corner.medium.kind .. " " .. shape.corner.medium.radius)
