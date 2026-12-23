@@ -229,9 +229,9 @@ function M.make(ctx)
     }, 12)
 
     local fields = ui.Column { gap = 12, width = w,
-      (widgets.entry { width = w, height = 38, label = "Display Name", text = "Adwaita Gallery" }),
+      (widgets.entry { width = w, height = 54, label = "Display Name", text = "Adwaita Gallery" }),
       (widgets.search_entry { width = w, height = 38, placeholder = "Search widgets…" }),
-      (widgets.password_entry { width = w, height = 38, label = "API Passphrase", text = "secret123" }),
+      (widgets.password_entry { width = w, height = 54, label = "API Passphrase", text = "secret123" }),
       (widgets.text_view { width = w, height = 92, label = "Notes", text = "Multi-line text editor with clean focus ring." }),
       flow(w, {
         (widgets.spin_button { width = 148, height = 36, value = 42, from = 0, to = 100, step = 1 }),

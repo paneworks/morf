@@ -127,7 +127,10 @@ function M.fit_text(props)
 end
 
 --- A `ui.Text` of `props` in the kit's faces.
-function M.text(props) return require("morf.ui").Text(M.fit_text(props)) end
+function M.text(props)
+  if props.font_family == nil then props.font_family = M.type("body").family end
+  return require("morf.ui").Text(M.fit_text(props))
+end
 
 --- The ink of an entry that may be the chosen one, as a binding: the
 --- accent's while `chosen()` in a kit that fills what is chosen with the

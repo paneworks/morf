@@ -30,10 +30,6 @@ return function(M, H)
       ui.SdfShape { shape = "box", track = drop, operation = "smooth_union",
         radius = function() return math.min(drop.width or 0, drop.height or 0) / 2 end } }
     if o.stroke then field.stroke_color, field.stroke_width = o.stroke, 1 end
-    if o.depth then
-      field.shadow_color = H.role("shade")
-      field.shadow_blur, field.shadow_offset_y = 2 + o.depth * 2, o.depth
-    end
     local sdf = ui.Sdf(field)
     local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, track, drop } }
     local running, moving

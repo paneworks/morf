@@ -84,7 +84,9 @@ return function(theme, draw, verbs)
     cups[3] = box { shape = "box", track = track, radius = round and radius or function() return r() end }
     local field = { anchors = { fill = true }, fill_color = o.color, blend = 0, cups[3], cups[1], cups[2] }
     if o.stroke then field.stroke_color, field.stroke_width = o.stroke, 1 end
-    if o.depth then
+    if o.depth and (theme.shape or {}).flat then
+      field.stroke_color, field.stroke_width = field.stroke_color or function() local p = P() return p.line or p.border end, 1
+    elseif o.depth then
       field.shadow_color = function()
         local p = P()
         return p.strong and p.window_fg:alpha(0) or morf.color("#000000"):alpha(p.dark and 0.3 or 0.1)

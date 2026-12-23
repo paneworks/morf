@@ -318,10 +318,6 @@ return function(theme, draw, verbs)
     return node
   end
 
-  function verbs.stretch(kind)
-    if kind == "knob" then
-      return not theme.reduced and { stiffness = 420, damping = 14, scale = 0.08, max = 0.3 } or nil
-    end
-    return { stiffness = 300, damping = 18, scale = 0.1, max = 0.2 }
-  end
+  --- What moves keeps its shape.
+  function verbs.stretch() return nil end
 end

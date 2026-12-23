@@ -60,6 +60,7 @@ function M.shape(kit)
   if shape.lift ~= nil then choice("lift", shape.lift, S.lifts) end
   if shape.field ~= nil then choice("field", shape.field, S.fields) end
   if shape.fab ~= nil then choice("fab", shape.fab, S.fabs) end
+  if shape.flat ~= nil and type(shape.flat) ~= "boolean" then wrong("flat", "true or false") end
   if shape.edge_grid ~= nil and not within(shape.edge_grid, 1) then wrong("edge_grid", "a number of 1 or more") end
   if shape.seam ~= nil then
     if type(shape.seam) ~= "table" then wrong("seam", "a { profile, blend }")

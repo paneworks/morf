@@ -90,10 +90,6 @@ function M.body(_, o)
   local ghost = ui.SdfShape { shape = "box", opacity = 0, fill_color = o.color }
   local field = { anchors = { fill = true }, fill_color = "transparent", ghost, plate }
   if o.stroke then field.stroke_color, field.stroke_width, field.stroke_alignment = o.stroke, 1, "inside" end
-  if o.depth then
-    field.shadow_color = function() return shade(require("lib.kit.style").high_contrast() and 0 or 0.07) end
-    field.shadow_blur, field.shadow_offset_y = 2 + o.depth * 2, o.depth
-  end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, ui.Sdf(field), track } }
   local running
   function h.place(b)
@@ -337,7 +333,7 @@ function M.swap(_, t, spec, o)
       front.z, back.z = 1, 0
       to.opacity, from.opacity = 1, 1
       local edge = ui.Sdf { anchors = { fill = true }, z = -1, fill_color = "transparent",
-        shadow_color = function() return shade(0.12) end, shadow_blur = 16,
+        stroke_color = function() return shade(0.15) end, stroke_width = 1,
         ui.SdfShape { shape = "box", anchors = { fill = true } } }
       ui.reparent(edge, front)
       cleanup[1] = edge

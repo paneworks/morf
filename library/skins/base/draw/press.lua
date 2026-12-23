@@ -32,6 +32,8 @@ return function(S, theme, draw)
     local tinted = has(spec, "tinted") or (destructive and not opaque and X.destructive_tint ~= false)
     local filled = (suggested or destructive or opaque) and not tinted
     local icon_only = spec.icon and not spec.label
+    -- A plain button as a line round the raised ground (`tokens.extra.button`).
+    local outlined = X.button == "outline" and not (filled or tinted or flat or osd or titlebutton or on_toast)
     local function radius()
       if PILL == "square" then return 0 end
       return round and height(t) / 2 or (has(spec, "response") and R.large or R.small)
@@ -92,6 +94,7 @@ return function(S, theme, draw)
       end
       if down then return fade(p.window_fg, w.checked + 0.06) end
       if checked then return fade(p.window_fg, w.checked) end
+      if outlined then return hovered and p.card_bg:mix(p.window_fg, 0.04) or p.card_bg end
       if hovered then return fade(p.window_fg, w.raised_hover) end
       return fade(p.window_fg, w.button)
     end
@@ -104,12 +107,12 @@ return function(S, theme, draw)
       press = not pouring and function() return ground_of(true) end or nil }
     local function edge()
       local p = P()
-      if raised then return 1 end
+      if raised or outlined then return 1 end
       if p.strong and (not flat or titlebutton) then return 1 end
       if p.strong and flat and (t.hovered or t.checked) then return 1 end
       return 0
     end
-    local weight = 700
+    local weight = X.label_weight or 700
     local content
     local press_arch = require("lib.kit.archetypes.press")
     local function plain_of(list)
@@ -179,7 +182,8 @@ return function(S, theme, draw)
       fill = rest, states = states, fill_motion = quick(), focus = true,
       border = { width = edge, color = function()
         local p = P()
-        if raised and not p.strong then return fade(p.shade, p.dark and 0.9 or 0.7) end
+        if outlined and not p.strong then return p.line_strong or p.border end
+        if raised and not p.strong then return p.line or p.border end
         return p.border
       end },
       shadow = raised and { color = function() return fade(P().shade, 0.45) end, blur = 2,

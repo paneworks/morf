@@ -297,8 +297,10 @@ return function(S, theme, draw)
     local function busy() return get(spec.pulse) and true or false end
     local function osd_ink() local p = P() return p.ink_inverse or morf.color("#ffffff") end
     local function ink() return osd and osd_ink() or P().accent_bg end
-    ui.reparent(draw.surface { anchors = { left = true, right = true, bottom = true }, height = th, size = "full",
-      radius = pr, border = lined, fill = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
+    ui.reparent(own.dots and not osd and draw.dots({ width = w,
+      anchors = { left = true, bottom = true, bottom_margin = th / 2 - 1 } }, function() return P().line_strong or P().track end)
+      or draw.surface { anchors = { left = true, right = true, bottom = true }, height = th, size = "full",
+        radius = pr, border = lined, fill = function() return osd and fade(osd_ink(), 0.25) or P().track end }, node)
     ui.reparent(draw.surface { id = spec.id and (spec.id .. "-fill") or nil, anchors = { left = true, bottom = true },
       height = th, size = "full", radius = pr, width = function() return busy() and 0 or w() * fraction() end,
       border = lined, fill = ink, behavior = { width = draw.quick() } }, node)

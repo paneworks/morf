@@ -106,14 +106,14 @@ function M.depth(offset_y, blur, spread, opacity)
 end
 
 -- Round corners on the radii above, smooth edges, joins that butt, a
--- hairline, a card's soft shade, round pills, boxed fields and floating
--- action buttons as discs.
+-- hairline round what stands off its ground and no shadow, round pills,
+-- boxed fields and floating action buttons as discs.
 M.shape = {
   window_radius = M.radius.window, dialog_radius = M.radius.window, card_radius = M.radius.large,
   button_radius = M.radius.small, popover_radius = M.radius.large,
   border_opacity = 0.15, dim_opacity = 0.55, focus_ring_width = 2,
-  corner = M.corners("round", M.radius), edge = "smooth", edge_grid = 1, pill = "round", lift = "shade", field = "box",
-  fab = "disc",
+  corner = M.corners("round", M.radius), edge = "smooth", edge_grid = 1, pill = "round", lift = "outline", field = "box",
+  fab = "disc", flat = true,
   seam = { profile = "quadratic", blend = 0 }, stroke = { width = 1 },
   depth = { shadow = M.depth(1, 6, 0, 0.14), glow = M.depth(0, 0, 0, 0), inner = M.depth(0, 0, 0, 0) },
 }

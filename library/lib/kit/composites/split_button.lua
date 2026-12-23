@@ -37,7 +37,7 @@ function M.make(spec)
   spec = spec or {}
   local H = spec.height or 34
   local AW = spec.arrow_width or 30
-  local has_lines = tokens.shape("lift") == "outline"
+  local has_lines = tokens.extra("button") == "outline"
   local flat = press.has(spec, "flat")
   local show_divider = flat or not has_lines
   local MW = spec.width and (spec.width - AW - (show_divider and 1 or 0)) or nil
@@ -64,6 +64,8 @@ function M.make(spec)
   local tips = {}
   local function outer_r()
     local r = tokens.shape("button_radius") or 0
+    local small = (tokens.shape("corner") or {}).small
+    if r == 0 and small then r = small.radius or 0 end
     if press.has(spec, "pill") and r > 0 then return math.floor(H / 2) end
     return r
   end

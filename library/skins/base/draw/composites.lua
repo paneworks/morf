@@ -57,7 +57,7 @@ return function(S, theme, draw)
             local p = P()
             if active() and t.visual_focus then return p.focus end
             if active() and t.dragging then return p.accent_bg end
-            return fade(p.window_fg, p.dark and 0.25 or 0.22)
+            return fade(p.window_fg, p.dark and 0.3 or 0.22)
           end } }
     end
     -- The travel a pointer maps onto, less the archetype's own handle size.
@@ -97,7 +97,7 @@ return function(S, theme, draw)
             local p = P()
             if lit() then return p[spec.tone or "warning_bg"] or p.warning_bg end
             return fade(p.window_fg, p.dark and 0.32 or 0.28)
-          end, { anchors = { center_in = true } }) }, row)
+          end, { anchors = { center_in = true }, fill = lit }) }, row)
     end
     return {
       track = ui.Item { x = -pitch / 2, width = n * pitch, height = size + 4 },

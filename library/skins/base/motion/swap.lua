@@ -17,10 +17,14 @@ return function(theme, draw, verbs)
     local p0, p1 = push and 1 or 0, push and 0 or 1
     local s0, s1 = push and W or under * W, push and under * W or W
     local function shade() return fade(morf.color("#000006"), P().dark and 0.25 or 0.07) end
-    -- The front's mask, the inverted one behind it, and the front's shadow
-    -- cast over the page behind, which darkens under the shade.
+    -- The front's mask, the inverted one behind it, and the front's line
+    -- (its shadow in a skin with depth) over the page behind, which
+    -- darkens under the shade.
+    local flat = (theme.shape or {}).flat == true
     local edge = ui.Sdf { anchors = { fill = true }, z = 1001, fill_color = "#00000000", blend = c0 * 0.7,
-      shadow_color = function() return fade(morf.color("#000006"), P().dark and 0.5 or 0.16) end, shadow_blur = 14 }
+      stroke_width = flat and 1 or 0, stroke_color = function() local p = P() return p.line_strong or p.border end,
+      shadow_color = function() return fade(morf.color("#000006"), flat and 0 or (P().dark and 0.5 or 0.16)) end,
+      shadow_blur = flat and 0 or 14 }
     local dim = ui.Rect { anchors = { fill = true }, z = 1000, color = shade }
     local masks = {}
     for i, shift in ipairs { { 0, 0 }, { s0, s1 }, { s0, s1 } } do

@@ -41,7 +41,7 @@ return function(S, theme, draw)
       if suggested then return p.accent_fill end
       if flat or on_toast or outlined then return fade(p.ink, 0) end
       if raised then return p.surface_raised end
-      return p.accent_soft
+      return p.secondary_soft
     end
     function tone.ink()
       local p = P()
@@ -51,7 +51,7 @@ return function(S, theme, draw)
       if suggested then return p.accent_ink end
       if on_toast then return p.inverse_primary or p.accent_soft end
       if flat or raised or outlined then return get(spec.ink) or p.accent_text end
-      return get(spec.ink) or p.accent_soft_ink
+      return get(spec.ink) or p.secondary_soft_ink
     end
     return tone
   end
@@ -79,10 +79,16 @@ return function(S, theme, draw)
     local weight = 500
     local content
     local shown = spec.label
-    if spec.use_underline and type(spec.label) == "string" then
+    local function plain(text)
       local out = {}
-      for _, run in ipairs(press.mnemonic(spec.label)) do out[#out + 1] = type(run) == "table" and run.text or run end
-      shown = table.concat(out)
+      for _, run in ipairs(press.mnemonic(text)) do out[#out + 1] = type(run) == "table" and run.text or run end
+      return table.concat(out)
+    end
+    if spec.use_underline and spec.label ~= nil then
+      shown = function()
+        local text = tostring(get(spec.label) or "")
+        return get(spec.use_underline) and plain(text) or text
+      end
     end
     local ins = type(spec.insets) == "table" and spec.insets or {}
     local ins_l, ins_r = ins.left or ins[1] or 0, ins.right or ins[3] or 0
@@ -128,9 +134,9 @@ return function(S, theme, draw)
         local p = P()
         return card and p.accent_soft or p.accent_fill
       end or nil },
-      border = { width = function() return (tone.outlined or P().strong) and 1 or 0 end,
+      border = { width = function() return (tone.outlined or tone.raised or P().strong) and 1 or 0 end,
         color = function() local p = P() return p.strong and p.ink or p.line_strong end },
-      depth = tone.raised and "shadow" or nil }
+      }
     if corners ~= nil then
       for _, l in pairs(draw.surface_of(plate).layers) do
         for i, key in ipairs { "top_left_radius", "top_right_radius", "bottom_right_radius", "bottom_left_radius" } do

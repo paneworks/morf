@@ -57,11 +57,7 @@ return function(S, theme, draw)
     if not spec.pour then return { background = plain } end
     return { background = draw.motion.pour(t, spec, { radius = radius, plain = plain,
       color = function() return P().surface_top end,
-      dress = function(props)
-        props.shadow_color = function() local p = P() return p.strong and p.shade:alpha(0) or p.shade end
-        props.shadow_blur, props.shadow_offset_y = HIGH.blur, HIGH.offset_y
-        return props
-      end }) }
+      dress = function(props) return props end }) }
   end
   LOOK.dialog, LOOK.about_dialog, LOOK.preferences_dialog, LOOK.shortcuts_dialog = dialog, dialog, dialog, dialog
   function LOOK.alert_dialog(t, spec) return dialog(t, spec, SHEET) end

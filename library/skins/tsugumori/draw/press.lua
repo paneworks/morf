@@ -1,7 +1,7 @@
 -- The tsugumori skin's presses, halo's Tsugumori, each ground a surface
 -- (draw.surface) cut by the shape tokens: chamfered buttons on the panel
 -- ground edged in the primary's tint, the primary itself for a suggested
--- action, a hatched start for a destructive one, a lit bar on what is on.
+-- action, the warning red's tint for a destructive one, a lit bar on what is on.
 -- Under the pointer a control wears the reticle -- brackets that travel out
 -- to its corners, a glint, a wash -- and a press covers it from where it
 -- went down under a flash (skins.tsugumori.motion), built when first
@@ -168,12 +168,6 @@ return function(S, theme, draw)
     local radius = corners and function() return 0 end or function() return draw.corner("small").radius end
     local ground_node = ui.Item { anchors = { fill = true }, plate,
       draw.motion.press(t, radius, function() local g = look(t, spec, true) return g end, ground) }
-    if has(spec, "destructive") then
-      ui.reparent(ui.Item { width = 6, anchors = { left = true, top = true, bottom = true }, clip = true,
-        ui.Path { width = 6, height = function() return height(t) end,
-          view_box = function() return { 0, 0, 6, height(t) } end, d = function() return fx.hatch(6, height(t)) end,
-          fill_color = function() return P().bad end } }, ground_node)
-    end
     if spec.checkable or spec.widget == "toggle_button" then
       ui.reparent(lit_bar(function() return t.checked == true and not has(spec, "suggested") end, 3), ground_node)
     end

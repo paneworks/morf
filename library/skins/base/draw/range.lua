@@ -24,7 +24,7 @@ return function(S, theme, draw)
   local function trim(v) local s = ("%.2f"):format(v) s = s:gsub("0+$", ""):gsub("%.$", "") return s end
   --- The soft shade a raised knob casts.
   local function shadow() local p = P() return morf.color("#000000"):alpha(p.dark and 0.5 or 0.22) end
-  local function knob_edge() local p = P() return p.strong and p.window_fg or fade(p.shade, p.dark and 0.6 or 0.8) end
+  local function knob_edge() local p = P() return p.strong and p.window_fg or fade(p.window_fg, p.dark and 0.3 or 0.2) end
   --- Where a position is drawn: right to left flips it.
   local function vis(t, at) return t.mirrored and 1 - at or at end
 
@@ -135,7 +135,9 @@ return function(S, theme, draw)
       background = ui.Item { width = W, height = Hh,
         osd and draw.surface { anchors = { fill = true }, size = "full",
           fill = function() local p = P() return p.strong and p.window_fg or morf.color("#000000"):alpha(0.65) end } or nil,
-        draw.surface { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
+        SC and SC.dots and not osd and draw.dots({ x = x0, y = function() return cy() - 1 end,
+          width = function() return travel() + TR end }, function() return P().line_strong or P().track end)
+        or draw.surface { x = x0 - TR / 2, y = function() return cy() - TR / 2 end,
           width = function() return travel() + TR end, height = TR, size = "full", radius = TRR,
           border = not osd and key_line and { color = keyed } or nil, fill = function() return osd and morf.color("#ffffff"):alpha(0.25) or P().track end } },
       fill = draw.surface { id = spec.id and spec.id .. "-level", x = x0 - TR / 2, y = function() return cy() - TR / 2 end,

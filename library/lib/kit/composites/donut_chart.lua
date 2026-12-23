@@ -17,6 +17,8 @@ function M.make(spec)
   local H = spec.height or 176
   local data = spec.data or {}
   local size = math.min(spec.ring_size or 132, H - 28)
+  -- What a legend's name has: the width less the ring, its dot and share.
+  local function named() local w = type(W) == "function" and W() or W return math.max(72, w - size - 122) end
   local stroke = spec.thickness or 20
 
   local total = 0
@@ -41,7 +43,7 @@ function M.make(spec)
       draw.surface { width = 10, height = 10,
         size = draw.pill(), fill = function() return charts.series_color(i, d.tone) end },
       tokens.text { text = tostring(d.label or ("Item " .. i)), font_size = 12, font_weight = 500,
-        color = tokens.color("window_fg"), width = 104, elide = "right" },
+        color = tokens.color("window_fg"), width = named, elide = "right" },
       tokens.text { text = ("%d%%"):format(pct), font_size = 12, font_weight = 700,
         color = tokens.color("window_fg", 0.65), width = 38, horizontal_alignment = "right" } }
   end

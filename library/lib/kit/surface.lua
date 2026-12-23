@@ -64,6 +64,7 @@ function M.attach(theme, draw)
   local traced = line.dash ~= nil or line.trim_start ~= nil or line.trim_end ~= nil
   local depths = shape.depth or FALLBACK.depth
   local ring = shape.focus_ring_width or 2
+  local flat = shape.flat == true
   local made = setmetatable({}, { __mode = "k" })
 
   local function get(v) if type(v) == "function" then return v() end return v end
@@ -135,6 +136,7 @@ function M.attach(theme, draw)
     if type(d) == "table" then name, over = d[1], d end
     local token = depths[name] or EMPTY
     local opacity = over.opacity or token.opacity or 0
+    if flat and name ~= "glow" then return end
     local color = over.color or function()
       local p = theme.P()
       local c = name == "glow" and (p.accent_bg or p.focus) or p.shade
@@ -163,9 +165,9 @@ function M.attach(theme, draw)
 
   -- A drop shadow from `shadow` (`{ color, blur, spread, offset_x,
   -- offset_y }`) and the depth tokens `depth` names: one, or a list. On a
-  -- pixel edge it is hard, as far right as it falls.
+  -- pixel edge it is hard, as far right as it falls; a flat skin casts none.
   local function lifted(props, o)
-    local s, d = o.shadow, o.depth
+    local s, d = not flat and o.shadow or nil, o.depth
     if s ~= nil and edge == "pixel" then
       local fall = celled(s.offset_y or grid)
       props.shadow_color, props.shadow_blur, props.shadow_spread = s.color, 0, 0

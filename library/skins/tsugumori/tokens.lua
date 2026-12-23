@@ -31,11 +31,11 @@ M.space = { xxs = 2, xs = 4, s = 8, m = 12, l = 16, xl = 24, control_height = 34
 -- what floats, pills and marks cut square, cards outlined.
 local corner = base.corners("chamfer", { small = 3, medium = 5, large = 8 })
 corner.none = { kind = "square", radius = 0 }
-corner.full = { kind = "chamfer", radius = 9999 }
+corner.full = { kind = "chamfer", radius = 6 }
 M.shape = {
   window_radius = 0, dialog_radius = 0, card_radius = 0, button_radius = 0, popover_radius = 0,
   border_opacity = 0.14, dim_opacity = 0.6, disabled_opacity = 0.5, focus_ring_width = 2,
-  corner = corner, edge = "hard", edge_grid = 1, pill = "square", lift = "outline",
+  corner = corner, edge = "hard", edge_grid = 1, pill = "square", lift = "outline", flat = true,
   seam = { profile = "chamfer", blend = 4 }, stroke = { width = 1 },
   depth = { shadow = base.depth(8, 26, 0, 1), glow = base.depth(0, 6, 0, 0.6), inner = base.depth(2, 0, 0, 1) },
 }
@@ -75,7 +75,7 @@ end
 -- Switches base's drawings read.
 M.extra = {
   halo = { lines = true, square = true },
-  label_weight = 400,
+  label_weight = 400, button = "outline",
   group = { inset = 0, trough = "lines", plate = "accent_soft", ink = "accent_text", radius = 0, bar = true,
     hairlines = "always", weight = 400 },
   scale = { track = 8, radius = 0, thumb = { 3, 22 }, thumb_radius = 0, hatch = 5 },

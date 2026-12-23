@@ -1,5 +1,5 @@
 -- The adwaita skin's field verbs (lib.kit.motion), libadwaita's and GNOME
--- Shell's own: a dragged tab rises on a soft shadow and follows the
+-- Shell's own: a dragged tab is lined and follows the
 -- pointer, let go on the swipe spring; AdwNavigationView dims the page
 -- behind the one sliding over it, on the navigation spring; a notification
 -- drops in as GNOME Shell's banner does; the lock screen's shield slides up
@@ -13,12 +13,12 @@ return function(M, motion, shade, corner)
   local clamp, mix = pose.clamp, pose.mix
 
   local lifts = setmetatable({}, { __mode = "k" })
-  -- The soft shadow a dragged item casts, under `node`, made once and hidden.
+  -- The line round a dragged item, under `node`, made once and hidden.
   local function lift_of(node)
     local field = lifts[node]
     if field then return field end
     field = ui.Sdf { z = -2, anchors = { fill = true }, visible = false, opacity = 0, fill_color = "transparent",
-      shadow_color = function() return shade(0.2) end, shadow_blur = 10, shadow_offset_y = 3,
+      stroke_color = function() return shade(0.25) end, stroke_width = 1,
       ui.SdfShape { shape = "box", anchors = { fill = true },
         radius = function() return corner({ size = "medium" }, node.layout_height or 0) end } }
     ui.reparent(field, node)
@@ -27,7 +27,7 @@ return function(M, motion, shade, corner)
   end
 
   --- Something held, `o.progress` lifted (0 at rest, 1 held): it follows
-  --- `o.x`, `o.y` exactly and its shadow fades in under it, as a dragged
+  --- `o.x`, `o.y` exactly and its line fades in round it, as a dragged
   --- AdwTabBar tab's; let go on the swipe spring.
   function M.drag(_, target, o)
     local node, p = pose.node(target), clamp(o.progress)

@@ -62,6 +62,15 @@ return function(S, theme, draw)
     return row
   end
 
+  --- A row of small squares `size` (2) across, `gap` (4) apart, in
+  --- `color`, as many as `props.width` holds: a trough a skin draws dotted.
+  function draw.dots(props, color, size, gap)
+    size, gap = size or 2, gap or 4
+    props.height, props.fill_color = size, color
+    props[#props + 1] = ui.SdfShape { shape = "box", anchors = { fill = true }, repeat_cell = size, repeat_gap = gap }
+    return ui.Sdf(props)
+  end
+
   local field_icons = setmetatable({}, { __mode = "k" })
   local TEXT_ONLY = { fill = true, trace = true, color = true, font_family = true, font_size = true, font_weight = true,
     line_height = true, horizontal_alignment = true, vertical_alignment = true, axes = true, text = true }

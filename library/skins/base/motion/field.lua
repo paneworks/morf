@@ -48,14 +48,20 @@ return function(theme, draw, verbs)
   end
 
   -- The edge of a page in front: a field under its content, cut as size
-  -- class `large`, casting the page's shade on what is behind.
+  -- class `large`, casting the page's shade on what is behind (its line
+  -- alone in a flat skin).
   local function edge_of(page)
     local made = edges[page]
     if made then return made end
     local box = draw.box({ anchors = { fill = true }, fill_color = "transparent" }, "large")
+    local flat = (theme.shape or {}).flat == true
     local field = ui.Sdf(draw.edged { anchors = { fill = true }, z = -1, visible = false, opacity = 0,
-      fill_color = "transparent", shadow_blur = 18, shadow_offset_y = 2,
-      shadow_color = function() local p = theme.P() return p.shade:alpha(p.dark and 0.5 or 0.18) end, box })
+      fill_color = "transparent", shadow_blur = flat and 0 or 18, shadow_offset_y = flat and 0 or 2,
+      stroke_width = flat and 1 or 0, stroke_color = function() local p = theme.P() return p.line_strong or p.border end,
+      shadow_color = function()
+        local p = theme.P()
+        return p.shade:alpha(flat and 0 or (p.dark and 0.5 or 0.18))
+      end, box })
     ui.reparent(field, page)
     made = { field = field, box = box, radius = rest(box, "radius") }
     edges[page] = made

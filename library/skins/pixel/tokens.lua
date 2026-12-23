@@ -33,7 +33,8 @@ M.shape = setmetatable({
 
 M.extra = {
   destructive_tint = false, icon_weight = 400, spinner_ink = "ink", dot_ink = "ink", label_weight = 500,
-  undershoot_line = "only", fit_text = type_.fit,
+  undershoot_line = "only", fit_text = type_.fit, button = "outline",
+  scale = { track = 4, dots = true }, progress = { height = 4, dots = true }, meter = { block = 4, gap = 2 },
 }
 
 return M

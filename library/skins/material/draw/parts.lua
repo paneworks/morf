@@ -33,7 +33,7 @@ return function(theme, draw)
     props = props or {}
     props.anchors = props.anchors or { fill = true }
     props.size = props.size or (kind == "bar" and "none" or "large")
-    if props.radius == nil and kind ~= "bar" then props.radius = kind == "card" and R.large or 28 end
+    if props.radius == nil and kind ~= "bar" then props.radius = kind == "card" and R.large or 22 end
     props.fill = props.fill or function()
       local p = P()
       if kind == "bar" then return p.header end
@@ -43,8 +43,8 @@ return function(theme, draw)
     end
     props.fill_motion = props.fill_motion or H.effects
     if kind ~= "bar" and props.depth == nil then props.depth = kind == "card" and H.LIFT or H.HIGH end
-    props.border = props.border or { width = function() return P().strong and 2 or 0 end,
-      color = function() return P().ink end }
+    props.border = props.border or { width = function() return P().strong and 2 or (kind == "bar" and 0 or 1) end,
+      color = function() local p = P() return p.strong and p.ink or p.line end }
     return draw.surface(props)
   end
 

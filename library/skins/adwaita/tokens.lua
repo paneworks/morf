@@ -133,7 +133,7 @@ M.shape = {
   window_radius = 15, dialog_radius = 15, alert_radius = 18, card_radius = 12, button_radius = 9,
   popover_radius = 15, border_opacity = 0.15, dim_opacity = 0.55, disabled_opacity = 0.5, focus_ring_width = 2,
   corner = base.corners("round", { small = 9, medium = 9, large = 12 }), edge = "smooth", edge_grid = 1,
-  seam = { profile = "circular", blend = 0 }, stroke = { width = 1 },
+  seam = { profile = "circular", blend = 0 }, stroke = { width = 1 }, flat = true, lift = "outline",
   depth = { shadow = base.depth(1, 3, 1, 0.07), glow = base.depth(0, 0, 0, 0), inner = base.depth(0, 0, 0, 0) },
 }
 

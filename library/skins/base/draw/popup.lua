@@ -46,6 +46,7 @@ return function(S, theme, draw)
   local function raised() return P().popover_bg end
   --- A shadow `depth` (1 a menu, 2 a dialog, 3 a palette) under a ground.
   local function shadow(props, depth)
+    if (theme.shape or {}).flat then return props end
     props.shadow_color = function()
       local p = P()
       if p.strong then return shade(0) end

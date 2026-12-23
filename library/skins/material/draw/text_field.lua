@@ -75,6 +75,11 @@ return function(S, theme, draw)
       states = { hover = hover(t) }, on = { hover = hovering(t) } }
   end
   function WELL.text_view(t, spec)
+    if spec.input and (spec.inset == nil or spec.inset == 0) then
+      spec.inset = { 12, spec.label and 28 or 10, 12, 10 }
+      spec.input.anchors = { fill = true, left_margin = 12, top_margin = spec.inset[2], right_margin = 12,
+        bottom_margin = 10 }
+    end
     return draw.surface { anchors = { left = true, right = true, top = true }, height = well_h(t, spec),
       size = "small", radius = R.medium, fill = function() return P().surface_content end,
       border = { width = 1, color = function() local p = P() return p.strong and p.ink or p.line_strong end } }

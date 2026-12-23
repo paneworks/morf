@@ -104,7 +104,7 @@ M.tokens = {
 --- `pill`, how what is round-ended is cut (one of `pills`), `lift`, how
 --- a card stands off its ground (`lifts`), `field`, how a search entry
 --- and a spin button are cut (`fields`), `fab`, how a floating action
---- button is cut (`fabs`).
+--- button is cut (`fabs`), `flat` (true), nothing casts a shadow.
 M.shape = {
   sizes = { "none", "small", "medium", "large", "full" },
   corners = { "round", "chamfer", "notch", "square", "steps" },
