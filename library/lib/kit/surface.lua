@@ -103,7 +103,8 @@ function M.attach(theme, draw)
       local asked = r
       local function cap(v, side)
         v = math.min(v or 0, deepest)
-        return side > 0 and math.min(v, math.max(1, math.floor(side / 3))) or v
+        local third = math.floor(side / 3)
+        return side <= 0 and v or third < grid and 0 or math.min(v, third)
       end
       if type(asked) == "function" then
         r = function() return cap(asked(), math.min(box.layout_width or 0, box.layout_height or 0)) end

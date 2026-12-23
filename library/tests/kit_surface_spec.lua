@@ -146,7 +146,7 @@ for _, id in ipairs { "adwaita", "material", "tsugumori", "pixel" } do
   end)
 end
 
-test.it("cuts a stepped pill and a dot no deeper than a third of their side", function()
+test.it("cuts a stepped pill to a third of its side and leaves a dot square", function()
   test.load { size = { 200, 100 }, source = [==[
     local ui = require("morf.ui")
     local draw = require("lib.kit.skin_package").make("pixel", {}).draw
@@ -162,5 +162,5 @@ test.it("cuts a stepped pill and a dot no deeper than a third of their side", fu
   ]==] }
   test.settle(50)
   test.eq({ test.ipc("radius", "pill"), test.ipc("radius", "dot"), test.ipc("radius", "bound"), test.ipc("radius", "card") },
-    { 6, 2, 2, 3 })
+    { 6, 0, 0, 3 })
 end)
