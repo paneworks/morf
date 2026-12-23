@@ -430,3 +430,38 @@ fn scroll_translation_fast_path_patches_quad_matching_fresh() {
     let fresh = collect_field_instances(&scrolled, 120, &mut text, &mut drawings, None);
     assert!(same_fields(&patched, &fresh));
 }
+
+#[test]
+fn a_registered_shapes_parameters_are_read_afresh_while_its_field_moves() {
+    use super::field_tests::{field_command, field_layer};
+    let node = Scene::new().create(Element::Sdf);
+    let list = |x: f64, at: f32| {
+        let mut layer = field_layer(x, 0.0, 64.0, crate::Shape::Custom(0));
+        layer.custom = [at, 0.0, 48.0, 1.5];
+        let mut command = field_command(node, vec![layer]);
+        if let crate::DrawCommand::Field { bounds, .. } = &mut command {
+            bounds.x = x;
+        }
+        crate::DrawList {
+            commands: vec![command],
+            layers: Vec::new(),
+        }
+    };
+    let (mut text, mut drawings) = (TextSystem::new(), SvgOutlines::new());
+    let first = list(20.5, 0.0);
+    let fonts = (font_count(&mut text), font_count(&mut text));
+    let mut kept = KeptFields::default();
+    let gathered = collect_field_instances(&first, 120, &mut text, &mut drawings, None);
+    kept.keep(gathered, &first.commands, Some(1), 120, fonts);
+    let next = list(20.25, 30.0);
+    let copies = crate::Copies {
+        frame: Some(2),
+        from: Some(1),
+        runs: &[],
+    };
+    let copier = kept.copier(copies, 120, &mut text);
+    assert!(copier.is_some());
+    let patched = collect_field_instances(&next, 120, &mut text, &mut drawings, copier);
+    let fresh = collect_field_instances(&next, 120, &mut text, &mut drawings, None);
+    assert!(same_fields(&patched, &fresh));
+}

@@ -427,38 +427,74 @@ fn same_layer_shifted(
     next: &SdfLayer,
     next_bounds: morf_layout::Geometry,
 ) -> bool {
-    prev.bounds.width == next.bounds.width
-        && prev.bounds.height == next.bounds.height
-        && (prev.bounds.x - prev_bounds.x) == (next.bounds.x - next_bounds.x)
-        && (prev.bounds.y - prev_bounds.y) == (next.bounds.y - next_bounds.y)
-        && prev.color == next.color
-        && prev.shape == next.shape
-        && prev.morph_to == next.morph_to
-        && prev.morph == next.morph
-        && prev.operation == next.operation
-        && prev.blend == next.blend
-        && prev.opacity == next.opacity
-        && prev.rotation == next.rotation
-        && prev.matrix == next.matrix
-        && prev.blend_group == next.blend_group
-        && prev.profile == next.profile
-        && prev.blend_steps == next.blend_steps
-        && prev.corners == next.corners
-        && prev.modifiers == next.modifiers
-        && prev.scanlines == next.scanlines
-        && prev.stroke_color == next.stroke_color
-        && prev.stroke_width == next.stroke_width
-        && prev.radii == next.radii
-        && prev.points == next.points
-        && prev.inner_radius == next.inner_radius
-        && prev.thickness == next.thickness
-        && prev.angle == next.angle
-        && prev.glyph == next.glyph
-        && prev.glyph_morph_to == next.glyph_morph_to
-        && prev.svg_source == next.svg_source
-        && prev.svg_source_morph_to == next.svg_source_morph_to
-        && prev.font_family == next.font_family
-        && prev.font_family_morph_to == next.font_family_morph_to
-        && prev.run == next.run
-        && prev.fit_canvas == next.fit_canvas
+    // Every field named: a new one does not compile until it is compared.
+    let SdfLayer {
+        bounds,
+        color,
+        shape,
+        morph_to,
+        morph,
+        operation,
+        blend,
+        opacity,
+        rotation,
+        matrix,
+        blend_group,
+        profile,
+        blend_steps,
+        corners,
+        modifiers,
+        scanlines,
+        stroke_color,
+        stroke_width,
+        radii,
+        points,
+        inner_radius,
+        thickness,
+        angle,
+        custom,
+        glyph,
+        glyph_morph_to,
+        svg_source,
+        svg_source_morph_to,
+        font_family,
+        font_family_morph_to,
+        run,
+        fit_canvas,
+    } = prev;
+    bounds.width == next.bounds.width
+        && bounds.height == next.bounds.height
+        && (bounds.x - prev_bounds.x) == (next.bounds.x - next_bounds.x)
+        && (bounds.y - prev_bounds.y) == (next.bounds.y - next_bounds.y)
+        && *color == next.color
+        && *shape == next.shape
+        && *morph_to == next.morph_to
+        && *morph == next.morph
+        && *operation == next.operation
+        && *blend == next.blend
+        && *opacity == next.opacity
+        && *rotation == next.rotation
+        && *matrix == next.matrix
+        && *blend_group == next.blend_group
+        && *profile == next.profile
+        && *blend_steps == next.blend_steps
+        && *corners == next.corners
+        && *modifiers == next.modifiers
+        && *scanlines == next.scanlines
+        && *stroke_color == next.stroke_color
+        && *stroke_width == next.stroke_width
+        && *radii == next.radii
+        && *points == next.points
+        && *inner_radius == next.inner_radius
+        && *thickness == next.thickness
+        && *angle == next.angle
+        && *custom == next.custom
+        && *glyph == next.glyph
+        && *glyph_morph_to == next.glyph_morph_to
+        && *svg_source == next.svg_source
+        && *svg_source_morph_to == next.svg_source_morph_to
+        && *font_family == next.font_family
+        && *font_family_morph_to == next.font_family_morph_to
+        && *run == next.run
+        && *fit_canvas == next.fit_canvas
 }
