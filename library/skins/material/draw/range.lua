@@ -19,10 +19,10 @@ return function(S, theme, draw)
   local function clamp01(v) v = tonumber(v) or 0 return v < 0 and 0 or (v > 1 and 1 or v) end
   local function num(v, d) v = get(v) return type(v) == "number" and v or d end
 
-  -- The colours: the primary and its container, white on an osd scale.
+  -- The colours: the primary and the track, white on an osd scale.
   local function active(osd) return function() return osd and morf.color("#ffffff") or P().accent_fill end end
   local function rest(osd)
-    return function() local p = P() return osd and morf.color("#ffffff"):alpha(0.3) or p.accent_soft end
+    return function() local p = P() return osd and morf.color("#ffffff"):alpha(0.3) or p.track end
   end
 
   --- A part of the track from `a()` to `b()` along it (`along` "x" or
@@ -112,7 +112,7 @@ return function(S, theme, draw)
           visible = function() return math.abs(x() - at()) > hw() / 2 + GAP end,
           fill = function()
             local p = P()
-            return clamp01(t.position) >= where and fade(p.accent_ink, 0.7) or fade(p.accent_soft_ink, 0.6)
+            return clamp01(t.position) >= where and fade(p.accent_ink, 0.7) or fade(p.ink, 0.6)
           end }, dots)
         if type(m) == "table" and m.label then
           ui.reparent(draw.text { width = 60, horizontal_alignment = "center", text = m.label,

@@ -31,6 +31,7 @@ return function(S, theme, draw)
     end,
     title = function(t, spec)
       local pad = spec.padding or 16
+      if spec.title_height == 0 then return ui.Item {} end
       return draw.text { anchors = { left = true, right = true, bottom = true, left_margin = pad, right_margin = pad },
         height = spec.title_height or 32, horizontal_alignment = "center", vertical_alignment = "center",
         elide = "right", font_weight = 600, text = function() return t.title end }

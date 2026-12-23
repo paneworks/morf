@@ -216,8 +216,7 @@ return function(S, theme, draw)
   end
 
   --- A status banner: a tonal pill of the kind's colour, its emblem at the
-  --- start, `title` and `subtitle` beside it and a solid pill of the colour
-  --- trailing at its end. `spec`: `width`, `size` (the height; 40),
+  --- start, `title` and `subtitle` beside it. `spec`: `width`, `size` (the height; 40),
   --- `kind`, `color`, `title`, `subtitle`, `ink` (the title's), `mark_ink`
   --- (the emblem's glyph), `subtitle_size`, `text` and `icon` (builders as
   --- `draw.text` and `draw.icon`), `motion` and `turn_motion` (the
@@ -227,11 +226,9 @@ return function(S, theme, draw)
     local function kind() return get(spec.kind) or "info" end
     local color = spec.color or role(kind)
     local text = spec.text or draw.text
-    local trail = math.min(64, math.floor(w * 0.14))
-    local tw = w - s - trail - 28
+    local tw = w - s - 20
     local fs = math.floor(s * 0.38)
     local ty = math.floor((s - fs * 1.3 - (spec.subtitle and 14 or 0)) / 2)
-    local ph = math.max(6, math.floor(s * 0.26))
     return ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = w, height = s,
       draw.surface { anchors = { fill = true }, size = "full", radius = s / 2, fill = tone(color, 0.14),
         fill_motion = { duration = theme.duration.normal } },
@@ -242,8 +239,6 @@ return function(S, theme, draw)
       spec.subtitle and text { x = s + 6, y = ty + fs * 1.3 - 1, height = 14, text = spec.subtitle,
         font_size = spec.subtitle_size or (theme.size.small - 2), font_weight = 500, color = color, width = tw,
         elide = "right" } or nil,
-      draw.surface { x = w - trail - s * 0.3, y = (s - ph) / 2, width = trail, height = ph, size = "full",
-        radius = ph / 2, fill = color },
     }
   end
 end

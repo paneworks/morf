@@ -49,20 +49,6 @@ function M.timed(track)
   return { sequence = { { pause = d }, track } }
 end
 
---- A ruler's path data, `len` long and `size` tall: a tick each 8 px,
---- every fifth one tall.
-function M.ruler(len, size)
-  local w = math.max(1, math.floor((tonumber(len) or 1) + 0.5))
-  local h = math.max(1, math.floor((tonumber(size) or 4) + 0.5))
-  local minor = math.max(1, math.floor(h * 0.5))
-  local n = math.max(4, math.floor(w / 8))
-  local out = {}
-  for k = 0, n do
-    out[#out + 1] = ("M%d 0 h1 v%d h-1 Z "):format(math.floor((w - 1) * k / n + 0.5), (k % 5 == 0) and h or minor)
-  end
-  return table.concat(out)
-end
-
 --- An easing of `n` held steps, the tokens' count when not given.
 function M.stepped(n)
   if n == nil then n = M.ms("steps") end

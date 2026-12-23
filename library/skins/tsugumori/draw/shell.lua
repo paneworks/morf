@@ -2,7 +2,7 @@
 -- a chamfered plate edged in the line, a toggle tile one lit with a bar
 -- of the primary and its brackets while on, tabs numbered under a plate
 -- of the primary that hops between them, a slider a recessed gauge over a
--- ruler with a hatched level and a chamfered needle. Buttons and switches
+-- rail with a filled level and a chamfered needle. Buttons and switches
 -- are the skin's own presses.
 local morf = require("morf")
 local ui = require("morf.ui")
@@ -145,14 +145,14 @@ return function(S, theme, draw)
 
   --- A slider with its icon and reading: `t` a Range's state, `spec`
   --- `width`, `height` (38), `icon`, `label` (false: no reading),
-  --- `reading(position)` (its text). A recessed gauge over a ruler, its
-  --- level hatched, a chamfered needle on it, read in three digits.
+  --- `reading(position)` (its text). A flat gauge, its
+  --- level filled, a chamfered needle on it, read in three digits.
   function S.shell_slider(t, spec)
     local high = get(spec.height) or (spec.bar_height or 38)
     local icon_w = spec.icon and 28 or 0
     local read_w = spec.label ~= false and (spec.reading and 64 or 44) or 0
     local function W() return math.max(1, get(spec.width) or t.width) end
-    local cy, K, bh, nw, nh = math.floor(high / 2), 6, 12, 5, 20
+    local cy, K, bh, nw, nh = math.floor(high / 2), 6, 8, 4, 20
     local function rail_x() return icon_w + math.floor(K / 2) end
     local function rail_w() return math.max(12, math.floor(W() - icon_w - read_w - K - (read_w > 0 and 10 or 0) + 0.5)) end
     local function fill_w() return math.floor(rail_w() * clamp01(t.visual_position) + 0.5) end
@@ -165,19 +165,13 @@ return function(S, theme, draw)
             local p = P()
             return morf.color("#000000"):alpha(p.strong and 0 or (p.dark and 0.36 or 0.14))
           end } },
-        ui.Path { y = bh + 2, width = rail_w, height = 4,
-          view_box = function() return { 0, 0, math.max(1, rail_w()), 4 } end,
-          fill_color = H.tint(0.38), d = function() return fx.ruler(rail_w(), 4) end } },
+      },
       fill = ui.Item { id = spec.id and spec.id .. "-level", clip = true, x = rail_x, y = by + 1, width = fill_w,
         height = bh - 2,
-        draw.surface { anchors = { fill = true }, size = "none", fill = H.tint(0.18) },
-        ui.Path { width = rail_w, height = bh - 2,
-          view_box = function() return { 0, 0, math.max(1, rail_w()), bh - 2 } end,
-          fill_color = "transparent", stroke_width = 2, stroke_cap = "butt", stroke_color = H.accent,
-          d = function() return morf.geometry.hatch(rail_w(), bh - 2, 6) end } },
+        draw.surface { anchors = { fill = true }, size = "none", fill = H.accent } },
       handle = draw.surface { id = spec.id and spec.id .. "-handle", size = "small", radius = 1,
         x = function() return rail_x() + fill_w() - math.floor(nw / 2) end, y = cy - math.floor(nh / 2),
-        width = nw, height = nh, fill = H.accent, depth = { "glow", color = H.tint(0.5) } },
+        width = nw, height = nh, fill = H.accent },
       second_handle = draw.ring(t, 0, "small"),
     }
     if spec.icon then

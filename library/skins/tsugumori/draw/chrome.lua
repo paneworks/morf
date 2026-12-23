@@ -34,7 +34,7 @@ return function(S, theme, draw)
           return style() == "raised_border" and p.line_strong or p.line
         end),
         lit and draw.surface { anchors = { left = true, [edge] = true }, width = 48, height = 2, size = "none", z = 2,
-          fill = H.accent, visible = function() return not flat() end, depth = { "glow", color = H.tint(0.6) } } or nil }
+          fill = H.accent, visible = function() return not flat() end } or nil }
     end
   end
 
@@ -58,7 +58,7 @@ return function(S, theme, draw)
           ground(H.tint(0.18)),
           H.rule("bottom", function() return P().line end),
           draw.surface { anchors = { left = true, top = true, bottom = true }, width = 2, size = "none", z = 2,
-            fill = H.accent, depth = { "glow", color = H.tint(0.6) } } }
+            fill = H.accent } }
       end,
       sidebar = function(t)
         return ui.Item { anchors = { fill = true },

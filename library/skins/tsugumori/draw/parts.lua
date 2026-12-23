@@ -44,7 +44,7 @@ return function(theme, draw)
   end
 
   --- A rule `o.thick` (1) px along side `at` of what it is in, in
-  --- `color`; `o.inset` px short of both ends, `o.glow` lit.
+  --- `color`; `o.inset` px short of both ends.
   function H.rule(at, color, o)
     o = o or {}
     local across = at == "top" or at == "bottom"
@@ -54,8 +54,7 @@ return function(theme, draw)
     anchors[at] = true
     local thick = o.thick or 1
     return draw.surface { anchors = anchors, z = o.z or 1, size = "none", fill = color, visible = o.visible,
-      width = not across and thick or nil, height = across and thick or nil,
-      depth = o.glow and { "glow", color = color } or nil }
+      width = not across and thick or nil, height = across and thick or nil }
   end
 
   --- Anchors along the side of a bar at `edge` that faces the screen

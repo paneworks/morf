@@ -34,13 +34,17 @@ function M.harden(roles, dark)
   return roles
 end
 
-local STATUS = { good = { "#176530", "#83d89a" }, warn = { "#815300", "#f1c268" }, bad = { "#ac2933", "#ff9298" } }
+-- Each status on light and on dark; a third is its fill on light, under a
+-- dark ink.
+local STATUS = { good = { "#176530", "#83d89a" }, warn = { "#815300", "#f1c268", "#eeb02f" }, bad = { "#ac2933", "#ff9298" } }
 
 --- The status roles (`good`, `warn`, `bad`, `info`) on `paper`, `info` the accent's.
 function M.statuses(roles, dark, paper, accent, accent_ink)
   for name, pair in pairs(STATUS) do
     local c = morf.color(dark and pair[2] or pair[1])
-    roles[name], roles[name .. "_ink"], roles[name .. "_text"] = c, dark and morf.color(paper) or morf.color("#ffffff"), c
+    local fill = not dark and pair[3] and morf.color(pair[3]) or c
+    roles[name], roles[name .. "_text"] = fill, c
+    roles[name .. "_ink"] = dark and morf.color(paper) or morf.color(pair[3] and "#241800" or "#ffffff")
   end
   roles.info, roles.info_ink, roles.info_text = accent, accent_ink, accent
   return roles

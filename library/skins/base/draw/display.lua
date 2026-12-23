@@ -70,7 +70,7 @@ return function(S, theme, draw)
     return node
   end
 
-  -- AdwAvatar's colours, by class: the gradient's two stops and the ink.
+  -- AdwAvatar's colours, by class: a pale and a full tone, and the ink.
   local AVATAR = {
     { "#83b6ec", "#337fdc", "#cfe1f5" }, { "#7ad9f1", "#0f9ac8", "#caeaf2" }, { "#8de6b1", "#29ae74", "#cef8d8" },
     { "#b5e98a", "#6ab85b", "#e6f9d7" }, { "#f8e359", "#d29d09", "#f9f4e1" }, { "#ffcb62", "#d68400", "#ffead1" },
@@ -219,11 +219,11 @@ return function(S, theme, draw)
     return container
   end
 
-  --- AdwAvatar: `text` (the name: its initials, on the gradient AdwAvatar
-  --- hashes from it), `size` (32), `show_initials` (true), `icon_name`
+  --- AdwAvatar: `text` (the name: its initials, on the full tone of the
+  --- colour AdwAvatar hashes from it), `size` (32), `show_initials` (true), `icon_name`
   --- (drawn without initials; "person"), `custom_image` (a picture file or
   --- a node over both; `source` the same). `look`, from a skin drawing
-  --- its own over this one: `gradient`, the disc's, and `mask`, a node
+  --- its own over this one: `gradient`, the disc's in place of the tone, and `mask`, a node
   --- the disc and its picture are cut by in place of the disc's corners.
   function S.avatar(spec, look)
     look = look or {}
@@ -234,7 +234,7 @@ return function(S, theme, draw)
     local face = ui.Item { anchors = { fill = true } }
     local props = place(spec, { width = size, height = size, mask = look.mask,
       ui.Sdf(draw.edged { anchors = { fill = true },
-        gradient = look.gradient or function() local c = colors() return { angle = 180, stops = { c[1], c[2] } } end,
+        gradient = look.gradient, fill_color = not look.gradient and function() return colors()[2] end or nil,
         draw.box({ anchors = { fill = true } }, "full", radius) }), face })
     local node = look.mask and ui.Item(props) or draw.clip(props, "full", radius)
     local function shown()

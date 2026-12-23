@@ -1,5 +1,5 @@
 -- The tsugumori skin's own ranges, halo's Tsugumori on fields: a range
--- slider a chamfered trough recessed in the panel, the primary hatched
+-- slider a chamfered trough recessed in the panel, the primary filled
 -- between two chamfered blocks grooved twice that hop to their value in
 -- held steps and are the hand's at once while held, never squashed.
 -- Scales are the base skin's on the skin's scale tokens.
@@ -8,7 +8,7 @@ local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
 
 return function(S, theme, draw)
-  local P, fade, get = theme.P, draw.fade, draw.get
+  local P, get = theme.P, draw.get
   local SC = (theme.extra or {}).scale or {}
   local BW, BH = 10, 20
   local function clamp01(v) v = tonumber(v) or 0 return v < 0 and 0 or (v > 1 and 1 or v) end
@@ -18,20 +18,17 @@ return function(S, theme, draw)
     return { duration = theme.duration.small, easing = fx.stepped(steps or 2) }
   end
 
-  --- A chamfered block in the primary, grooved twice, glowing while
-  --- `lit()`.
-  local function block(id, lit)
+  --- A chamfered block in the primary, grooved twice.
+  local function block(id)
     return ui.Item { id = id, width = BW, height = BH,
       ui.Sdf(draw.edged { anchors = { fill = true }, fill_color = function() return P().accent_fill end,
-        glow_color = function() return fade(P().accent_fill, lit() and 0.6 or 0) end, glow_radius = 6,
         draw.box({ anchors = { fill = true } }, "small"),
         ui.SdfShape { shape = "box", operation = "subtract", x = 3, y = 6, width = 1, height = BH - 12 },
         ui.SdfShape { shape = "box", operation = "subtract", x = BW - 4, y = 6, width = 1, height = BH - 12 } }) }
   end
 
-  --- A range slider: the trough `SC.track` deep (8), the level hatched
-  --- between the blocks; the block last held glows while it is dragged or
-  --- the keyboard is on it. Ids `<id>-low`, `<id>-high`; the keyboard's
+  --- A range slider: the trough `SC.track` deep (8), the level filled
+  --- between the blocks. Ids `<id>-low`, `<id>-high`; the keyboard's
   --- ring in `ticks`.
   function S.range_slider(t, spec)
     local TR = SC.track or 8
@@ -45,8 +42,7 @@ return function(S, theme, draw)
     local function top() return across() - TR / 2 end
     local function span() return math.max(0, high() - low()) end
     local function bar(i, place)
-      local node = block(spec.id and spec.id .. (i == 1 and "-low" or "-high"),
-        function() return t.active_handle == i and (t.dragging == true or t.visual_focus == true) end)
+      local node = block(spec.id and spec.id .. (i == 1 and "-low" or "-high"))
       node.y = function() return across() - BH / 2 end
       local function x() return math.floor(place() - BW / 2 + 0.5) end
       ui.claims(node, { motion = eased(3),
@@ -67,11 +63,7 @@ return function(S, theme, draw)
           return morf.color("#000000"):alpha(p.strong and 0 or (p.dark and 0.36 or 0.14))
         end } },
       fill = ui.Item { clip = true, x = low, y = function() return top() + 1 end, width = span, height = TR - 2,
-        draw.surface { anchors = { fill = true }, size = "none", fill = function() return fade(P().accent_fill, 0.25) end },
-        ui.Path { width = span, height = TR - 2, fill_color = "transparent", stroke_width = 2, stroke_cap = "butt",
-          view_box = function() return { 0, 0, math.max(1, span()), TR - 2 } end,
-          stroke_color = function() return P().accent_fill end,
-          d = function() return morf.geometry.hatch(math.max(1, span()), TR - 2, SC.hatch or 5) end } },
+        draw.surface { anchors = { fill = true }, size = "none", fill = function() return P().accent_fill end } },
       handle = bar(1, low),
       second_handle = bar(2, high),
       ticks = draw.ring(t, 0, "small"),

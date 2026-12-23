@@ -52,7 +52,7 @@ function M.body(_, o)
       visible = type(o.rail) == "function" and o.rail or true }
     ui.reparent(line, track)
     rail = ui.Sdf(fx.edged { anchors = { fill = true }, fill_color = role("accent_fill"),
-      glow_color = role("accent_fill", 0.6), glow_radius = 6, ui.SdfShape { shape = "box", track = line } })
+      ui.SdfShape { shape = "box", track = line } })
   end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
   local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, rail, track } }

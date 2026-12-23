@@ -49,7 +49,7 @@ return function(S, theme, draw)
     local function fill()
       local p = P()
       if destructive then return p.destructive_bg end
-      if opaque then return get(spec.color) or p.accent_bg end
+      if opaque and spec.color then return morf.color(get(spec.color) or p.accent_bg) end
       return p.accent_bg
     end
     local function ink()

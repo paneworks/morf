@@ -323,7 +323,6 @@ return function(S, theme, draw)
         or draw.text { anchors = { center_in = true }, text = key.label, color = tone, font_weight = 700,
           font_size = math.floor(key.height * (key.kind == "char" and 0.4 or 0.28)) }
       return draw.surface { anchors = { fill = true }, size = "medium", radius = 10, fill_motion = theme.motion.tab,
-        shadow = { offset_y = 1, blur = 0, color = A.shade(0.1) },
         fill = function()
           local p = P()
           if key.down() then return p.dark and fade(p.window_fg, 0.3) or p.window_bg:mix(BLACK, 0.12) end

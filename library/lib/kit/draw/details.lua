@@ -1,8 +1,7 @@
 -- Shared drawing details (lib.kit.draw.details), a draw module `(S, theme,
--- draw)` a package names in its manifest's `draw`, as pixel, tsugumori
--- and material do, switched by `tokens.extra.halo`: `section`, a set's
--- head mark ("grip", pixel's dotted grip under a wash, or "caption",
--- tsugumori's hatch and Japanese caption); `numbered`, view switchers that count their views;
+-- draw)` a package names in its manifest's `draw`, switched by `tokens.extra.halo`: `section`, a set's
+-- head mark ("grip", a dotted grip under a wash, or "caption",
+-- a hatch and a caption); `numbered`, view switchers that count their views;
 -- `decode`, headings that flicker in from the left as they are drawn and
 -- as their words change; `bloom`, a check that swells past its size as
 -- it is checked. A boxed list's row wears the skin's feedback as a press
@@ -18,7 +17,7 @@ return function(S, theme, draw)
   local H = (theme.extra or {}).halo or {}
   local press = require("lib.kit.archetypes.press")
 
-  -- Pixel's head: the ink's wash to the right edge, a grip of 4 px blocks on it.
+  -- A grip: the ink's wash to the right edge, a grip of 4 px blocks on it.
   local function grip(spec)
     local h = get(spec.height) or 24
     local function wash() return math.min(72, math.floor((get(spec.width) or 360) * 0.2)) end
@@ -33,7 +32,7 @@ return function(S, theme, draw)
         d = table.concat(blocks, " "), fill_color = function() return fade(P().accent_text, 0.35) end } }
   end
 
-  -- Tsugumori's head: a hatch mark and optional caption.
+  -- A caption: a hatch mark and optional caption.
   local function caption(spec)
     local function mark() return fade(P().accent_fill, 0.5) end
     local text = get(spec.caption)

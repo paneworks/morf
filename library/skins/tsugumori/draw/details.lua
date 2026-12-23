@@ -11,7 +11,7 @@ local fx = require("skins.tsugumori.fx")
 local HEADINGS = { "title_1", "title_2", "title_3", "title_4", "heading", "caption_heading" }
 
 return function(S, theme, draw)
-  local P, fade, get = theme.P, draw.fade, draw.get
+  local P, get = theme.P, draw.get
   local press = require("lib.kit.archetypes.press")
   local function ms(name) return (theme.motion or {})[name] or 0 end
 
@@ -80,8 +80,7 @@ return function(S, theme, draw)
   end
 
   local function band(h)
-    return draw.surface { x = 4, y = 6, width = 2, height = h - 12, size = "none", fill = function() return P().accent_bg end,
-      depth = { "glow", color = function() return fade(P().accent_bg, 0.6) end } }
+    return draw.surface { x = 4, y = 6, width = 2, height = h - 12, size = "none", fill = function() return P().accent_bg end }
   end
   for name, fill in pairs(require("skins.base.draw.collection_slots")(theme, draw, { upper = true, mark = band })) do
     S.Collection[name] = fill
