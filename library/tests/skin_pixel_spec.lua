@@ -296,14 +296,78 @@ local WINDOW = [==[
 test.it("rounds its window's corners, square on a tiled edge, and hides what cannot be done", function()
   test.load { source = WINDOW, size = { 1280, 800 } }
   test.settle(100)
-  test.eq({ test.ipc("corners") }, { 12, 12, 12, 12 })
+  test.eq({ test.ipc("corners") }, { 9, 9, 9, 9 })
   test.window_state("chrome", { tiled_left = true })
   test.settle(100)
-  test.eq({ test.ipc("corners") }, { 0, 12, 12, 0 })
+  test.eq({ test.ipc("corners") }, { 0, 9, 9, 0 })
   test.truthy(test.get("hb-maximize").visible)
   test.wm_capabilities { maximize = false }
   test.settle(100)
   test.falsy(test.get("hb-maximize").visible)
   test.truthy(test.get("hb-close").visible)
   test.eq(#test.logs("error"), 0)
+end)
+
+local FRONT = [==[
+  local ui = require("morf.ui")
+  local kit = require("lib.kit.skin_package").make("pixel", {})
+  package.loaded.kit = kit
+  local fx = require("skins.pixel.fx")
+  local box = ui.Rect { width = 200, height = 100, color = "#ffffff" }
+  local front = fx.dissolve(box, { turn = fx.WAY.right, cell = 4, ink = function() return "#00ff00" end })
+  local ended = 0
+  morf.ipc.play = function(open, delay) front.play(open, function() ended = ended + 1 end, delay) end
+  morf.ipc.finish = function() front.finish() end
+  morf.ipc.state = function()
+    local parts = fx.parts[box]
+    local masked = type(box.mask) == "userdata"
+    return { masked = masked, at = parts and masked and parts.cut.at or -1, ended = ended }
+  end
+  morf.ipc.resize = function(w) box.width = w end
+  return ui.Item { width = 400, height = 200, box }
+]==]
+local function front()
+  test.load { source = FRONT, size = { 400, 200 } }
+  test.settle(100)
+end
+
+test.it("dissolves a node in and leaves it whole", function()
+  front()
+  test.ipc("play", true)
+  test.advance(16)
+  test.truthy(test.ipc("state").masked, "hidden from the first frame")
+  test.advance(120)
+  local first = test.ipc("state").at
+  test.truthy(first > 0, "the front runs")
+  test.advance(60)
+  test.truthy(test.ipc("state").at > first, "and goes on")
+  test.settle(800)
+  local s = test.ipc("state")
+  test.eq({ s.masked, s.ended }, { false, 1 })
+end)
+
+test.it("turns back from where the front stands, and lands when told", function()
+  front()
+  test.ipc("play", true)
+  test.advance(120)
+  local at = test.ipc("state").at
+  test.ipc("play", false)
+  test.advance(32)
+  local back = test.ipc("state").at
+  test.truthy(back > 0 and back <= at, ("from %s to %s"):format(at, back))
+  test.ipc("finish")
+  test.eq(test.ipc("state").masked, false)
+end)
+
+test.it("goes on from its share of the way when the node has grown", function()
+  front()
+  test.ipc("play", true)
+  test.advance(120)
+  local at = test.ipc("state").at
+  test.truthy(at > 0)
+  test.ipc("resize", 300)
+  test.advance(16)
+  test.ipc("play", true)
+  test.advance(16)
+  test.truthy(test.ipc("state").at >= at, "the front went back")
 end)

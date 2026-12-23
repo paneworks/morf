@@ -3854,7 +3854,7 @@ every chain ends in, and `lib.kit.skins.default` its kit); `tsugumori` and
 
 | id | look | faces |
 |----|------|-------|
-| `pixel` | near-white or near-black greys, thin lines, small round corners and one accent; large titles, clocks and readings in pixel lettering, dotted rails; no shadows | Geist, Geist Mono, Geist Pixel (bundled); Material Symbols Sharp |
+| `pixel` | corners cut in whole 3 px steps, thin lines and one plain accent; large titles, clocks and readings in pixel lettering, dotted rails; whatever comes, goes or changes breaks up into pixels; no shadows | Geist, Geist Mono, Geist Pixel (bundled); Material Symbols Sharp |
 | `tsugumori` | small chamfers on every size class, an accent bar on what is chosen, thin lines, uppercase accent headings; covers and boot passes in held steps; no shadows | Victor Mono, IBM Plex Mono, IBM Plex Sans JP |
 | `material` | Material 3 Expressive tones from the seed, pills that square up as they are pressed or checked, tonal fills, no edges, 16 px cards; liquid seams, blob presses and springs | Roboto Flex (else Roboto), Roboto Mono; Material Symbols Rounded |
 
@@ -3865,16 +3865,25 @@ way halo's CSS does), and each blends translucent colours in sRGB
 (`skins/<id>/motion.lua`, the field verbs in `skins/<id>/motion/field.lua`,
 effects in `skins/<id>/fx.lua`):
 
-- **pixel**. Flat and quiet: greys with no tint, 1 px lines and one accent,
-  no shadow and no shade anywhere. A plain button is a line round the card's
-  ground, a suggested one the accent; a scale and a progress bar run over a
-  dotted rail (`scale.dots`, `progress.dots`). The pixels are in the
-  lettering alone: what is read is Geist, and what is asked for at 26 px or
+- **pixel**. Flat and sharp: corners cut in steps of 3 px, 1 px lines and
+  one accent, no shadow, no shade and no pattern behind anything. A lit
+  surface is the plain accent; a scale and a progress bar run over a
+  dotted rail (`scale.dots`, `progress.dots`), and gauges and meters are
+  rows of cells. What is read is Geist, and what is asked for at 26 px or
   more -- a title, a clock, a reading -- is Geist Pixel at a whole multiple
   of its own size, drawn as its bitmap (`skins.pixel.type`, the skin's
   `fit_text`). Its faces and their licence are bundled under
-  `skins/pixel/fonts` (`NOTICES.txt`). It moves with adwaita's motion and
-  draws every slot with the base skin's drawings, by its own tokens.
+  `skins/pixel/fonts` (`NOTICES.txt`). Everything moves by one front of
+  pixels (`skins.pixel.fx`), cells that swell in the order of an ordered
+  dither: a popup dissolves in behind it, a page or a word gives way to the
+  next, a press runs out from where it went down, a switch floods, and the
+  chosen plate breaks up and streaks to its next place. Any app takes the
+  front from there: `fx.dissolve(node, { turn, from, cell, ink, open, shut })`
+  gives `play(open, done, delay)` and `stop()`; `turn` is a way
+  (`fx.WAY.right`, `down`, `left`, `up`), `from` a function of the box's
+  size giving the point it opens from, `ink` the colour of its leading
+  cells. `fx.wipe` and `fx.burst` are the shapes themselves, held still a
+  dithered fade.
 - **tsugumori** (halo's Tsugumori, eva's tsugumori). Hard chamfers on
   every size class, joined by chamfer seams; a window is square, on a thin
   line.
@@ -4139,7 +4148,7 @@ is cut: `disc` or `box` (at the small, medium or large size class's
 corner, by its size). Base's describe its look: round
 corners on its radii, smooth edges, joins that butt, whole lines. Adwaita's
 are round with circular fillets, material's round with wide liquid (quadratic) seams, tsugumori's
-chamfered and hard, pixel's round and small. Every shipped skin outlines its
+chamfered and hard, pixel's cut in steps. Every shipped skin outlines its
 cards and is `flat`: no shadow and no inner shade is drawn, whatever a
 surface's `depth` asks for. Tsugumori squares pills, and material's
 search fields are pills and its floating action buttons boxes.

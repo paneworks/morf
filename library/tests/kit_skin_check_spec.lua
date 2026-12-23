@@ -109,5 +109,5 @@ test.it("passes the shipped skins' shape tokens, each its own look", function()
     end
   ]]
   test.eq(out, "base:round:smooth:quadratic:0 adwaita:round:smooth:circular:0 material:round:smooth:quadratic:0 "
-    .. "tsugumori:chamfer:hard:chamfer:0 pixel:round:smooth:quadratic:0")
+    .. "tsugumori:chamfer:hard:chamfer:0 pixel:steps:smooth:quadratic:0")
 end)
