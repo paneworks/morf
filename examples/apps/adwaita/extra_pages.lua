@@ -177,7 +177,7 @@ function M.make(ctx)
       } }
 
     local drop = composites.drop_down { id = "gallery-dropdown", width = 220,
-      items = { "Adwaita (Subtle)", "Pixel (Stepped)", "Tsugumori (HUD)", "Material (Expressive)" }, selected = 1 }
+      items = { "Adwaita (Subtle)", "Pixel (Quiet)", "Tsugumori (HUD)", "Material (Expressive)" }, selected = 1 }
 
     return {
       captioned("Breadcrumb Navigation", flow(w, { crumbs, reset_crumbs }, 10), w),

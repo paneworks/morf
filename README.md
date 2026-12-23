@@ -50,7 +50,7 @@ Lua they and the tests run, in [`examples`](examples):
 - `apps/editor`, `apps/settings`, `apps/skins`: applications on the kit's dock
   and canvases, its preference rows and dialogs, and the shipped skins side by side;
 - `shells/chillpill`: ChillPill-Shell, the pill bar for Hyprland, built only from the
-  kit's shell archetypes and drawn by its own skin package, `pixel` in its greys and font;
+  kit's shell archetypes and drawn by its own skin package, `pixel` in its greys;
 - `skins/probe`: a skin package written outside the library;
 - `skins/dusk`, `skins/lattice`, `skins/dial`: skin packages at each layer of
   customising: adwaita's tokens, a slot and a verb replaced; a whole skin in Lua
