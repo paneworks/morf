@@ -1,7 +1,7 @@
 -- The tsugumori skin's presses, halo's Tsugumori, each ground a surface
 -- (draw.surface) cut by the shape tokens: chamfered buttons on the panel
 -- ground edged in the primary's tint, the primary itself for a suggested
--- action, the warning red's tint for a destructive one, a lit bar on what is on.
+-- action, a hatched start for a destructive one, a lit bar on what is on.
 -- Under the pointer a control wears the reticle -- brackets that travel out
 -- to its corners, a glint, a wash -- and a press covers it from where it
 -- went down under a flash (skins.tsugumori.motion), built when first
@@ -56,7 +56,7 @@ return function(S, theme, draw)
     if has(spec, "suggested") or has(spec, "opaque") then
       local g = get(spec.color) or p.accent_fill
       if type(g) == "string" then g = morf.color(g) end
-      return down and g:mix(p.ink, 0.15) or g, g, has(spec, "opaque") and get(spec.ink) or p.accent_ink
+      return down and g:mix(p.ink, 0.15) or g, g, p.accent_ink
     end
     if has(spec, "destructive") then return fade(p.bad, down and 0.2 or 0.08), fade(p.bad, 0.5), p.bad_text end
     if down then return p.accent_soft, p.accent_fill, p.accent_soft_ink end
@@ -71,7 +71,7 @@ return function(S, theme, draw)
   local function reticle_ink(spec)
     return function()
       local p = P()
-      if has(spec, "suggested") then return p.accent_fill:mix(p.ink, 0.65) end
+      if has(spec, "suggested") or has(spec, "opaque") then return p.accent_fill:mix(p.ink, 0.65) end
       if has(spec, "destructive") then return p.bad end
       return p.accent_fill
     end
@@ -79,17 +79,18 @@ return function(S, theme, draw)
   local function reticle_wash(spec)
     return function()
       local p = P()
-      if has(spec, "suggested") then return p.accent_ink end
+      if has(spec, "suggested") or has(spec, "opaque") then return p.accent_ink end
       if has(spec, "destructive") then return p.bad end
       return p.accent_fill
     end
   end
 
-  --- A bar of the primary `width` px wide down the start of a control,
-  --- shown while `on()`.
+  --- A lit bar of the primary `width` px wide down the start of a control,
+  --- glowing, shown while `on()`.
   local function lit_bar(on, width)
     return ui.Sdf(draw.edged { anchors = { left = true, top = true, bottom = true }, width = 12, visible = on,
-      fill_color = function() return P().accent_fill end, ui.SdfShape { shape = "box", x = 0, width = width, anchors = { top = true, bottom = true } } })
+      fill_color = function() return P().accent_fill end, glow_color = function() return P().accent_fill:alpha(0.6) end,
+      glow_radius = 6, ui.SdfShape { shape = "box", x = 0, width = width, anchors = { top = true, bottom = true } } })
   end
 
   local function button(t, spec, node)
@@ -167,8 +168,14 @@ return function(S, theme, draw)
     local radius = corners and function() return 0 end or function() return draw.corner("small").radius end
     local ground_node = ui.Item { anchors = { fill = true }, plate,
       draw.motion.press(t, radius, function() local g = look(t, spec, true) return g end, ground) }
+    if has(spec, "destructive") then
+      ui.reparent(ui.Item { width = 6, anchors = { left = true, top = true, bottom = true }, clip = true,
+        ui.Path { width = 6, height = function() return height(t) end,
+          view_box = function() return { 0, 0, 6, height(t) } end, d = function() return fx.hatch(6, height(t)) end,
+          fill_color = function() return P().bad end } }, ground_node)
+    end
     if spec.checkable or spec.widget == "toggle_button" then
-      ui.reparent(lit_bar(function() return t.checked == true and not has(spec, "suggested") and not has(spec, "opaque") end, 3), ground_node)
+      ui.reparent(lit_bar(function() return t.checked == true and not has(spec, "suggested") end, 3), ground_node)
     end
     local ink_of, wash_of = reticle_ink(spec), reticle_wash(spec)
     return {

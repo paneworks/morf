@@ -76,7 +76,7 @@ return function(S, theme, draw)
         draw.surface { anchors = { fill = true }, size = "none", fill = spec.color or function() return P().surface_side end },
         H.rule("bottom", function() return P().line end),
         draw.surface { anchors = { left = true, bottom = true }, width = 48, height = 2, size = "none", z = 2,
-          fill = H.accent } }
+          fill = H.accent, depth = { "glow", color = H.tint(0.6) } } }
     end,
     title_button = function(t, spec)
       if spec.name == "minimize" then

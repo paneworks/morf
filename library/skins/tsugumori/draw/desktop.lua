@@ -14,7 +14,7 @@ return function(S, theme, draw)
   local P, fade = theme.P, draw.fade
   local get = H.get
   -- The ticks along an OSD's rule, and its rule's ends.
-  local LEFT, RIGHT = 52, 56
+  local TICKS, LEFT, RIGHT = 11, 52, 56
 
   S.Panel = {
     frame = require("skins.tsugumori.draw.frame")(S, theme, draw),
@@ -27,7 +27,7 @@ return function(S, theme, draw)
       local across = anchors.left and anchors.right
       return draw.surface { anchors = { [at] = true, [across and "horizontal_center" or "vertical_center"] = true },
         width = across and 32 or 3, height = across and 3 or 32, size = "none", z = 2, fill = H.accent,
-        visible = function() return not t.revealed end }
+        depth = { "glow", color = H.tint(0.6) }, visible = function() return not t.revealed end }
     end,
     content = function(_, spec)
       local edge = get(spec.edge) or "top"
@@ -97,7 +97,7 @@ return function(S, theme, draw)
       local hop = H.hop(3)
       return draw.surface { x = function() return t.current_x + 4 end, width = function() return t.current_width - 8 end,
         y = function() return t.current_y + t.current_height - 3 end, height = 2, size = "none",
-        visible = function() return t.current > 0 end, fill = H.accent,
+        visible = function() return t.current > 0 end, fill = H.accent, depth = { "glow", color = H.tint(0.6) },
         behavior = { x = hop, y = hop } }
     end,
     item = function()
@@ -125,7 +125,8 @@ return function(S, theme, draw)
           local p = P()
           if critical(t) then return p.destructive_bg end
           return t.urgency == "low" and p.line_strong or p.accent_fill
-        end }
+        end,
+        depth = { "glow", color = function() return critical(t) and fade(P().destructive_bg, 0.7) or fade(P().ink, 0) end } }
     end,
     icon = function(t, spec)
       local size, pad = spec.icon_size or 32, spec.padding or 12
@@ -214,6 +215,10 @@ return function(S, theme, draw)
         ui.SdfShape { shape = "box", anchors = { left = true, right = true, vertical_center = true }, height = 1 } }
       local rule = ui.Item { anchors = { left = true, right = true, vertical_center = true, left_margin = LEFT,
         right_margin = RIGHT }, height = 12 }
+      for i = 0, TICKS - 1 do
+        field[#field + 1] = ui.SdfShape { shape = "box", width = 1, y = i % 5 == 0 and 0 or 3,
+          height = i % 5 == 0 and 12 or 6, x = function() return math.floor(((rule.layout_width or 0) - 1) * i / (TICKS - 1)) end }
+      end
       ui.reparent(ui.Sdf(draw.edged(field)), rule)
       return rule
     end,
@@ -222,7 +227,9 @@ return function(S, theme, draw)
       local function tone() return t.over and P().warning_bg or (t.muted and white:alpha(0.4) or P().osd_accent) end
       return ui.Item { anchors = { left = true, vertical_center = true, left_margin = LEFT }, height = 16, z = 1,
         width = function() return span() * t.fraction end, behavior = { width = H.hop(2) },
-        ui.Sdf(draw.edged { anchors = { fill = true }, fill_color = tone,          ui.SdfShape { shape = "box", anchors = { left = true, right = true, vertical_center = true }, height = 2 },
+        ui.Sdf(draw.edged { anchors = { fill = true }, fill_color = tone, glow_color = function() return fade(tone(), 0.6) end,
+          glow_radius = 5,
+          ui.SdfShape { shape = "box", anchors = { left = true, right = true, vertical_center = true }, height = 2 },
           ui.SdfShape { shape = "box", anchors = { right = true, top = true, bottom = true }, width = 2 } }) }
     end,
     value_label = function(t)

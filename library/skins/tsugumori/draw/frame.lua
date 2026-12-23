@@ -62,7 +62,7 @@ return function(S, theme, draw)
         d = function() return d(kind == "major") end, fill_color = "transparent", stroke_width = 1,
         stroke_color = function() return fade(P().accent_fill, share) end }
     end
-    return ui.Item { id = name, anchors = { fill = true }, path("minor", 0.16), path("major", 0.4) }
+    return ui.Item { id = name, anchors = { fill = true }, path("minor", 0.4), path("major", 0.72) }
   end
 
   return function(_, spec, node)

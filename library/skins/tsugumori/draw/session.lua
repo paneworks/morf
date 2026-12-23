@@ -13,10 +13,10 @@ return function(S, theme, draw)
   local get = H.get
   local kept
 
-  --- A plate marked current: the primary's wash and a bar down its start.
+  --- A plate marked current: the primary's wash and a lit bar down its start.
   local function marked(props)
     props.size, props.fill = props.size or "small", H.tint(0.14)
-    props[#props + 1] = H.rule("left", H.accent, { thick = 3, z = 2 })
+    props[#props + 1] = H.rule("left", H.accent, { thick = 3, z = 2, glow = true })
     return draw.surface(props)
   end
 
@@ -72,7 +72,7 @@ return function(S, theme, draw)
       return draw.surface { x = function() return t.current_x - 4 end, y = function() return t.current_y - 4 end,
         width = function() return t.current_width + 8 end, height = function() return t.current_height + 8 end,
         size = "medium", visible = function() return t.current > 0 end, fill = H.tint(0.14),
-        border = { width = 2, color = H.accent },
+        border = { width = 2, color = H.accent }, depth = { "glow", color = H.tint(0.5) },
         behavior = { x = hop, y = hop, width = hop, height = hop } }
     end,
     item = function(_, spec)
@@ -153,7 +153,9 @@ return function(S, theme, draw)
         local name = tostring(entry.name or entry.real_name or "")
         return ui.Column { anchors = { horizontal_center = true }, gap = 6, align = "center",
           draw.surface { width = face + 8, height = face + 8, size = "medium",
-            border = { width = 2, color = function() return s.current() and P().accent_fill or fade(P().ink, 0) end },            (draw.skins or S).avatar { text = name, size = face, custom_image = entry.avatar,
+            border = { width = 2, color = function() return s.current() and P().accent_fill or fade(P().ink, 0) end },
+            depth = { "glow", color = function() return s.current() and fade(P().accent_fill, 0.5) or fade(P().ink, 0) end },
+            (draw.skins or S).avatar { text = name, size = face, custom_image = entry.avatar,
               anchors = { center_in = true } } },
           draw.text { text = name:upper(), letter_spacing = 1, font_weight = function() return s.current() and 700 or 400 end,
             elide = "right" } }

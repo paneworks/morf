@@ -7,7 +7,7 @@ local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
 
 return function(S, theme, draw)
-  local P, get = theme.P, draw.get
+  local P, fade, get = theme.P, draw.fade, draw.get
   local function num(v, d) v = get(v) return type(v) == "number" and v or d end
   local function eased(steps)
     if theme.reduced then return { duration = 0 } end
@@ -43,7 +43,8 @@ return function(S, theme, draw)
             return (open() or over()) and p.accent_fill or p.line_strong
           end } },
         ui.Sdf(draw.edged { x = 2, y = 8, width = 8, height = H - 16, visible = open,
-          fill_color = function() return P().accent_fill end, ui.SdfShape { shape = "box", x = 0, width = 3, anchors = { top = true, bottom = true } } }) },
+          fill_color = function() return P().accent_fill end, glow_color = function() return fade(P().accent_fill, 0.6) end,
+          glow_radius = 6, ui.SdfShape { shape = "box", x = 0, width = 3, anchors = { top = true, bottom = true } } }) },
       header = ui.Item(header),
       indicator = ui.Item { x = function() return width() - 32 end, y = (H - 18) / 2, width = 18, height = 18,
         rotation = function() return open() and 180 or 0 end, behavior = { rotation = eased(2) },
