@@ -2,6 +2,8 @@
 //! layer and the layers that opt in, composed on the CPU as the shader
 //! composes them, an outline counted as the band it paints.
 
+mod cover;
+
 use std::cell::RefCell;
 
 use morf_layout::{Layout, Transform2D, hit_shape};
@@ -184,12 +186,10 @@ impl HitTwin {
         };
         let samples = samples.max(1) as usize;
         let prepared = prepare(&self.layers);
-        let [a, b, c, d, _, _] = inverse.matrix;
-        // A plain move keeps distances, so a sample far from the edge
-        // vouches for its neighbours that near; on a grid, whose cells are
-        // measured at their centres, for those a cell less near.
-        let leaps = (a, b, c, d) == (1.0, 0.0, 0.0, 1.0)
-            && self.layers.iter().all(|layer| layer.modifiers.is_empty());
+        // A sample far from the edge vouches for its neighbours that near;
+        // on a grid, whose cells are measured at their centres, for those a
+        // cell less near.
+        let leaps = self.plain_inverse().is_some();
         let grid = self.edge.grid();
         let step = 1.0 / samples as f64;
         // What the last row of samples covered, and the row of cells it
@@ -229,6 +229,15 @@ impl HitTwin {
             }
         }
         mask
+    }
+
+    /// How far a point of the surface moves into the field, when that is all
+    /// it does: then distances are kept, and one answers for those near it.
+    fn plain_inverse(&self) -> Option<[f64; 2]> {
+        let [a, b, c, d, x, y] = self.transform.inverse()?.matrix;
+        let plain = (a, b, c, d) == (1.0, 0.0, 0.0, 1.0)
+            && self.layers.iter().all(|layer| layer.modifiers.is_empty());
+        plain.then_some([x, y])
     }
 
     fn distance(

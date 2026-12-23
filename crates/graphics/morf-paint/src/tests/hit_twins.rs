@@ -227,3 +227,114 @@ fn the_mask_on_a_grid_is_what_its_samples_say_one_by_one() {
         }
     }
 }
+
+#[test]
+fn the_rectangles_are_the_mask() {
+    let boxed = |x: f64, y: f64, width: f64, height: f64, more: &[(&'static str, Value)]| {
+        let mut props = vec![
+            ("shape", Value::String("box".into())),
+            ("x", Value::Number(x)),
+            ("y", Value::Number(y)),
+            ("width", Value::Number(width)),
+            ("height", Value::Number(height)),
+        ];
+        props.extend(more.iter().cloned());
+        props
+    };
+    let word = |value: &str| Value::String(value.into());
+    let number = Value::Number;
+    for (edge, grid, at, rotation) in [
+        ("smooth", 1.0, 0.0, 0.0),
+        ("smooth", 1.0, 3.3, 0.0),
+        ("pixel", 2.0, 0.0, 0.0),
+        ("pixel", 3.0, 1.4, 0.0),
+        ("grid", 2.0, 0.7, 0.0),
+        ("smooth", 1.0, 5.0, 11.0),
+    ] {
+        for (round, seam) in [("round", 14.0), ("steps", 0.0), ("chamfer", 6.0)] {
+            // A screen's frame: a ground less its opening, a panel joined
+            // to its edge, an edge that slopes and a ring apart.
+            let shapes = [
+                boxed(0.0, 0.0, 300.0, 200.0, &[]),
+                boxed(
+                    9.5,
+                    7.0,
+                    280.0,
+                    184.0,
+                    &[
+                        ("operation", word("subtract")),
+                        ("radius", number(22.0)),
+                        ("corner", word(round)),
+                    ],
+                ),
+                boxed(
+                    90.0,
+                    -10.0,
+                    120.0,
+                    70.6,
+                    &[
+                        ("operation", word("smooth_union")),
+                        ("blend", number(seam)),
+                        ("radius", number(16.0)),
+                        ("corner", word(round)),
+                    ],
+                ),
+                boxed(30.0, 110.0, 70.0, 40.0, &[("rotation", number(17.0))]),
+                boxed(200.0, 100.0, 60.0, 60.0, &[("shape", word("ring"))]),
+            ];
+            let mut scene = Scene::new();
+            let root = scene.create(Element::Item);
+            let area = scene.create(Element::MouseArea);
+            let field = scene.create(Element::Sdf);
+            for node in [area, field] {
+                scene.assign(node, "width", 300.0).unwrap();
+                scene.assign(node, "height", 200.0).unwrap();
+            }
+            scene.assign(area, "x", at).unwrap();
+            scene.assign(area, "y", at).unwrap();
+            scene.assign(area, "rotation", rotation).unwrap();
+            scene.assign(field, "edge", edge).unwrap();
+            scene.assign(field, "edge_grid", grid).unwrap();
+            scene.reparent(area, Some(root)).unwrap();
+            scene.reparent(field, Some(area)).unwrap();
+            for props in &shapes {
+                let shape = scene.create(Element::SdfShape);
+                for (name, value) in props {
+                    scene.assign(shape, name, value.clone()).unwrap();
+                }
+                scene.assign(shape, "hit", "fill").unwrap();
+                scene.reparent(shape, Some(field)).unwrap();
+            }
+            scene.set_hit_shape(area, Some(field)).unwrap();
+            let layout = laid_out(&scene, root);
+            let twin = HitTwin::of(&scene, &layout, area).unwrap().unwrap();
+            for samples in [1, 3] {
+                let window = morf_value::region::Rect {
+                    x: -5,
+                    y: -9,
+                    width: 320,
+                    height: 221,
+                };
+                let mask = twin.mask([-5, -9, 320, 221], samples);
+                let mut filled = vec![0_u8; mask.len()];
+                for rect in twin.rects(window, samples) {
+                    for y in rect.y + 9..rect.y + 9 + rect.height {
+                        for x in rect.x + 5..rect.x + 5 + rect.width {
+                            filled[(y * 320 + x) as usize] += 1;
+                        }
+                    }
+                }
+                let wrong = mask
+                    .iter()
+                    .zip(&filled)
+                    .filter(|(inside, count)| u8::from(**inside) != **count)
+                    .count();
+                assert_eq!(
+                    wrong, 0,
+                    "{edge} {grid} {round} turned {rotation} x{samples}"
+                );
+                assert!(mask.contains(&true) && mask.contains(&false));
+            }
+        }
+    }
+}
