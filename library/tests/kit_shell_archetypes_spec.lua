@@ -448,6 +448,17 @@ test.it("a password form waits for its answer and locks after too many", functio
   test.eq(test.ipc("state", "lock", "phase"), "idle")
 end)
 
+test.it("a password form stands still until it waits", function()
+  test.load { source = [==[
+    local ui = require("morf.ui")
+    package.loaded.kit = require("lib.kit.skins.default").make {}
+    local form = require("lib.kit.widgets").lock_form { id = "still", width = 300 }
+    return ui.Item { width = 400, height = 200, form }
+  ]==], size = { 400, 200 } }
+  test.settle(1000)
+  test.truthy(test.settle(1000) < 100, "its spinner turns unseen")
+end)
+
 test.it("a password form empties at once, even while it waits", function()
   load()
   test.click("lock-input") test.type("abc") test.key("Return") test.settle(30)

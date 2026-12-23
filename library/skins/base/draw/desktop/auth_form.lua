@@ -34,8 +34,8 @@ return function(S, theme, draw)
       end
     end,
     spinner = function(t, spec)
-      local node = (draw.skins or S).spinner { size = 16 }
-      node.visible = function() return t.phase == "pending" end
+      local function waiting() return t.phase == "pending" end
+      local node = (draw.skins or S).spinner { size = 16, active = waiting, visible = waiting }
       return ui.Item { anchors = inside(spec, 16), width = 16, height = 16, z = 2, node }
     end,
     error = function(t, spec)
