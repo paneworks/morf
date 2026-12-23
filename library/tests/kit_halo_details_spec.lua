@@ -1,6 +1,6 @@
--- halo's details on the pixel, tsugumori and material skins: a set's head
--- mark, numbered views, pixel sprites, a check's bloom, Material's popup
--- entry and pixel's stepped wipe.
+-- The shared draw modules a skin may name (lib.kit.draw.details and
+-- sprites): a set's head mark, numbered views, pixel sprites; a check's
+-- bloom, Material's popup entry and a live switch's cover.
 local test = morf.test
 
 local HOST = [==[
@@ -14,9 +14,18 @@ local HOST = [==[
     return play(spec)
   end
   morf.ipc.scaled = function() return scaled end
+  -- The base skin with one shared draw module and its switches.
+  local SHARED = { details = { section = "caption", numbered = true }, sprites = { sprites = true } }
+  local function made(id)
+    if not SHARED[id] then return packages.make(id, { variant = "light" }) end
+    local tokens = require("skins.base.tokens")
+    return require("skins.base.kit").make { variant = "light", name = "shared_" .. id,
+      extend = { require("lib.kit.draw." .. id) },
+      tokens = setmetatable({ extra = setmetatable({ halo = SHARED[id] }, { __index = tokens.extra }) }, { __index = tokens }) }
+  end
   morf.ipc.use = function(id)
     if built then ui.destroy(built, true) end
-    package.loaded.kit = packages.make(id, { variant = "light" })
+    package.loaded.kit = made(id)
     local w = require("lib.kit.widgets")
     local group = require("lib.kit.composites").preferences_group { width = 360, title = "Network", caption = "設定",
       rows = { ui.Item { width = 360, height = 40 } } }
@@ -53,16 +62,14 @@ end
 
 local function visible(text) return test.find { text = text, visible = true } ~= nil end
 
-test.it("marks a set's head under pixel and tsugumori, not material", function()
-  test.truthy(load("pixel"))
-  test.falsy(visible("設定"))
-  test.truthy(load("tsugumori"))
+test.it("marks a set's head where a skin asks for it", function()
+  test.truthy(load("details"))
   test.truthy(visible("設定"))
   test.falsy(load("material"))
 end)
 
-test.it("numbers the views under tsugumori only", function()
-  load("tsugumori")
+test.it("numbers the views where a skin asks for it", function()
+  load("details")
   test.truthy(visible("01"))
   test.truthy(visible("02"))
   load("material")
@@ -70,7 +77,7 @@ test.it("numbers the views under tsugumori only", function()
 end)
 
 test.it("draws a pixel sprite for an icon it has one for", function()
-  load("pixel")
+  load("sprites")
   test.falsy(visible("check"))
   load("material")
   test.truthy(visible("check"))
@@ -93,7 +100,7 @@ test.it("opens a material menu squashed, a pixel one as the base skin has it", f
   test.eq(test.ipc("appear"), 1)
 end)
 
-test.it("wipes the old look away under pixel and lets it go", function()
+test.it("covers a live switch under pixel and lets it go", function()
   load("pixel")
   test.truthy(test.ipc("wipe"))
   test.advance(100)

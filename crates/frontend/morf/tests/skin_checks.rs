@@ -35,7 +35,7 @@ fn shipped_skins_draw_every_shell_slot() {
             .and_then(|n| n.parse().ok())
             .expect("a count of its own");
         assert!(
-            skin == "base" || own > 0,
+            ["base", "pixel"].contains(&skin) || own > 0,
             "skin `{skin}` draws no shell slot itself: {note}"
         );
     }

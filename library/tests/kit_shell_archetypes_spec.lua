@@ -224,7 +224,7 @@ test.it("builds every shell archetype in every shipped skin, every slot drawn", 
     test.eq(status, "ok", id)
     test.eq(problems, "", id)
     test.eq(coverage, "76/76", id)
-    if id ~= "base" then test.truthy(own > 0, id .. " draws its own") end
+    if id ~= "base" and id ~= "pixel" then test.truthy(own > 0, id .. " draws its own") end
     test.settle(100)
     for _, part in ipairs { "panel", "dock-item-1", "launcher-result-1", "ws-1", "tray", "card-close", "center-clear",
       "tile-detail", "lock", "greeter-user-2", "switcher-window-1", "wallpaper" } do

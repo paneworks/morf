@@ -1,7 +1,6 @@
 -- Controls hit by their shape (docs/UI.md, "Hit by a shape"): a kit
 -- control drawn as a surface takes a press on its plate and lets one on a
--- corner its tokens cut go past, in tsugumori's chamfers and pixel's
--- steps, and on a plate made a hexagon; `hit = "box"` keeps the box.
+-- corner its tokens cut go past, in tsugumori's chamfers, and on a plate made a hexagon; `hit = "box"` keeps the box.
 --
 --     MORF_SPEC_FILTER=kit_hit_shape_spec cargo test -p morf --test lua_specs
 
@@ -37,7 +36,7 @@ local function click(x, y)
   test.settle(50)
 end
 
-for tokens, kind in pairs { tsugumori = "chamfer", pixel = "steps" } do
+for tokens, kind in pairs { tsugumori = "chamfer" } do
   test.it("lets a press on a " .. kind .. " corner of " .. tokens .. "'s plates go past", function()
     load(tokens)
     test.eq(test.ipc("corner"), kind, "the tokens' corner")

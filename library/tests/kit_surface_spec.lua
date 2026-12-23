@@ -13,7 +13,7 @@ local HOST = [[
   local ui = require("morf.ui")
   local tokens = require("skins.base.tokens")
   local base = require("skins.base.kit")
-  local shape = setmetatable({ stroke = { width = 2, dash = { 4, 2 }, dash_offset = 1, trim_end = 0.5 },
+  local shape = setmetatable({ flat = false, stroke = { width = 2, dash = { 4, 2 }, dash_offset = 1, trim_end = 0.5 },
     depth = { shadow = tokens.depth(3, 8, 1, 0.5), glow = tokens.depth(0, 6, 0, 0.6),
       inner = tokens.depth(2, 3, 1, 0.4) } }, { __index = tokens.shape })
   local kit = base.make { variant = "light", name = "surface_spec", use = false,

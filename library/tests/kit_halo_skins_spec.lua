@@ -13,7 +13,7 @@ local HOST = [==[
   morf.ipc.families = function()
     local out = {}
     for _, name in ipairs(morf.text.families()) do out[name] = true end
-    local want = { "Jersey 10", "Jersey 15", "Jersey 20", "Pixel Operator", "Pixel Operator Mono", "Victor Mono",
+    local want = { "Geist", "Geist Mono", "Geist Pixel", "Victor Mono",
       "IBM Plex Mono", "IBM Plex Sans", "IBM Plex Sans JP", "Roboto" }
     local missing = {}
     for _, name in ipairs(want) do if not out[name] then missing[#missing + 1] = name end end

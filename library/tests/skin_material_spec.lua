@@ -313,7 +313,7 @@ test.it("plays frames for every motion verb", function()
       test.ne(test.ipc("sample"), early, name .. " played no frames")
     end
   end
-  test.truthy(type(test.ipc("stretch")) == "table", "stretch gives a spring")
+  test.eq(test.ipc("stretch"), nil, "a body keeps its shape")
 end)
 
 test.it("lands every verb at once with motion reduced", function()
