@@ -500,8 +500,12 @@ function M.busy_bar(_, W, th, color)
     { at = 0, value = 0 }, { at = 0.5, value = travel, easing = m.easing }, { at = 1, value = 0, easing = m.easing } } } }
 end
 
---- Nothing squashes or stretches.
-function M.stretch() return nil end
+--- Nothing squashes or stretches but the workspace pill, on its spring.
+function M.stretch(_, kind)
+  if kind ~= "workspace" or reduced() then return nil end
+  local m = motion("workspace")
+  return { stiffness = m.stiffness, damping = m.damping * 0.85, scale = 0.12, max = 0.3 }
+end
 
 -- ----------------------------------------------------------------- cover --
 

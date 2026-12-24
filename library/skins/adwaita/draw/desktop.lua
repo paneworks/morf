@@ -75,9 +75,9 @@ return function(S, theme, draw)
     local dot = 8
     local function upright() return t.current_height > t.current_width end
     local function long() return math.max(dot, math.min(6 * dot, (upright() and t.current_height or t.current_width) - 8)) end
-    local spring = theme.reduced and { duration = 0 } or ui.spring { stiffness = 260, damping = 24 }
+    local spring = draw.timing("workspace")
     local track = ui.Item { visible = function() return t.current > 0 end,
-      stretch = not theme.reduced and { stiffness = 300, damping = 20, scale = 0.12, max = 0.3 } or nil,
+      stretch = draw.motion.stretch("workspace"),
       x = function() return t.current_x + (t.current_width - (upright() and dot or long())) / 2 end,
       y = function() return t.current_y + (t.current_height - (upright() and long() or dot)) / 2 end,
       width = function() return upright() and dot or long() end, height = function() return upright() and long() or dot end,
