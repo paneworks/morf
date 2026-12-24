@@ -622,8 +622,15 @@ function M.busy_bar(_, W, th, color)
   return field, tracks_of(keys, 4 * ms("duration_long"))
 end
 
---- What moves keeps its shape.
-function M.stretch() return nil end
+--- How a moving body squashes and stretches: springier than the base
+--- skin's, from the spatial springs; none with motion reduced.
+function M.stretch(_, kind)
+  if still() then return nil end
+  local s = tok(kind == "knob" and "spring_snappy" or "spring")
+  if type(s) ~= "table" or not s.stiffness then return nil end
+  if kind == "knob" then return { stiffness = s.stiffness, damping = math.sqrt(s.stiffness) * 0.8, scale = 0.1, max = 0.32 } end
+  return { stiffness = s.stiffness, damping = math.sqrt(s.stiffness), scale = 0.14, max = 0.26 }
+end
 
 -- ------------------------------------------------------------ gesture --
 

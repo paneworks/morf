@@ -41,6 +41,7 @@ local HOST = [==[
       find("emblem") { id = "emblem", x = 500, y = 120, size = 48, kind = "warn" },
       find("status_banner") { id = "banner", y = 300, width = 400, kind = "ok", title = "Normal",
         subtitle = "Running smoothly" },
+      find("meter") { id = "wavy", y = 380, width = 200, height = 8, value = value, wave = 3 },
     }
     draw.surface = surface
     ui.reparent(built, root)
@@ -73,6 +74,19 @@ test.it("draws their plates, dots and pills as fields", function()
   test.truthy(test.find { id = "banner", visible = true }, "the banner is not shown")
   test.truthy(test.find { text = "Normal", visible = true }, "the banner has no title")
   test.eq(#test.logs("error"), 0)
+end)
+
+test.it("a meter given a wave draws its value as one swinging line", function()
+  load()
+  test.ipc("draw")
+  test.settle(800)
+  local wavy, line = test.get("wavy"), nil
+  for _, node in ipairs(test.nodes()) do
+    if node.element == "Path" and node.parent == wavy.handle then line = node end
+  end
+  test.truthy(line, "the value is not a line")
+  test.near(line.width, 200, 0.01)
+  test.near(line.height, 8 + 2 * 3, 0.01)
 end)
 
 test.it("a meter's value, its gap and the rest of its track", function()

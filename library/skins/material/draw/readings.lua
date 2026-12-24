@@ -105,7 +105,8 @@ return function(S, theme, draw)
   --- `vertical`), a gap, the rest of the `track` and a stop dot at its
   --- end; `gap` 0 lays the value over the whole track, with no dot.
   --- `spec`: `width`, `height`, `value` (0..1), `color`, `track`, `gap`
-  --- (4), `dot` (false for none), `vertical`, `motion`, `id`.
+  --- (4), `dot` (false for none), `vertical`, `motion`, `id`; `wave`
+  --- (px) swings the value's line, not a vertical one's.
   function S.meter(spec)
     local w, h = spec.width, spec.height
     local up = spec.vertical == true
@@ -129,11 +130,25 @@ return function(S, theme, draw)
       return draw.surface(props)
     end
     local function rest() return math.max(0, long - split()) end
+    local shown = function() return v() > 0 and 1 or 0 end
+    local rail = pill(split, rest, spec.track or tone(color, 0.22), { visible = function() return rest() > 0.5 end })
+    local swing = not up and type(long) == "number" and spec.wave or 0
+    local value
+    if swing > 0 then
+      -- Whole swings from end to end, each two curves.
+      local high = thick + 2 * swing
+      local n = math.max(1, math.floor((long - thick) / (thick * 5) + 0.5))
+      local half = (long - thick) / n / 2
+      local d = ("M%g %g"):format(thick / 2, high / 2)
+        .. (" q%g %g %g 0 q%g %g %g 0"):format(half / 2, 2 * swing, half, half / 2, -2 * swing, half):rep(n)
+      value = ui.Path { y = -swing, width = long, height = high, view_box = { 0, 0, long, high }, d = d,
+        fill_color = "transparent", stroke_width = thick, stroke_cap = "round", stroke_join = "round", stroke_color = color,
+        trim_end = function() return math.max(0.001, v()) end, opacity = shown, behavior = { trim_end = motion } }
+    else
+      value = pill(function() return 0 end, function() return math.max(thick, v() * long) end, color, { opacity = shown })
+    end
     local node = { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = w, height = h,
-      pill(split, rest, spec.track or tone(color, 0.22), { visible = function() return rest() > 0.5 end }),
-      pill(function() return 0 end, function() return math.max(thick, v() * long) end, color,
-        { opacity = function() return v() > 0 and 1 or 0 end }),
-    }
+      rail, value }
     if spec.dot ~= false and gap > 0 then
       local dot = thick * 0.7
       node[#node + 1] = draw.surface { size = "full", radius = dot / 2, fill = color, width = dot, height = dot,
@@ -216,7 +231,8 @@ return function(S, theme, draw)
   end
 
   --- A status banner: a tonal pill of the kind's colour, its emblem at the
-  --- start, `title` and `subtitle` beside it. `spec`: `width`, `size` (the height; 40),
+  --- start, `title` and `subtitle` beside it and a solid pill of the colour
+  --- trailing at its end. `spec`: `width`, `size` (the height; 40),
   --- `kind`, `color`, `title`, `subtitle`, `ink` (the title's), `mark_ink`
   --- (the emblem's glyph), `subtitle_size`, `text` and `icon` (builders as
   --- `draw.text` and `draw.icon`), `motion` and `turn_motion` (the
@@ -226,9 +242,11 @@ return function(S, theme, draw)
     local function kind() return get(spec.kind) or "info" end
     local color = spec.color or role(kind)
     local text = spec.text or draw.text
-    local tw = w - s - 20
+    local trail = math.min(64, math.floor(w * 0.14))
+    local tw = w - s - trail - 28
     local fs = math.floor(s * 0.38)
     local ty = math.floor((s - fs * 1.3 - (spec.subtitle and 14 or 0)) / 2)
+    local ph = math.max(6, math.floor(s * 0.26))
     return ui.Item { id = spec.id, x = spec.x, y = spec.y, anchors = spec.anchors, width = w, height = s,
       draw.surface { anchors = { fill = true }, size = "full", radius = s / 2, fill = tone(color, 0.14),
         fill_motion = { duration = theme.duration.normal } },
@@ -239,6 +257,8 @@ return function(S, theme, draw)
       spec.subtitle and text { x = s + 6, y = ty + fs * 1.3 - 1, height = 14, text = spec.subtitle,
         font_size = spec.subtitle_size or (theme.size.small - 2), font_weight = 500, color = color, width = tw,
         elide = "right" } or nil,
+      draw.surface { x = w - trail - s * 0.3, y = (s - ph) / 2, width = trail, height = ph, size = "full",
+        radius = ph / 2, fill = color },
     }
   end
 end

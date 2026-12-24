@@ -41,7 +41,7 @@ return function(S, theme, draw)
       if suggested then return p.accent_fill end
       if flat or on_toast or outlined then return fade(p.ink, 0) end
       if raised then return p.surface_raised end
-      return p.secondary_soft
+      return p.accent_soft
     end
     function tone.ink()
       local p = P()
@@ -51,7 +51,7 @@ return function(S, theme, draw)
       if suggested then return p.accent_ink end
       if on_toast then return p.inverse_primary or p.accent_soft end
       if flat or raised or outlined then return get(spec.ink) or p.accent_text end
-      return get(spec.ink) or p.secondary_soft_ink
+      return get(spec.ink) or p.accent_soft_ink
     end
     return tone
   end

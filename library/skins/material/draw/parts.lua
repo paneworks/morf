@@ -33,7 +33,7 @@ return function(theme, draw)
     props = props or {}
     props.anchors = props.anchors or { fill = true }
     props.size = props.size or (kind == "bar" and "none" or "large")
-    if props.radius == nil and kind ~= "bar" then props.radius = kind == "card" and R.large or 22 end
+    if props.radius == nil and kind ~= "bar" then props.radius = kind == "card" and R.large or 28 end
     props.fill = props.fill or function()
       local p = P()
       if kind == "bar" then return p.header end
