@@ -65,9 +65,7 @@ return function(S, theme, draw)
         if on() then return p.accent_fill:alpha(0.68) end
         return (hovered() or pressed()) and p.accent_fill:alpha(0.45) or p.line_strong
       end },
-      ui.Sdf(draw.edged { anchors = { left = true, top = true, bottom = true }, width = 3, z = 3,
-        opacity = function() return on() and 1 or 0 end, behavior = { opacity = hop },
-        fill_color = H.accent, ui.SdfShape { shape = "box", anchors = { fill = true } } }) }
+    }
     local marks = fx.brackets { leg = 8, weight = 1, ink = H.accent, gap = 0 }
     ui.reparent(ui.Item { anchors = { fill = true }, z = 4, opacity = function() return on() and 1 or 0 end,
       behavior = { opacity = hop }, marks.node }, tile)

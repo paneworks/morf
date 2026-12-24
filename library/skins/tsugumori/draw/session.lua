@@ -13,10 +13,10 @@ return function(S, theme, draw)
   local get = H.get
   local kept
 
-  --- A plate marked current: the primary's wash and a lit bar down its start.
+  --- A plate marked current: the primary's wash and a line of it.
   local function marked(props)
     props.size, props.fill = props.size or "small", H.tint(0.14)
-    props[#props + 1] = H.rule("left", H.accent, { thick = 3, z = 2, glow = true })
+    props.border = props.border or { width = 1, color = H.tint(0.6) }
     return draw.surface(props)
   end
 

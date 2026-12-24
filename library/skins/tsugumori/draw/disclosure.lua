@@ -1,7 +1,6 @@
 -- The tsugumori skin's accordion, halo's Tsugumori: each section's head a
 -- chamfered plate on the panel ground edged in the line, in the primary
--- under the pointer and while open with a lit bar down its start, its
--- number and title in capitals, and a chevron that turns over in held
+-- under the pointer and while open, its number and title in capitals, and a chevron that turns over in held
 -- steps. Every other disclosure is the base skin's.
 local ui = require("morf.ui")
 local fx = require("skins.tsugumori.fx")
@@ -41,10 +40,7 @@ return function(S, theme, draw)
           border = { width = 1, color = function()
             local p = P()
             return (open() or over()) and p.accent_fill or p.line_strong
-          end } },
-        ui.Sdf(draw.edged { x = 2, y = 8, width = 8, height = H - 16, visible = open,
-          fill_color = function() return P().accent_fill end, glow_color = function() return fade(P().accent_fill, 0.6) end,
-          glow_radius = 6, ui.SdfShape { shape = "box", x = 0, width = 3, anchors = { top = true, bottom = true } } }) },
+          end } } },
       header = ui.Item(header),
       indicator = ui.Item { x = function() return width() - 32 end, y = (H - 18) / 2, width = 18, height = 18,
         rotation = function() return open() and 180 or 0 end, behavior = { rotation = eased(2) },

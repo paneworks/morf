@@ -35,9 +35,8 @@ function M.travel(_, node, a, b, duration)
 end
 
 --- A plate of `o.color` riding `o.track` (made when not given), one field
---- cut as size class `o.size` ("small"), edged in `o.stroke`; with `o.rail`
---- it wears a 3 px lit line at its start, anything else four brackets that
---- lock onto it as it lands (`lock(delay, from)`: from 8 px out, or from
+--- cut as size class `o.size` ("small"), edged in `o.stroke`; without
+--- `o.rail` four brackets lock onto it as it lands (`lock(delay, from)`: from 8 px out, or from
 --- `from(i)`). `o.extra` ride it.
 function M.body(_, o)
   local track = o.track or ui.Item { visible = o.visible }
@@ -46,16 +45,8 @@ function M.body(_, o)
   if o.stroke then field.stroke_color, field.stroke_width, field.stroke_alignment = o.stroke, 1, "inside" end
   local sdf = ui.Sdf(fx.edged(field))
   local function is_rail() return o.rail == true or (type(o.rail) == "function" and o.rail() == true) end
-  local rail
-  if o.rail then
-    local line = ui.Item { width = 3, anchors = { left = true, top = true, bottom = true },
-      visible = type(o.rail) == "function" and o.rail or true }
-    ui.reparent(line, track)
-    rail = ui.Sdf(fx.edged { anchors = { fill = true }, fill_color = role("accent_fill"),
-      glow_color = role("accent_fill", 0.6), glow_radius = 6, ui.SdfShape { shape = "box", track = line } })
-  end
   for _, node in ipairs(o.extra or {}) do ui.reparent(node, track) end
-  local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, rail, track } }
+  local h = { track = track, node = ui.Item { anchors = { fill = true }, sdf, track } }
   local running, locking, b
   local function boxed() return not is_rail() and (track.layout_width or 0) >= 40 and (track.layout_height or 0) >= 20 end
   function h.lock(delay, from)

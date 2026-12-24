@@ -85,14 +85,6 @@ return function(S, theme, draw)
     end
   end
 
-  --- A lit bar of the primary `width` px wide down the start of a control,
-  --- glowing, shown while `on()`.
-  local function lit_bar(on, width)
-    return ui.Sdf(draw.edged { anchors = { left = true, top = true, bottom = true }, width = 12, visible = on,
-      fill_color = function() return P().accent_fill end, glow_color = function() return P().accent_fill:alpha(0.6) end,
-      glow_radius = 6, ui.SdfShape { shape = "box", x = 0, width = width, anchors = { top = true, bottom = true } } })
-  end
-
   local function button(t, spec, node)
     local titlebutton = has(spec, "titlebutton")
     local corners
@@ -173,9 +165,6 @@ return function(S, theme, draw)
         ui.Path { width = 6, height = function() return height(t) end,
           view_box = function() return { 0, 0, 6, height(t) } end, d = function() return fx.hatch(6, height(t)) end,
           fill_color = function() return P().bad end } }, ground_node)
-    end
-    if spec.checkable or spec.widget == "toggle_button" then
-      ui.reparent(lit_bar(function() return t.checked == true and not has(spec, "suggested") end, 3), ground_node)
     end
     local ink_of, wash_of = reticle_ink(spec), reticle_wash(spec)
     return {
