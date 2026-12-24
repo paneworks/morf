@@ -69,17 +69,26 @@ return function(S, theme, draw)
   -- --------------------------------------------------------- workspaces --
 
   S.Workspaces.background = function() return draw.surface { anchors = { fill = true }, size = "full" } end
+  -- The current one's pill lies along the row, or down it where the items
+  -- are taller than wide; it stretches as it springs to the next.
   S.Workspaces.indicator = function(t)
     local dot = 8
-    return draw.surface { z = 1, size = "full", height = dot, fill = ink,
-      x = function() return t.current_x + 4 end, y = function() return t.current_y + (t.current_height - dot) / 2 end,
-      width = function() return math.max(dot, t.current_width - 8) end, visible = function() return t.current > 0 end,
-      behavior = { x = theme.motion.revealer, width = theme.motion.revealer } }
+    local function upright() return t.current_height > t.current_width end
+    local function long() return math.max(dot, math.min(6 * dot, (upright() and t.current_height or t.current_width) - 8)) end
+    local spring = theme.reduced and { duration = 0 } or ui.spring { stiffness = 260, damping = 24 }
+    local track = ui.Item { visible = function() return t.current > 0 end,
+      stretch = not theme.reduced and { stiffness = 300, damping = 20, scale = 0.12, max = 0.3 } or nil,
+      x = function() return t.current_x + (t.current_width - (upright() and dot or long())) / 2 end,
+      y = function() return t.current_y + (t.current_height - (upright() and long() or dot)) / 2 end,
+      width = function() return upright() and dot or long() end, height = function() return upright() and long() or dot end,
+      behavior = { x = spring, y = spring } }
+    return ui.Item { anchors = { fill = true }, z = 1, track,
+      ui.Sdf { anchors = { fill = true }, fill_color = ink, ui.SdfShape { shape = "box", radius = dot / 2, track = track } } }
   end
   S.Workspaces.item = function()
     return function(_, s)
       return draw.surface { anchors = { center_in = true }, width = 8, height = 8, size = "full", fill_motion = eased(),
-        visible = function() return not s.current() end,
+        scale = function() return s.current() and 0 or 1 end, behavior = { scale = eased() },
         fill = function()
           local p = P()
           if s.target() then return p.accent_bg end
@@ -276,9 +285,17 @@ return function(S, theme, draw)
     return ui.Item { anchors = { fill = true } }
   end
   S.AuthForm.field = function(t, spec)
-    local pad = spec.padding or 12
+    local pad, high = spec.padding or 12, spec.field_height or 40
+    local button = high - 2 * math.floor(high * 0.16)
+    local function typed() return (t.length or 0) > 0 end
+    -- The way on at its end: a round button in the accent once there is a password.
+    local go = draw.surface { anchors = { right = true, vertical_center = true, right_margin = math.floor(high * 0.16) },
+      width = button, height = button, size = "full", fill_motion = eased(),
+      fill = function() return typed() and P().accent_bg or fade(P().window_fg, 0.1) end,
+      draw.icon("arrow_forward", math.floor(button * 0.5), function() return typed() and P().accent_fg or A.dim() end,
+        { anchors = { center_in = true } }) }
     local box = draw.surface { anchors = { left = true, right = true, top = true, left_margin = pad, right_margin = pad,
-        top_margin = pad }, height = spec.field_height or 40, size = "medium", radius = 12, fill = A.ink(0.1),
+        top_margin = pad }, height = high, size = "full", fill = A.ink(0.1), go,
       border = { width = function() return t.phase == "failed" and 2 or 0 end, color = function() return P().destructive_bg end },
       behavior = { stroke_width = eased() } }
     local shaking = (require("skins.base.draw.desktop.parts")(theme, draw)).shake
